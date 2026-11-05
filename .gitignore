@@ -1,0 +1,70 @@
+# --------------------------------------------------
+# Environment & Secrets (Security Sensitive)
+# --------------------------------------------------
+**/.env
+**/.env.*
+!**/.env.example
+**/*.key
+**/*.keystore
+**/*.jks
+**/local.properties
+**/key.properties
+
+# --------------------------------------------------
+# Dart & Flutter Build Artifacts & Caches
+# --------------------------------------------------
+**/.dart_tool/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/.packages
+**/.pub-cache/
+**/.pub/
+**/build/
+**/bin/cache/
+
+# --------------------------------------------------
+# Native Platform Build & Ephemeral
+# --------------------------------------------------
+**/android/.gradle/
+**/android/.kotlin/
+**/android/app/build/
+**/android/build/
+**/android/captures/
+**/android/GeneratedPluginRegistrant.java
+**/*.apk
+**/*.aab
+**/ios/Pods/
+**/ios/.symlinks/
+**/ios/Flutter/Flutter.framework
+**/ios/Flutter/Flutter.podspec
+**/ios/Flutter/Generated.xcconfig
+**/ios/Flutter/app.flx
+**/ios/Flutter/app.zip
+**/ios/Flutter/flutter_assets/
+**/ios/ServiceDefinitions.json
+**/ios/Runner/GeneratedPluginRegistrant.*
+**/*.ipa
+**/windows/flutter/ephemeral/
+**/linux/flutter/ephemeral/
+**/macos/Flutter/ephemeral/
+
+# --------------------------------------------------
+# IDEs and Editors
+# --------------------------------------------------
+**/.idea/
+**/.vscode/
+**/*.iml
+**/*.ipr
+**/*.iws
+
+# --------------------------------------------------
+# OS & Scratch / Backups
+# --------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+**/backups/
+**/scratch/
+**/backup_nexgen_before_clean/
+**/coverage/
+*.log

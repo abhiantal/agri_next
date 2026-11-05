@@ -1,0 +1,53 @@
+class ProfileTranslations {
+  ProfileTranslations._();
+
+  static const Map<String, String> en = {
+    'profile_title': 'Farmer Profile',
+    'profile_edit': 'Edit Profile',
+    'profile_name': 'Full Name',
+    'profile_phone': 'Mobile Number',
+    'profile_land_holding': 'Land Holding (Acres)',
+    'profile_primary_crops': 'Primary Crops',
+    'profile_state': 'State',
+    'profile_district': 'District',
+    'profile_tehsil': 'Tehsil / Taluka',
+    'profile_village': 'Village / Town',
+    'profile_pincode': 'Pincode',
+    'profile_organization': 'FPO / Organization',
+    'profile_role': 'Profile Role',
+    'profile_role_farmer': 'Farmer',
+    'profile_role_buyer': 'Wholesale Buyer',
+    'profile_role_service_provider': 'Machinery Provider',
+    'profile_role_agronomist': 'Agronomist / Expert',
+    'profile_kcc_verified': 'KCC Verified Farmer',
+    'profile_app_language': 'App Language',
+    'profile_notifications': 'Advisory Notifications',
+    'profile_logout': 'Log Out',
+    'profile_save': 'Save Profile Details',
+  };
+
+  static const Map<String, String> hi = {
+    'profile_title': 'किसान प्रोफाइल',
+    'profile_edit': 'प्रोफाइल संपादित करें',
+    'profile_name': 'पूरा नाम',
+    'profile_phone': 'मोबाइल नंबर',
+    'profile_land_holding': 'भूमि का रकबा (एकड़)',
+    'profile_primary_crops': 'मुख्य फसलें',
+    'profile_state': 'राज्य',
+    'profile_district': 'जिला',
+    'profile_tehsil': 'तहसील / तालुका',
+    'profile_village': 'गाँव / कस्बा',
+    'profile_pincode': 'पिनकोड',
+    'profile_organization': 'एफपीओ / संगठन',
+    'profile_role': 'प्रोफाइल भूमिका',
+    'profile_role_farmer': 'किसान',
+    'profile_role_buyer': 'थोक खरीदार',
+    'profile_role_service_provider': 'मशीनरी प्रदाता',
+    'profile_role_agronomist': 'कृषि विशेषज्ञ',
+    'profile_kcc_verified': 'KCC सत्यापित किसान',
+    'profile_app_language': 'ऐप की भाषा',
+    'profile_notifications': 'सलाह व अलर्ट सूचनाएं',
+    'profile_logout': 'लॉग आउट',
+    'profile_save': 'प्रोफाइल विवरण सहेजें',
+  };
+}

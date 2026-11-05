@@ -1,0 +1,78 @@
+# --------------------------------------------------
+# Environment & Secrets (Security Sensitive)
+# --------------------------------------------------
+.env
+.env.*
+!.env.example
+*.key
+*.keystore
+*.jks
+local.properties
+android/local.properties
+android/key.properties
+key.properties
+
+# --------------------------------------------------
+# Dart & Flutter Build Artifacts
+# --------------------------------------------------
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+
+# --------------------------------------------------
+# Android Specifics
+# --------------------------------------------------
+.gradle/
+android/.gradle/
+android/.kotlin/
+android/app/build/
+android/build/
+android/captures/
+android/GeneratedPluginRegistrant.java
+*.apk
+*.aab
+
+# --------------------------------------------------
+# iOS Specifics
+# --------------------------------------------------
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/Flutter.framework
+ios/Flutter/Flutter.podspec
+ios/Flutter/Generated.xcconfig
+ios/Flutter/app.flx
+ios/Flutter/app.zip
+ios/Flutter/flutter_assets/
+ios/ServiceDefinitions.json
+ios/Runner/GeneratedPluginRegistrant.*
+*.ipa
+
+# --------------------------------------------------
+# Desktop & OS Files
+# --------------------------------------------------
+windows/flutter/ephemeral/
+linux/flutter/ephemeral/
+macos/Flutter/ephemeral/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --------------------------------------------------
+# IDEs and Editors
+# --------------------------------------------------
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+
+# --------------------------------------------------
+# Testing & Analysis Artifacts
+# --------------------------------------------------
+coverage/
+analyze_output.json
+*.log

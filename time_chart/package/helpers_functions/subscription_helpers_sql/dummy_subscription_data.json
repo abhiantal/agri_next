@@ -1,0 +1,382 @@
+{
+  "description": "Pure dummy data showing exactly what rows and columns are stored in the database tables for all subscription plans and types.",
+  
+  "public.payment_transactions": [
+    {
+      "_comment": "TYPE: 'subscription' | PLAN: Plan 2 - Pro (Achiever) Monthly | COST: ₹49/month | TIER: 'pro'",
+      "id": "70f2db95-dc32-4d4a-ac05-293d4ee04c56",
+      "user_id": "569f92fd-4d51-45e9-97c9-d560bfa6e5e8",
+      "own_name": "Nimitraj",
+      "plan_id": "pro",
+      "plan_type": "subscription",
+      "billing_cycle": "monthly",
+      "amount_inr": 49.00,
+      "currency": "INR",
+      "razorpay_order_id": "order_Tj5PHaK3NPEBDU",
+      "razorpay_payment_id": "pay_Tj5PPv5WRSSojr",
+      "razorpay_signature": "e5b871c56ad04812a64c502bfa4e286392095f9c56434ffae3ff98d2516db322",
+      "status": "success",
+      "metadata": {
+        "payment_method": "upi",
+        "vpa": "8279559695@ptsbi",
+        "contact": "+918279559695",
+        "email": "abhiantal007@gmail.com",
+        "started_at": "2026-10-02T15:39:06.167Z",
+        "expires_at": "2026-11-01T15:39:06.167Z",
+        "canonical_plan_id": "pro"
+      },
+      "squad_members": [],
+      "created_at": "2026-10-02T15:39:06.167Z",
+      "updated_at": "2026-10-02T15:39:06.167Z"
+    },
+    {
+      "_comment": "TYPE: 'subscription' | PLAN: Plan 2 - Pro (Achiever) Annual | COST: ₹399/year (Save 32%) | TIER: 'pro'",
+      "id": "190f845d-7a2e-4cb2-9366-419b48f98102",
+      "user_id": "569f92fd-4d51-45e9-97c9-d560bfa6e5e8",
+      "own_name": "Nimitraj",
+      "plan_id": "pro",
+      "plan_type": "subscription",
+      "billing_cycle": "annual",
+      "amount_inr": 399.00,
+      "currency": "INR",
+      "razorpay_order_id": "order_Tj5ProAnnual9912",
+      "razorpay_payment_id": "pay_Tj5ProAnnPay0011",
+      "razorpay_signature": "7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b",
+      "status": "success",
+      "metadata": {
+        "payment_method": "card",
+        "email": "abhiantal007@gmail.com",
+        "started_at": "2026-10-02T16:00:00.000Z",
+        "expires_at": "2027-10-02T16:00:00.000Z",
+        "canonical_plan_id": "pro"
+      },
+      "squad_members": [],
+      "created_at": "2026-10-02T16:00:00.000Z",
+      "updated_at": "2026-10-02T16:00:00.000Z"
+    },
+    {
+      "_comment": "TYPE: 'subscription' | PLAN: Plan 3 - Ultimate (Elite) Annual | COST: ₹799/year (or ₹99/mo) | TIER: 'ultimate'",
+      "id": "3a0f845d-7a2e-4cb2-9366-419b48f98103",
+      "user_id": "17e55b52-2f7d-49db-98bd-6ff0f6f576ec",
+      "own_name": "abhiantal111",
+      "plan_id": "ultimate",
+      "plan_type": "subscription",
+      "billing_cycle": "annual",
+      "amount_inr": 799.00,
+      "currency": "INR",
+      "razorpay_order_id": "order_Tj5bgaHTNoNnhv",
+      "razorpay_payment_id": "pay_Tj5bgaPay990022",
+      "razorpay_signature": "63fa5549021e102f9bb11a629b35cf81190bc1e98d9703451bb080f5c15664da",
+      "status": "success",
+      "metadata": {
+        "payment_method": "netbanking",
+        "email": "abhiantal111@gmail.com",
+        "started_at": "2026-10-02T15:29:23.000Z",
+        "expires_at": "2027-10-02T15:29:23.000Z",
+        "canonical_plan_id": "ultimate"
+      },
+      "squad_members": [],
+      "created_at": "2026-10-02T15:29:23.000Z",
+      "updated_at": "2026-10-02T15:29:23.000Z"
+    },
+    {
+      "_comment": "TYPE: 'subscription' | PLAN: Creator & Mentor VIP Monthly | COST: ₹199/month (or ₹1,599/yr) | TIER: 'creator_vip'",
+      "id": "4b0f845d-7a2e-4cb2-9366-419b48f98104",
+      "user_id": "4ee09c69-4a85-48b1-bf8e-7c77f472ed8d",
+      "own_name": "safashish87",
+      "plan_id": "creator_vip",
+      "plan_type": "subscription",
+      "billing_cycle": "monthly",
+      "amount_inr": 199.00,
+      "currency": "INR",
+      "razorpay_order_id": "order_Tj5bpptXFHEZP4",
+      "razorpay_payment_id": "pay_Tj5bppPay112233",
+      "razorpay_signature": "81c8b9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8",
+      "status": "success",
+      "metadata": {
+        "payment_method": "upi",
+        "email": "safashish87@gmail.com",
+        "started_at": "2026-10-02T15:29:31.000Z",
+        "expires_at": "2026-11-01T15:29:31.000Z",
+        "canonical_plan_id": "creator_vip"
+      },
+      "squad_members": [],
+      "created_at": "2026-10-02T15:29:31.000Z",
+      "updated_at": "2026-10-02T15:29:31.000Z"
+    },
+    {
+      "_comment": "TYPE: 'study_squad' | PLAN: Squad Family Pack (4 Accounts) | COST: ₹299/month (~₹75/person) | TIER: 'ultimate' for 4 users",
+      "id": "2c6f1784-a108-4122-8302-3c1d9f481e77",
+      "user_id": "569f92fd-4d51-45e9-97c9-d560bfa6e5e8",
+      "own_name": "Nimitraj",
+      "plan_id": "study_squad",
+      "plan_type": "study_squad",
+      "billing_cycle": "monthly",
+      "amount_inr": 299.00,
+      "currency": "INR",
+      "razorpay_order_id": "order_Tj5c66nTj02Vz1",
+      "razorpay_payment_id": "pay_Tj5c99P1xZaaLm",
+      "razorpay_signature": "7d938fae12089f21c5bc7948a391ec2447915bf51199a0937aee14bc33602f90",
+      "status": "success",
+      "metadata": {
+        "invite_code": "TC7X49",
+        "max_slots": 4,
+        "active_members_count": 2,
+        "started_at": "2026-10-02T15:29:46.000Z",
+        "expires_at": "2026-11-01T15:29:46.000Z"
+      },
+      "squad_members": [
+        {
+          "slot_index": 0,
+          "user_id": "569f92fd-4d51-45e9-97c9-d560bfa6e5e8",
+          "username": "Nimitraj",
+          "role": "owner",
+          "is_owner": true,
+          "joined_at": "2026-10-02T15:29:46.000Z"
+        },
+        {
+          "slot_index": 1,
+          "user_id": "fef743c2-33e2-495e-9a39-898bf041d269",
+          "username": "Lavishchodey",
+          "role": "member",
+          "is_owner": false,
+          "joined_at": "2026-10-02T15:35:10.000Z"
+        }
+      ],
+      "created_at": "2026-10-02T15:29:46.000Z",
+      "updated_at": "2026-10-02T15:35:10.000Z"
+    },
+    {
+      "_comment": "TYPE: 'pass' | PLAN: Crunch Pass (24 Hours) | COST: ₹9 one-time UPI | TIER: 'pro' (for 24 hours)",
+      "id": "e814a09c-29b1-4f16-86c3-1d07c088a211",
+      "user_id": "fef743c2-33e2-495e-9a39-898bf041d269",
+      "own_name": "Lavishchodey",
+      "plan_id": "pass_24h",
+      "plan_type": "pass",
+      "billing_cycle": "one_time",
+      "amount_inr": 9.00,
+      "currency": "INR",
+      "razorpay_order_id": "order_Tj5bMhhJ4mHYhk",
+      "razorpay_payment_id": "pay_Tj5bPx99Qkl8wP",
+      "razorpay_signature": "4a71cd011bb9e54a9d70163351d182cc8b0660fe489df3ceac0bb42900f681a2",
+      "status": "success",
+      "metadata": {
+        "payment_method": "upi_qr",
+        "email": "akantal011@gmail.com",
+        "started_at": "2026-10-02T15:29:05.000Z",
+        "expires_at": "2026-10-03T15:29:05.000Z"
+      },
+      "squad_members": [],
+      "created_at": "2026-10-02T15:29:05.000Z",
+      "updated_at": "2026-10-02T15:29:05.000Z"
+    },
+    {
+      "_comment": "TYPE: 'pass' | PLAN: Sprint Pass (7 Days) | COST: ₹19 one-time UPI | TIER: 'pro' (for 7 days)",
+      "id": "5c0f845d-7a2e-4cb2-9366-419b48f98105",
+      "user_id": "fef743c2-33e2-495e-9a39-898bf041d269",
+      "own_name": "Lavishchodey",
+      "plan_id": "pass_7d",
+      "plan_type": "pass",
+      "billing_cycle": "one_time",
+      "amount_inr": 19.00,
+      "currency": "INR",
+      "razorpay_order_id": "order_Tj5bY8KZbE2b3Q",
+      "razorpay_payment_id": "pay_Tj5bY8Pay004455",
+      "razorpay_signature": "92a1b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2",
+      "status": "success",
+      "metadata": {
+        "payment_method": "upi",
+        "email": "akantal011@gmail.com",
+        "started_at": "2026-10-02T15:29:15.000Z",
+        "expires_at": "2026-10-09T15:29:15.000Z"
+      },
+      "squad_members": [],
+      "created_at": "2026-10-02T15:29:15.000Z",
+      "updated_at": "2026-10-02T15:29:15.000Z"
+    },
+    {
+      "_comment": "TYPE: 'boost' | PLAN: Basic Boost (3 Days) | COST: ₹29 one-time | PERK: Algorithmic Post Boost (No Tier Change)",
+      "id": "6d0f845d-7a2e-4cb2-9366-419b48f98106",
+      "user_id": "569f92fd-4d51-45e9-97c9-d560bfa6e5e8",
+      "own_name": "Nimitraj",
+      "plan_id": "boost_basic_3d",
+      "plan_type": "boost",
+      "billing_cycle": "one_time",
+      "amount_inr": 29.00,
+      "currency": "INR",
+      "razorpay_order_id": "order_Tj5cG3pKBuUdaF",
+      "razorpay_payment_id": "pay_Tj5cG3Pay223344",
+      "razorpay_signature": "11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff",
+      "status": "success",
+      "metadata": {
+        "target_post_id": "550e8400-e29b-41d4-a716-446655440001",
+        "boost_type": "basic_boost",
+        "duration_days": 3,
+        "started_at": "2026-10-02T15:29:55.000Z",
+        "expires_at": "2026-10-05T15:29:55.000Z"
+      },
+      "squad_members": [],
+      "created_at": "2026-10-02T15:29:55.000Z",
+      "updated_at": "2026-10-02T15:29:55.000Z"
+    },
+    {
+      "_comment": "TYPE: 'boost' | PLAN: Weekly Boost (7 Days) | COST: ₹59 one-time | PERK: Highlighted Border + Feed Boost (No Tier Change)",
+      "id": "7e0f845d-7a2e-4cb2-9366-419b48f98107",
+      "user_id": "569f92fd-4d51-45e9-97c9-d560bfa6e5e8",
+      "own_name": "Nimitraj",
+      "plan_id": "boost_weekly_7d",
+      "plan_type": "boost",
+      "billing_cycle": "one_time",
+      "amount_inr": 59.00,
+      "currency": "INR",
+      "razorpay_order_id": "order_Tj5cP388lkT1OA",
+      "razorpay_payment_id": "pay_Tj5cP3Pay556677",
+      "razorpay_signature": "3344556677889900aabbccddeeff11223344556677889900aabbccddeeff1122",
+      "status": "success",
+      "metadata": {
+        "target_post_id": "550e8400-e29b-41d4-a716-446655440002",
+        "boost_type": "weekly_boost",
+        "duration_days": 7,
+        "started_at": "2026-10-02T15:30:04.000Z",
+        "expires_at": "2026-10-09T15:30:04.000Z"
+      },
+      "squad_members": [],
+      "created_at": "2026-10-02T15:30:04.000Z",
+      "updated_at": "2026-10-02T15:30:04.000Z"
+    },
+    {
+      "_comment": "TYPE: 'boost' | PLAN: Super Boost (15 Days) | COST: ₹99 one-time | PERK: Pinned Spotlight 48h + CTA Button (No Tier Change)",
+      "id": "890f845d-7a2e-4cb2-9366-419b48f98011",
+      "user_id": "569f92fd-4d51-45e9-97c9-d560bfa6e5e8",
+      "own_name": "Nimitraj",
+      "plan_id": "boost_super_15d",
+      "plan_type": "boost",
+      "billing_cycle": "one_time",
+      "amount_inr": 99.00,
+      "currency": "INR",
+      "razorpay_order_id": "order_Tj5cbNm0L8DIiy",
+      "razorpay_payment_id": "pay_Tj5cf400ZpQr8K",
+      "razorpay_signature": "63fa5549021e102f9bb11a629b35cf81190bc1e98d9703451bb080f5c15664da",
+      "status": "success",
+      "metadata": {
+        "target_post_id": "550e8400-e29b-41d4-a716-446655440000",
+        "boost_type": "super_boost",
+        "duration_days": 15,
+        "is_pinned_eligible": true,
+        "spotlight_first_48h": true,
+        "cta_button_text": "Join Community",
+        "cta_action_url": "timechart://chat/community/770e8400-e29b-41d4-a716-446655440111",
+        "started_at": "2026-10-02T15:30:15.000Z",
+        "expires_at": "2026-10-17T15:30:15.000Z"
+      },
+      "squad_members": [],
+      "created_at": "2026-10-02T15:30:15.000Z",
+      "updated_at": "2026-10-02T15:30:15.000Z"
+    }
+  ],
+
+  "public.user_gamified_rewards": [
+    {
+      "_comment": "TYPE: 'gamified_reward' | PLAN 1 OF 2: '7-Day Streak Reward' (Single plan with 3 AI-verified conditions) | COST: ₹0 | UNLOCKS: 'pro' tier for 15 Days",
+      "id": "3e22fd48-d76b-4b9a-981c-398987b64c2e",
+      "user_id": "569f92fd-4d51-45e9-97c9-d560bfa6e5e8",
+      "pro_type": "7-Day Streak Reward",
+      "pro_status": "completed",
+      "reward_duration_days": 15,
+      "metadata": {
+        "success": true,
+        "user_id": "569f92fd-4d51-45e9-97c9-d560bfa6e5e8",
+        "username": "Nimitraj",
+        "display_name": "Nimit raj",
+        "day_tasks_completed": 7,
+        "day_tasks_target": 7,
+        "weekly_days_completed": 5,
+        "weekly_days_target": 5,
+        "goals_completed": 1,
+        "goals_target": 1,
+        "is_eligible": true,
+        "already_claimed": true,
+        "claimed_count": 1,
+        "streak_start": "2026-09-25T15:00:00Z",
+        "streak_end": "2026-10-02T15:00:00Z",
+        "last_claimed_at": "2026-10-02T15:30:00Z"
+      },
+      "created_at": "2026-09-26T17:42:38.911Z",
+      "updated_at": "2026-10-02T15:30:00.000Z"
+    },
+    {
+      "_comment": "TYPE: 'gamified_reward' | PLAN 2 OF 2: 'Referral Reward' (Invite 3 onboarded friends) | COST: ₹0 | UNLOCKS: 'pro' tier for 30 Days",
+      "id": "da7650e4-035d-4a6e-862d-52d5d0ff841f",
+      "user_id": "569f92fd-4d51-45e9-97c9-d560bfa6e5e8",
+      "pro_type": "Referral Reward",
+      "pro_status": "completed",
+      "reward_duration_days": 30,
+      "metadata": {
+        "success": true,
+        "user_id": "569f92fd-4d51-45e9-97c9-d560bfa6e5e8",
+        "username": "Nimitraj",
+        "display_name": "Nimit raj",
+        "referral_code": "Nimitraj",
+        "referral_link": "https://timechart.app/join?ref=Nimitraj",
+        "total_referrals": 3,
+        "friends_needed_for_next": 3,
+        "rewards_unlocked_count": 1,
+        "referred_users": [
+          {
+            "user_id": "fef743c2-33e2-495e-9a39-898bf041d269",
+            "username": "Lavishchodey",
+            "joined_at": "2026-09-28T10:14:00Z"
+          },
+          {
+            "user_id": "17e55b52-2f7d-49db-98bd-6ff0f6f576ec",
+            "username": "abhiantal111",
+            "joined_at": "2026-09-29T14:20:00Z"
+          },
+          {
+            "user_id": "4ee09c69-4a85-48b1-bf8e-7c77f472ed8d",
+            "username": "safashish87",
+            "joined_at": "2026-10-01T09:05:00Z"
+          }
+        ]
+      },
+      "created_at": "2026-09-26T17:42:39.494Z",
+      "updated_at": "2026-10-01T09:05:00.000Z"
+    }
+  ],
+
+  "public.user_profiles": [
+    {
+      "_comment": "USER PROFILE ROW: Shows what subscription tier and badge gets stored in user_profiles after Pro purchase",
+      "user_id": "569f92fd-4d51-45e9-97c9-d560bfa6e5e8",
+      "username": "Nimitraj",
+      "display_name": "Nimit raj",
+      "subscription_tier": "pro",
+      "subscription_status": "active",
+      "subscription_expires_at": "2026-11-01T15:39:06.167Z",
+      "badge_type": "bronze",
+      "updated_at": "2026-10-02T15:39:06.167Z"
+    },
+    {
+      "_comment": "USER PROFILE ROW: Shows what gets stored in user_profiles after Ultimate purchase",
+      "user_id": "17e55b52-2f7d-49db-98bd-6ff0f6f576ec",
+      "username": "abhiantal111",
+      "display_name": "Abhi Antal",
+      "subscription_tier": "ultimate",
+      "subscription_status": "active",
+      "subscription_expires_at": "2027-10-02T15:29:23.000Z",
+      "badge_type": "gold_crown",
+      "updated_at": "2026-10-02T15:29:23.000Z"
+    },
+    {
+      "_comment": "USER PROFILE ROW: Shows what gets stored in user_profiles after Creator VIP purchase",
+      "user_id": "4ee09c69-4a85-48b1-bf8e-7c77f472ed8d",
+      "username": "safashish87",
+      "display_name": "Ashish S.",
+      "subscription_tier": "creator_vip",
+      "subscription_status": "active",
+      "subscription_expires_at": "2026-11-01T15:29:31.000Z",
+      "badge_type": "verified_check",
+      "updated_at": "2026-10-02T15:29:31.000Z"
+    }
+  ]
+}
