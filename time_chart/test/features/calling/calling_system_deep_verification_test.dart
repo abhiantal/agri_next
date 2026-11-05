@@ -186,11 +186,11 @@ void main() {
       expect(callerDuration, receiverDuration);
 
       // Formatted durations match perfectly
-      final format = (int secs) {
+      String format(int secs) {
         final m = (secs ~/ 60).toString().padLeft(2, '0');
         final s = (secs % 60).toString().padLeft(2, '0');
         return '$m:$s';
-      };
+      }
 
       expect(format(callerDuration), '02:05');
       expect(format(receiverDuration), '02:05');

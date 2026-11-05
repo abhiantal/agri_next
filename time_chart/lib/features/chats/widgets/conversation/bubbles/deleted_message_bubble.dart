@@ -48,11 +48,7 @@ class DeletedMessageBubble extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            Icons.block_rounded,
-            size: 16,
-            color: mutedTextColor,
-          ),
+          Icon(Icons.block_rounded, size: 16, color: mutedTextColor),
           const SizedBox(width: 6),
           Text(
             isMe ? 'You deleted this message' : 'This message was deleted',

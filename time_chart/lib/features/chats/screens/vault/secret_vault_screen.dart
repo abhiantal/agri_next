@@ -36,13 +36,13 @@ class VaultSecretMessage {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'text': text,
-        'created_at': createdAt.toIso8601String(),
-        'duration_seconds': selfDestructDuration.inSeconds,
-        'expires_at': expiresAt?.toIso8601String(),
-        'is_read': isRead,
-      };
+    'id': id,
+    'text': text,
+    'created_at': createdAt.toIso8601String(),
+    'duration_seconds': selfDestructDuration.inSeconds,
+    'expires_at': expiresAt?.toIso8601String(),
+    'is_read': isRead,
+  };
 
   factory VaultSecretMessage.fromJson(Map<String, dynamic> json) {
     final duration = Duration(seconds: json['duration_seconds'] as int? ?? 300);
@@ -156,7 +156,10 @@ class _SecretVaultScreenState extends State<SecretVaultScreen>
       if (raw != null) {
         final List list = jsonDecode(raw);
         final loaded = list
-            .map((item) => VaultSecretMessage.fromJson(item as Map<String, dynamic>))
+            .map(
+              (item) =>
+                  VaultSecretMessage.fromJson(item as Map<String, dynamic>),
+            )
             .where((msg) => !msg.isExpired)
             .toList();
 
@@ -293,7 +296,9 @@ class _SecretVaultScreenState extends State<SecretVaultScreen>
                 ElevatedButton.icon(
                   onPressed: _isAuthenticating ? null : _authenticateAndUnlock,
                   icon: const Icon(Icons.fingerprint_rounded, size: 24),
-                  label: Text(_isAuthenticating ? 'Verifying...' : 'Unlock Vault'),
+                  label: Text(
+                    _isAuthenticating ? 'Verifying...' : 'Unlock Vault',
+                  ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: colorScheme.primary,
                     foregroundColor: colorScheme.onPrimary,
@@ -369,9 +374,14 @@ class _SecretVaultScreenState extends State<SecretVaultScreen>
             children: [
               // Security Banner & Self-Destruct Timer Selector
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                  color: colorScheme.surfaceContainerHighest.withValues(
+                    alpha: 0.5,
+                  ),
                   border: Border(
                     bottom: BorderSide(
                       color: colorScheme.outline.withValues(alpha: 0.1),
@@ -417,7 +427,8 @@ class _SecretVaultScreenState extends State<SecretVaultScreen>
                             child: ListView.separated(
                               scrollDirection: Axis.horizontal,
                               itemCount: _timerOptions.length,
-                              separatorBuilder: (_, index) => const SizedBox(width: 6),
+                              separatorBuilder: (_, index) =>
+                                  const SizedBox(width: 6),
                               itemBuilder: (context, index) {
                                 final opt = _timerOptions[index];
                                 final isSelected = _selectedDuration == opt;
@@ -432,8 +443,9 @@ class _SecretVaultScreenState extends State<SecretVaultScreen>
                                     ),
                                   ),
                                   selected: isSelected,
-                                  selectedColor:
-                                      colorScheme.error.withValues(alpha: 0.2),
+                                  selectedColor: colorScheme.error.withValues(
+                                    alpha: 0.2,
+                                  ),
                                   onSelected: (_) {
                                     setState(() => _selectedDuration = opt);
                                   },
@@ -495,7 +507,9 @@ class _SecretVaultScreenState extends State<SecretVaultScreen>
                               color: colorScheme.surface,
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
-                                color: colorScheme.error.withValues(alpha: 0.25),
+                                color: colorScheme.error.withValues(
+                                  alpha: 0.25,
+                                ),
                               ),
                               boxShadow: [
                                 BoxShadow(
@@ -518,8 +532,9 @@ class _SecretVaultScreenState extends State<SecretVaultScreen>
                                         vertical: 3,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: colorScheme.error
-                                            .withValues(alpha: 0.12),
+                                        color: colorScheme.error.withValues(
+                                          alpha: 0.12,
+                                        ),
                                         borderRadius: BorderRadius.circular(8),
                                       ),
                                       child: Row(

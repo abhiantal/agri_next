@@ -23,11 +23,7 @@ class TaskCreationSheet extends StatefulWidget {
   final String chatId;
   final ChatMessageModel? editMessage;
 
-  const TaskCreationSheet({
-    super.key,
-    required this.chatId,
-    this.editMessage,
-  });
+  const TaskCreationSheet({super.key, required this.chatId, this.editMessage});
 
   static Future<void> show({
     required BuildContext context,
@@ -38,10 +34,8 @@ class TaskCreationSheet extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => TaskCreationSheet(
-        chatId: chatId,
-        editMessage: editMessage,
-      ),
+      builder: (context) =>
+          TaskCreationSheet(chatId: chatId, editMessage: editMessage),
     );
   }
 
@@ -92,14 +86,17 @@ class _TaskCreationSheetState extends State<TaskCreationSheet> {
         WidgetsBinding.instance.addPostFrameCallback((_) async {
           final catProvider = context.read<CategoryProvider>();
           await catProvider.loadCategoriesByType('day_task');
-          final cat = (categoryId != null
+          final cat =
+              (categoryId != null
                   ? catProvider.getCategoryById(categoryId)
                   : null) ??
               catProvider
                   .getCategoriesByType('day_task')
-                  .where((c) =>
-                      c.categoryType.toLowerCase() ==
-                      categoryName?.toLowerCase())
+                  .where(
+                    (c) =>
+                        c.categoryType.toLowerCase() ==
+                        categoryName?.toLowerCase(),
+                  )
                   .firstOrNull;
           if (cat != null && mounted) {
             setState(() {
@@ -304,8 +301,9 @@ class _TaskCreationSheetState extends State<TaskCreationSheet> {
                             fillColor: isDark
                                 ? Colors.white.withValues(alpha: 0.05)
                                 : Colors.white,
-                            borderColor:
-                                isDark ? Colors.white10 : Colors.black12,
+                            borderColor: isDark
+                                ? Colors.white10
+                                : Colors.black12,
                           ),
 
                           const SizedBox(height: 20),
@@ -326,17 +324,15 @@ class _TaskCreationSheetState extends State<TaskCreationSheet> {
                             fillColor: isDark
                                 ? Colors.white.withValues(alpha: 0.05)
                                 : Colors.white,
-                            borderColor:
-                                isDark ? Colors.white10 : Colors.black12,
+                            borderColor: isDark
+                                ? Colors.white10
+                                : Colors.black12,
                           ),
 
                           const SizedBox(height: 20),
 
                           // Category Section
-                          _buildCategorySelector(
-                            isDark: isDark,
-                            theme: theme,
-                          ),
+                          _buildCategorySelector(isDark: isDark, theme: theme),
 
                           const SizedBox(height: 20),
 
@@ -465,7 +461,9 @@ class _TaskCreationSheetState extends State<TaskCreationSheet> {
                                               ),
                                               const SizedBox(height: 2),
                                               Text(
-                                                TimePickerHelper.formatTimeOfDay(_selectedTime),
+                                                TimePickerHelper.formatTimeOfDay(
+                                                  _selectedTime,
+                                                ),
                                                 style: TextStyle(
                                                   fontSize: 13.5,
                                                   fontWeight: FontWeight.w600,
@@ -562,11 +560,7 @@ class _TaskCreationSheetState extends State<TaskCreationSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSectionTitle(
-          'Category',
-          isDark: isDark,
-          theme: theme,
-        ),
+        _buildSectionTitle('Category', isDark: isDark, theme: theme),
         const SizedBox(height: 8),
         InkWell(
           onTap: _pickCategory,
@@ -594,8 +588,8 @@ class _TaskCreationSheetState extends State<TaskCreationSheet> {
                     color: catColor != null
                         ? catColor.withValues(alpha: 0.15)
                         : (isDark
-                            ? Colors.white.withValues(alpha: 0.08)
-                            : Colors.black.withValues(alpha: 0.04)),
+                              ? Colors.white.withValues(alpha: 0.08)
+                              : Colors.black.withValues(alpha: 0.04)),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   alignment: Alignment.center,
@@ -622,9 +616,9 @@ class _TaskCreationSheetState extends State<TaskCreationSheet> {
                       Text(
                         _selectedCategory != null
                             ? (_selectedCategory!.subType != null &&
-                                    _selectedCategory!.subType!.isNotEmpty
-                                ? '${_selectedCategory!.categoryType} • ${_selectedCategory!.subType}'
-                                : _selectedCategory!.categoryType)
+                                      _selectedCategory!.subType!.isNotEmpty
+                                  ? '${_selectedCategory!.categoryType} • ${_selectedCategory!.subType}'
+                                  : _selectedCategory!.categoryType)
                             : 'Choose Category (e.g. Work, Study, Health)',
                         style: TextStyle(
                           fontSize: 13.5,

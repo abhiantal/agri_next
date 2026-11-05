@@ -51,8 +51,8 @@ class _ChatPollBubbleState extends State<ChatPollBubble> {
     final question = (snapshot['question'] as String?)?.isNotEmpty == true
         ? snapshot['question'] as String
         : (widget.message.textContent?.isNotEmpty == true
-            ? widget.message.textContent!
-            : 'Poll');
+              ? widget.message.textContent!
+              : 'Poll');
 
     final List<Map<String, dynamic>> options = [];
     final rawOptions = snapshot['options'] as List?;
@@ -91,21 +91,35 @@ class _ChatPollBubbleState extends State<ChatPollBubble> {
     final chatId = widget.message.chatId;
     final outgoingColor = uiProvider.getOutgoingColor(isDark, chatId: chatId);
     final incomingColor = uiProvider.getIncomingColor(isDark, chatId: chatId);
-    final outgoingTextColor = uiProvider.getOutgoingTextColor(isDark, chatId: chatId);
-    final incomingTextColor = uiProvider.getIncomingTextColor(isDark, chatId: chatId);
+    final outgoingTextColor = uiProvider.getOutgoingTextColor(
+      isDark,
+      chatId: chatId,
+    );
+    final incomingTextColor = uiProvider.getIncomingTextColor(
+      isDark,
+      chatId: chatId,
+    );
     final metaColor = widget.isMe
         ? uiProvider.getOutgoingMetaColor(isDark, chatId: chatId)
         : uiProvider.getIncomingMetaColor(isDark, chatId: chatId);
     final themeData = uiProvider.getThemeData(chatId: chatId);
-    final accentGreen = (themeData['accentColor'] as Color?) ??
-        (isDark ? themeData['color'] as Color : themeData['lightColor'] as Color);
+    final accentGreen =
+        (themeData['accentColor'] as Color?) ??
+        (isDark
+            ? themeData['color'] as Color
+            : themeData['lightColor'] as Color);
     final accentCyan = accentGreen;
 
     final baseBg = widget.isMe ? outgoingColor : incomingColor;
     final bgGradient = LinearGradient(
       colors: [
         baseBg.withValues(alpha: isDark ? 0.88 : 0.93),
-        (Color.lerp(baseBg, isDark ? Colors.black : Colors.white, widget.isMe ? 0.12 : 0.08) ?? baseBg)
+        (Color.lerp(
+                  baseBg,
+                  isDark ? Colors.black : Colors.white,
+                  widget.isMe ? 0.12 : 0.08,
+                ) ??
+                baseBg)
             .withValues(alpha: isDark ? 0.80 : 0.88),
       ],
       begin: Alignment.topLeft,
@@ -117,8 +131,8 @@ class _ChatPollBubbleState extends State<ChatPollBubble> {
     final cardBorderColor = widget.isMe
         ? textColor.withValues(alpha: 0.16)
         : (isDark
-            ? accentGreen.withValues(alpha: 0.25)
-            : accentGreen.withValues(alpha: 0.15));
+              ? accentGreen.withValues(alpha: 0.25)
+              : accentGreen.withValues(alpha: 0.15));
 
     return MessageBubbleBase(
       message: widget.message,
@@ -140,10 +154,7 @@ class _ChatPollBubbleState extends State<ChatPollBubble> {
         decoration: BoxDecoration(
           gradient: bgGradient,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: cardBorderColor,
-            width: 1.2,
-          ),
+          border: Border.all(color: cardBorderColor, width: 1.2),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.08),
@@ -170,7 +181,10 @@ class _ChatPollBubbleState extends State<ChatPollBubble> {
 
               // Header Badge & Timer
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.04),
                   border: Border(
@@ -322,13 +336,15 @@ class _ChatPollBubbleState extends State<ChatPollBubble> {
                         children: options.map<Widget>((opt) {
                           final optId = opt['id']?.toString() ?? '';
                           final text = opt['text']?.toString() ?? '';
-                          final voters =
-                              List<String>.from(opt['voter_ids'] ?? []);
+                          final voters = List<String>.from(
+                            opt['voter_ids'] ?? [],
+                          );
 
                           final currentUserId = context
                               .read<ChatMessageProvider>()
                               .currentUserId;
-                          final isVotedByUser = currentUserId != null &&
+                          final isVotedByUser =
+                              currentUserId != null &&
                               voters.contains(currentUserId);
 
                           final isSelected = _optimisticSelectedIds != null
@@ -350,10 +366,10 @@ class _ChatPollBubbleState extends State<ChatPollBubble> {
                                 onTap: isEnded || _isVoting
                                     ? null
                                     : () => _vote(
-                                          optId,
-                                          allowMultiple: allowMultiple,
-                                          currentlySelected: isSelected,
-                                        ),
+                                        optId,
+                                        allowMultiple: allowMultiple,
+                                        currentlySelected: isSelected,
+                                      ),
                                 borderRadius: BorderRadius.circular(10),
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(
@@ -362,22 +378,35 @@ class _ChatPollBubbleState extends State<ChatPollBubble> {
                                   ),
                                   decoration: BoxDecoration(
                                     color: isSelected
-                                        ? accentGreen.withValues(alpha: isDark ? 0.16 : 0.12)
+                                        ? accentGreen.withValues(
+                                            alpha: isDark ? 0.16 : 0.12,
+                                          )
                                         : (isDark
-                                            ? Colors.white.withValues(alpha: 0.05)
-                                            : Colors.black.withValues(alpha: 0.03)),
+                                              ? Colors.white.withValues(
+                                                  alpha: 0.05,
+                                                )
+                                              : Colors.black.withValues(
+                                                  alpha: 0.03,
+                                                )),
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
                                       color: isSelected
-                                          ? accentGreen.withValues(alpha: isDark ? 0.45 : 0.35)
+                                          ? accentGreen.withValues(
+                                              alpha: isDark ? 0.45 : 0.35,
+                                            )
                                           : (isDark
-                                              ? Colors.white.withValues(alpha: 0.09)
-                                              : Colors.black.withValues(alpha: 0.06)),
+                                                ? Colors.white.withValues(
+                                                    alpha: 0.09,
+                                                  )
+                                                : Colors.black.withValues(
+                                                    alpha: 0.06,
+                                                  )),
                                       width: 0.8,
                                     ),
                                   ),
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       // Top row: Radio/check + Text + Vote count
@@ -417,8 +446,8 @@ class _ChatPollBubbleState extends State<ChatPollBubble> {
                                                     : FontWeight.w500,
                                                 color: isSelected
                                                     ? (widget.isMe
-                                                        ? Colors.white
-                                                        : accentGreen)
+                                                          ? Colors.white
+                                                          : accentGreen)
                                                     : subtextColor,
                                               ),
                                             ),
@@ -443,11 +472,11 @@ class _ChatPollBubbleState extends State<ChatPollBubble> {
                                                     height: 5,
                                                     color: Colors.white
                                                         .withValues(
-                                                      alpha:
-                                                          isDark ? 0.15 : 0.1,
-                                                    ),
-                                                    child:
-                                                        AnimatedFractionallySizedBox(
+                                                          alpha: isDark
+                                                              ? 0.15
+                                                              : 0.1,
+                                                        ),
+                                                    child: AnimatedFractionallySizedBox(
                                                       duration: const Duration(
                                                         milliseconds: 400,
                                                       ),
@@ -457,17 +486,18 @@ class _ChatPollBubbleState extends State<ChatPollBubble> {
                                                           Alignment.centerLeft,
                                                       widthFactor: percentage,
                                                       child: Container(
-                                                        decoration:
-                                                            BoxDecoration(
+                                                        decoration: BoxDecoration(
                                                           color: isSelected
                                                               ? accentGreen
                                                               : Colors.white
-                                                                  .withValues(
-                                                                  alpha: 0.5,
-                                                                ),
+                                                                    .withValues(
+                                                                      alpha:
+                                                                          0.5,
+                                                                    ),
                                                           borderRadius:
-                                                              BorderRadius
-                                                                  .circular(4),
+                                                              BorderRadius.circular(
+                                                                4,
+                                                              ),
                                                         ),
                                                       ),
                                                     ),
@@ -482,8 +512,8 @@ class _ChatPollBubbleState extends State<ChatPollBubble> {
                                                   fontWeight: FontWeight.w600,
                                                   color: isSelected
                                                       ? (widget.isMe
-                                                          ? Colors.white
-                                                          : accentGreen)
+                                                            ? Colors.white
+                                                            : accentGreen)
                                                       : subtextColor,
                                                 ),
                                               ),
@@ -544,7 +574,9 @@ class _ChatPollBubbleState extends State<ChatPollBubble> {
                                   Icon(
                                     Icons.how_to_vote_outlined,
                                     size: 14,
-                                    color: widget.isMe ? textColor.withValues(alpha: 0.85) : accentCyan,
+                                    color: widget.isMe
+                                        ? textColor.withValues(alpha: 0.85)
+                                        : accentCyan,
                                   ),
                                   const SizedBox(width: 5),
                                   Flexible(
@@ -556,7 +588,9 @@ class _ChatPollBubbleState extends State<ChatPollBubble> {
                                       style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w600,
-                                        color: widget.isMe ? textColor : accentCyan,
+                                        color: widget.isMe
+                                            ? textColor
+                                            : accentCyan,
                                         letterSpacing: 0.2,
                                       ),
                                     ),
@@ -565,7 +599,9 @@ class _ChatPollBubbleState extends State<ChatPollBubble> {
                                   Icon(
                                     Icons.chevron_right_rounded,
                                     size: 14,
-                                    color: widget.isMe ? textColor.withValues(alpha: 0.85) : accentCyan,
+                                    color: widget.isMe
+                                        ? textColor.withValues(alpha: 0.85)
+                                        : accentCyan,
                                   ),
                                 ],
                               ),
@@ -601,7 +637,9 @@ class _ChatPollBubbleState extends State<ChatPollBubble> {
                               ),
                             ),
                           Text(
-                            DateFormat('hh:mm a').format(widget.message.sentAt.toLocal()),
+                            DateFormat(
+                              'hh:mm a',
+                            ).format(widget.message.sentAt.toLocal()),
                             style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w500,
@@ -674,11 +712,7 @@ class _ChatPollBubbleState extends State<ChatPollBubble> {
           ),
         ),
         child: isSelected
-            ? const Icon(
-                Icons.check_rounded,
-                size: 13,
-                color: Colors.white,
-              )
+            ? const Icon(Icons.check_rounded, size: 13, color: Colors.white)
             : null,
       );
     } else {

@@ -16,7 +16,11 @@ import '../screens/moderation/blocked_chats_screen.dart';
 // MORE OPTIONS BOTTOM SHEET — Hub 3-Dots Menu
 // ============================================================
 class MoreOptionsSheet extends StatelessWidget {
-  const MoreOptionsSheet({super.key, required this.colorScheme, required this.theme});
+  const MoreOptionsSheet({
+    super.key,
+    required this.colorScheme,
+    required this.theme,
+  });
   final ColorScheme colorScheme;
   final ThemeData theme;
 
@@ -176,20 +180,17 @@ class MoreOptionsSheet extends StatelessWidget {
                   SliverPadding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                     sliver: SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (context, index) {
-                          final item = items[index];
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: _OptionCard(
-                              data: item,
-                              colorScheme: colorScheme,
-                              theme: theme,
-                            ),
-                          );
-                        },
-                        childCount: items.length,
-                      ),
+                      delegate: SliverChildBuilderDelegate((context, index) {
+                        final item = items[index];
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: _OptionCard(
+                            data: item,
+                            colorScheme: colorScheme,
+                            theme: theme,
+                          ),
+                        );
+                      }, childCount: items.length),
                     ),
                   ),
 
@@ -457,20 +458,17 @@ class ChatOptionsSheet extends StatelessWidget {
                   SliverPadding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                     sliver: SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (context, index) {
-                          final item = items[index];
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: _OptionCard(
-                              data: item,
-                              colorScheme: colorScheme,
-                              theme: theme,
-                            ),
-                          );
-                        },
-                        childCount: items.length,
-                      ),
+                      delegate: SliverChildBuilderDelegate((context, index) {
+                        final item = items[index];
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: _OptionCard(
+                            data: item,
+                            colorScheme: colorScheme,
+                            theme: theme,
+                          ),
+                        );
+                      }, childCount: items.length),
                     ),
                   ),
 

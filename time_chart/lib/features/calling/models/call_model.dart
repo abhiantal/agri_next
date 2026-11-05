@@ -1,19 +1,16 @@
 import 'dart:convert';
 
-enum CallType {
-  voice,
-  video,
-}
+enum CallType { voice, video }
 
 enum CallStatus {
   idle,
-  calling,    // Caller initiated, waiting for response
-  ringing,    // Receiver device is ringing
-  connected,  // Both parties connected, call in progress
-  ended,      // Normal hangup
-  rejected,   // Receiver declined
-  busy,       // Receiver already in another call
-  missed,     // Timed out without answer
+  calling, // Caller initiated, waiting for response
+  ringing, // Receiver device is ringing
+  connected, // Both parties connected, call in progress
+  ended, // Normal hangup
+  rejected, // Receiver declined
+  busy, // Receiver already in another call
+  missed, // Timed out without answer
 }
 
 class CallModel {
@@ -159,48 +156,75 @@ class CallModel {
     }
 
     final id = json['callId']?.toString() ?? json['id']?.toString() ?? '';
-    final callerId = json['callerId']?.toString() ?? json['caller_id']?.toString() ?? '';
-    final receiverId = json['receiverId']?.toString() ?? json['receiver_id']?.toString() ?? '';
-    final chatId = json['chatId']?.toString() ?? json['chat_id']?.toString() ?? '';
+    final callerId =
+        json['callerId']?.toString() ?? json['caller_id']?.toString() ?? '';
+    final receiverId =
+        json['receiverId']?.toString() ?? json['receiver_id']?.toString() ?? '';
+    final chatId =
+        json['chatId']?.toString() ?? json['chat_id']?.toString() ?? '';
 
-    final isVideoVal = json['is_video'] == 1 || json['is_video'] == true || json['type'] == 'video';
+    final isVideoVal =
+        json['is_video'] == 1 ||
+        json['is_video'] == true ||
+        json['type'] == 'video';
     final typeStr = json['type']?.toString();
     final callType = isVideoVal
         ? CallType.video
         : (typeStr != null
-            ? CallType.values.firstWhere((e) => e.name == typeStr, orElse: () => CallType.voice)
-            : CallType.voice);
+              ? CallType.values.firstWhere(
+                  (e) => e.name == typeStr,
+                  orElse: () => CallType.voice,
+                )
+              : CallType.voice);
 
     final statusStr = json['status']?.toString();
     final callStatus = statusStr != null
-        ? CallStatus.values.firstWhere((e) => e.name == statusStr, orElse: () => CallStatus.calling)
+        ? CallStatus.values.firstWhere(
+            (e) => e.name == statusStr,
+            orElse: () => CallStatus.calling,
+          )
         : CallStatus.calling;
 
     return CallModel(
       callId: id,
       callerId: callerId,
-      callerName: json['callerName']?.toString() ??
+      callerName:
+          json['callerName']?.toString() ??
           parsedMeta['caller_name']?.toString() ??
           json['caller_name']?.toString() ??
           'User',
-      callerAvatar: json['callerAvatar']?.toString() ??
+      callerAvatar:
+          json['callerAvatar']?.toString() ??
           parsedMeta['caller_avatar']?.toString() ??
           json['caller_avatar']?.toString(),
       receiverId: receiverId,
-      receiverName: json['receiverName']?.toString() ??
+      receiverName:
+          json['receiverName']?.toString() ??
           parsedMeta['receiver_name']?.toString() ??
           json['receiver_name']?.toString() ??
           'User',
-      receiverAvatar: json['receiverAvatar']?.toString() ??
+      receiverAvatar:
+          json['receiverAvatar']?.toString() ??
           parsedMeta['receiver_avatar']?.toString() ??
           json['receiver_avatar']?.toString(),
       chatId: chatId,
       type: callType,
       status: callStatus,
-      startedAt: DateTime.tryParse(json['startedAt']?.toString() ?? json['started_at']?.toString() ?? ''),
-      connectedAt: DateTime.tryParse(json['connectedAt']?.toString() ?? json['connected_at']?.toString() ?? ''),
-      endedAt: DateTime.tryParse(json['endedAt']?.toString() ?? json['ended_at']?.toString() ?? ''),
-      durationSeconds: (json['durationSeconds'] ?? json['duration_seconds'] as num?)?.toInt() ?? 0,
+      startedAt: DateTime.tryParse(
+        json['startedAt']?.toString() ?? json['started_at']?.toString() ?? '',
+      ),
+      connectedAt: DateTime.tryParse(
+        json['connectedAt']?.toString() ??
+            json['connected_at']?.toString() ??
+            '',
+      ),
+      endedAt: DateTime.tryParse(
+        json['endedAt']?.toString() ?? json['ended_at']?.toString() ?? '',
+      ),
+      durationSeconds:
+          (json['durationSeconds'] ?? json['duration_seconds'] as num?)
+              ?.toInt() ??
+          0,
       isMuted: json['isMuted'] as bool? ?? false,
       isCameraOff: json['isCameraOff'] as bool? ?? false,
       isSpeakerOn: json['isSpeakerOn'] as bool? ?? false,

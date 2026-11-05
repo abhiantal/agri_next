@@ -8,7 +8,8 @@ import 'package:time_chart/widgets/logger.dart';
 import '../models/call_model.dart';
 
 class CallSessionRepository {
-  static final CallSessionRepository _instance = CallSessionRepository._internal();
+  static final CallSessionRepository _instance =
+      CallSessionRepository._internal();
   factory CallSessionRepository() => _instance;
   CallSessionRepository._internal();
 

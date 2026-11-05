@@ -53,7 +53,8 @@ class PollResultsBottomSheet extends StatelessWidget {
                 children: [
                   StandardBottomSheetHeader(
                     title: 'Poll Results',
-                    subtitle: '$totalVotes ${totalVotes == 1 ? 'vote' : 'votes'} total',
+                    subtitle:
+                        '$totalVotes ${totalVotes == 1 ? 'vote' : 'votes'} total',
                     icon: Icons.how_to_vote_rounded,
                     showDragHandle: true,
                   ),
@@ -70,7 +71,9 @@ class PollResultsBottomSheet extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: colorScheme.surfaceContainerHighest,
                             borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: colorScheme.outlineVariant),
+                            border: Border.all(
+                              color: colorScheme.outlineVariant,
+                            ),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -108,7 +111,9 @@ class PollResultsBottomSheet extends StatelessWidget {
                         // Options Breakdown
                         ...options.map((opt) {
                           final text = opt['text']?.toString() ?? '';
-                          final voters = List<String>.from(opt['voter_ids'] ?? []);
+                          final voters = List<String>.from(
+                            opt['voter_ids'] ?? [],
+                          );
                           final votes = opt['votes'] ?? voters.length;
                           final pct = totalVotes > 0
                               ? ((votes / totalVotes) * 100).toInt()
@@ -121,7 +126,9 @@ class PollResultsBottomSheet extends StatelessWidget {
                               decoration: BoxDecoration(
                                 color: colorScheme.surfaceContainerLow,
                                 borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: colorScheme.outlineVariant),
+                                border: Border.all(
+                                  color: colorScheme.outlineVariant,
+                                ),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -131,9 +138,10 @@ class PollResultsBottomSheet extends StatelessWidget {
                                       Expanded(
                                         child: Text(
                                           text,
-                                          style: theme.textTheme.titleSmall?.copyWith(
-                                            fontWeight: FontWeight.w600,
-                                          ),
+                                          style: theme.textTheme.titleSmall
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w600,
+                                              ),
                                         ),
                                       ),
                                       Container(
@@ -143,7 +151,9 @@ class PollResultsBottomSheet extends StatelessWidget {
                                         ),
                                         decoration: BoxDecoration(
                                           color: colorScheme.primaryContainer,
-                                          borderRadius: BorderRadius.circular(8),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
                                         ),
                                         child: Text(
                                           '$votes ($pct%)',
@@ -160,8 +170,11 @@ class PollResultsBottomSheet extends StatelessWidget {
                                   ClipRRect(
                                     borderRadius: BorderRadius.circular(6),
                                     child: LinearProgressIndicator(
-                                      value: totalVotes > 0 ? votes / totalVotes : 0.0,
-                                      backgroundColor: colorScheme.surfaceContainerHighest,
+                                      value: totalVotes > 0
+                                          ? votes / totalVotes
+                                          : 0.0,
+                                      backgroundColor:
+                                          colorScheme.surfaceContainerHighest,
                                       valueColor: AlwaysStoppedAnimation<Color>(
                                         colorScheme.primary,
                                       ),

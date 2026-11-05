@@ -110,11 +110,7 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen>
           name: 'Digital Dawn',
           imagePath: 'assets/chat_wallpaper/default_wallpaper_4.png',
         ),
-        WallpaperOption(
-          id: 'none',
-          name: 'Minimal Solid',
-          imagePath: null,
-        ),
+        WallpaperOption(id: 'none', name: 'Minimal Solid', imagePath: null),
       ]);
     });
   }
@@ -149,8 +145,9 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen>
             : '.jpg';
         final fileName =
             'wallpaper_${widget.chatId}_${DateTime.now().millisecondsSinceEpoch}$ext';
-        final savedFile =
-            await File(file.path).copy(p.join(wallpapersDir.path, fileName));
+        final savedFile = await File(
+          file.path,
+        ).copy(p.join(wallpapersDir.path, fileName));
 
         // Upload to {userId}/{chatId}/chat-wallpaper/{hash}.ext
         String effectiveWallpaperPath = savedFile.path;
@@ -433,8 +430,9 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen>
                               Align(
                                 alignment: Alignment.centerLeft,
                                 child: Container(
-                                  constraints:
-                                      const BoxConstraints(maxWidth: 220),
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 220,
+                                  ),
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 14,
                                     vertical: 9,
@@ -449,13 +447,16 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen>
                                     ),
                                     boxShadow: [
                                       BoxShadow(
-                                        color: Colors.black.withValues(alpha: 0.2),
+                                        color: Colors.black.withValues(
+                                          alpha: 0.2,
+                                        ),
                                         blurRadius: 6,
                                       ),
                                     ],
                                   ),
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         'How does this background feel? 🌌',
@@ -483,8 +484,9 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen>
                               Align(
                                 alignment: Alignment.centerRight,
                                 child: Container(
-                                  constraints:
-                                      const BoxConstraints(maxWidth: 220),
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 220,
+                                  ),
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 14,
                                     vertical: 9,
@@ -499,7 +501,9 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen>
                                     ),
                                     boxShadow: [
                                       BoxShadow(
-                                        color: outgoingColor.withValues(alpha: 0.3),
+                                        color: outgoingColor.withValues(
+                                          alpha: 0.3,
+                                        ),
                                         blurRadius: 8,
                                       ),
                                     ],
@@ -522,9 +526,8 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen>
                                           Text(
                                             '10:31 AM',
                                             style: TextStyle(
-                                              color: outgoingTextColor.withValues(
-                                                alpha: 0.70,
-                                              ),
+                                              color: outgoingTextColor
+                                                  .withValues(alpha: 0.70),
                                               fontSize: 9.5,
                                             ),
                                           ),
@@ -532,7 +535,9 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen>
                                           Icon(
                                             Icons.done_all_rounded,
                                             size: 13,
-                                            color: outgoingTextColor == Colors.white
+                                            color:
+                                                outgoingTextColor ==
+                                                    Colors.white
                                                 ? const Color(0xFF00E5FF)
                                                 : const Color(0xFF0F766E),
                                           ),
@@ -644,24 +649,39 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen>
                     crossAxisCount: 3,
                     crossAxisSpacing: 12,
                     mainAxisSpacing: 12,
-                    childAspectRatio: context.responsive(standard: 0.72, compact: 0.65, tablet: 0.85),
+                    childAspectRatio: context.responsive(
+                      standard: 0.72,
+                      compact: 0.65,
+                      tablet: 0.85,
+                    ),
                   ),
-                  itemCount: _wallpapers.where((w) => w.imagePath != null).length,
+                  itemCount: _wallpapers
+                      .where((w) => w.imagePath != null)
+                      .length,
                   itemBuilder: (context, index) {
-                    final wallpapersWithImage =
-                        _wallpapers.where((w) => w.imagePath != null).toList();
+                    final wallpapersWithImage = _wallpapers
+                        .where((w) => w.imagePath != null)
+                        .toList();
                     final wallpaper = wallpapersWithImage[index];
                     return _buildImageTile(wallpaper, activeColor);
                   },
                 ),
 
                 const SizedBox(height: 24),
-                _buildSectionTitle('Solid Minimal Color', Icons.texture_rounded, activeColor),
+                _buildSectionTitle(
+                  'Solid Minimal Color',
+                  Icons.texture_rounded,
+                  activeColor,
+                ),
                 const SizedBox(height: 12),
                 _buildSolidColorTile(theme, activeColor),
 
                 const SizedBox(height: 24),
-                _buildSectionTitle('Application Scope', Icons.tune_rounded, activeColor),
+                _buildSectionTitle(
+                  'Application Scope',
+                  Icons.tune_rounded,
+                  activeColor,
+                ),
                 const SizedBox(height: 12),
 
                 // Scope Selector: Segmented This Chat vs All Chats
@@ -676,16 +696,23 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen>
                         },
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 200),
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 14,
+                          ),
                           decoration: BoxDecoration(
                             color: !_applyToAllChats
                                 ? activeColor.withValues(alpha: 0.16)
-                                : theme.colorScheme.surface.withValues(alpha: 0.5),
+                                : theme.colorScheme.surface.withValues(
+                                    alpha: 0.5,
+                                  ),
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
                               color: !_applyToAllChats
                                   ? activeColor
-                                  : theme.colorScheme.outlineVariant.withValues(alpha: 0.3),
+                                  : theme.colorScheme.outlineVariant.withValues(
+                                      alpha: 0.3,
+                                    ),
                               width: !_applyToAllChats ? 2 : 1,
                             ),
                           ),
@@ -697,16 +724,22 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen>
                                   Icon(
                                     Icons.chat_bubble_outline_rounded,
                                     size: 18,
-                                    color: !_applyToAllChats ? activeColor : theme.colorScheme.onSurfaceVariant,
+                                    color: !_applyToAllChats
+                                        ? activeColor
+                                        : theme.colorScheme.onSurfaceVariant,
                                   ),
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(
                                       'This Chat Only',
                                       style: TextStyle(
-                                        fontWeight: !_applyToAllChats ? FontWeight.w800 : FontWeight.w600,
+                                        fontWeight: !_applyToAllChats
+                                            ? FontWeight.w800
+                                            : FontWeight.w600,
                                         fontSize: 13,
-                                        color: !_applyToAllChats ? activeColor : theme.colorScheme.onSurface,
+                                        color: !_applyToAllChats
+                                            ? activeColor
+                                            : theme.colorScheme.onSurface,
                                       ),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
@@ -719,7 +752,8 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen>
                                 'Independent to this chat',
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+                                  color: theme.colorScheme.onSurfaceVariant
+                                      .withValues(alpha: 0.8),
                                 ),
                               ),
                             ],
@@ -737,16 +771,23 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen>
                         },
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 200),
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 14,
+                          ),
                           decoration: BoxDecoration(
                             color: _applyToAllChats
                                 ? activeColor.withValues(alpha: 0.16)
-                                : theme.colorScheme.surface.withValues(alpha: 0.5),
+                                : theme.colorScheme.surface.withValues(
+                                    alpha: 0.5,
+                                  ),
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
                               color: _applyToAllChats
                                   ? activeColor
-                                  : theme.colorScheme.outlineVariant.withValues(alpha: 0.3),
+                                  : theme.colorScheme.outlineVariant.withValues(
+                                      alpha: 0.3,
+                                    ),
                               width: _applyToAllChats ? 2 : 1,
                             ),
                           ),
@@ -758,16 +799,22 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen>
                                   Icon(
                                     Icons.public_rounded,
                                     size: 18,
-                                    color: _applyToAllChats ? activeColor : theme.colorScheme.onSurfaceVariant,
+                                    color: _applyToAllChats
+                                        ? activeColor
+                                        : theme.colorScheme.onSurfaceVariant,
                                   ),
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(
                                       'All Chats',
                                       style: TextStyle(
-                                        fontWeight: _applyToAllChats ? FontWeight.w800 : FontWeight.w600,
+                                        fontWeight: _applyToAllChats
+                                            ? FontWeight.w800
+                                            : FontWeight.w600,
                                         fontSize: 13,
-                                        color: _applyToAllChats ? activeColor : theme.colorScheme.onSurface,
+                                        color: _applyToAllChats
+                                            ? activeColor
+                                            : theme.colorScheme.onSurface,
                                       ),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
@@ -780,7 +827,8 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen>
                                 'Global default for all',
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+                                  color: theme.colorScheme.onSurfaceVariant
+                                      .withValues(alpha: 0.8),
                                 ),
                               ),
                             ],
@@ -806,7 +854,9 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen>
                     shadowColor: activeColor.withValues(alpha: 0.45),
                   ),
                   child: Text(
-                    _applyToAllChats ? 'Apply to All Chats' : 'Apply to This Chat',
+                    _applyToAllChats
+                        ? 'Apply to All Chats'
+                        : 'Apply to This Chat',
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
@@ -879,7 +929,11 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen>
                 color: theme.scaffoldBackgroundColor,
                 border: Border.all(color: theme.dividerColor),
               ),
-              child: const Icon(Icons.block_rounded, size: 20, color: Colors.grey),
+              child: const Icon(
+                Icons.block_rounded,
+                size: 20,
+                color: Colors.grey,
+              ),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -889,8 +943,9 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen>
                   Text(
                     'No Background (Solid Color)',
                     style: TextStyle(
-                      fontWeight:
-                          isSelected ? FontWeight.w800 : FontWeight.w600,
+                      fontWeight: isSelected
+                          ? FontWeight.w800
+                          : FontWeight.w600,
                       fontSize: 14.5,
                       color: isSelected
                           ? activeColor
@@ -948,8 +1003,10 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen>
                 top: 6,
                 left: 6,
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: 0.6),
                     borderRadius: BorderRadius.circular(8),

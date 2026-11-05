@@ -36,10 +36,12 @@ class CallMessageBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final meta = message.metadata;
     final bool isVideo = meta['is_video'] == true || meta['is_video'] == 1;
-    final String status = meta['call_status']?.toString() ??
+    final String status =
+        meta['call_status']?.toString() ??
         meta['status']?.toString() ??
         'ended';
-    final int durationSeconds = (meta['duration_seconds'] as num?)?.toInt() ?? 0;
+    final int durationSeconds =
+        (meta['duration_seconds'] as num?)?.toInt() ?? 0;
 
     final isMissed = status == 'missed';
     final isRejected = status == 'rejected';
@@ -49,16 +51,16 @@ class CallMessageBubble extends StatelessWidget {
     final Color accentColor = isMissed
         ? const Color(0xFFFF5252)
         : (isRejected
-            ? const Color(0xFFFF9100)
-            : (isVideo ? const Color(0xFF00E5FF) : const Color(0xFF00E676)));
+              ? const Color(0xFFFF9100)
+              : (isVideo ? const Color(0xFF00E5FF) : const Color(0xFF00E676)));
 
     final String title = isVideo
         ? (isMissed
-            ? 'Missed Video Call'
-            : (isRejected ? 'Declined Video Call' : 'Video Call'))
+              ? 'Missed Video Call'
+              : (isRejected ? 'Declined Video Call' : 'Video Call'))
         : (isMissed
-            ? 'Missed Voice Call'
-            : (isRejected ? 'Declined Voice Call' : 'Voice Call'));
+              ? 'Missed Voice Call'
+              : (isRejected ? 'Declined Voice Call' : 'Voice Call'));
 
     final String subtitle;
     if (isConnected && durationSeconds > 0) {
@@ -75,13 +77,17 @@ class CallMessageBubble extends StatelessWidget {
 
     final IconData callIcon = isVideo
         ? (isMissed
-            ? Icons.missed_video_call_rounded
-            : (isRejected ? Icons.videocam_off_rounded : Icons.videocam_rounded))
+              ? Icons.missed_video_call_rounded
+              : (isRejected
+                    ? Icons.videocam_off_rounded
+                    : Icons.videocam_rounded))
         : (isMissed
-            ? Icons.call_missed_rounded
-            : (isRejected
-                ? Icons.phone_disabled_rounded
-                : (isMe ? Icons.call_made_rounded : Icons.call_received_rounded)));
+              ? Icons.call_missed_rounded
+              : (isRejected
+                    ? Icons.phone_disabled_rounded
+                    : (isMe
+                          ? Icons.call_made_rounded
+                          : Icons.call_received_rounded)));
 
     return MessageBubbleBase(
       message: message,
@@ -113,11 +119,7 @@ class CallMessageBubble extends StatelessWidget {
                     width: 1.5,
                   ),
                 ),
-                child: Icon(
-                  callIcon,
-                  color: accentColor,
-                  size: 22,
-                ),
+                child: Icon(callIcon, color: accentColor, size: 22),
               ),
               const SizedBox(width: 12),
 
@@ -132,7 +134,9 @@ class CallMessageBubble extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
-                        color: isMissed ? Colors.redAccent.shade100 : Colors.white,
+                        color: isMissed
+                            ? Colors.redAccent.shade100
+                            : Colors.white,
                         letterSpacing: 0.2,
                       ),
                       maxLines: 1,
@@ -157,7 +161,9 @@ class CallMessageBubble extends StatelessWidget {
                               fontSize: 12,
                               fontWeight: FontWeight.w500,
                               color: isMissed
-                                  ? Colors.redAccent.shade100.withValues(alpha: 0.8)
+                                  ? Colors.redAccent.shade100.withValues(
+                                      alpha: 0.8,
+                                    )
                                   : Colors.white.withValues(alpha: 0.7),
                             ),
                             maxLines: 1,
@@ -179,7 +185,10 @@ class CallMessageBubble extends StatelessWidget {
                   onTap: () => onCallBack?.call(isVideo),
                   borderRadius: BorderRadius.circular(20),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: accentColor.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(20),
@@ -217,4 +226,3 @@ class CallMessageBubble extends StatelessWidget {
     );
   }
 }
-

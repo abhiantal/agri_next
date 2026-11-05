@@ -104,11 +104,7 @@ class ChatMessageRepository {
     try {
       _activeChannel?.sendBroadcastMessage(
         event: 'typing',
-        payload: {
-          'user_id': uid,
-          'chat_id': chatId,
-          'is_typing': isTyping,
-        },
+        payload: {'user_id': uid, 'chat_id': chatId, 'is_typing': isTyping},
       );
     } catch (e) {
       logW('Error sending typing event: $e');
@@ -319,16 +315,25 @@ class ChatMessageRepository {
                   m['sender_id'],
                   m['type'] ?? 'text',
                   m['text_content'],
-                  m['metadata'] is Map ? jsonEncode(m['metadata']) : m['metadata'],
+                  m['metadata'] is Map
+                      ? jsonEncode(m['metadata'])
+                      : m['metadata'],
                   m['reply_to_id'],
                   m['forwarded_from_message_id'],
                   m['forward_count'] ?? 0,
                   m['shared_content_type'],
                   m['shared_content_id'],
                   m['system_event_type'],
-                  m['system_event_data'] is Map ? jsonEncode(m['system_event_data']) : m['system_event_data'],
-                  m['reactions'] is Map ? jsonEncode(m['reactions']) : m['reactions'],
-                  m['mentioned_user_ids'] is List || m['mentioned_user_ids'] is Map ? jsonEncode(m['mentioned_user_ids']) : m['mentioned_user_ids'],
+                  m['system_event_data'] is Map
+                      ? jsonEncode(m['system_event_data'])
+                      : m['system_event_data'],
+                  m['reactions'] is Map
+                      ? jsonEncode(m['reactions'])
+                      : m['reactions'],
+                  m['mentioned_user_ids'] is List ||
+                          m['mentioned_user_ids'] is Map
+                      ? jsonEncode(m['mentioned_user_ids'])
+                      : m['mentioned_user_ids'],
                   m['is_edited'] == true ? 1 : 0,
                   m['is_deleted'] == true ? 1 : 0,
                   m['is_pinned'] == true ? 1 : 0,
@@ -452,10 +457,12 @@ class ChatMessageRepository {
                 final meta = map['metadata'] is Map
                     ? Map<String, dynamic>.from(map['metadata'])
                     : (map['metadata'] is String && map['metadata'].isNotEmpty
-                        ? (jsonDecode(map['metadata']) is Map
-                            ? Map<String, dynamic>.from(jsonDecode(map['metadata']))
-                            : <String, dynamic>{})
-                        : <String, dynamic>{});
+                          ? (jsonDecode(map['metadata']) is Map
+                                ? Map<String, dynamic>.from(
+                                    jsonDecode(map['metadata']),
+                                  )
+                                : <String, dynamic>{})
+                          : <String, dynamic>{});
                 meta['chat_name'] = row['chat_name'];
                 meta['chat_avatar'] = row['chat_avatar'];
                 meta['chat_type'] = row['chat_type'];
@@ -492,7 +499,9 @@ class ChatMessageRepository {
         params: {'p_chat_id': chatId, 'p_user_id': userId},
       );
     } catch (e) {
-      logW('Remote mark_chat_as_read RPC error, falling back to direct update: $e');
+      logW(
+        'Remote mark_chat_as_read RPC error, falling back to direct update: $e',
+      );
       try {
         await (await _supaClient)
             .from('chat_members')
@@ -579,11 +588,7 @@ class ChatMessageRepository {
     try {
       await (await _supaClient)
           .from('chat_messages')
-          .update({
-            'is_deleted': true,
-            'text_content': null,
-            'updated_at': now,
-          })
+          .update({'is_deleted': true, 'text_content': null, 'updated_at': now})
           .eq('id', messageId);
     } catch (e) {
       logE('Backend message deletion for everyone error', error: e);
@@ -592,10 +597,9 @@ class ChatMessageRepository {
 
   Future<void> deleteMessageForMe(String messageId) async {
     try {
-      await _powerSync.db.execute(
-        'DELETE FROM chat_messages WHERE id = ?',
-        [messageId],
-      );
+      await _powerSync.db.execute('DELETE FROM chat_messages WHERE id = ?', [
+        messageId,
+      ]);
     } catch (e) {
       logE('Local message deletion for me error', error: e);
     }
@@ -703,10 +707,7 @@ class ChatMessageRepository {
       try {
         await (await _supaClient)
             .from('chat_messages')
-            .update({
-              'metadata': metadata,
-              'updated_at': now,
-            })
+            .update({'metadata': metadata, 'updated_at': now})
             .eq('id', messageId);
       } catch (e) {
         logE('Error starring message remote', error: e);
@@ -940,10 +941,10 @@ class ChatMessageRepository {
             'shared_content_type': type,
             'shared_content_id': contentId,
           });
-          await Supabase.instance.client.from('chats').update({
-            'last_message_at': now,
-            'updated_at': now,
-          }).eq('id', chatId);
+          await Supabase.instance.client
+              .from('chats')
+              .update({'last_message_at': now, 'updated_at': now})
+              .eq('id', chatId);
         } catch (e) {
           logW('Direct Supabase insert warning: $e');
         }
@@ -1171,10 +1172,7 @@ class ChatMessageRepository {
         final client = await _supaClient;
         await client
             .from('chat_messages')
-            .update({
-              'reactions': optimisticReactions,
-              'updated_at': now,
-            })
+            .update({'reactions': optimisticReactions, 'updated_at': now})
             .eq('id', messageId);
       } catch (directErr) {
         logD('PowerSync will background-sync local reaction: $directErr');
@@ -1306,4 +1304,3 @@ class ChatMessageRepository {
     return 0;
   }
 }
-

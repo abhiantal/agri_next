@@ -36,7 +36,9 @@ class IncomingCallOverlay extends StatelessWidget {
                 color: const Color(0xFF131B2B).withValues(alpha: 0.92),
                 borderRadius: BorderRadius.circular(24),
                 border: Border.all(
-                  color: isVideo ? Colors.cyanAccent.withValues(alpha: 0.5) : Colors.greenAccent.withValues(alpha: 0.5),
+                  color: isVideo
+                      ? Colors.cyanAccent.withValues(alpha: 0.5)
+                      : Colors.greenAccent.withValues(alpha: 0.5),
                   width: 1.5,
                 ),
                 boxShadow: [
@@ -77,14 +79,20 @@ class IncomingCallOverlay extends StatelessWidget {
                         Row(
                           children: [
                             Icon(
-                              isVideo ? Icons.videocam_rounded : Icons.call_rounded,
+                              isVideo
+                                  ? Icons.videocam_rounded
+                                  : Icons.call_rounded,
                               size: 14,
-                              color: isVideo ? Colors.cyanAccent : Colors.greenAccent,
+                              color: isVideo
+                                  ? Colors.cyanAccent
+                                  : Colors.greenAccent,
                             ),
                             const SizedBox(width: 6),
                             Flexible(
                               child: Text(
-                                isVideo ? 'Incoming Video Call' : 'Incoming Voice Call',
+                                isVideo
+                                    ? 'Incoming Video Call'
+                                    : 'Incoming Voice Call',
                                 style: TextStyle(
                                   color: Colors.white.withValues(alpha: 0.7),
                                   fontSize: 13,
@@ -114,7 +122,11 @@ class IncomingCallOverlay extends StatelessWidget {
                           shape: BoxShape.circle,
                           color: Colors.redAccent,
                         ),
-                        child: const Icon(Icons.call_end_rounded, color: Colors.white, size: 22),
+                        child: const Icon(
+                          Icons.call_end_rounded,
+                          color: Colors.white,
+                          size: 22,
+                        ),
                       ),
                     ),
                   ),

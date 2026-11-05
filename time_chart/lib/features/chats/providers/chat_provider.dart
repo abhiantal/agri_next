@@ -21,6 +21,7 @@ class ChatProvider extends ChangeNotifier {
   final ChatMemberRepository _memberRepo;
   final ChatAttachmentRepository _attachmentRepo;
 
+  bool _isDisposed = false;
   List<ChatModel> _chats = [];
   List<ChatModel> _archivedChats = [];
   List<ChatSearchResult> _universalResults = [];
@@ -54,13 +55,16 @@ class ChatProvider extends ChangeNotifier {
   }
 
   void _initConnectivity() {
-    Connectivity().checkConnectivity().then((results) {
-      final online = results.any((r) => r != ConnectivityResult.none);
-      if (_isConnected != online) {
-        _isConnected = online;
-        notifyListeners();
-      }
-    }).catchError((_) {});
+    Connectivity()
+        .checkConnectivity()
+        .then((results) {
+          final online = results.any((r) => r != ConnectivityResult.none);
+          if (_isConnected != online) {
+            _isConnected = online;
+            notifyListeners();
+          }
+        })
+        .catchError((_) {});
 
     _connectivitySub = Connectivity().onConnectivityChanged.listen((results) {
       final online = results.any((r) => r != ConnectivityResult.none);
@@ -81,9 +85,11 @@ class ChatProvider extends ChangeNotifier {
     final uid = _currentUserId;
     if (uid == null) return 0;
     return _chats
-        .where((c) =>
-            c.type == ChatType.community &&
-            (c.createdBy == uid || c.metadata['creator_id'] == uid))
+        .where(
+          (c) =>
+              c.type == ChatType.community &&
+              (c.createdBy == uid || c.metadata['creator_id'] == uid),
+        )
         .length;
   }
 
@@ -92,9 +98,13 @@ class ChatProvider extends ChangeNotifier {
     final uid = _currentUserId;
     if (uid == null) return 0;
     return _chats
-        .where((c) =>
-            c.type == ChatType.group &&
-            (c.createdBy == uid || c.metadata['creator_id'] == uid || c.amIOwner))
+        .where(
+          (c) =>
+              c.type == ChatType.group &&
+              (c.createdBy == uid ||
+                  c.metadata['creator_id'] == uid ||
+                  c.amIOwner),
+        )
         .length;
   }
 
@@ -315,11 +325,7 @@ class ChatProvider extends ChangeNotifier {
     String action, {
     String? adminId,
   }) async {
-    await _chatRepo.resolveCommunityReport(
-      reportId,
-      action,
-      adminId: adminId,
-    );
+    await _chatRepo.resolveCommunityReport(reportId, action, adminId: adminId);
     notifyListeners();
   }
 
@@ -327,10 +333,7 @@ class ChatProvider extends ChangeNotifier {
     String reportId, {
     String? adminId,
   }) async {
-    await _chatRepo.dismissCommunityReport(
-      reportId,
-      adminId: adminId,
-    );
+    await _chatRepo.dismissCommunityReport(reportId, adminId: adminId);
     notifyListeners();
   }
 
@@ -358,14 +361,21 @@ class ChatProvider extends ChangeNotifier {
     bool changed = false;
     final idx = _chats.indexWhere((c) => c.id == chatId);
     if (idx != -1 && _chats[idx].unreadCount > 0) {
-      _totalUnreadCount = (_totalUnreadCount - _chats[idx].unreadCount).clamp(0, 999999);
+      _totalUnreadCount = (_totalUnreadCount - _chats[idx].unreadCount).clamp(
+        0,
+        999999,
+      );
       _chats[idx] = _chats[idx].copyWith(unreadCount: 0, unreadMentions: 0);
       changed = true;
     }
     final aIdx = _archivedChats.indexWhere((c) => c.id == chatId);
     if (aIdx != -1 && _archivedChats[aIdx].unreadCount > 0) {
-      _totalUnreadCount = (_totalUnreadCount - _archivedChats[aIdx].unreadCount).clamp(0, 999999);
-      _archivedChats[aIdx] = _archivedChats[aIdx].copyWith(unreadCount: 0, unreadMentions: 0);
+      _totalUnreadCount = (_totalUnreadCount - _archivedChats[aIdx].unreadCount)
+          .clamp(0, 999999);
+      _archivedChats[aIdx] = _archivedChats[aIdx].copyWith(
+        unreadCount: 0,
+        unreadMentions: 0,
+      );
       changed = true;
     }
     if (changed) {
@@ -598,7 +608,8 @@ class ChatProvider extends ChangeNotifier {
             messageRows = await db.getAll(sql, params);
           } catch (_) {
             // Fallback query if user_profiles join is unavailable in current context
-            String fallbackSql = 'SELECT * FROM chat_messages WHERE text_content LIKE ?';
+            String fallbackSql =
+                'SELECT * FROM chat_messages WHERE text_content LIKE ?';
             List<dynamic> fallbackParams = ['%$query%'];
             if (_activeSearchChatId != null) {
               fallbackSql += ' AND chat_id = ?';
@@ -611,24 +622,34 @@ class ChatProvider extends ChangeNotifier {
           for (final row in messageRows) {
             try {
               final msg = ChatMessageModel.fromJson(row, currentUserId: myId);
-              
+
               String title = 'User';
               if (myId != null && msg.senderId == myId) {
                 title = 'You';
-              } else if (msg.senderName != null && msg.senderName!.trim().isNotEmpty) {
+              } else if (msg.senderName != null &&
+                  msg.senderName!.trim().isNotEmpty) {
                 title = msg.senderName!.trim();
               } else if (_activeSearchChatId != null) {
-                final chat = _chats.where((c) => c.id == _activeSearchChatId).firstOrNull;
-                if (chat != null && (chat.type == ChatType.oneOnOne || chat.isOneOnOne)) {
+                final chat = _chats
+                    .where((c) => c.id == _activeSearchChatId)
+                    .firstOrNull;
+                if (chat != null &&
+                    (chat.type == ChatType.oneOnOne || chat.isOneOnOne)) {
                   title = chat.displayName;
-                } else if (chat != null && chat.name != null && chat.name!.isNotEmpty) {
+                } else if (chat != null &&
+                    chat.name != null &&
+                    chat.name!.isNotEmpty) {
                   title = chat.name!;
                 }
               }
 
-              final avatarUrl = msg.senderAvatar ??
+              final avatarUrl =
+                  msg.senderAvatar ??
                   (_activeSearchChatId != null
-                      ? _chats.where((c) => c.id == _activeSearchChatId).firstOrNull?.displayAvatar
+                      ? _chats
+                            .where((c) => c.id == _activeSearchChatId)
+                            .firstOrNull
+                            ?.displayAvatar
                       : null);
 
               results.add(
@@ -723,7 +744,9 @@ class ChatProvider extends ChangeNotifier {
     return [...images, ...videos];
   }
 
-  Future<List<ChatMessageAttachmentModel>> getAllDocuments([String? chatId]) async {
+  Future<List<ChatMessageAttachmentModel>> getAllDocuments([
+    String? chatId,
+  ]) async {
     final targetChatId = chatId ?? _activeSearchChatId;
     if (targetChatId == null) return [];
     final docs = await _attachmentRepo.getChatDocuments(targetChatId);
@@ -731,7 +754,9 @@ class ChatProvider extends ChangeNotifier {
     return [...docs, ...voice];
   }
 
-  Future<List<ChatMessageAttachmentModel>> getAllVoiceNotes([String? chatId]) async {
+  Future<List<ChatMessageAttachmentModel>> getAllVoiceNotes([
+    String? chatId,
+  ]) async {
     final targetChatId = chatId ?? _activeSearchChatId;
     if (targetChatId == null) return [];
     return await _attachmentRepo.getChatVoiceNotes(targetChatId);
@@ -778,7 +803,9 @@ class ChatProvider extends ChangeNotifier {
               url: urlStr,
               messageId: row['id'] as String,
               chatId: row['chat_id'] as String,
-              timestamp: DateTime.tryParse(row['created_at']?.toString() ?? '') ?? DateTime.now(),
+              timestamp:
+                  DateTime.tryParse(row['created_at']?.toString() ?? '') ??
+                  DateTime.now(),
             ),
           );
         }
@@ -789,7 +816,8 @@ class ChatProvider extends ChangeNotifier {
 
   static bool _isInternalOrStorageUrl(String url) {
     final lower = url.toLowerCase();
-    final supabaseHost = Uri.tryParse(EnvConfig.supabaseUrl)?.host.toLowerCase() ?? '';
+    final supabaseHost =
+        Uri.tryParse(EnvConfig.supabaseUrl)?.host.toLowerCase() ?? '';
     return (supabaseHost.isNotEmpty && lower.contains(supabaseHost)) ||
         lower.contains('.supabase.co') ||
         lower.contains('.supabase.in') ||
@@ -917,7 +945,14 @@ class ChatProvider extends ChangeNotifier {
   }
 
   @override
+  void notifyListeners() {
+    if (_isDisposed) return;
+    super.notifyListeners();
+  }
+
+  @override
   void dispose() {
+    _isDisposed = true;
     _chatListSub?.cancel();
     _unreadSub?.cancel();
     _typingSub?.cancel();

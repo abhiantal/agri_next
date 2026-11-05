@@ -170,7 +170,10 @@ typedef ChatSharedItemBubble = ChatSharedBubble;
 class _ChatSharedBubbleState extends State<ChatSharedBubble> {
   Future<dynamic>? _dataFuture;
 
-  static MediaBucket _resolveBucketForMedia(String path, SharedContentType? type) {
+  static MediaBucket _resolveBucketForMedia(
+    String path,
+    SharedContentType? type,
+  ) {
     final lower = path.toLowerCase();
     if (lower.contains('weekly-task-media')) return MediaBucket.weeklyTaskMedia;
     if (lower.contains('daily-task-media')) return MediaBucket.dailyTaskMedia;
@@ -213,19 +216,29 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
     try {
       switch (type) {
         case SharedContentType.dayTask:
-          _dataFuture = DayTaskRepository().getTaskById(id).catchError((_) => null);
+          _dataFuture = DayTaskRepository()
+              .getTaskById(id)
+              .catchError((_) => null);
           break;
         case SharedContentType.weeklyTask:
-          _dataFuture = WeekTaskRepository().getTaskById(id).catchError((_) => null);
+          _dataFuture = WeekTaskRepository()
+              .getTaskById(id)
+              .catchError((_) => null);
           break;
         case SharedContentType.longGoal:
-          _dataFuture = LongGoalsRepository().getGoalById(id: id).catchError((_) => null);
+          _dataFuture = LongGoalsRepository()
+              .getGoalById(id: id)
+              .catchError((_) => null);
           break;
         case SharedContentType.bucketModel:
-          _dataFuture = BucketRepository().getBucket(id).catchError((_) => null);
+          _dataFuture = BucketRepository()
+              .getBucket(id)
+              .catchError((_) => null);
           break;
         case SharedContentType.diaryEntry:
-          _dataFuture = DiaryRepository().getEntryById(id).catchError((_) => null);
+          _dataFuture = DiaryRepository()
+              .getEntryById(id)
+              .catchError((_) => null);
           break;
         default:
           _dataFuture = null;
@@ -349,34 +362,50 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
     final chatId = widget.message.chatId;
     final outgoingColor = uiProvider.getOutgoingColor(isDark, chatId: chatId);
     final incomingColor = uiProvider.getIncomingColor(isDark, chatId: chatId);
-    final outgoingTextColor = uiProvider.getOutgoingTextColor(isDark, chatId: chatId);
-    final incomingTextColor = uiProvider.getIncomingTextColor(isDark, chatId: chatId);
+    final outgoingTextColor = uiProvider.getOutgoingTextColor(
+      isDark,
+      chatId: chatId,
+    );
+    final incomingTextColor = uiProvider.getIncomingTextColor(
+      isDark,
+      chatId: chatId,
+    );
     final metaColor = widget.isMe
         ? uiProvider.getOutgoingMetaColor(isDark, chatId: chatId)
         : uiProvider.getIncomingMetaColor(isDark, chatId: chatId);
     final themeData = uiProvider.getThemeData(chatId: chatId);
-    final themeAccent = (themeData['accentColor'] as Color?) ??
-        (isDark ? themeData['color'] as Color : themeData['lightColor'] as Color);
+    final themeAccent =
+        (themeData['accentColor'] as Color?) ??
+        (isDark
+            ? themeData['color'] as Color
+            : themeData['lightColor'] as Color);
 
     final accentColor = item.accentColor;
     final baseBg = widget.isMe ? outgoingColor : incomingColor;
     final bgGradient = LinearGradient(
       colors: [
         baseBg.withValues(alpha: isDark ? 0.88 : 0.93),
-        (Color.lerp(baseBg, isDark ? Colors.black : Colors.white, widget.isMe ? 0.12 : 0.08) ?? baseBg)
+        (Color.lerp(
+                  baseBg,
+                  isDark ? Colors.black : Colors.white,
+                  widget.isMe ? 0.12 : 0.08,
+                ) ??
+                baseBg)
             .withValues(alpha: isDark ? 0.80 : 0.88),
       ],
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
     );
 
-    final primaryTextColor = widget.isMe ? outgoingTextColor : incomingTextColor;
+    final primaryTextColor = widget.isMe
+        ? outgoingTextColor
+        : incomingTextColor;
     final secondaryTextColor = primaryTextColor.withValues(alpha: 0.75);
     final cardBorderColor = widget.isMe
         ? primaryTextColor.withValues(alpha: 0.16)
         : (isDark
-            ? accentColor.withValues(alpha: 0.28)
-            : accentColor.withValues(alpha: 0.2));
+              ? accentColor.withValues(alpha: 0.28)
+              : accentColor.withValues(alpha: 0.2));
 
     return MessageBubbleBase(
       message: widget.message,
@@ -398,10 +427,7 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
         decoration: BoxDecoration(
           gradient: bgGradient,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: cardBorderColor,
-            width: 1.2,
-          ),
+          border: Border.all(color: cardBorderColor, width: 1.2),
           boxShadow: [
             BoxShadow(
               color: accentColor.withValues(alpha: isDark ? 0.12 : 0.08),
@@ -416,395 +442,391 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-                  // ── SENDER NAME (Inside Card for Groups/Communities) ──
-                  if (widget.showName &&
-                      widget.senderName != null &&
-                      !widget.isMe)
-                    GestureDetector(
-                      onTap: () {
-                        if (widget.message.senderId.isNotEmpty) {
-                          HapticFeedback.lightImpact();
-                          context.pushNamed(
-                            'otherUserProfileScreen',
-                            pathParameters: {'userId': widget.message.senderId},
-                          );
-                        }
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+              // ── SENDER NAME (Inside Card for Groups/Communities) ──
+              if (widget.showName && widget.senderName != null && !widget.isMe)
+                GestureDetector(
+                  onTap: () {
+                    if (widget.message.senderId.isNotEmpty) {
+                      HapticFeedback.lightImpact();
+                      context.pushNamed(
+                        'otherUserProfileScreen',
+                        pathParameters: {'userId': widget.message.senderId},
+                      );
+                    }
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+                    child: Text(
+                      widget.senderName!,
+                      style: TextStyle(
+                        color: _getSenderColor(widget.senderName!),
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12.5,
+                        letterSpacing: 0.2,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+
+              // Reply preview if any
+              if (widget.message.replyToId != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                  child: MessageReplyPreview(
+                    replyToId: widget.message.replyToId!,
+                    isMe: widget.isMe,
+                  ),
+                ),
+
+              // ── 1. TYPE HEADER ──
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 9,
+                ),
+                decoration: BoxDecoration(
+                  color: accentColor.withValues(alpha: 0.08),
+                  border: Border(
+                    bottom: BorderSide(
+                      color: accentColor.withValues(alpha: 0.15),
+                      width: 0.8,
+                    ),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(5),
+                      decoration: BoxDecoration(
+                        color: accentColor.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(item.icon, size: 15, color: accentColor),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        item.typeLabel.toUpperCase(),
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: widget.isMe ? Colors.white : accentColor,
+                          letterSpacing: 0.8,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (item.categoryBadge != null &&
+                        item.categoryBadge!.isNotEmpty)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.15),
+                            width: 0.8,
+                          ),
+                        ),
                         child: Text(
-                          widget.senderName!,
+                          item.categoryBadge!,
                           style: TextStyle(
-                            color: _getSenderColor(widget.senderName!),
-                            fontWeight: FontWeight.w700,
-                            fontSize: 12.5,
-                            letterSpacing: 0.2,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white.withValues(alpha: 0.9),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+
+              // ── 2. NAME / TITLE ──
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+                child: Text(
+                  item.name,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: primaryTextColor,
+                    height: 1.25,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+
+              // ── 3. DATE / TIMELINE ──
+              if (item.dateFormatted != null && item.dateFormatted!.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.calendar_today_rounded,
+                        size: 13,
+                        color: secondaryTextColor,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          item.dateFormatted!,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: secondaryTextColor,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                    ),
+                    ],
+                  ),
+                ),
 
-                  // Reply preview if any
-                  if (widget.message.replyToId != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-                      child: MessageReplyPreview(
-                        replyToId: widget.message.replyToId!,
-                        isMe: widget.isMe,
-                      ),
-                    ),
-
-                  // ── 1. TYPE HEADER ──
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 9,
-                    ),
-                    decoration: BoxDecoration(
-                      color: accentColor.withValues(alpha: 0.08),
-                      border: Border(
-                        bottom: BorderSide(
-                          color: accentColor.withValues(alpha: 0.15),
-                          width: 0.8,
+              // ── 4. OPTIONAL METADATA CHIPS ──
+              if (item.metadataChips.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 4),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: item.metadataChips.map((chip) {
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 3,
                         ),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(5),
-                          decoration: BoxDecoration(
-                            color: accentColor.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Icon(
-                            item.icon,
-                            size: 15,
-                            color: accentColor,
+                        decoration: BoxDecoration(
+                          color: chip.color.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: chip.color.withValues(alpha: 0.35),
+                            width: 0.8,
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            item.typeLabel.toUpperCase(),
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              color: widget.isMe ? Colors.white : accentColor,
-                              letterSpacing: 0.8,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (item.categoryBadge != null &&
-                            item.categoryBadge!.isNotEmpty)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.08),
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.15),
-                                width: 0.8,
-                              ),
-                            ),
-                            child: Text(
-                              item.categoryBadge!,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (chip.icon != null) ...[
+                              Icon(chip.icon, size: 11, color: chip.color),
+                              const SizedBox(width: 4),
+                            ],
+                            Text(
+                              chip.label,
                               style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.white.withValues(alpha: 0.9),
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: chip.color,
                               ),
                             ),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+
+              // ── 5. OPTIONAL DESCRIPTION / NOTES ──
+              if (item.description != null && item.description!.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+                  child: Text(
+                    item.description!,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.35,
+                      color: secondaryTextColor,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+
+              // ── MEDIA BANNER ──
+              if (item.mediaUrl != null && item.mediaUrl!.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: AspectRatio(
+                      aspectRatio: 16 / 9,
+                      child: EnhancedMediaDisplay(
+                        mediaFiles: convertUrlsToEnhancedMedia([
+                          item.mediaUrl!,
+                        ]),
+                        config: MediaDisplayConfig(
+                          layoutMode: MediaLayoutMode.single,
+                          borderRadius: 10,
+                          allowDelete: false,
+                          allowFullScreen: true,
+                          showFileName: false,
+                          showFileSize: false,
+                          showDate: false,
+                          imageFit: BoxFit.cover,
+                          showDetails: false,
+                          transparentBackground: true,
+                          mediaBucket: _resolveBucketForMedia(
+                            item.mediaUrl!,
+                            widget.message.sharedContentType,
                           ),
-                      ],
+                        ),
+                      ),
                     ),
                   ),
+                ),
 
-                  // ── 2. NAME / TITLE ──
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
-                    child: Text(
-                      item.name,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        color: primaryTextColor,
-                        height: 1.25,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+              // ── 6. SENDER'S CUSTOM MESSAGE (IF ANY) ──
+              if (widget.message.textContent != null &&
+                  widget.message.textContent!.trim().isNotEmpty &&
+                  widget.message.textContent!.trim().toLowerCase() !=
+                      item.name.toLowerCase() &&
+                  widget.message.textContent!.trim().toLowerCase() !=
+                      'weekly task: ${item.name.toLowerCase()}' &&
+                  widget.message.textContent!.trim().toLowerCase() !=
+                      'daily task: ${item.name.toLowerCase()}' &&
+                  widget.message.textContent!.trim().toLowerCase() !=
+                      'goal: ${item.name.toLowerCase()}' &&
+                  widget.message.textContent!.trim().toLowerCase() !=
+                      'bucket: ${item.name.toLowerCase()}' &&
+                  widget.message.textContent!.trim().toLowerCase() !=
+                      'diary: ${item.name.toLowerCase()}' &&
+                  widget.message.textContent!.trim().toLowerCase() !=
+                      '${item.shortTypeName.toLowerCase()}: ${item.name.toLowerCase()}')
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 2, 14, 8),
+                  child: Text(
+                    widget.message.textContent!.trim(),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontStyle: FontStyle.italic,
+                      color: secondaryTextColor,
                     ),
                   ),
+                ),
 
-                  // ── 3. DATE / TIMELINE ──
-                  if (item.dateFormatted != null &&
-                      item.dateFormatted!.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.calendar_today_rounded,
-                            size: 13,
-                            color: secondaryTextColor,
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              item.dateFormatted!,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                color: secondaryTextColor,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
+              // ── 7. LINK / ACTION FOOTER ──
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 9,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.04),
+                  border: Border(
+                    top: BorderSide(
+                      color: Colors.white.withValues(alpha: 0.08),
+                      width: 0.8,
                     ),
-
-                  // ── 4. OPTIONAL METADATA CHIPS ──
-                  if (item.metadataChips.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 6, 14, 4),
-                      child: Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        children: item.metadataChips.map((chip) {
-                          return Container(
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: () => _handleItemNavigation(context, item),
+                          borderRadius: BorderRadius.circular(6),
+                          child: Padding(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: chip.color.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(
-                                color: chip.color.withValues(alpha: 0.35),
-                                width: 0.8,
-                              ),
+                              horizontal: 4,
+                              vertical: 2,
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                if (chip.icon != null) ...[
-                                  Icon(
-                                    chip.icon,
-                                    size: 11,
-                                    color: chip.color,
+                                Flexible(
+                                  child: Text(
+                                    'View ${item.shortTypeName}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: themeAccent,
+                                      decoration: TextDecoration.underline,
+                                      decorationColor: themeAccent.withValues(
+                                        alpha: 0.6,
+                                      ),
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
-                                  const SizedBox(width: 4),
-                                ],
-                                Text(
-                                  chip.label,
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: chip.color,
-                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Icon(
+                                  Icons.arrow_forward_rounded,
+                                  size: 13,
+                                  color: themeAccent,
                                 ),
                               ],
                             ),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-
-                  // ── 5. OPTIONAL DESCRIPTION / NOTES ──
-                  if (item.description != null &&
-                      item.description!.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
-                      child: Text(
-                        item.description!,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          height: 1.35,
-                          color: secondaryTextColor,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-
-                  // ── MEDIA BANNER ──
-                  if (item.mediaUrl != null && item.mediaUrl!.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: AspectRatio(
-                          aspectRatio: 16 / 9,
-                          child: EnhancedMediaDisplay(
-                            mediaFiles: convertUrlsToEnhancedMedia([item.mediaUrl!]),
-                            config: MediaDisplayConfig(
-                              layoutMode: MediaLayoutMode.single,
-                              borderRadius: 10,
-                              allowDelete: false,
-                              allowFullScreen: true,
-                              showFileName: false,
-                              showFileSize: false,
-                              showDate: false,
-                              imageFit: BoxFit.cover,
-                              showDetails: false,
-                              transparentBackground: true,
-                              mediaBucket: _resolveBucketForMedia(
-                                item.mediaUrl!,
-                                widget.message.sharedContentType,
-                              ),
-                            ),
                           ),
                         ),
                       ),
                     ),
-
-                  // ── 6. SENDER'S CUSTOM MESSAGE (IF ANY) ──
-                  if (widget.message.textContent != null &&
-                      widget.message.textContent!.trim().isNotEmpty &&
-                      widget.message.textContent!.trim().toLowerCase() != item.name.toLowerCase() &&
-                      widget.message.textContent!.trim().toLowerCase() != 'weekly task: ${item.name.toLowerCase()}' &&
-                      widget.message.textContent!.trim().toLowerCase() != 'daily task: ${item.name.toLowerCase()}' &&
-                      widget.message.textContent!.trim().toLowerCase() != 'goal: ${item.name.toLowerCase()}' &&
-                      widget.message.textContent!.trim().toLowerCase() != 'bucket: ${item.name.toLowerCase()}' &&
-                      widget.message.textContent!.trim().toLowerCase() != 'diary: ${item.name.toLowerCase()}' &&
-                      widget.message.textContent!.trim().toLowerCase() != '${item.shortTypeName.toLowerCase()}: ${item.name.toLowerCase()}')
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 2, 14, 8),
-                      child: Text(
-                        widget.message.textContent!.trim(),
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontStyle: FontStyle.italic,
-                          color: secondaryTextColor,
-                        ),
-                      ),
-                    ),
-
-                  // ── 7. LINK / ACTION FOOTER ──
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 9,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.04),
-                      border: Border(
-                        top: BorderSide(
-                          color: Colors.white.withValues(alpha: 0.08),
-                          width: 0.8,
-                        ),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    const SizedBox(width: 8),
+                    // Embedded Timestamp & Message Status Ticks inside bubble
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Flexible(
-                          child: Material(
-                            color: Colors.transparent,
-                            child: InkWell(
-                              onTap: () => _handleItemNavigation(context, item),
-                              borderRadius: BorderRadius.circular(6),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 2,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        'View ${item.shortTypeName}',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
-                                          color: themeAccent,
-                                          decoration: TextDecoration.underline,
-                                          decorationColor: themeAccent
-                                              .withValues(alpha: 0.6),
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Icon(
-                                      Icons.arrow_forward_rounded,
-                                      size: 13,
-                                      color: themeAccent,
-                                    ),
-                                  ],
-                                ),
+                        if (widget.message.isPinned)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 4),
+                            child: Icon(
+                              Icons.push_pin_rounded,
+                              size: 11,
+                              color: Colors.amber.withValues(alpha: 0.9),
+                            ),
+                          ),
+                        if (widget.message.isEdited)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 3),
+                            child: Text(
+                              'edited',
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                fontStyle: FontStyle.italic,
+                                color: metaColor.withValues(alpha: 0.7),
                               ),
                             ),
                           ),
+                        Text(
+                          _formatTime(widget.message.sentAt),
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w500,
+                            color: metaColor,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
                         ),
-                        const SizedBox(width: 8),
-                        // Embedded Timestamp & Message Status Ticks inside bubble
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            if (widget.message.isPinned)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 4),
-                                child: Icon(
-                                  Icons.push_pin_rounded,
-                                  size: 11,
-                                  color: Colors.amber.withValues(alpha: 0.9),
-                                ),
-                              ),
-                            if (widget.message.isEdited)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 3),
-                                child: Text(
-                                  'edited',
-                                  style: TextStyle(
-                                    fontSize: 9.5,
-                                    fontStyle: FontStyle.italic,
-                                    color: metaColor.withValues(alpha: 0.7),
-                                  ),
-                                ),
-                              ),
-                            Text(
-                              _formatTime(widget.message.sentAt),
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w500,
-                                color: metaColor,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                            if (widget.isMe) ...[
-                              const SizedBox(width: 3),
-                              ticks.MessageStatusTicks(
-                                status: _mapMessageStatus(widget.message.status),
-                                size: 12,
-                                color: metaColor,
-                                readColor: themeAccent,
-                              ),
-                            ],
-                          ],
-                        ),
+                        if (widget.isMe) ...[
+                          const SizedBox(width: 3),
+                          ticks.MessageStatusTicks(
+                            status: _mapMessageStatus(widget.message.status),
+                            size: 12,
+                            color: metaColor,
+                            readColor: themeAccent,
+                          ),
+                        ],
                       ],
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
+            ],
           ),
-        );
+        ),
+      ),
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -830,10 +852,14 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
                 : 'Untitled Task',
             description: raw.aboutTask.taskDescription,
             dateFormatted: dateStr,
-            mediaUrl: raw.aboutTask.mediaUrl?.isNotEmpty == true ? raw.aboutTask.mediaUrl : null,
+            mediaUrl: raw.aboutTask.mediaUrl?.isNotEmpty == true
+                ? raw.aboutTask.mediaUrl
+                : null,
             icon: Icons.check_circle_outline_rounded,
             accentColor: const Color(0xFF00A3FF),
-            categoryBadge: raw.categoryType.isNotEmpty ? raw.categoryType : null,
+            categoryBadge: raw.categoryType.isNotEmpty
+                ? raw.categoryType
+                : null,
             metadataChips: [
               _MetadataChip(
                 label: priority,
@@ -876,17 +902,22 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
             name: name,
             description: raw.aboutTask?.taskDescription,
             dateFormatted: dateStr,
-            mediaUrl: raw.aboutTask?.mediaUrl?.isNotEmpty == true ? raw.aboutTask?.mediaUrl : null,
+            mediaUrl: raw.aboutTask?.mediaUrl?.isNotEmpty == true
+                ? raw.aboutTask?.mediaUrl
+                : null,
             icon: Icons.view_week_rounded,
             accentColor: const Color(0xFF8A2BE2),
-            categoryBadge: raw.categoryType?.isNotEmpty == true ? raw.categoryType : null,
+            categoryBadge: raw.categoryType?.isNotEmpty == true
+                ? raw.categoryType
+                : null,
             metadataChips: [
               _MetadataChip(
                 label: priority,
                 color: _getPriorityColor(priority),
                 icon: Icons.flag_rounded,
               ),
-              if (raw.indicators?.status != null && raw.indicators!.status!.isNotEmpty)
+              if (raw.indicators?.status != null &&
+                  raw.indicators!.status!.isNotEmpty)
                 _MetadataChip(
                   label: _formatStatus(raw.indicators!.status!),
                   color: _getStatusColor(raw.indicators!.status!),
@@ -906,10 +937,14 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
 
       case SharedContentType.longGoal:
         if (raw is LongGoalModel) {
-          final title = raw.title?.isNotEmpty == true ? raw.title! : 'Long Term Goal';
+          final title = raw.title?.isNotEmpty == true
+              ? raw.title!
+              : 'Long Term Goal';
           final dateStr = raw.timeline?.endDate != null
               ? 'Target: ${_formatDateStr(raw.timeline!.endDate!)}'
-              : (raw.createdAt != null ? 'Created: ${_formatDateStr(raw.createdAt!)}' : null);
+              : (raw.createdAt != null
+                    ? 'Created: ${_formatDateStr(raw.createdAt!)}'
+                    : null);
 
           return _SharedItemData(
             typeLabel: 'Long Term Goal',
@@ -917,12 +952,17 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
             name: title,
             description: raw.description?.need,
             dateFormatted: dateStr,
-            mediaUrl: raw.description?.mediaUrl?.isNotEmpty == true ? raw.description?.mediaUrl : null,
+            mediaUrl: raw.description?.mediaUrl?.isNotEmpty == true
+                ? raw.description?.mediaUrl
+                : null,
             icon: Icons.track_changes_rounded,
             accentColor: const Color(0xFFFF9F43),
-            categoryBadge: raw.categoryType?.isNotEmpty == true ? raw.categoryType : null,
+            categoryBadge: raw.categoryType?.isNotEmpty == true
+                ? raw.categoryType
+                : null,
             metadataChips: [
-              if (raw.indicators?.status != null && raw.indicators!.status!.isNotEmpty)
+              if (raw.indicators?.status != null &&
+                  raw.indicators!.status!.isNotEmpty)
                 _MetadataChip(
                   label: _formatStatus(raw.indicators!.status!),
                   color: _getStatusColor(raw.indicators!.status!),
@@ -953,10 +993,14 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
             name: raw.title.isNotEmpty ? raw.title : 'Bucket Item',
             description: raw.details.description,
             dateFormatted: dateStr,
-            mediaUrl: raw.details.mediaUrl.isNotEmpty ? raw.details.mediaUrl.first : null,
+            mediaUrl: raw.details.mediaUrl.isNotEmpty
+                ? raw.details.mediaUrl.first
+                : null,
             icon: Icons.inventory_2_rounded,
             accentColor: const Color(0xFF00B894),
-            categoryBadge: raw.categoryType?.isNotEmpty == true ? raw.categoryType : null,
+            categoryBadge: raw.categoryType?.isNotEmpty == true
+                ? raw.categoryType
+                : null,
             metadataChips: [
               _MetadataChip(
                 label: _formatStatus(raw.status),
@@ -964,7 +1008,8 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
               ),
               if (raw.checklist.isNotEmpty)
                 _MetadataChip(
-                  label: '${raw.checklist.where((c) => c.done).length}/${raw.checklist.length} checklist',
+                  label:
+                      '${raw.checklist.where((c) => c.done).length}/${raw.checklist.length} checklist',
                   color: const Color(0xFF00CEC9),
                   icon: Icons.checklist_rounded,
                 ),
@@ -983,7 +1028,9 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
 
       case SharedContentType.diaryEntry:
         if (raw is DiaryEntryModel) {
-          final title = raw.title?.isNotEmpty == true ? raw.title! : 'Diary Reflection';
+          final title = raw.title?.isNotEmpty == true
+              ? raw.title!
+              : 'Diary Reflection';
           final dateStr = _formatDate(raw.entryDate);
 
           return _SharedItemData(
@@ -1041,32 +1088,42 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
           } catch (_) {}
         }
 
-        final name = meta['title'] as String? ??
+        final name =
+            meta['title'] as String? ??
             meta['task_name'] as String? ??
             meta['name'] as String? ??
             'Daily Task';
-        final category = meta['category'] as String? ?? meta['category_type'] as String?;
+        final category =
+            meta['category'] as String? ?? meta['category_type'] as String?;
         final date = meta['date'] as String? ?? meta['task_date'] as String?;
         final priority = meta['priority'] as String?;
         final status = meta['status'] as String?;
-        final snippet = meta['snippet'] as String? ?? meta['description'] as String?;
-        final mediaUrl = meta['day_task_url'] as String? ??
+        final snippet =
+            meta['snippet'] as String? ?? meta['description'] as String?;
+        final mediaUrl =
+            meta['day_task_url'] as String? ??
             meta['media_url'] as String? ??
-            (meta['about_task'] is Map ? meta['about_task']['media_url'] as String? : null);
+            (meta['about_task'] is Map
+                ? meta['about_task']['media_url'] as String?
+                : null);
 
         final chips = <_MetadataChip>[];
         if (priority != null && priority.isNotEmpty) {
-          chips.add(_MetadataChip(
-            label: priority,
-            color: _getPriorityColor(priority),
-            icon: Icons.flag_rounded,
-          ));
+          chips.add(
+            _MetadataChip(
+              label: priority,
+              color: _getPriorityColor(priority),
+              icon: Icons.flag_rounded,
+            ),
+          );
         }
         if (status != null && status.isNotEmpty) {
-          chips.add(_MetadataChip(
-            label: _formatStatus(status),
-            color: _getStatusColor(status),
-          ));
+          chips.add(
+            _MetadataChip(
+              label: _formatStatus(status),
+              color: _getStatusColor(status),
+            ),
+          );
         }
 
         return _SharedItemData(
@@ -1081,9 +1138,13 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
           accentColor: const Color(0xFF00A3FF),
           metadataChips: chips,
           onTap: (ctx) {
-            final id = widget.message.sharedContentId ?? meta['id'] as String? ?? '';
+            final id =
+                widget.message.sharedContentId ?? meta['id'] as String? ?? '';
             if (id.isNotEmpty) {
-              ctx.pushNamed('dayTaskDetailScreen', pathParameters: {'taskId': id});
+              ctx.pushNamed(
+                'dayTaskDetailScreen',
+                pathParameters: {'taskId': id},
+              );
             }
           },
         );
@@ -1097,32 +1158,42 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
           } catch (_) {}
         }
 
-        final name = meta['title'] as String? ??
+        final name =
+            meta['title'] as String? ??
             meta['task_name'] as String? ??
             meta['name'] as String? ??
             'Weekly Task';
-        final category = meta['category'] as String? ?? meta['category_type'] as String?;
+        final category =
+            meta['category'] as String? ?? meta['category_type'] as String?;
         final date = meta['date'] as String? ?? meta['task_date'] as String?;
         final priority = meta['priority'] as String?;
         final status = meta['status'] as String?;
-        final snippet = meta['snippet'] as String? ?? meta['description'] as String?;
-        final mediaUrl = meta['weekly_task_url'] as String? ??
+        final snippet =
+            meta['snippet'] as String? ?? meta['description'] as String?;
+        final mediaUrl =
+            meta['weekly_task_url'] as String? ??
             meta['media_url'] as String? ??
-            (meta['about_task'] is Map ? meta['about_task']['media_url'] as String? : null);
+            (meta['about_task'] is Map
+                ? meta['about_task']['media_url'] as String?
+                : null);
 
         final chips = <_MetadataChip>[];
         if (priority != null && priority.isNotEmpty) {
-          chips.add(_MetadataChip(
-            label: priority,
-            color: _getPriorityColor(priority),
-            icon: Icons.flag_rounded,
-          ));
+          chips.add(
+            _MetadataChip(
+              label: priority,
+              color: _getPriorityColor(priority),
+              icon: Icons.flag_rounded,
+            ),
+          );
         }
         if (status != null && status.isNotEmpty) {
-          chips.add(_MetadataChip(
-            label: _formatStatus(status),
-            color: _getStatusColor(status),
-          ));
+          chips.add(
+            _MetadataChip(
+              label: _formatStatus(status),
+              color: _getStatusColor(status),
+            ),
+          );
         }
 
         return _SharedItemData(
@@ -1137,9 +1208,13 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
           accentColor: const Color(0xFF8A2BE2),
           metadataChips: chips,
           onTap: (ctx) {
-            final id = widget.message.sharedContentId ?? meta['id'] as String? ?? '';
+            final id =
+                widget.message.sharedContentId ?? meta['id'] as String? ?? '';
             if (id.isNotEmpty) {
-              ctx.pushNamed('weekTaskDetailScreen', pathParameters: {'taskId': id});
+              ctx.pushNamed(
+                'weekTaskDetailScreen',
+                pathParameters: {'taskId': id},
+              );
             }
           },
         );
@@ -1154,21 +1229,28 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
         }
 
         final name = meta['title'] as String? ?? 'Long Term Goal';
-        final category = meta['category'] as String? ?? meta['category_type'] as String?;
+        final category =
+            meta['category'] as String? ?? meta['category_type'] as String?;
         final date = meta['date'] as String? ?? meta['end_date'] as String?;
         final status = meta['status'] as String?;
-        final snippet = meta['snippet'] as String? ?? meta['description'] as String?;
-        final mediaUrl = meta['long_goal_url'] as String? ??
+        final snippet =
+            meta['snippet'] as String? ?? meta['description'] as String?;
+        final mediaUrl =
+            meta['long_goal_url'] as String? ??
             meta['media_url'] as String? ??
-            (meta['description'] is Map ? meta['description']['media_url'] as String? : null);
+            (meta['description'] is Map
+                ? meta['description']['media_url'] as String?
+                : null);
 
         final chips = <_MetadataChip>[];
         if (status != null && status.isNotEmpty) {
-          chips.add(_MetadataChip(
-            label: _formatStatus(status),
-            color: _getStatusColor(status),
-            icon: Icons.lens_rounded,
-          ));
+          chips.add(
+            _MetadataChip(
+              label: _formatStatus(status),
+              color: _getStatusColor(status),
+              icon: Icons.lens_rounded,
+            ),
+          );
         }
 
         return _SharedItemData(
@@ -1183,9 +1265,13 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
           accentColor: const Color(0xFFFF9F43),
           metadataChips: chips,
           onTap: (ctx) {
-            final id = widget.message.sharedContentId ?? meta['id'] as String? ?? '';
+            final id =
+                widget.message.sharedContentId ?? meta['id'] as String? ?? '';
             if (id.isNotEmpty) {
-              ctx.pushNamed('longGoalDetailScreen', pathParameters: {'goalId': id});
+              ctx.pushNamed(
+                'longGoalDetailScreen',
+                pathParameters: {'goalId': id},
+              );
             }
           },
         );
@@ -1200,13 +1286,16 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
         }
 
         final name = meta['title'] as String? ?? 'Bucket Item';
-        final category = meta['category'] as String? ?? meta['category_type'] as String?;
+        final category =
+            meta['category'] as String? ?? meta['category_type'] as String?;
         final date = meta['date'] as String? ?? meta['due_date'] as String?;
         final status = meta['status'] as String?;
-        final snippet = meta['snippet'] as String? ?? meta['description'] as String?;
+        final snippet =
+            meta['snippet'] as String? ?? meta['description'] as String?;
         final total = meta['checklist_total'] as int?;
         final done = meta['checklist_done'] as int?;
-        final mediaUrl = meta['bucket_url'] as String? ??
+        final mediaUrl =
+            meta['bucket_url'] as String? ??
             meta['media_url'] as String? ??
             (meta['details'] is Map &&
                     meta['details']['media_url'] is List &&
@@ -1216,17 +1305,21 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
 
         final chips = <_MetadataChip>[];
         if (status != null && status.isNotEmpty) {
-          chips.add(_MetadataChip(
-            label: _formatStatus(status),
-            color: _getStatusColor(status),
-          ));
+          chips.add(
+            _MetadataChip(
+              label: _formatStatus(status),
+              color: _getStatusColor(status),
+            ),
+          );
         }
         if (total != null && total > 0) {
-          chips.add(_MetadataChip(
-            label: '${done ?? 0}/$total checklist',
-            color: const Color(0xFF00CEC9),
-            icon: Icons.checklist_rounded,
-          ));
+          chips.add(
+            _MetadataChip(
+              label: '${done ?? 0}/$total checklist',
+              color: const Color(0xFF00CEC9),
+              icon: Icons.checklist_rounded,
+            ),
+          );
         }
 
         return _SharedItemData(
@@ -1241,9 +1334,13 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
           accentColor: const Color(0xFF00B894),
           metadataChips: chips,
           onTap: (ctx) {
-            final id = widget.message.sharedContentId ?? meta['id'] as String? ?? '';
+            final id =
+                widget.message.sharedContentId ?? meta['id'] as String? ?? '';
             if (id.isNotEmpty) {
-              ctx.pushNamed('bucketDetailScreen', pathParameters: {'bucketId': id});
+              ctx.pushNamed(
+                'bucketDetailScreen',
+                pathParameters: {'bucketId': id},
+              );
             }
           },
         );
@@ -1260,17 +1357,20 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
         final name = meta['title'] as String? ?? 'Diary Reflection';
         final date = meta['date'] as String? ?? meta['entry_date'] as String?;
         final mood = meta['mood'] as String?;
-        final snippet = meta['feedback_text'] as String? ??
+        final snippet =
+            meta['feedback_text'] as String? ??
             meta['snippet'] as String? ??
             meta['content'] as String?;
 
         final chips = <_MetadataChip>[];
         if (mood != null && mood.isNotEmpty) {
-          chips.add(_MetadataChip(
-            label: mood,
-            color: const Color(0xFFFD79A8),
-            icon: Icons.sentiment_satisfied_alt_rounded,
-          ));
+          chips.add(
+            _MetadataChip(
+              label: mood,
+              color: const Color(0xFFFD79A8),
+              icon: Icons.sentiment_satisfied_alt_rounded,
+            ),
+          );
         }
 
         return _SharedItemData(
@@ -1284,9 +1384,13 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
           accentColor: const Color(0xFFFD79A8),
           metadataChips: chips,
           onTap: (ctx) {
-            final id = widget.message.sharedContentId ?? meta['id'] as String? ?? '';
+            final id =
+                widget.message.sharedContentId ?? meta['id'] as String? ?? '';
             if (id.isNotEmpty) {
-              ctx.pushNamed('diaryEntryDetailScreen', pathParameters: {'entryId': id});
+              ctx.pushNamed(
+                'diaryEntryDetailScreen',
+                pathParameters: {'entryId': id},
+              );
             }
           },
         );
@@ -1345,7 +1449,9 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
 
   Color _getPriorityColor(String priority) {
     final lower = priority.toLowerCase();
-    if (lower.contains('high') || lower.contains('urgent') || lower.contains('p1')) {
+    if (lower.contains('high') ||
+        lower.contains('urgent') ||
+        lower.contains('p1')) {
       return const Color(0xFFFF5252);
     } else if (lower.contains('medium') || lower.contains('p2')) {
       return const Color(0xFFFFAB00);
@@ -1355,9 +1461,13 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
 
   Color _getStatusColor(String status) {
     final lower = status.toLowerCase();
-    if (lower.contains('completed') || lower.contains('achieved') || lower.contains('done')) {
+    if (lower.contains('completed') ||
+        lower.contains('achieved') ||
+        lower.contains('done')) {
       return const Color(0xFF00E676);
-    } else if (lower.contains('in_progress') || lower.contains('progress') || lower.contains('active')) {
+    } else if (lower.contains('in_progress') ||
+        lower.contains('progress') ||
+        lower.contains('active')) {
       return const Color(0xFF2979FF);
     } else if (lower.contains('overdue') || lower.contains('missed')) {
       return const Color(0xFFFF5252);
@@ -1388,8 +1498,11 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
     final outgoingColor = uiProvider.getOutgoingColor(isDark, chatId: chatId);
     final incomingColor = uiProvider.getIncomingColor(isDark, chatId: chatId);
     final themeData = uiProvider.getThemeData(chatId: chatId);
-    final themeAccent = (themeData['accentColor'] as Color?) ??
-        (isDark ? themeData['color'] as Color : themeData['lightColor'] as Color);
+    final themeAccent =
+        (themeData['accentColor'] as Color?) ??
+        (isDark
+            ? themeData['color'] as Color
+            : themeData['lightColor'] as Color);
 
     return MessageBubbleBase(
       message: widget.message,
@@ -1491,9 +1604,5 @@ class _MetadataChip {
   final Color color;
   final IconData? icon;
 
-  const _MetadataChip({
-    required this.label,
-    required this.color,
-    this.icon,
-  });
+  const _MetadataChip({required this.label, required this.color, this.icon});
 }

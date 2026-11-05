@@ -67,13 +67,16 @@ class ChatMessageProvider extends ChangeNotifier {
   }
 
   void _initConnectivity() {
-    Connectivity().checkConnectivity().then((results) {
-      final online = results.any((r) => r != ConnectivityResult.none);
-      if (_isConnected != online) {
-        _isConnected = online;
-        notifyListeners();
-      }
-    }).catchError((_) {});
+    Connectivity()
+        .checkConnectivity()
+        .then((results) {
+          final online = results.any((r) => r != ConnectivityResult.none);
+          if (_isConnected != online) {
+            _isConnected = online;
+            notifyListeners();
+          }
+        })
+        .catchError((_) {});
 
     _connectivitySub = Connectivity().onConnectivityChanged.listen((results) {
       final online = results.any((r) => r != ConnectivityResult.none);
@@ -111,7 +114,9 @@ class ChatMessageProvider extends ChangeNotifier {
           chatId: _activeChat?.id ?? '',
           userId: uid,
           joinedAt: DateTime.now(),
-          fullName: _activeChat?.isOneOnOne == true ? _activeChat?.displayName : 'Someone',
+          fullName: _activeChat?.isOneOnOne == true
+              ? _activeChat?.displayName
+              : 'Someone',
         ),
       );
     }).toList();
@@ -122,7 +127,9 @@ class ChatMessageProvider extends ChangeNotifier {
     final users = typingMembers;
     if (users.isEmpty) return '';
 
-    final names = users.map((u) => u.fullName ?? u.username ?? 'Someone').toList();
+    final names = users
+        .map((u) => u.fullName ?? u.username ?? 'Someone')
+        .toList();
     if (names.length == 1) {
       return '${names[0]} is typing...';
     } else if (names.length == 2) {
@@ -252,8 +259,10 @@ class ChatMessageProvider extends ChangeNotifier {
       }
 
       // Fast 1ms load of local messages from PowerSync SQLite
-      final localMsgs =
-          await _messageRepo.getRecentMessages(chatId, limit: _messageLimit);
+      final localMsgs = await _messageRepo.getRecentMessages(
+        chatId,
+        limit: _messageLimit,
+      );
       if (localMsgs.isNotEmpty) {
         final sorted = List<ChatMessageModel>.from(localMsgs);
         sorted.sort((a, b) {
@@ -267,8 +276,10 @@ class ChatMessageProvider extends ChangeNotifier {
         notifyListeners();
       }
 
-      final membership =
-          await _memberRepo.getMember(chatId, effectiveUserId ?? '');
+      final membership = await _memberRepo.getMember(
+        chatId,
+        effectiveUserId ?? '',
+      );
       _myMembership = membership;
 
       // 2. Start live streams which keep messages, chat, pins, and members updated in real-time
@@ -459,7 +470,10 @@ class ChatMessageProvider extends ChangeNotifier {
     _isLoading = true;
     notifyListeners();
     try {
-      await _messageRepo.editMessage(messageId: messageId, newText: newText.trim());
+      await _messageRepo.editMessage(
+        messageId: messageId,
+        newText: newText.trim(),
+      );
       clearEdit();
     } catch (e) {
       logE('Failed to edit message', error: e);
@@ -732,14 +746,20 @@ class ChatMessageProvider extends ChangeNotifier {
     await _memberRepo.updateRole(_activeChat!.id, userId, roleName);
     final idx = _members.indexWhere((m) => m.userId == userId);
     if (idx != -1) {
-      _members[idx] = _members[idx].copyWith(role: ChatMemberRole.fromString(roleName));
+      _members[idx] = _members[idx].copyWith(
+        role: ChatMemberRole.fromString(roleName),
+      );
       notifyListeners();
     }
   }
 
   Future<void> setMemberCustomTitle(String userId, String customTitle) async {
     if (_activeChat == null) return;
-    await _memberRepo.updateMemberCustomTitle(_activeChat!.id, userId, customTitle);
+    await _memberRepo.updateMemberCustomTitle(
+      _activeChat!.id,
+      userId,
+      customTitle,
+    );
     final idx = _members.indexWhere((m) => m.userId == userId);
     if (idx != -1) {
       _members[idx] = _members[idx].copyWith(
@@ -757,7 +777,9 @@ class ChatMessageProvider extends ChangeNotifier {
     await _memberRepo.removeMember(_activeChat!.id, userId);
     _members.removeWhere((m) => m.userId == userId);
     if (_activeChat != null && _activeChat!.totalMembers > 0) {
-      _activeChat = _activeChat!.copyWith(totalMembers: _activeChat!.totalMembers - 1);
+      _activeChat = _activeChat!.copyWith(
+        totalMembers: _activeChat!.totalMembers - 1,
+      );
     }
     notifyListeners();
   }
@@ -799,7 +821,9 @@ class ChatMessageProvider extends ChangeNotifier {
     await _chatRepo.banUser(_activeChat!.id, userId);
     _members.removeWhere((m) => m.userId == userId);
     if (_activeChat != null && _activeChat!.totalMembers > 0) {
-      _activeChat = _activeChat!.copyWith(totalMembers: _activeChat!.totalMembers - 1);
+      _activeChat = _activeChat!.copyWith(
+        totalMembers: _activeChat!.totalMembers - 1,
+      );
     }
     notifyListeners();
   }
@@ -809,7 +833,9 @@ class ChatMessageProvider extends ChangeNotifier {
     await _chatRepo.banUser(_activeChat!.id, userId);
     _members.removeWhere((m) => m.userId == userId);
     if (_activeChat != null && _activeChat!.totalMembers > 0) {
-      _activeChat = _activeChat!.copyWith(totalMembers: _activeChat!.totalMembers - 1);
+      _activeChat = _activeChat!.copyWith(
+        totalMembers: _activeChat!.totalMembers - 1,
+      );
     }
     notifyListeners();
   }

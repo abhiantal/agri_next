@@ -80,11 +80,12 @@ class _ChatPickerBottomSheetState extends State<ChatPickerBottomSheet> {
                     title: widget.title,
                     subtitle: widget.multiSelect
                         ? (_selectedChatIds.isEmpty
-                            ? 'Select chats to send'
-                            : '${_selectedChatIds.length} chats selected')
+                              ? 'Select chats to send'
+                              : '${_selectedChatIds.length} chats selected')
                         : 'Choose a conversation',
                     icon: Icons.send_rounded,
-                    trailing: (widget.multiSelect && _selectedChatIds.isNotEmpty)
+                    trailing:
+                        (widget.multiSelect && _selectedChatIds.isNotEmpty)
                         ? Padding(
                             padding: const EdgeInsets.only(right: 8),
                             child: FilledButton(
@@ -94,8 +95,9 @@ class _ChatPickerBottomSheetState extends State<ChatPickerBottomSheet> {
                               ),
                               style: FilledButton.styleFrom(
                                 visualDensity: VisualDensity.compact,
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 14),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
                                 ),
@@ -115,7 +117,9 @@ class _ChatPickerBottomSheetState extends State<ChatPickerBottomSheet> {
                       controller: _searchController,
                       hint: 'Search chats...',
                       prefixIcon: Icons.search_rounded,
-                      suffixIcon: _searchController.text.isNotEmpty ? Icons.clear : null,
+                      suffixIcon: _searchController.text.isNotEmpty
+                          ? Icons.clear
+                          : null,
                       onSuffixIconTap: _searchController.text.isNotEmpty
                           ? () {
                               _searchController.clear();
@@ -131,131 +135,149 @@ class _ChatPickerBottomSheetState extends State<ChatPickerBottomSheet> {
                     child: provider.isLoading && chats.isEmpty
                         ? const Center(child: FuturisticLoadingIndicator())
                         : chats.isEmpty
-                            ? Center(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(24),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.chat_bubble_outline_rounded,
-                                        size: 48,
-                                        color: colorScheme.outline.withValues(alpha: 0.5),
-                                      ),
-                                      const SizedBox(height: 14),
-                                      Text(
-                                        _searchQuery.isEmpty
-                                            ? 'No chats found'
-                                            : 'No results for "$_searchQuery"',
-                                        style: theme.textTheme.bodyMedium?.copyWith(
-                                          color: colorScheme.onSurfaceVariant,
-                                        ),
-                                      ),
-                                    ],
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.chat_bubble_outline_rounded,
+                                    size: 48,
+                                    color: colorScheme.outline.withValues(
+                                      alpha: 0.5,
+                                    ),
                                   ),
-                                ),
-                              )
-                            : ListView.builder(
-                                controller: scrollController,
-                                padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                                itemCount: chats.length,
-                                itemBuilder: (context, index) {
-                                  final chat = chats[index];
-                                  final isSelected = _selectedChatIds.contains(chat.id);
+                                  const SizedBox(height: 14),
+                                  Text(
+                                    _searchQuery.isEmpty
+                                        ? 'No chats found'
+                                        : 'No results for "$_searchQuery"',
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        : ListView.builder(
+                            controller: scrollController,
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                            itemCount: chats.length,
+                            itemBuilder: (context, index) {
+                              final chat = chats[index];
+                              final isSelected = _selectedChatIds.contains(
+                                chat.id,
+                              );
 
-                                  return Padding(
-                                    padding: const EdgeInsets.only(bottom: 8),
-                                    child: Material(
-                                      color: isSelected
-                                          ? colorScheme.primaryContainer.withValues(alpha: 0.35)
-                                          : colorScheme.surfaceContainerLow,
-                                      borderRadius: BorderRadius.circular(14),
-                                      clipBehavior: Clip.antiAlias,
-                                      child: InkWell(
-                                        onTap: () {
-                                          HapticFeedback.lightImpact();
-                                          if (widget.multiSelect) {
-                                            setState(() {
-                                              if (isSelected) {
-                                                _selectedChatIds.remove(chat.id);
-                                              } else {
-                                                _selectedChatIds.add(chat.id);
-                                              }
-                                            });
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Material(
+                                  color: isSelected
+                                      ? colorScheme.primaryContainer.withValues(
+                                          alpha: 0.35,
+                                        )
+                                      : colorScheme.surfaceContainerLow,
+                                  borderRadius: BorderRadius.circular(14),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: InkWell(
+                                    onTap: () {
+                                      HapticFeedback.lightImpact();
+                                      if (widget.multiSelect) {
+                                        setState(() {
+                                          if (isSelected) {
+                                            _selectedChatIds.remove(chat.id);
                                           } else {
-                                            Navigator.pop(context, [chat.id]);
+                                            _selectedChatIds.add(chat.id);
                                           }
-                                        },
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 14,
-                                            vertical: 10,
+                                        });
+                                      } else {
+                                        Navigator.pop(context, [chat.id]);
+                                      }
+                                    },
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 10,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          UserAvatarCached(
+                                            imageUrl: chat.avatar,
+                                            name: chat.displayName,
+                                            size: 44,
+                                            isGroup: !chat.isOneOnOne,
                                           ),
-                                          child: Row(
-                                            children: [
-                                              UserAvatarCached(
-                                                imageUrl: chat.avatar,
-                                                name: chat.displayName,
-                                                size: 44,
-                                                isGroup: !chat.isOneOnOne,
-                                              ),
-                                              const SizedBox(width: 14),
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text(
-                                                      chat.displayName,
-                                                      style: theme.textTheme.titleMedium?.copyWith(
-                                                        fontWeight: FontWeight.w600,
+                                          const SizedBox(width: 14),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  chat.displayName,
+                                                  style: theme
+                                                      .textTheme
+                                                      .titleMedium
+                                                      ?.copyWith(
+                                                        fontWeight:
+                                                            FontWeight.w600,
                                                       ),
-                                                      maxLines: 1,
-                                                      overflow: TextOverflow.ellipsis,
-                                                    ),
-                                                    const SizedBox(height: 2),
-                                                    Text(
-                                                      chat.type == ChatType.oneOnOne
-                                                          ? 'Personal Chat'
-                                                          : 'Group / Community',
-                                                      style: theme.textTheme.bodySmall?.copyWith(
-                                                        color: colorScheme.onSurfaceVariant,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  chat.type == ChatType.oneOnOne
+                                                      ? 'Personal Chat'
+                                                      : 'Group / Community',
+                                                  style: theme
+                                                      .textTheme
+                                                      .bodySmall
+                                                      ?.copyWith(
+                                                        color: colorScheme
+                                                            .onSurfaceVariant,
                                                       ),
-                                                    ),
-                                                  ],
                                                 ),
-                                              ),
-                                              if (widget.multiSelect)
-                                                Container(
-                                                  width: 24,
-                                                  height: 24,
-                                                  decoration: BoxDecoration(
-                                                    shape: BoxShape.circle,
-                                                    color: isSelected
-                                                        ? colorScheme.primary
-                                                        : Colors.transparent,
-                                                    border: isSelected
-                                                        ? null
-                                                        : Border.all(
-                                                            color: colorScheme.outline,
-                                                            width: 2,
-                                                          ),
-                                                  ),
-                                                  child: isSelected
-                                                      ? Icon(
-                                                          Icons.check_rounded,
-                                                          size: 16,
-                                                          color: colorScheme.onPrimary,
-                                                        )
-                                                      : null,
-                                                ),
-                                            ],
+                                              ],
+                                            ),
                                           ),
-                                        ),
+                                          if (widget.multiSelect)
+                                            Container(
+                                              width: 24,
+                                              height: 24,
+                                              decoration: BoxDecoration(
+                                                shape: BoxShape.circle,
+                                                color: isSelected
+                                                    ? colorScheme.primary
+                                                    : Colors.transparent,
+                                                border: isSelected
+                                                    ? null
+                                                    : Border.all(
+                                                        color:
+                                                            colorScheme.outline,
+                                                        width: 2,
+                                                      ),
+                                              ),
+                                              child: isSelected
+                                                  ? Icon(
+                                                      Icons.check_rounded,
+                                                      size: 16,
+                                                      color:
+                                                          colorScheme.onPrimary,
+                                                    )
+                                                  : null,
+                                            ),
+                                        ],
                                       ),
                                     ),
-                                  );
-                                },
-                              ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
                   ),
                 ],
               ),

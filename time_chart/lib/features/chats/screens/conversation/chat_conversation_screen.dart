@@ -78,11 +78,16 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
     // so the initial frame never renders old chat messages or throws markNeedsBuild during build.
     final msgProvider = context.read<ChatMessageProvider>();
     final chatProvider = context.read<ChatProvider>();
-    final cachedChat =
-        chatProvider.chats.where((c) => c.id == widget.chatId).firstOrNull;
+    final cachedChat = chatProvider.chats
+        .where((c) => c.id == widget.chatId)
+        .firstOrNull;
 
     if (msgProvider.activeChatId != widget.chatId) {
-      msgProvider.prepareForChat(widget.chatId, initialChat: cachedChat, notify: false);
+      msgProvider.prepareForChat(
+        widget.chatId,
+        initialChat: cachedChat,
+        notify: false,
+      );
     }
     context.read<ChatUIProvider>().setActiveChatId(widget.chatId);
 
@@ -95,7 +100,9 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _activeChatId != null && mounted) {
+    if (state == AppLifecycleState.resumed &&
+        _activeChatId != null &&
+        mounted) {
       context.read<ChatMessageProvider>().openChat(_activeChatId!);
       context.read<ChatProvider>().markChatAsRead(_activeChatId!);
     }
@@ -129,14 +136,16 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
     final provider = _chatMessageProvider!;
     final chatProvider = context.read<ChatProvider>();
     final effectiveUserId =
-        chatProvider.currentUserId ?? Supabase.instance.client.auth.currentUser?.id;
+        chatProvider.currentUserId ??
+        Supabase.instance.client.auth.currentUser?.id;
 
     if (!provider.initialized && effectiveUserId != null) {
       await provider.initialize(userId: effectiveUserId);
     }
 
-    final cachedChat =
-        chatProvider.chats.where((c) => c.id == widget.chatId).firstOrNull;
+    final cachedChat = chatProvider.chats
+        .where((c) => c.id == widget.chatId)
+        .firstOrNull;
     await provider.openChat(widget.chatId, initialChat: cachedChat);
     if (!mounted) return;
 
@@ -216,9 +225,11 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
       final otherId = (chat.otherUserId != null && chat.otherUserId!.isNotEmpty)
           ? chat.otherUserId!
           : (chat.metadata['other_user_id'] as String? ??
-              (chat.members.where((m) => m.userId != currentUid).isNotEmpty
-                  ? chat.members.firstWhere((m) => m.userId != currentUid).userId
-                  : ''));
+                (chat.members.where((m) => m.userId != currentUid).isNotEmpty
+                    ? chat.members
+                          .firstWhere((m) => m.userId != currentUid)
+                          .userId
+                    : ''));
       if (otherId.isNotEmpty) {
         context.pushNamed(
           'otherUserProfileScreen',
@@ -427,11 +438,14 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
   void _initiateCall(ChatModel chat, {required bool isVideo}) {
     final currentUserId = Supabase.instance.client.auth.currentUser?.id ?? '';
     final currentUserName =
-        Supabase.instance.client.auth.currentUser?.userMetadata?['full_name'] as String? ??
-        Supabase.instance.client.auth.currentUser?.userMetadata?['name'] as String? ??
+        Supabase.instance.client.auth.currentUser?.userMetadata?['full_name']
+            as String? ??
+        Supabase.instance.client.auth.currentUser?.userMetadata?['name']
+            as String? ??
         'User';
     final currentUserAvatar =
-        Supabase.instance.client.auth.currentUser?.userMetadata?['avatar_url'] as String?;
+        Supabase.instance.client.auth.currentUser?.userMetadata?['avatar_url']
+            as String?;
 
     final receiverId = chat.isOneOnOne ? (chat.otherUserId ?? '') : '';
     final receiverName = chat.displayName;
@@ -508,10 +522,10 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
     final chat = (provider.activeChat?.id == widget.chatId)
         ? provider.activeChat
         : context
-            .read<ChatProvider>()
-            .chats
-            .where((c) => c.id == widget.chatId)
-            .firstOrNull;
+              .read<ChatProvider>()
+              .chats
+              .where((c) => c.id == widget.chatId)
+              .firstOrNull;
 
     if (messages.isEmpty) {
       if (provider.isLoading) {
@@ -527,10 +541,9 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
                 width: 72,
                 height: 72,
                 decoration: BoxDecoration(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .primary
-                      .withValues(alpha: 0.1),
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.primary.withValues(alpha: 0.1),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
@@ -542,17 +555,17 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
               const SizedBox(height: 16),
               Text(
                 'No messages yet',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 6),
               Text(
                 'Send a message to start the conversation! 👋',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
             ],
           ),
@@ -596,11 +609,13 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
   ) {
     final message = messages[index];
 
-    final myUserId = context.read<ChatMessageProvider>().currentUserId ??
+    final myUserId =
+        context.read<ChatMessageProvider>().currentUserId ??
         context.read<ChatProvider>().currentUserId ??
         Supabase.instance.client.auth.currentUser?.id;
 
-    final otherId = chat.resolvedOtherUserId ??
+    final otherId =
+        chat.resolvedOtherUserId ??
         (chat.members.where((m) => m.userId != myUserId).isNotEmpty
             ? chat.members.firstWhere((m) => m.userId != myUserId).userId
             : null);
@@ -790,9 +805,7 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
       decoration: BoxDecoration(
         color: colorScheme.surface.withValues(alpha: 0.95),
         border: Border(
-          top: BorderSide(
-            color: colorScheme.outline.withValues(alpha: 0.15),
-          ),
+          top: BorderSide(color: colorScheme.outline.withValues(alpha: 0.15)),
         ),
       ),
       child: SafeArea(
@@ -841,4 +854,3 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
     );
   }
 }
-

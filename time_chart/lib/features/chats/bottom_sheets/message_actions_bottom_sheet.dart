@@ -34,12 +34,17 @@ class MessageActionsSheet extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
     final provider = context.read<ChatMessageProvider>();
     final activeChat = provider.activeChat;
-    final currentUid = provider.currentUserId ?? Supabase.instance.client.auth.currentUser?.id;
+    final currentUid =
+        provider.currentUserId ?? Supabase.instance.client.auth.currentUser?.id;
     final otherUid = activeChat?.resolvedOtherUserId;
     final bool isMe;
-    if (activeChat?.isOneOnOne == true && otherUid != null && otherUid.isNotEmpty) {
+    if (activeChat?.isOneOnOne == true &&
+        otherUid != null &&
+        otherUid.isNotEmpty) {
       isMe = message.senderId != otherUid;
-    } else if (currentUid != null && currentUid.isNotEmpty && message.senderId.isNotEmpty) {
+    } else if (currentUid != null &&
+        currentUid.isNotEmpty &&
+        message.senderId.isNotEmpty) {
       isMe = message.senderId == currentUid;
     } else {
       isMe = message.isMine;
@@ -49,9 +54,9 @@ class MessageActionsSheet extends StatelessWidget {
 
     final userReactions = currentUid != null
         ? message.reactions.userIds.entries
-            .where((e) => e.value.contains(currentUid))
-            .map((e) => e.key)
-            .toList()
+              .where((e) => e.value.contains(currentUid))
+              .map((e) => e.key)
+              .toList()
         : <String>[];
 
     return SafeArea(
@@ -100,14 +105,16 @@ class MessageActionsSheet extends StatelessWidget {
                         decoration: BoxDecoration(
                           color: isDark
                               ? Colors.white.withValues(alpha: 0.05)
-                              : colorScheme.surfaceContainerHighest
-                                  .withValues(alpha: 0.5),
+                              : colorScheme.surfaceContainerHighest.withValues(
+                                  alpha: 0.5,
+                                ),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
                             color: isDark
                                 ? Colors.white10
-                                : colorScheme.outlineVariant
-                                    .withValues(alpha: 0.4),
+                                : colorScheme.outlineVariant.withValues(
+                                    alpha: 0.4,
+                                  ),
                           ),
                         ),
                         child: Row(
@@ -149,10 +156,7 @@ class MessageActionsSheet extends StatelessWidget {
                         title: 'AI Cyber Summary',
                         subtitle: 'Get key insights and action points',
                         gradient: LinearGradient(
-                          colors: [
-                            colorScheme.primary,
-                            colorScheme.tertiary,
-                          ],
+                          colors: [colorScheme.primary, colorScheme.tertiary],
                         ),
                         onTap: () {
                           Navigator.pop(context);
@@ -234,8 +238,7 @@ class MessageActionsSheet extends StatelessWidget {
                     ),
 
                     // ── ADD TO DAY TASKS (For Chat Tasks) ──
-                    if (message.sharedContentType ==
-                        SharedContentType.chatTask)
+                    if (message.sharedContentType == SharedContentType.chatTask)
                       _buildActionItem(
                         context,
                         icon: Icons.add_task_rounded,
@@ -246,18 +249,16 @@ class MessageActionsSheet extends StatelessWidget {
                           final snapshot = message.metadata;
                           final title =
                               (snapshot['title'] as String?)?.isNotEmpty == true
-                                  ? snapshot['title'] as String
-                                  : (message.textContent ?? 'Task');
+                              ? snapshot['title'] as String
+                              : (message.textContent ?? 'Task');
                           final description =
                               snapshot['description'] as String? ?? '';
                           final dueDateStr = snapshot['due_date'] as String?;
                           DateTime? dueDate;
                           if (dueDateStr != null) {
-                            dueDate =
-                                DateTime.tryParse(dueDateStr)?.toLocal();
+                            dueDate = DateTime.tryParse(dueDateStr)?.toLocal();
                           }
-                          final categoryId =
-                              snapshot['category_id'] as String?;
+                          final categoryId = snapshot['category_id'] as String?;
                           final categoryName =
                               snapshot['category_name'] as String?;
                           final subType = snapshot['sub_type'] as String?;
@@ -339,13 +340,17 @@ class MessageActionsSheet extends StatelessWidget {
                           ? Icons.star_rounded
                           : Icons.star_border_rounded,
                       iconColor: message.isStarred ? Colors.amber : null,
-                      title: message.isStarred ? 'Unstar Message' : 'Star Message',
+                      title: message.isStarred
+                          ? 'Unstar Message'
+                          : 'Star Message',
                       onTap: () async {
                         final willStar = !message.isStarred;
                         Navigator.pop(context);
                         await provider.toggleStarMessage(message.id, willStar);
                         AppSnackbar.info(
-                          title: willStar ? 'Message Starred' : 'Message Unstarred',
+                          title: willStar
+                              ? 'Message Starred'
+                              : 'Message Unstarred',
                         );
                       },
                     ),
@@ -364,7 +369,9 @@ class MessageActionsSheet extends StatelessWidget {
                         Navigator.pop(context);
                         await provider.togglePinMessage(message.id, willPin);
                         AppSnackbar.info(
-                          title: willPin ? 'Message Pinned' : 'Message Unpinned',
+                          title: willPin
+                              ? 'Message Pinned'
+                              : 'Message Unpinned',
                         );
                       },
                     ),
@@ -382,10 +389,16 @@ class MessageActionsSheet extends StatelessWidget {
                             MaterialPageRoute(
                               builder: (_) => ReportUserScreen(
                                 userId: message.senderId,
-                                userName: message.metadata['sender_name']?.toString() ??
-                                    message.metadata['sender_display_name']?.toString(),
-                                userAvatar: message.metadata['sender_avatar']?.toString() ??
-                                    message.metadata['sender_profile_url']?.toString(),
+                                userName:
+                                    message.metadata['sender_name']
+                                        ?.toString() ??
+                                    message.metadata['sender_display_name']
+                                        ?.toString(),
+                                userAvatar:
+                                    message.metadata['sender_avatar']
+                                        ?.toString() ??
+                                    message.metadata['sender_profile_url']
+                                        ?.toString(),
                                 chatId: provider.activeChat?.id,
                                 reportedContent: message.textContent,
                                 messageId: message.id,
@@ -407,10 +420,16 @@ class MessageActionsSheet extends StatelessWidget {
                             MaterialPageRoute(
                               builder: (_) => ReportUserScreen(
                                 userId: message.senderId,
-                                userName: message.metadata['sender_name']?.toString() ??
-                                    message.metadata['sender_display_name']?.toString(),
-                                userAvatar: message.metadata['sender_avatar']?.toString() ??
-                                    message.metadata['sender_profile_url']?.toString(),
+                                userName:
+                                    message.metadata['sender_name']
+                                        ?.toString() ??
+                                    message.metadata['sender_display_name']
+                                        ?.toString(),
+                                userAvatar:
+                                    message.metadata['sender_avatar']
+                                        ?.toString() ??
+                                    message.metadata['sender_profile_url']
+                                        ?.toString(),
                                 chatId: provider.activeChat?.id,
                                 reportType: 'user',
                               ),
@@ -484,9 +503,7 @@ class MessageActionsSheet extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
-            color: isDark
-                ? const Color(0xE6242B33)
-                : const Color(0xE6FFFFFF),
+            color: isDark ? const Color(0xE6242B33) : const Color(0xE6FFFFFF),
             borderRadius: BorderRadius.circular(32),
             border: Border.all(
               color: isDark
@@ -530,9 +547,7 @@ class MessageActionsSheet extends StatelessWidget {
                       ),
                       child: Text(
                         emoji,
-                        style: TextStyle(
-                          fontSize: isReacted ? 26 : 24,
-                        ),
+                        style: TextStyle(fontSize: isReacted ? 26 : 24),
                       ),
                     ),
                   ),
@@ -738,4 +753,3 @@ class MessageActionsSheet extends StatelessWidget {
     );
   }
 }
-

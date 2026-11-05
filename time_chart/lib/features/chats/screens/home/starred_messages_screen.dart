@@ -68,7 +68,9 @@ class _StarredMessagesScreenState extends State<StarredMessagesScreen> {
       _isMultiSelectMode = false;
     });
     if (mounted) {
-      AppSnackbar.info(title: '$count message${count > 1 ? 's' : ''} unstarred');
+      AppSnackbar.info(
+        title: '$count message${count > 1 ? 's' : ''} unstarred',
+      );
     }
   }
 
@@ -157,22 +159,24 @@ class _StarredMessagesScreenState extends State<StarredMessagesScreen> {
             title: _isMultiSelectMode
                 ? Text('${_selectedMessageIds.length} selected')
                 : (_isSearching
-                    ? TextField(
-                        controller: _searchController,
-                        autofocus: true,
-                        decoration: InputDecoration(
-                          hintText: 'Search starred messages...',
-                          hintStyle: TextStyle(
-                            color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                      ? TextField(
+                          controller: _searchController,
+                          autofocus: true,
+                          decoration: InputDecoration(
+                            hintText: 'Search starred messages...',
+                            hintStyle: TextStyle(
+                              color: colorScheme.onSurfaceVariant.withValues(
+                                alpha: 0.6,
+                              ),
+                            ),
+                            border: InputBorder.none,
                           ),
-                          border: InputBorder.none,
-                        ),
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          color: colorScheme.onSurface,
-                        ),
-                        onChanged: (_) => setState(() {}),
-                      )
-                    : const Text('Starred Messages')),
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: colorScheme.onSurface,
+                          ),
+                          onChanged: (_) => setState(() {}),
+                        )
+                      : const Text('Starred Messages')),
             actions: [
               if (_isMultiSelectMode)
                 IconButton(
@@ -373,9 +377,7 @@ class _StarredMessageCard extends StatelessWidget {
 
     final chatName = message.metadata['chat_name']?.toString() ?? 'Chat';
     final chatAvatar = message.metadata['chat_avatar']?.toString();
-    final senderName = message.isMine
-        ? 'You'
-        : (message.senderName ?? 'User');
+    final senderName = message.isMine ? 'You' : (message.senderName ?? 'User');
     final formattedTime = ChatDateUtils.formatDateTime(message.sentAt);
 
     return Material(
@@ -418,11 +420,7 @@ class _StarredMessageCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 10),
                   ],
-                  UserAvatar(
-                    imageUrl: chatAvatar,
-                    name: chatName,
-                    size: 38,
-                  ),
+                  UserAvatar(imageUrl: chatAvatar, name: chatName, size: 38),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
@@ -586,10 +584,7 @@ class _StarredMessageCard extends StatelessWidget {
     );
   }
 
-  Widget _buildMessageContent(
-    BuildContext context,
-    ColorScheme colorScheme,
-  ) {
+  Widget _buildMessageContent(BuildContext context, ColorScheme colorScheme) {
     final theme = Theme.of(context);
 
     // Text Message
@@ -620,10 +615,10 @@ class _StarredMessageCard extends StatelessWidget {
           firstAtt.fileName ?? '${firstAtt.type.name.toUpperCase()} Attachment';
       final fileSizeText = (firstAtt.fileSize != null && firstAtt.fileSize! > 0)
           ? (firstAtt.fileSize! < 1024
-              ? '${firstAtt.fileSize} B'
-              : (firstAtt.fileSize! < 1024 * 1024
-                  ? '${(firstAtt.fileSize! / 1024).toStringAsFixed(1)} KB'
-                  : '${(firstAtt.fileSize! / (1024 * 1024)).toStringAsFixed(1)} MB'))
+                ? '${firstAtt.fileSize} B'
+                : (firstAtt.fileSize! < 1024 * 1024
+                      ? '${(firstAtt.fileSize! / 1024).toStringAsFixed(1)} KB'
+                      : '${(firstAtt.fileSize! / (1024 * 1024)).toStringAsFixed(1)} MB'))
           : '';
 
       return Container(
@@ -638,11 +633,11 @@ class _StarredMessageCard extends StatelessWidget {
               firstAtt.type == AttachmentType.image
                   ? Icons.photo_library_rounded
                   : (firstAtt.type == AttachmentType.video
-                      ? Icons.videocam_rounded
-                      : (firstAtt.type == AttachmentType.audio ||
-                              firstAtt.type == AttachmentType.voice
-                          ? Icons.audiotrack_rounded
-                          : Icons.insert_drive_file_rounded)),
+                        ? Icons.videocam_rounded
+                        : (firstAtt.type == AttachmentType.audio ||
+                                  firstAtt.type == AttachmentType.voice
+                              ? Icons.audiotrack_rounded
+                              : Icons.insert_drive_file_rounded)),
               color: colorScheme.primary,
               size: 22,
             ),
@@ -683,9 +678,7 @@ class _StarredMessageCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: colorScheme.primaryContainer.withValues(alpha: 0.25),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: colorScheme.primary.withValues(alpha: 0.2),
-          ),
+          border: Border.all(color: colorScheme.primary.withValues(alpha: 0.2)),
         ),
         child: Row(
           children: [
@@ -693,8 +686,8 @@ class _StarredMessageCard extends StatelessWidget {
               message.sharedContentType == SharedContentType.chatTask
                   ? Icons.task_alt_rounded
                   : (message.sharedContentType == SharedContentType.chatPoll
-                      ? Icons.poll_rounded
-                      : Icons.share_rounded),
+                        ? Icons.poll_rounded
+                        : Icons.share_rounded),
               color: colorScheme.primary,
               size: 20,
             ),

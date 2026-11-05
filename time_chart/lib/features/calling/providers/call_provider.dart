@@ -28,6 +28,7 @@ class CallProvider extends ChangeNotifier {
 
   String? _incomingSdpOffer;
 
+  bool _isDisposed = false;
   bool _isMuted = false;
   bool get isMuted => _isMuted;
 
@@ -78,7 +79,9 @@ class CallProvider extends ChangeNotifier {
       },
       onCallCancelled: (callId) {
         if (_incomingCall?.callId == callId) {
-          logI('📞 CallProvider: Incoming call $callId was cancelled by caller');
+          logI(
+            '📞 CallProvider: Incoming call $callId was cancelled by caller',
+          );
           _incomingCall = null;
           _incomingSdpOffer = null;
           _ringtoneService.stop();
@@ -89,27 +92,31 @@ class CallProvider extends ChangeNotifier {
 
     // 2. Dual fallback listener via PowerSync database
     _incomingCallStreamSub?.cancel();
-    _incomingCallStreamSub = _callSessionRepo.watchActiveIncomingCalls(userId).listen((activeCalls) {
-      if (activeCalls.isNotEmpty) {
-        final incoming = activeCalls.first;
-        final startedAt = incoming.startedAt ?? DateTime.now();
-        final age = DateTime.now().difference(startedAt).inSeconds;
+    _incomingCallStreamSub = _callSessionRepo
+        .watchActiveIncomingCalls(userId)
+        .listen((activeCalls) {
+          if (activeCalls.isNotEmpty) {
+            final incoming = activeCalls.first;
+            final startedAt = incoming.startedAt ?? DateTime.now();
+            final age = DateTime.now().difference(startedAt).inSeconds;
 
-        if (age < 45 && _activeCall == null) {
-          if (_incomingCall?.callId != incoming.callId) {
-            _incomingCall = incoming;
-            _ringtoneService.playIncomingRingtone();
+            if (age < 45 && _activeCall == null) {
+              if (_incomingCall?.callId != incoming.callId) {
+                _incomingCall = incoming;
+                _ringtoneService.playIncomingRingtone();
+                notifyListeners();
+                logI(
+                  '🔔 CallProvider: Incoming call detected via PowerSync from ${incoming.callerName}',
+                );
+              }
+            }
+          } else if (_incomingCall != null && _activeCall == null) {
+            _incomingCall = null;
+            _incomingSdpOffer = null;
+            _ringtoneService.stop();
             notifyListeners();
-            logI('🔔 CallProvider: Incoming call detected via PowerSync from ${incoming.callerName}');
           }
-        }
-      } else if (_incomingCall != null && _activeCall == null) {
-        _incomingCall = null;
-        _incomingSdpOffer = null;
-        _ringtoneService.stop();
-        notifyListeners();
-      }
-    });
+        });
   }
 
   /// Start an outgoing call
@@ -224,7 +231,9 @@ class CallProvider extends ChangeNotifier {
     );
 
     _callSessionRepo.updateCallStatus(call.callId, CallStatus.rejected);
-    unawaited(_webrtcService.rejectCall(call: call, reason: 'Declined by user'));
+    unawaited(
+      _webrtcService.rejectCall(call: call, reason: 'Declined by user'),
+    );
   }
 
   /// Handle call connection with authoritative synchronized timestamp
@@ -248,7 +257,9 @@ class CallProvider extends ChangeNotifier {
       CallStatus.connected,
       connectedAt: connectedAt,
     );
-    logI('🎉 CallProvider: Call connected with synchronized timestamp: $connectedAt');
+    logI(
+      '🎉 CallProvider: Call connected with synchronized timestamp: $connectedAt',
+    );
   }
 
   void _onCallRejected(String reason) {
@@ -352,7 +363,9 @@ class CallProvider extends ChangeNotifier {
         ? now.difference(active.connectedAt!).inSeconds.clamp(0, 86400)
         : _callDurationSeconds;
 
-    final finalStatus = active.connectedAt != null ? CallStatus.ended : CallStatus.missed;
+    final finalStatus = active.connectedAt != null
+        ? CallStatus.ended
+        : CallStatus.missed;
 
     // 1. Record call log bubble to chat conversation
     _recordCallMessage(
@@ -377,10 +390,12 @@ class CallProvider extends ChangeNotifier {
     notifyListeners();
 
     // 4. Teardown WebRTC media and network in background asynchronously
-    unawaited(_webrtcService.endCall(
-      receiverId: active.receiverId,
-      callId: active.callId,
-    ));
+    unawaited(
+      _webrtcService.endCall(
+        receiverId: active.receiverId,
+        callId: active.callId,
+      ),
+    );
   }
 
   /// Insert a dedicated call event message into the chat_messages stream
@@ -401,12 +416,16 @@ class CallProvider extends ChangeNotifier {
           final m = durationSeconds ~/ 60;
           final s = durationSeconds % 60;
           final durStr = m > 0 ? '${m}m ${s}s' : '${s}s';
-          textDescription = isVideo ? 'Video call • $durStr' : 'Voice call • $durStr';
+          textDescription = isVideo
+              ? 'Video call • $durStr'
+              : 'Voice call • $durStr';
         } else {
           textDescription = isVideo ? 'Video call' : 'Voice call';
         }
       } else if (status == CallStatus.rejected) {
-        textDescription = isVideo ? 'Declined video call' : 'Declined voice call';
+        textDescription = isVideo
+            ? 'Declined video call'
+            : 'Declined voice call';
       } else if (status == CallStatus.missed) {
         textDescription = isVideo ? 'Missed video call' : 'Missed voice call';
       } else {
@@ -441,7 +460,9 @@ class CallProvider extends ChangeNotifier {
       };
 
       await PowerSyncService().insert('chat_messages', messageRow);
-      logI('📞 Recorded call message bubble in chat ${call.chatId} ($textDescription)');
+      logI(
+        '📞 Recorded call message bubble in chat ${call.chatId} ($textDescription)',
+      );
     } catch (e) {
       logW('⚠️ CallProvider: Could not insert call message bubble: $e');
     }
@@ -465,7 +486,14 @@ class CallProvider extends ChangeNotifier {
   }
 
   @override
+  void notifyListeners() {
+    if (_isDisposed) return;
+    super.notifyListeners();
+  }
+
+  @override
   void dispose() {
+    _isDisposed = true;
     _stopDurationTimer();
     _ringtoneService.stop();
     _incomingCallStreamSub?.cancel();

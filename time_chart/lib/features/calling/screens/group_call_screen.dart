@@ -74,7 +74,8 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
   bool _isScreenSharing = false;
 
   int _currentPage = 0;
-  static const int _pageSize = 6; // 6 participants per page for comfortable mobile view
+  static const int _pageSize =
+      6; // 6 participants per page for comfortable mobile view
 
   late List<GroupCallParticipant> _participants;
   Timer? _speakerSimulationTimer;
@@ -124,7 +125,9 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
   }
 
   void _startSpeakerSimulation() {
-    _speakerSimulationTimer = Timer.periodic(const Duration(seconds: 4), (timer) {
+    _speakerSimulationTimer = Timer.periodic(const Duration(seconds: 4), (
+      timer,
+    ) {
       if (!mounted) return;
       setState(() {
         final activeIndex = (timer.tick % (_participants.length - 1)) + 1;
@@ -140,19 +143,25 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
   void _toggleMic() {
     HapticFeedback.lightImpact();
     setState(() => _isMicMuted = !_isMicMuted);
-    AppSnackbar.info(title: _isMicMuted ? 'Microphone muted' : 'Microphone unmuted');
+    AppSnackbar.info(
+      title: _isMicMuted ? 'Microphone muted' : 'Microphone unmuted',
+    );
   }
 
   void _toggleVideo() {
     HapticFeedback.lightImpact();
     setState(() => _isVideoOff = !_isVideoOff);
-    AppSnackbar.info(title: _isVideoOff ? 'Camera turned off' : 'Camera active');
+    AppSnackbar.info(
+      title: _isVideoOff ? 'Camera turned off' : 'Camera active',
+    );
   }
 
   void _toggleSpeaker() {
     HapticFeedback.lightImpact();
     setState(() => _isSpeakerOn = !_isSpeakerOn);
-    AppSnackbar.info(title: _isSpeakerOn ? 'Speakerphone enabled' : 'Earpiece enabled');
+    AppSnackbar.info(
+      title: _isSpeakerOn ? 'Speakerphone enabled' : 'Earpiece enabled',
+    );
   }
 
   void _toggleHandRaise() {
@@ -175,7 +184,9 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
     HapticFeedback.mediumImpact();
     setState(() => _isScreenSharing = !_isScreenSharing);
     AppSnackbar.info(
-      title: _isScreenSharing ? 'Screen Sharing Active' : 'Screen Sharing Stopped',
+      title: _isScreenSharing
+          ? 'Screen Sharing Active'
+          : 'Screen Sharing Stopped',
       message: _isScreenSharing
           ? 'Live screen streaming to all 32 mesh participants.'
           : 'Reverted to camera stream.',
@@ -255,7 +266,10 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
               onTap: _toggleSpatialAudio,
               borderRadius: BorderRadius.circular(16),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: _isSpatialAudioEnabled
                       ? colorScheme.primary.withValues(alpha: 0.25)
@@ -294,7 +308,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
             ),
           ),
 
-            const SizedBox(width: 8),
+          const SizedBox(width: 8),
         ],
       ),
       body: SafeArea(
@@ -366,7 +380,9 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
   ) {
     final isMe = participant.id == 'user_0';
     final isTileVideoOff = isMe ? _isVideoOff : !participant.isVideoOn;
-    final isTileSpeaking = isMe ? (!_isMicMuted && participant.isSpeaking) : participant.isSpeaking;
+    final isTileSpeaking = isMe
+        ? (!_isMicMuted && participant.isSpeaking)
+        : participant.isSpeaking;
 
     return Container(
       decoration: BoxDecoration(
@@ -447,8 +463,8 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
                       participant.spatialPan < -0.2
                           ? Icons.volume_down_rounded
                           : (participant.spatialPan > 0.2
-                              ? Icons.volume_up_rounded
-                              : Icons.spatial_audio_off_rounded),
+                                ? Icons.volume_up_rounded
+                                : Icons.spatial_audio_off_rounded),
                       size: 11,
                       color: Colors.white70,
                     ),
@@ -457,8 +473,8 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
                       participant.spatialPan < -0.2
                           ? 'L ${(-participant.spatialPan * 100).toInt()}%'
                           : (participant.spatialPan > 0.2
-                              ? 'R ${(participant.spatialPan * 100).toInt()}%'
-                              : 'Center'),
+                                ? 'R ${(participant.spatialPan * 100).toInt()}%'
+                                : 'Center'),
                       style: const TextStyle(
                         color: Colors.white70,
                         fontSize: 9,
@@ -514,12 +530,14 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
                     (isMe ? _isMicMuted : participant.isMuted)
                         ? Icons.mic_off_rounded
                         : (isTileSpeaking
-                            ? Icons.graphic_eq_rounded
-                            : Icons.mic_rounded),
+                              ? Icons.graphic_eq_rounded
+                              : Icons.mic_rounded),
                     size: 14,
                     color: (isMe ? _isMicMuted : participant.isMuted)
                         ? Colors.redAccent
-                        : (isTileSpeaking ? colorScheme.primary : Colors.white70),
+                        : (isTileSpeaking
+                              ? colorScheme.primary
+                              : Colors.white70),
                   ),
                 ],
               ),
@@ -550,7 +568,9 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
 
           // Video Toggle
           _buildControlButton(
-            icon: _isVideoOff ? Icons.videocam_off_rounded : Icons.videocam_rounded,
+            icon: _isVideoOff
+                ? Icons.videocam_off_rounded
+                : Icons.videocam_rounded,
             isActive: !_isVideoOff,
             color: _isVideoOff ? Colors.redAccent : Colors.white24,
             onTap: _toggleVideo,
@@ -567,7 +587,9 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
 
           // Screen Share (Tasks, Goals, Buckets)
           _buildControlButton(
-            icon: _isScreenSharing ? Icons.stop_screen_share_rounded : Icons.screen_share_rounded,
+            icon: _isScreenSharing
+                ? Icons.stop_screen_share_rounded
+                : Icons.screen_share_rounded,
             isActive: _isScreenSharing,
             color: _isScreenSharing ? Colors.cyanAccent : Colors.white24,
             iconColor: _isScreenSharing ? Colors.black : Colors.white,
@@ -576,7 +598,9 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
 
           // Speaker Toggle
           _buildControlButton(
-            icon: _isSpeakerOn ? Icons.volume_up_rounded : Icons.volume_down_rounded,
+            icon: _isSpeakerOn
+                ? Icons.volume_up_rounded
+                : Icons.volume_down_rounded,
             isActive: _isSpeakerOn,
             color: Colors.white24,
             onTap: _toggleSpeaker,
@@ -620,10 +644,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
       child: Container(
         width: 50,
         height: 50,
-        decoration: BoxDecoration(
-          color: color,
-          shape: BoxShape.circle,
-        ),
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         child: Icon(icon, color: iconColor, size: 24),
       ),
     );

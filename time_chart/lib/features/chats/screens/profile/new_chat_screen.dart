@@ -88,7 +88,8 @@ class _NewChatScreenState extends State<NewChatScreen>
                     name: f.displayName,
                     username: f.username,
                     avatar: f.profileUrl,
-                    isOnline: false, // Presence status populated via realtime subscription
+                    isOnline:
+                        false, // Presence status populated via realtime subscription
                     status: f.bio ?? '',
                     openToChats:
                         true, // Following list assumes true or fetch from elsewhere
@@ -271,7 +272,8 @@ class _NewChatScreenState extends State<NewChatScreen>
                       icon: Icons.campaign_rounded,
                       label: 'Broadcast',
                       color: colorScheme.tertiary,
-                      onTap: () => context.pushNamed('createBroadcastChannelScreen'),
+                      onTap: () =>
+                          context.pushNamed('createBroadcastChannelScreen'),
                     ),
                     _buildQuickActionBtn(
                       icon: Icons.security_rounded,
@@ -450,7 +452,9 @@ class _NewChatScreenState extends State<NewChatScreen>
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: _creatingChatForUserId != null ? null : () => _startChat(contact),
+        onTap: _creatingChatForUserId != null
+            ? null
+            : () => _startChat(contact),
         borderRadius: BorderRadius.circular(16),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
@@ -633,7 +637,6 @@ class _NewChatScreenState extends State<NewChatScreen>
     );
   }
 }
-
 
 class ContactItem {
   final String id;

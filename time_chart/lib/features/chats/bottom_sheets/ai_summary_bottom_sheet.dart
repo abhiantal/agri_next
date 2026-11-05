@@ -26,10 +26,8 @@ class AiSummaryBottomSheet extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => AiSummaryBottomSheet(
-        message: message,
-        communityName: communityName,
-      ),
+      builder: (ctx) =>
+          AiSummaryBottomSheet(message: message, communityName: communityName),
     );
   }
 
@@ -94,9 +92,7 @@ class _AiSummaryBottomSheetState extends State<AiSummaryBottomSheet> {
                     if (_isLoading)
                       const SliverFillRemaining(
                         hasScrollBody: false,
-                        child: Center(
-                          child: FuturisticLoadingIndicator(),
-                        ),
+                        child: Center(child: FuturisticLoadingIndicator()),
                       )
                     else if (_summaryData == null)
                       SliverFillRemaining(
@@ -175,35 +171,37 @@ class _AiSummaryBottomSheetState extends State<AiSummaryBottomSheet> {
                                 ),
                                 child: Column(
                                   children: (_summaryData!['keyPoints'] as List)
-                                      .map<Widget>((point) => Padding(
-                                            padding: const EdgeInsets.only(
-                                              bottom: 8,
-                                            ),
-                                            child: Row(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Icon(
-                                                  Icons.auto_awesome_rounded,
-                                                  size: 16,
-                                                  color: colorScheme.primary,
-                                                ),
-                                                const SizedBox(width: 10),
-                                                Expanded(
-                                                  child: Text(
-                                                    point.toString(),
-                                                    style: TextStyle(
-                                                      fontSize: 13.5,
-                                                      height: 1.35,
-                                                      color: isDark
-                                                          ? Colors.white70
-                                                          : Colors.black87,
-                                                    ),
+                                      .map<Widget>(
+                                        (point) => Padding(
+                                          padding: const EdgeInsets.only(
+                                            bottom: 8,
+                                          ),
+                                          child: Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Icon(
+                                                Icons.auto_awesome_rounded,
+                                                size: 16,
+                                                color: colorScheme.primary,
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Expanded(
+                                                child: Text(
+                                                  point.toString(),
+                                                  style: TextStyle(
+                                                    fontSize: 13.5,
+                                                    height: 1.35,
+                                                    color: isDark
+                                                        ? Colors.white70
+                                                        : Colors.black87,
                                                   ),
                                                 ),
-                                              ],
-                                            ),
-                                          ))
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      )
                                       .toList(),
                                 ),
                               ),
@@ -234,39 +232,40 @@ class _AiSummaryBottomSheetState extends State<AiSummaryBottomSheet> {
                                   ),
                                 ),
                                 child: Column(
-                                  children:
-                                      (_summaryData!['actionItems'] as List)
-                                          .map<Widget>((point) => Padding(
-                                                padding: const EdgeInsets.only(
-                                                  bottom: 8,
+                                  children: (_summaryData!['actionItems'] as List)
+                                      .map<Widget>(
+                                        (point) => Padding(
+                                          padding: const EdgeInsets.only(
+                                            bottom: 8,
+                                          ),
+                                          child: Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              const Icon(
+                                                Icons
+                                                    .check_circle_outline_rounded,
+                                                size: 16,
+                                                color: Colors.greenAccent,
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Expanded(
+                                                child: Text(
+                                                  point.toString(),
+                                                  style: TextStyle(
+                                                    fontSize: 13.5,
+                                                    height: 1.35,
+                                                    color: isDark
+                                                        ? Colors.white70
+                                                        : Colors.black87,
+                                                  ),
                                                 ),
-                                                child: Row(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    const Icon(
-                                                      Icons
-                                                          .check_circle_outline_rounded,
-                                                      size: 16,
-                                                      color: Colors.greenAccent,
-                                                    ),
-                                                    const SizedBox(width: 10),
-                                                    Expanded(
-                                                      child: Text(
-                                                        point.toString(),
-                                                        style: TextStyle(
-                                                          fontSize: 13.5,
-                                                          height: 1.35,
-                                                          color: isDark
-                                                              ? Colors.white70
-                                                              : Colors.black87,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ))
-                                          .toList(),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      )
+                                      .toList(),
                                 ),
                               ),
                             ],
@@ -313,8 +312,9 @@ class _AiSummaryBottomSheetState extends State<AiSummaryBottomSheet> {
                                               : Colors.black12,
                                         ),
                                         shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(14),
+                                          borderRadius: BorderRadius.circular(
+                                            14,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -330,8 +330,9 @@ class _AiSummaryBottomSheetState extends State<AiSummaryBottomSheet> {
                                         backgroundColor: colorScheme.primary,
                                         foregroundColor: colorScheme.onPrimary,
                                         shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(14),
+                                          borderRadius: BorderRadius.circular(
+                                            14,
+                                          ),
                                         ),
                                         elevation: 0,
                                       ),

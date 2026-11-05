@@ -79,9 +79,7 @@ class CallRingtoneService {
             ),
             iOS: AudioContextIOS(
               category: AVAudioSessionCategory.playAndRecord,
-              options: const {
-                AVAudioSessionOptions.defaultToSpeaker,
-              },
+              options: const {AVAudioSessionOptions.defaultToSpeaker},
             ),
           ),
         );

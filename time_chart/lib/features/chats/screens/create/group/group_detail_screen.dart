@@ -48,33 +48,33 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     _membersSub = ChatMemberRepository()
         .watchChatMembers(widget.groupId)
         .listen((models) {
-      if (!mounted) return;
-      if (models.isNotEmpty) {
-        setState(() {
-          _members = models
-              .map((m) => {
-                    'user_id': m.userId,
-                    'role': m.role.name,
-                    'is_active': m.isActive ? 1 : 0,
-                    'joined_at': m.joinedAt.toIso8601String(),
-                    'user_profiles': {
-                      'username': m.username,
-                      'display_name': m.fullName,
-                      'profile_url': m.avatarUrl,
+          if (!mounted) return;
+          if (models.isNotEmpty) {
+            setState(() {
+              _members = models
+                  .map(
+                    (m) => {
+                      'user_id': m.userId,
+                      'role': m.role.name,
+                      'is_active': m.isActive ? 1 : 0,
+                      'joined_at': m.joinedAt.toIso8601String(),
+                      'user_profiles': {
+                        'username': m.username,
+                        'display_name': m.fullName,
+                        'profile_url': m.avatarUrl,
+                      },
                     },
-                  })
-              .toList();
-          final currentUserId =
-              Supabase.instance.client.auth.currentUser?.id;
-          _isAdmin = models.any(
-            (m) =>
-                m.userId == currentUserId &&
-                m.role.isAdmin &&
-                m.isActive,
-          );
+                  )
+                  .toList();
+              final currentUserId =
+                  Supabase.instance.client.auth.currentUser?.id;
+              _isAdmin = models.any(
+                (m) =>
+                    m.userId == currentUserId && m.role.isAdmin && m.isActive,
+              );
+            });
+          }
         });
-      }
-    });
   }
 
   @override
@@ -114,17 +114,19 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
               .first;
           if (liveList.length > members.length) {
             members = liveList
-                .map((m) => {
-                      'user_id': m.userId,
-                      'role': m.role.name,
-                      'is_active': m.isActive ? 1 : 0,
-                      'joined_at': m.joinedAt.toIso8601String(),
-                      'user_profiles': {
-                        'username': m.username,
-                        'display_name': m.fullName,
-                        'profile_url': m.avatarUrl,
-                      },
-                    })
+                .map(
+                  (m) => {
+                    'user_id': m.userId,
+                    'role': m.role.name,
+                    'is_active': m.isActive ? 1 : 0,
+                    'joined_at': m.joinedAt.toIso8601String(),
+                    'user_profiles': {
+                      'username': m.username,
+                      'display_name': m.fullName,
+                      'profile_url': m.avatarUrl,
+                    },
+                  },
+                )
                 .toList();
           }
         } catch (_) {}
@@ -185,10 +187,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => InChatSearchScreen(
-          chatId: widget.groupId,
-          chatName: _group?.name,
-        ),
+        builder: (_) =>
+            InChatSearchScreen(chatId: widget.groupId, chatName: _group?.name),
       ),
     );
   }
@@ -275,7 +275,11 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
 
                   if (_group!.description != null &&
                       _group!.description!.isNotEmpty) ...[
-                    _buildSectionHeader('Objective', colorScheme.primary, theme),
+                    _buildSectionHeader(
+                      'Objective',
+                      colorScheme.primary,
+                      theme,
+                    ),
                     const SizedBox(height: 10),
                     _buildCardContainer(
                       theme: theme,
@@ -445,7 +449,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.7),
+                    color: colorScheme.surfaceContainerHighest.withValues(
+                      alpha: 0.7,
+                    ),
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
                       color: colorScheme.outlineVariant.withValues(alpha: 0.5),
@@ -562,7 +568,10 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     );
   }
 
-  Widget _buildCardContainer({required Widget child, required ThemeData theme}) {
+  Widget _buildCardContainer({
+    required Widget child,
+    required ThemeData theme,
+  }) {
     final colorScheme = theme.colorScheme;
     return Container(
       decoration: BoxDecoration(

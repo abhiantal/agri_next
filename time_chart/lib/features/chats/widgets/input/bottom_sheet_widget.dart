@@ -107,7 +107,11 @@ class AttachmentPickerSheet extends StatelessWidget {
                   crossAxisCount: 3,
                   mainAxisSpacing: 16,
                   crossAxisSpacing: 16,
-                  childAspectRatio: context.responsive(standard: 1.0, compact: 0.95, tablet: 1.1),
+                  childAspectRatio: context.responsive(
+                    standard: 1.0,
+                    compact: 0.95,
+                    tablet: 1.1,
+                  ),
                 ),
                 itemCount: attachments.length,
                 itemBuilder: (context, index) {

@@ -133,7 +133,7 @@ class _UserAvatarState extends State<UserAvatar> {
           color: (widget.isGroup || widget.isCommunity)
               ? const Color(0xFF3B82F6)
               : Colors.primaries[(widget.name?.hashCode.abs() ?? 0) %
-                  Colors.primaries.length],
+                    Colors.primaries.length],
           shape: BoxShape.circle,
         ),
         child: _resolvedUrl != null && _resolvedUrl!.isNotEmpty
@@ -182,7 +182,7 @@ class _UserAvatarState extends State<UserAvatar> {
     final color = (widget.isGroup || widget.isCommunity)
         ? const Color(0xFF3B82F6)
         : Colors.primaries[(widget.name?.hashCode.abs() ?? 0) %
-            Colors.primaries.length];
+              Colors.primaries.length];
 
     return Container(
       width: widget.size,
@@ -193,19 +193,25 @@ class _UserAvatarState extends State<UserAvatar> {
       ),
       child: Center(
         child: widget.isGroup
-            ? Icon(Icons.group_rounded,
-                size: widget.size * 0.5, color: Colors.white)
+            ? Icon(
+                Icons.group_rounded,
+                size: widget.size * 0.5,
+                color: Colors.white,
+              )
             : widget.isCommunity
-                ? Icon(Icons.people_alt_rounded,
-                    size: widget.size * 0.5, color: Colors.white)
-                : Text(
-                    _getInitials(),
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: widget.size * 0.38,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+            ? Icon(
+                Icons.people_alt_rounded,
+                size: widget.size * 0.5,
+                color: Colors.white,
+              )
+            : Text(
+                _getInitials(),
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: widget.size * 0.38,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
       ),
     );
   }
@@ -335,7 +341,10 @@ class UserAvatarCached extends StatelessWidget {
     );
 
     // Follow category indicator ring
-    if (showFollowRing && followCategory != UserFollowCategory.none && !isGroup && !isCommunity) {
+    if (showFollowRing &&
+        followCategory != UserFollowCategory.none &&
+        !isGroup &&
+        !isCommunity) {
       if (followCategory == UserFollowCategory.mutual) {
         avatar = Container(
           padding: const EdgeInsets.all(2.5),
@@ -361,10 +370,7 @@ class UserAvatarCached extends StatelessWidget {
           padding: const EdgeInsets.all(2.5),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            border: Border.all(
-              color: const Color(0xFF06B6D4),
-              width: 2,
-            ),
+            border: Border.all(color: const Color(0xFF06B6D4), width: 2),
             boxShadow: [
               BoxShadow(
                 color: const Color(0xFF06B6D4).withValues(alpha: 0.3),
@@ -379,10 +385,7 @@ class UserAvatarCached extends StatelessWidget {
           padding: const EdgeInsets.all(2.5),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            border: Border.all(
-              color: const Color(0xFFA855F7),
-              width: 2,
-            ),
+            border: Border.all(color: const Color(0xFFA855F7), width: 2),
             boxShadow: [
               BoxShadow(
                 color: const Color(0xFFA855F7).withValues(alpha: 0.3),

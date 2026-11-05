@@ -55,7 +55,10 @@ class _ChatMembersScreenState extends State<ChatMembersScreen> {
           .where((id) => id.isNotEmpty)
           .toList();
       if (mounted && userIds.isNotEmpty) {
-        final followProvider = Provider.of<FollowProvider?>(context, listen: false);
+        final followProvider = Provider.of<FollowProvider?>(
+          context,
+          listen: false,
+        );
         await followProvider?.initializeBatchButtonStates(userIds);
       }
 
@@ -310,9 +313,14 @@ class _ChatMembersScreenState extends State<ChatMembersScreen> {
                                 return MemberTile(
                                   key: ValueKey(member.userId),
                                   member: member,
-                                  isGroup: chatProvider.activeChat?.type != ChatType.community,
-                                  isCommunity: chatProvider.activeChat?.type == ChatType.community ||
-                                      chatProvider.activeChat?.isCommunity == true,
+                                  isGroup:
+                                      chatProvider.activeChat?.type !=
+                                      ChatType.community,
+                                  isCommunity:
+                                      chatProvider.activeChat?.type ==
+                                          ChatType.community ||
+                                      chatProvider.activeChat?.isCommunity ==
+                                          true,
                                   showRole: true,
                                   showActions: isAdmin && !isCurrentUser,
                                   onTap: () {

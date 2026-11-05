@@ -1429,7 +1429,8 @@ class _ChatSharedContentScreenState extends State<ChatSharedContentScreen>
                         builder: (resolvedUrl, isLocal) {
                           if (isLocal) {
                             final lower = resolvedUrl.toLowerCase();
-                            final isVideoFile = lower.endsWith('.mp4') ||
+                            final isVideoFile =
+                                lower.endsWith('.mp4') ||
                                 lower.endsWith('.mov') ||
                                 lower.endsWith('.webm') ||
                                 lower.endsWith('.avi') ||
@@ -1453,7 +1454,9 @@ class _ChatSharedContentScreenState extends State<ChatSharedContentScreen>
                                 fit: BoxFit.cover,
                                 width: double.infinity,
                                 errorBuilder: (_, _, _) => Container(
-                                  color: isDark ? Colors.black38 : Colors.black12,
+                                  color: isDark
+                                      ? Colors.black38
+                                      : Colors.black12,
                                   child: const Icon(
                                     Icons.broken_image_rounded,
                                     color: Colors.white54,
@@ -1465,8 +1468,12 @@ class _ChatSharedContentScreenState extends State<ChatSharedContentScreen>
                           }
                           if (resolvedUrl.startsWith('http://') ||
                               resolvedUrl.startsWith('https://')) {
-                            final lower = resolvedUrl.split('?').first.toLowerCase();
-                            final isVideoFile = lower.endsWith('.mp4') ||
+                            final lower = resolvedUrl
+                                .split('?')
+                                .first
+                                .toLowerCase();
+                            final isVideoFile =
+                                lower.endsWith('.mp4') ||
                                 lower.endsWith('.mov') ||
                                 lower.endsWith('.webm') ||
                                 lower.endsWith('.avi') ||

@@ -49,8 +49,9 @@ class _ReportedContentScreenState extends State<ReportedContentScreen>
         isAdmin = await chatRepo.isCurrentUserAdmin(widget.communityId!);
       }
 
-      final allReports = await chatProvider
-          .getCommunityReports(chatId: widget.communityId);
+      final allReports = await chatProvider.getCommunityReports(
+        chatId: widget.communityId,
+      );
 
       if (mounted) {
         setState(() {
@@ -75,7 +76,9 @@ class _ReportedContentScreenState extends State<ReportedContentScreen>
 
   void _resolveReport(ReportedItem report, String action) async {
     if (!_isAdmin) {
-      ErrorHandler.showErrorSnackbar('Only Community Admins can resolve reports');
+      ErrorHandler.showErrorSnackbar(
+        'Only Community Admins can resolve reports',
+      );
       return;
     }
 

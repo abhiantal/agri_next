@@ -14,7 +14,9 @@ enum ChatType {
       return ChatType.community;
     }
     return ChatType.values.firstWhere(
-      (e) => e.name.toLowerCase() == lowerValue || e.name.toLowerCase() == lowerValue.replaceAll('_', ''),
+      (e) =>
+          e.name.toLowerCase() == lowerValue ||
+          e.name.toLowerCase() == lowerValue.replaceAll('_', ''),
       orElse: () => ChatType.oneOnOne,
     );
   }
@@ -149,8 +151,8 @@ class ChatModel {
 
   String? get resolvedOtherUserId =>
       (otherUserId != null && otherUserId!.isNotEmpty)
-          ? otherUserId
-          : (metadata['other_user_id'] as String?);
+      ? otherUserId
+      : (metadata['other_user_id'] as String?);
 
   bool get amIAdmin =>
       myRole == ChatMemberRole.admin || myRole == ChatMemberRole.owner;
@@ -333,7 +335,8 @@ class ChatModel {
           ? ChatMemberRole.fromString(json['member_role'])
           : null,
 
-      otherUserId: json['other_user_id'] as String? ??
+      otherUserId:
+          json['other_user_id'] as String? ??
           (json['metadata'] is Map
               ? json['metadata']['other_user_id'] as String?
               : null),

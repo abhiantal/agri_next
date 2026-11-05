@@ -108,32 +108,38 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     setState(() => _isCreating = true);
     try {
       final provider = context.read<ChatProvider>();
-      
+
       String? finalAvatar = _groupAvatarPath;
-      
+
       if (_isEditing) {
         final chatId = widget.existingGroup!.id;
         final oldAvatar = widget.existingGroup!.avatar;
-        
+
         if (_groupAvatarFile != null && _groupAvatarPath == null) {
           finalAvatar = await UniversalMediaService().uploadAvatar(
             _groupAvatarFile!,
             groupId: chatId,
           );
         }
-        
+
         await provider.updateChatInfo(
           chatId: chatId,
           name: _groupNameController.text.trim(),
           description: _descriptionController.text.trim(),
           avatar: finalAvatar,
         );
-        
+
         // Delete old avatar if it was changed and was a Supabase URL
-        if (finalAvatar != null && finalAvatar != oldAvatar && oldAvatar != null && oldAvatar.startsWith('http')) {
-          UniversalMediaService().deleteSingle(mediaUrl: oldAvatar, bucket: MediaBucket.userAvatars);
+        if (finalAvatar != null &&
+            finalAvatar != oldAvatar &&
+            oldAvatar != null &&
+            oldAvatar.startsWith('http')) {
+          UniversalMediaService().deleteSingle(
+            mediaUrl: oldAvatar,
+            bucket: MediaBucket.userAvatars,
+          );
         }
-        
+
         AppSnackbar.success('Group updated');
         if (mounted) context.pop();
       } else {
@@ -151,7 +157,10 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
               groupId: newChatId,
             );
             if (finalAvatar != null) {
-              await provider.updateChatInfo(chatId: newChatId, avatar: finalAvatar);
+              await provider.updateChatInfo(
+                chatId: newChatId,
+                avatar: finalAvatar,
+              );
             }
           }
           AppSnackbar.success('Group created!');
@@ -162,7 +171,11 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
       }
     } catch (e, s) {
       logE('Failed to create group', error: e, stackTrace: s);
-      AppSnackbar.error('Failed to create group', description: 'Could not create group. Please check member settings and try again.');
+      AppSnackbar.error(
+        'Failed to create group',
+        description:
+            'Could not create group. Please check member settings and try again.',
+      );
     } finally {
       if (mounted) setState(() => _isCreating = false);
     }
@@ -222,13 +235,15 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                             _buildTile(
                               icon: Icons.shield_outlined,
                               title: 'Permissions',
-                              subtitle: 'Control who can send messages and edit info',
+                              subtitle:
+                                  'Control who can send messages and edit info',
                               trailing: const Icon(Icons.chevron_right_rounded),
                               onTap: () {
                                 Navigator.push(
                                   context,
                                   MaterialPageRoute(
-                                    builder: (_) => const GroupPermissionsScreen(),
+                                    builder: (_) =>
+                                        const GroupPermissionsScreen(),
                                   ),
                                 );
                               },
@@ -236,7 +251,9 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                             const Divider(height: 1, indent: 56),
                             _buildTile(
                               icon: Icons.person_add_alt_1_rounded,
-                              title: _isEditing ? 'Manage Members' : 'Add Members',
+                              title: _isEditing
+                                  ? 'Manage Members'
+                                  : 'Add Members',
                               subtitle: _selectedMembers.isEmpty
                                   ? 'Invite friends to this group'
                                   : '${_selectedMembers.length} active selections',
@@ -275,7 +292,9 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                                             onTap: () {
                                               HapticFeedback.lightImpact();
                                               setState(
-                                                () => _selectedMembers.removeAt(index),
+                                                () => _selectedMembers.removeAt(
+                                                  index,
+                                                ),
                                               );
                                             },
                                             child: Container(
@@ -303,10 +322,11 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                                       width: 60,
                                       child: Text(
                                         member.name.split(' ').first,
-                                        style: theme.textTheme.labelSmall?.copyWith(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                        ),
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                            ),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         textAlign: TextAlign.center,
@@ -343,7 +363,10 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                 ? const SizedBox(
                     width: 20,
                     height: 20,
-                    child: FuturisticLoadingIndicator(radius: 9, strokeWidth: 2),
+                    child: FuturisticLoadingIndicator(
+                      radius: 9,
+                      strokeWidth: 2,
+                    ),
                   )
                 : Text(
                     _isEditing ? 'Save Changes' : 'Create Group',
@@ -459,16 +482,16 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                         child: Image.file(_groupAvatarFile!, fit: BoxFit.cover),
                       )
                     : _groupAvatarPath != null
-                        ? UserAvatarCached(
-                            imageUrl: _groupAvatarPath,
-                            name: _groupNameController.text,
-                            size: 112,
-                          )
-                        : Icon(
-                            Icons.groups_rounded,
-                            size: 48,
-                            color: colorScheme.onSurfaceVariant,
-                          ),
+                    ? UserAvatarCached(
+                        imageUrl: _groupAvatarPath,
+                        name: _groupNameController.text,
+                        size: 112,
+                      )
+                    : Icon(
+                        Icons.groups_rounded,
+                        size: 48,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
               ),
               Positioned(
                 bottom: 4,

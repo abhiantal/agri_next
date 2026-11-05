@@ -41,10 +41,8 @@ class ChatInfoBottomSheet extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => ChatInfoBottomSheet(
-        chatId: chatId,
-        onSelectReply: onSelectReply,
-      ),
+      builder: (context) =>
+          ChatInfoBottomSheet(chatId: chatId, onSelectReply: onSelectReply),
     );
   }
 
@@ -145,8 +143,9 @@ class ChatInfoBottomSheet extends StatelessWidget {
           ? 'Online'
           : 'Last seen recently';
     }
-    final onlineCount =
-        members.where((m) => provider.isUserOnline(m.userId)).length;
+    final onlineCount = members
+        .where((m) => provider.isUserOnline(m.userId))
+        .length;
     return '${members.length} members • $onlineCount online';
   }
 
@@ -186,17 +185,17 @@ class ChatInfoBottomSheet extends StatelessWidget {
     }
 
     Widget sectionLabel(String text) => Padding(
-          padding: const EdgeInsets.only(top: 8, bottom: 4, left: 4),
-          child: Text(
-            text,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: colorScheme.onSurfaceVariant.withValues(alpha: 0.65),
-              letterSpacing: 0.8,
-            ),
-          ),
-        );
+      padding: const EdgeInsets.only(top: 8, bottom: 4, left: 4),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: colorScheme.onSurfaceVariant.withValues(alpha: 0.65),
+          letterSpacing: 0.8,
+        ),
+      ),
+    );
 
     return [
       // ─── AI Assistant ───
@@ -233,48 +232,72 @@ class ChatInfoBottomSheet extends StatelessWidget {
       // ─── Members ───
       if (!chat.isOneOnOne) ...[
         sectionLabel('MEMBERS'),
-        card(Icons.people_alt_rounded, colorScheme.primary, 'Members',
-            'View all members', () => _navigateTo(context, 'chatMembersScreen')),
+        card(
+          Icons.people_alt_rounded,
+          colorScheme.primary,
+          'Members',
+          'View all members',
+          () => _navigateTo(context, 'chatMembersScreen'),
+        ),
         if (isAdmin ||
             chat.whoCanAddMembers == ChatPermission.all ||
             chat.metadata['members_can_invite'] == true)
-          card(Icons.person_add_rounded, colorScheme.secondary, 'Add Members',
-              'Invite people to this ${chat.type == ChatType.community ? 'community' : 'group'}', () async {
-            if (chat.type == ChatType.community) {
-              final currentCount = (chat.metadata['member_count'] as int?) ?? chat.totalMembers;
-              if (!EntitlementGuard.canAddCommunityMember(
-                context: context,
-                currentMemberCount: currentCount,
-              )) {
-                return;
-              }
-            }
-            final result = await MemberPickerBottomSheet.show(context);
-            if (result != null && result.isNotEmpty && context.mounted) {
+          card(
+            Icons.person_add_rounded,
+            colorScheme.secondary,
+            'Add Members',
+            'Invite people to this ${chat.type == ChatType.community ? 'community' : 'group'}',
+            () async {
               if (chat.type == ChatType.community) {
-                final currentCount = (chat.metadata['member_count'] as int?) ?? chat.totalMembers;
+                final currentCount =
+                    (chat.metadata['member_count'] as int?) ??
+                    chat.totalMembers;
                 if (!EntitlementGuard.canAddCommunityMember(
                   context: context,
-                  currentMemberCount: currentCount + result.length,
+                  currentMemberCount: currentCount,
                 )) {
                   return;
                 }
               }
-              final chatProvider = context.read<ChatProvider>();
-              await chatProvider.addMembers(
-                  chatId, result.map((c) => c.id).toList());
-            }
-          }),
-        card(Icons.qr_code_2_rounded, colorScheme.tertiary, 'QR Code',
-            'Share QR to invite members',
-            () => _navigateTo(context, 'qrCodeScreen')),
+              final result = await MemberPickerBottomSheet.show(context);
+              if (result != null && result.isNotEmpty && context.mounted) {
+                if (chat.type == ChatType.community) {
+                  final currentCount =
+                      (chat.metadata['member_count'] as int?) ??
+                      chat.totalMembers;
+                  if (!EntitlementGuard.canAddCommunityMember(
+                    context: context,
+                    currentMemberCount: currentCount + result.length,
+                  )) {
+                    return;
+                  }
+                }
+                final chatProvider = context.read<ChatProvider>();
+                await chatProvider.addMembers(
+                  chatId,
+                  result.map((c) => c.id).toList(),
+                );
+              }
+            },
+          ),
+        card(
+          Icons.qr_code_2_rounded,
+          colorScheme.tertiary,
+          'QR Code',
+          'Share QR to invite members',
+          () => _navigateTo(context, 'qrCodeScreen'),
+        ),
       ],
 
       // ─── Search ───
       sectionLabel('TOOLS'),
-      card(Icons.search_rounded, colorScheme.primary, 'Search in Chat',
-          'Find messages in this conversation',
-          () => _navigateTo(context, 'inChatSearchScreen')),
+      card(
+        Icons.search_rounded,
+        colorScheme.primary,
+        'Search in Chat',
+        'Find messages in this conversation',
+        () => _navigateTo(context, 'inChatSearchScreen'),
+      ),
 
       // ─── Community / Group management ───
       if (chat.type == ChatType.community) ...[
@@ -319,63 +342,82 @@ class ChatInfoBottomSheet extends StatelessWidget {
 
       // ─── Settings ───
       sectionLabel('CUSTOMISE'),
-      card(Icons.palette_rounded, colorScheme.primary, 'Chat Theme',
-          'Change the chat colour theme', () {
-        Navigator.pop(context);
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => ChatThemeScreen(chatId: chatId),
-          ),
-        );
-      }),
-      card(Icons.wallpaper_rounded, colorScheme.secondary, 'Wallpaper',
-          'Set a custom chat wallpaper', () {
-        Navigator.pop(context);
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => ChatWallpaperScreen(chatId: chatId),
-          ),
-        );
-      }),
+      card(
+        Icons.palette_rounded,
+        colorScheme.primary,
+        'Chat Theme',
+        'Change the chat colour theme',
+        () {
+          Navigator.pop(context);
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => ChatThemeScreen(chatId: chatId)),
+          );
+        },
+      ),
+      card(
+        Icons.wallpaper_rounded,
+        colorScheme.secondary,
+        'Wallpaper',
+        'Set a custom chat wallpaper',
+        () {
+          Navigator.pop(context);
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => ChatWallpaperScreen(chatId: chatId),
+            ),
+          );
+        },
+      ),
 
       // ─── Danger zone ───
       sectionLabel('DANGER ZONE'),
-      card(Icons.delete_sweep_rounded, colorScheme.error, 'Clear History',
-          'Delete all messages for you', () {
-        _confirmAction(
-          context,
-          'Clear History?',
-          'This will delete all messages for you.',
-          'Clear',
-          () async {
-            await provider.clearChatHistory();
-            if (context.mounted) {
-              Navigator.pop(context);
-              AppSnackbar.success('Chat history cleared');
-            }
-          },
-        );
-      }),
-      if (chat.isOneOnOne)
-        card(Icons.delete_forever_rounded, colorScheme.error, 'Delete Chat',
-            'Permanently delete this conversation', () {
+      card(
+        Icons.delete_sweep_rounded,
+        colorScheme.error,
+        'Clear History',
+        'Delete all messages for you',
+        () {
           _confirmAction(
             context,
-            'Delete Chat?',
-            'This will permanently delete this conversation.',
-            'Delete',
+            'Clear History?',
+            'This will delete all messages for you.',
+            'Clear',
             () async {
-              await provider.deleteChat();
+              await provider.clearChatHistory();
               if (context.mounted) {
                 Navigator.pop(context);
-                context.goNamed('chatHubScreen');
-                AppSnackbar.success('Chat deleted');
+                AppSnackbar.success('Chat history cleared');
               }
             },
           );
-        }, isDestructive: true)
+        },
+      ),
+      if (chat.isOneOnOne)
+        card(
+          Icons.delete_forever_rounded,
+          colorScheme.error,
+          'Delete Chat',
+          'Permanently delete this conversation',
+          () {
+            _confirmAction(
+              context,
+              'Delete Chat?',
+              'This will permanently delete this conversation.',
+              'Delete',
+              () async {
+                await provider.deleteChat();
+                if (context.mounted) {
+                  Navigator.pop(context);
+                  context.goNamed('chatHubScreen');
+                  AppSnackbar.success('Chat deleted');
+                }
+              },
+            );
+          },
+          isDestructive: true,
+        )
       else ...[
         card(
           Icons.exit_to_app_rounded,
@@ -404,7 +446,9 @@ class ChatInfoBottomSheet extends StatelessWidget {
           card(
             Icons.delete_forever_rounded,
             colorScheme.error,
-            chat.isCommunity ? 'Delete & Dissolve Community' : 'Delete & Dissolve Group',
+            chat.isCommunity
+                ? 'Delete & Dissolve Community'
+                : 'Delete & Dissolve Group',
             'Permanently delete and disband for all members',
             () {
               final targetLabel = chat.isCommunity ? 'Community' : 'Group';
@@ -430,7 +474,10 @@ class ChatInfoBottomSheet extends StatelessWidget {
     context.pushNamed(routeName, pathParameters: {'chatId': chatId});
   }
 
-  Future<void> _navigateToSharedTab(BuildContext context, int initialIndex) async {
+  Future<void> _navigateToSharedTab(
+    BuildContext context,
+    int initialIndex,
+  ) async {
     final result = await context.pushNamed(
       'chatSharedContentScreen',
       pathParameters: {'chatId': chatId},
@@ -476,7 +523,9 @@ class ChatInfoBottomSheet extends StatelessWidget {
         await onConfirm();
       } catch (e, s) {
         logE('Action failed', error: e, stackTrace: s);
-        if (context.mounted) AppSnackbar.error('Action failed. Please try again.');
+        if (context.mounted) {
+          AppSnackbar.error('Action failed. Please try again.');
+        }
       }
     }
   }
@@ -594,7 +643,10 @@ class _PromoteCardState extends State<_PromoteCard> {
     });
   }
 
-  Future<void> _handleToggle(bool newValue, ProfileProvider profileProvider) async {
+  Future<void> _handleToggle(
+    bool newValue,
+    ProfileProvider profileProvider,
+  ) async {
     if (_isToggling) return;
     setState(() => _isToggling = true);
 
@@ -608,7 +660,9 @@ class _PromoteCardState extends State<_PromoteCard> {
         return;
       }
 
-      final currentIds = List<String>.from(myProfile.promotedCommunityIds ?? []);
+      final currentIds = List<String>.from(
+        myProfile.promotedCommunityIds ?? [],
+      );
       if (newValue) {
         if (!currentIds.contains(widget.chatId)) {
           currentIds.add(widget.chatId);
@@ -617,7 +671,9 @@ class _PromoteCardState extends State<_PromoteCard> {
         currentIds.remove(widget.chatId);
       }
 
-      final updatedProfile = myProfile.copyWith(promotedCommunityIds: currentIds);
+      final updatedProfile = myProfile.copyWith(
+        promotedCommunityIds: currentIds,
+      );
       final success = await profileProvider.updateProfile(
         ProfileUpdateDto.fromProfile(updatedProfile),
       );
@@ -636,7 +692,9 @@ class _PromoteCardState extends State<_PromoteCard> {
     } catch (e, s) {
       logE('Error updating promotion', error: e, stackTrace: s);
       if (mounted) {
-        AppSnackbar.error('Could not update promotion status. Please try again.');
+        AppSnackbar.error(
+          'Could not update promotion status. Please try again.',
+        );
       }
     } finally {
       if (mounted) {
@@ -824,7 +882,9 @@ class _NovaCopilotCard extends StatelessWidget {
                               vertical: 1.5,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF6366F1).withValues(alpha: 0.15),
+                              color: const Color(
+                                0xFF6366F1,
+                              ).withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(4),
                             ),
                             child: const Text(

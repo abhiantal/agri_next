@@ -218,7 +218,12 @@ class ChatMemberRepository {
       if (_powerSync.isReady) {
         await _powerSync.db.execute(
           r'UPDATE chat_members SET role = ?, updated_at = ? WHERE chat_id = ? AND user_id = ?',
-          [newRole, DateTime.now().toUtc().toIso8601String(), chatId, targetUserId],
+          [
+            newRole,
+            DateTime.now().toUtc().toIso8601String(),
+            chatId,
+            targetUserId,
+          ],
         );
       }
       await (await _supaClient)
@@ -252,7 +257,12 @@ class ChatMemberRepository {
         settingsMap['custom_title'] = customTitle;
         await _powerSync.db.execute(
           r'UPDATE chat_members SET settings = ?, updated_at = ? WHERE chat_id = ? AND user_id = ?',
-          [jsonEncode(settingsMap), DateTime.now().toUtc().toIso8601String(), chatId, targetUserId],
+          [
+            jsonEncode(settingsMap),
+            DateTime.now().toUtc().toIso8601String(),
+            chatId,
+            targetUserId,
+          ],
         );
       }
     } catch (e) {
@@ -261,11 +271,9 @@ class ChatMemberRepository {
 
     try {
       final supa = await _supaClient;
-      final existing = await supa
-          .from('chat_members')
-          .select('settings')
-          .match({'chat_id': chatId, 'user_id': targetUserId})
-          .maybeSingle();
+      final existing = await supa.from('chat_members').select('settings').match(
+        {'chat_id': chatId, 'user_id': targetUserId},
+      ).maybeSingle();
       Map<String, dynamic> s = {};
       if (existing != null && existing['settings'] != null) {
         if (existing['settings'] is Map) {
@@ -322,7 +330,10 @@ class ChatMemberRepository {
             .eq('chat_id', chatId)
             .eq('user_id', userId);
       } catch (err) {
-        logE('Remote markAsRead fallback error in ChatMemberRepository', error: err);
+        logE(
+          'Remote markAsRead fallback error in ChatMemberRepository',
+          error: err,
+        );
       }
     }
   }
@@ -363,10 +374,7 @@ class ChatMemberRepository {
       try {
         await (await _supaClient)
             .from('chat_members')
-            .update({
-              'is_active': false,
-              'updated_at': nowIso,
-            })
+            .update({'is_active': false, 'updated_at': nowIso})
             .match({'chat_id': chatId, 'user_id': targetUserId});
       } catch (supaErr) {
         logW('Supabase removeMember error: $supaErr');
@@ -377,4 +385,3 @@ class ChatMemberRepository {
     }
   }
 }
-

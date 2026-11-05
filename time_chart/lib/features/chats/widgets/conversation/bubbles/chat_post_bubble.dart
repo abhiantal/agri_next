@@ -252,32 +252,48 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
     final chatId = widget.message.chatId;
     final outgoingColor = uiProvider.getOutgoingColor(isDark, chatId: chatId);
     final incomingColor = uiProvider.getIncomingColor(isDark, chatId: chatId);
-    final outgoingTextColor = uiProvider.getOutgoingTextColor(isDark, chatId: chatId);
-    final incomingTextColor = uiProvider.getIncomingTextColor(isDark, chatId: chatId);
+    final outgoingTextColor = uiProvider.getOutgoingTextColor(
+      isDark,
+      chatId: chatId,
+    );
+    final incomingTextColor = uiProvider.getIncomingTextColor(
+      isDark,
+      chatId: chatId,
+    );
     final metaColor = widget.isMe
         ? uiProvider.getOutgoingMetaColor(isDark, chatId: chatId)
         : uiProvider.getIncomingMetaColor(isDark, chatId: chatId);
     final themeData = uiProvider.getThemeData(chatId: chatId);
-    final accentColor = (themeData['accentColor'] as Color?) ??
-        (isDark ? themeData['color'] as Color : themeData['lightColor'] as Color);
+    final accentColor =
+        (themeData['accentColor'] as Color?) ??
+        (isDark
+            ? themeData['color'] as Color
+            : themeData['lightColor'] as Color);
 
     final baseBg = widget.isMe ? outgoingColor : incomingColor;
     final bgGradient = LinearGradient(
       colors: [
         baseBg,
-        Color.lerp(baseBg, isDark ? Colors.black : Colors.white, widget.isMe ? 0.12 : 0.08) ?? baseBg,
+        Color.lerp(
+              baseBg,
+              isDark ? Colors.black : Colors.white,
+              widget.isMe ? 0.12 : 0.08,
+            ) ??
+            baseBg,
       ],
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
     );
 
-    final primaryTextColor = widget.isMe ? outgoingTextColor : incomingTextColor;
+    final primaryTextColor = widget.isMe
+        ? outgoingTextColor
+        : incomingTextColor;
     final secondaryTextColor = primaryTextColor.withValues(alpha: 0.75);
     final cardBorderColor = widget.isMe
         ? primaryTextColor.withValues(alpha: 0.16)
         : (isDark
-            ? accentColor.withValues(alpha: 0.25)
-            : accentColor.withValues(alpha: 0.15));
+              ? accentColor.withValues(alpha: 0.25)
+              : accentColor.withValues(alpha: 0.15));
 
     return MessageBubbleBase(
       message: widget.message,
@@ -299,10 +315,7 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
         decoration: BoxDecoration(
           gradient: bgGradient,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: cardBorderColor,
-            width: 1.2,
-          ),
+          border: Border.all(color: cardBorderColor, width: 1.2),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.08),
@@ -415,7 +428,9 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
                                   ' • ',
                                   style: TextStyle(
                                     fontSize: 10.5,
-                                    color: secondaryTextColor.withValues(alpha: 0.5),
+                                    color: secondaryTextColor.withValues(
+                                      alpha: 0.5,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -434,7 +449,9 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
                                 Icon(
                                   Icons.public_rounded,
                                   size: 10.5,
-                                  color: secondaryTextColor.withValues(alpha: 0.7),
+                                  color: secondaryTextColor.withValues(
+                                    alpha: 0.7,
+                                  ),
                                 ),
                               ],
                             ],
@@ -605,7 +622,9 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
                                       fontWeight: FontWeight.w700,
                                       color: accentColor,
                                       decoration: TextDecoration.underline,
-                                      decorationColor: accentColor.withValues(alpha: 0.6),
+                                      decorationColor: accentColor.withValues(
+                                        alpha: 0.6,
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(width: 3),
@@ -973,32 +992,48 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
     final chatId = widget.message.chatId;
     final outgoingColor = uiProvider.getOutgoingColor(isDark, chatId: chatId);
     final incomingColor = uiProvider.getIncomingColor(isDark, chatId: chatId);
-    final outgoingTextColor = uiProvider.getOutgoingTextColor(isDark, chatId: chatId);
-    final incomingTextColor = uiProvider.getIncomingTextColor(isDark, chatId: chatId);
+    final outgoingTextColor = uiProvider.getOutgoingTextColor(
+      isDark,
+      chatId: chatId,
+    );
+    final incomingTextColor = uiProvider.getIncomingTextColor(
+      isDark,
+      chatId: chatId,
+    );
     final metaColor = widget.isMe
         ? uiProvider.getOutgoingMetaColor(isDark, chatId: chatId)
         : uiProvider.getIncomingMetaColor(isDark, chatId: chatId);
     final themeData = uiProvider.getThemeData(chatId: chatId);
-    final accentColor = (themeData['accentColor'] as Color?) ??
-        (isDark ? themeData['color'] as Color : themeData['lightColor'] as Color);
+    final accentColor =
+        (themeData['accentColor'] as Color?) ??
+        (isDark
+            ? themeData['color'] as Color
+            : themeData['lightColor'] as Color);
 
     final baseBg = widget.isMe ? outgoingColor : incomingColor;
     final bgGradient = LinearGradient(
       colors: [
         baseBg,
-        Color.lerp(baseBg, isDark ? Colors.black : Colors.white, widget.isMe ? 0.12 : 0.08) ?? baseBg,
+        Color.lerp(
+              baseBg,
+              isDark ? Colors.black : Colors.white,
+              widget.isMe ? 0.12 : 0.08,
+            ) ??
+            baseBg,
       ],
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
     );
 
-    final primaryTextColor = widget.isMe ? outgoingTextColor : incomingTextColor;
+    final primaryTextColor = widget.isMe
+        ? outgoingTextColor
+        : incomingTextColor;
     final secondaryTextColor = primaryTextColor.withValues(alpha: 0.75);
     final cardBorderColor = widget.isMe
         ? primaryTextColor.withValues(alpha: 0.16)
         : (isDark
-            ? accentColor.withValues(alpha: 0.25)
-            : accentColor.withValues(alpha: 0.15));
+              ? accentColor.withValues(alpha: 0.25)
+              : accentColor.withValues(alpha: 0.15));
 
     return MessageBubbleBase(
       message: widget.message,
@@ -1020,10 +1055,7 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
         decoration: BoxDecoration(
           gradient: bgGradient,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: cardBorderColor,
-            width: 1.2,
-          ),
+          border: Border.all(color: cardBorderColor, width: 1.2),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.08),
@@ -1478,8 +1510,11 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
     final outgoingColor = uiProvider.getOutgoingColor(isDark, chatId: chatId);
     final incomingColor = uiProvider.getIncomingColor(isDark, chatId: chatId);
     final themeData = uiProvider.getThemeData(chatId: chatId);
-    final accentColor = (themeData['accentColor'] as Color?) ??
-        (isDark ? themeData['color'] as Color : themeData['lightColor'] as Color);
+    final accentColor =
+        (themeData['accentColor'] as Color?) ??
+        (isDark
+            ? themeData['color'] as Color
+            : themeData['lightColor'] as Color);
 
     return MessageBubbleBase(
       message: widget.message,

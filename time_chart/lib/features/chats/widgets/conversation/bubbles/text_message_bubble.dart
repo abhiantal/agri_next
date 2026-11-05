@@ -49,7 +49,7 @@ class TextMessageBubble extends StatelessWidget {
     final textColor = isMe
         ? uiProvider.getOutgoingTextColor(isDark, chatId: message.chatId)
         : uiProvider.getIncomingTextColor(isDark, chatId: message.chatId);
-    
+
     return MessageBubbleBase(
       message: message,
       isMe: isMe,
@@ -247,11 +247,7 @@ class TextMessageBubble extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 6),
-              Icon(
-                Icons.open_in_new_rounded,
-                size: 13,
-                color: subColor,
-              ),
+              Icon(Icons.open_in_new_rounded, size: 13, color: subColor),
             ],
           ),
         ),

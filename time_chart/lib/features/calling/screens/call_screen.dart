@@ -14,7 +14,8 @@ class CallScreen extends StatefulWidget {
   State<CallScreen> createState() => _CallScreenState();
 }
 
-class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateMixin {
+class _CallScreenState extends State<CallScreen>
+    with SingleTickerProviderStateMixin {
   late AnimationController _pulseController;
   late Animation<double> _pulseAnimation;
   Offset _pipPosition = const Offset(20, 50);
@@ -111,21 +112,33 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
             // 3. Top App Bar (Minimize & Security Status)
             SafeArea(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     IconButton(
-                      icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white, size: 32),
+                      icon: const Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        color: Colors.white,
+                        size: 32,
+                      ),
                       onPressed: () => Navigator.of(context).pop(),
                       tooltip: 'Minimize call',
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.white.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: Colors.cyanAccent.withValues(alpha: 0.3)),
+                        border: Border.all(
+                          color: Colors.cyanAccent.withValues(alpha: 0.3),
+                        ),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -137,7 +150,9 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
                           ),
                           const SizedBox(width: 6),
                           Text(
-                            isConnected ? 'End-to-End Encrypted' : 'Connecting...',
+                            isConnected
+                                ? 'End-to-End Encrypted'
+                                : 'Connecting...',
                             style: const TextStyle(
                               color: Colors.white70,
                               fontSize: 12,
@@ -185,12 +200,17 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
                     clipBehavior: Clip.antiAlias,
                     child: callProvider.isCameraOff
                         ? const Center(
-                            child: Icon(Icons.videocam_off, color: Colors.white38, size: 28),
+                            child: Icon(
+                              Icons.videocam_off,
+                              color: Colors.white38,
+                              size: 28,
+                            ),
                           )
                         : RTCVideoView(
                             callProvider.localRenderer,
                             mirror: true,
-                            objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+                            objectFit: RTCVideoViewObjectFit
+                                .RTCVideoViewObjectFitCover,
                           ),
                   ),
                 ),
@@ -221,10 +241,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
         gradient: RadialGradient(
           center: Alignment(0, -0.2),
           radius: 1.2,
-          colors: [
-            Color(0xFF1A2639),
-            Color(0xFF0A0E17),
-          ],
+          colors: [Color(0xFF1A2639), Color(0xFF0A0E17)],
         ),
       ),
       child: Center(
@@ -279,7 +296,15 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Text(
-                call.isConnected ? duration : (call.status == CallStatus.rejected ? 'Call Declined' : (call.status == CallStatus.ended ? 'Call Ended' : (call.status == CallStatus.calling ? 'Ringing...' : 'Connecting...'))),
+                call.isConnected
+                    ? duration
+                    : (call.status == CallStatus.rejected
+                          ? 'Call Declined'
+                          : (call.status == CallStatus.ended
+                                ? 'Call Ended'
+                                : (call.status == CallStatus.calling
+                                      ? 'Ringing...'
+                                      : 'Connecting...'))),
                 style: TextStyle(
                   color: call.isConnected ? Colors.cyanAccent : Colors.white70,
                   fontSize: 16,
@@ -296,7 +321,11 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     );
   }
 
-  Widget _buildControlsBar(BuildContext context, CallProvider provider, bool isVideo) {
+  Widget _buildControlsBar(
+    BuildContext context,
+    CallProvider provider,
+    bool isVideo,
+  ) {
     return ClipRRect(
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
@@ -314,7 +343,9 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
             children: [
               // Mute Button
               _buildControlButton(
-                icon: provider.isMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                icon: provider.isMuted
+                    ? Icons.mic_off_rounded
+                    : Icons.mic_rounded,
                 label: provider.isMuted ? 'Muted' : 'Mute',
                 isActive: provider.isMuted,
                 onTap: () => provider.toggleMute(),
@@ -323,7 +354,9 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
               // Camera Toggle (for video calls)
               if (isVideo)
                 _buildControlButton(
-                  icon: provider.isCameraOff ? Icons.videocam_off_rounded : Icons.videocam_rounded,
+                  icon: provider.isCameraOff
+                      ? Icons.videocam_off_rounded
+                      : Icons.videocam_rounded,
                   label: provider.isCameraOff ? 'Camera Off' : 'Camera',
                   isActive: provider.isCameraOff,
                   onTap: () => provider.toggleCamera(),
@@ -340,7 +373,9 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
 
               // Speakerphone
               _buildControlButton(
-                icon: provider.isSpeakerOn ? Icons.volume_up_rounded : Icons.volume_down_rounded,
+                icon: provider.isSpeakerOn
+                    ? Icons.volume_up_rounded
+                    : Icons.volume_down_rounded,
                 label: 'Speaker',
                 isActive: provider.isSpeakerOn,
                 onTap: () => provider.toggleSpeaker(),
@@ -352,7 +387,9 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
                   icon: provider.isScreenSharing
                       ? Icons.stop_screen_share_rounded
                       : Icons.screen_share_rounded,
-                  label: provider.isScreenSharing ? 'Stop Share' : 'Share Screen',
+                  label: provider.isScreenSharing
+                      ? 'Stop Share'
+                      : 'Share Screen',
                   isActive: provider.isScreenSharing,
                   onTap: () async {
                     final active = await provider.toggleScreenShare();
@@ -392,7 +429,11 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
                           ),
                         ],
                       ),
-                      child: const Icon(Icons.call_end_rounded, color: Colors.white, size: 32),
+                      child: const Icon(
+                        Icons.call_end_rounded,
+                        color: Colors.white,
+                        size: 32,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     const Text(
@@ -425,9 +466,13 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
             height: 52,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: isActive ? Colors.white : Colors.white.withValues(alpha: 0.12),
+              color: isActive
+                  ? Colors.white
+                  : Colors.white.withValues(alpha: 0.12),
               border: Border.all(
-                color: isActive ? Colors.cyanAccent : Colors.white.withValues(alpha: 0.2),
+                color: isActive
+                    ? Colors.cyanAccent
+                    : Colors.white.withValues(alpha: 0.2),
               ),
             ),
             child: Icon(

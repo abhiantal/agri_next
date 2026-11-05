@@ -123,7 +123,9 @@ class _CommunityPreviewScreenState extends State<CommunityPreviewScreen> {
     if (_isAdmin) return true;
     try {
       final currentUserId = context.read<ChatRepository>().currentUserId;
-      if (currentUserId != null && _community!.createdBy == currentUserId) return true;
+      if (currentUserId != null && _community!.createdBy == currentUserId) {
+        return true;
+      }
     } catch (_) {}
 
     if (!_isMember) return false;

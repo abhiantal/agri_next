@@ -130,7 +130,9 @@ class ChatInviteRepository {
           final chatId = result['chat_id']?.toString();
           return JoinResult.success(chatId);
         } else {
-          return JoinResult.fail(result['error']?.toString() ?? 'Failed to join chat');
+          return JoinResult.fail(
+            result['error']?.toString() ?? 'Failed to join chat',
+          );
         }
       }
 
@@ -187,4 +189,3 @@ class ChatInviteRepository {
 
   void dispose() {}
 }
-

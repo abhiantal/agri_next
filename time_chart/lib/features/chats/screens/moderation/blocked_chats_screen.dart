@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
@@ -98,9 +98,9 @@ class _BlockedChatsScreenState extends State<BlockedChatsScreen>
     HapticFeedback.mediumImpact();
     try {
       await context.read<ChatProvider>().unblockChat(
-            chat.id,
-            otherUserId: chat.otherUserId,
-          );
+        chat.id,
+        otherUserId: chat.otherUserId,
+      );
       setState(() {
         _blockedChats.removeWhere((c) => c.id == chat.id);
       });
@@ -414,11 +414,7 @@ class _BlockedChatsScreenState extends State<BlockedChatsScreen>
         children: [
           Stack(
             children: [
-              UserAvatarCached(
-                imageUrl: imageUrl,
-                name: title,
-                size: 46,
-              ),
+              UserAvatarCached(imageUrl: imageUrl, name: title, size: 46),
               Positioned(
                 bottom: 0,
                 right: 0,
@@ -427,16 +423,9 @@ class _BlockedChatsScreenState extends State<BlockedChatsScreen>
                   decoration: BoxDecoration(
                     color: badgeColor,
                     shape: BoxShape.circle,
-                    border: Border.all(
-                      color: colorScheme.surface,
-                      width: 1.5,
-                    ),
+                    border: Border.all(color: colorScheme.surface, width: 1.5),
                   ),
-                  child: const Icon(
-                    Icons.block,
-                    color: Colors.white,
-                    size: 10,
-                  ),
+                  child: const Icon(Icons.block, color: Colors.white, size: 10),
                 ),
               ),
             ],

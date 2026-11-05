@@ -166,7 +166,8 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
       );
       if (mounted) {
         setState(() {
-          _transcription = res['transcript'] as String? ?? 'Audio transcript available.';
+          _transcription =
+              res['transcript'] as String? ?? 'Audio transcript available.';
           _extractActionFromText(_transcription!);
           _isTranscribing = false;
         });
@@ -185,9 +186,24 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
     if (text.isEmpty) return;
     final lower = text.toLowerCase();
     final actionKeywords = [
-      'meet', 'meeting', 'call', 'send', 'finish', 'submit', 'complete',
-      'review', 'buy', 'prepare', 'discuss', 'project', 'schedule', 'deadline',
-      'work on', 'task', 'tomorrow', 'at '
+      'meet',
+      'meeting',
+      'call',
+      'send',
+      'finish',
+      'submit',
+      'complete',
+      'review',
+      'buy',
+      'prepare',
+      'discuss',
+      'project',
+      'schedule',
+      'deadline',
+      'work on',
+      'task',
+      'tomorrow',
+      'at ',
     ];
     final hasKeyword = actionKeywords.any((k) => lower.contains(k));
     if (hasKeyword) {
@@ -202,7 +218,9 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
           break;
         }
       }
-      _extractedAction ??= text.length > 50 ? '${text.substring(0, 47)}...' : text;
+      _extractedAction ??= text.length > 50
+          ? '${text.substring(0, 47)}...'
+          : text;
     }
   }
 
@@ -224,7 +242,8 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
         'sub_types': '',
         'about_task': {
           'task_name': _extractedAction!,
-          'task_description': 'Extracted by Nova AI from voice note by ${widget.senderName ?? "friend"}',
+          'task_description':
+              'Extracted by Nova AI from voice note by ${widget.senderName ?? "friend"}',
           'checklist': {'items': []},
         },
         'indicators': {
@@ -238,7 +257,9 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
           'task_date': now.toIso8601String().split('T')[0],
           'overdue': false,
         },
-        'feedback': {'comments': {'items': []}},
+        'feedback': {
+          'comments': {'items': []},
+        },
         'metadata': {'is_complete': false},
         'social_info': {'post_status': 'not_posted'},
         'share_info': {},
@@ -254,7 +275,10 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
       );
     } catch (e) {
       logE('Failed to create task from voice note: $e');
-      AppSnackbar.error('Could not create task', description: 'Please check your connection and try again.');
+      AppSnackbar.error(
+        'Could not create task',
+        description: 'Please check your connection and try again.',
+      );
       if (mounted) setState(() => _isActionAdded = false);
     }
   }
@@ -291,7 +315,10 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
 
     final onBubbleColor = widget.isMe
         ? uiProvider.getOutgoingTextColor(isDark, chatId: widget.message.chatId)
-        : uiProvider.getIncomingTextColor(isDark, chatId: widget.message.chatId);
+        : uiProvider.getIncomingTextColor(
+            isDark,
+            chatId: widget.message.chatId,
+          );
     final trackColor = onBubbleColor.withValues(alpha: 0.3);
     final activeColor = onBubbleColor;
 
@@ -362,7 +389,9 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
                               ? _duration.inMilliseconds.toDouble()
                               : 1.0,
                           onChanged: (val) {
-                            _audioPlayer.seek(Duration(milliseconds: val.toInt()));
+                            _audioPlayer.seek(
+                              Duration(milliseconds: val.toInt()),
+                            );
                           },
                         ),
                       ),
@@ -394,7 +423,11 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
-                                  '${_playbackRate == 1.0 ? '1' : _playbackRate == 1.5 ? '1.5' : '2'}x',
+                                  '${_playbackRate == 1.0
+                                      ? '1'
+                                      : _playbackRate == 1.5
+                                      ? '1.5'
+                                      : '2'}x',
                                   style: TextStyle(
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.bold,
@@ -412,10 +445,14 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
                                   vertical: 2,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: theme.colorScheme.primary.withValues(alpha: 0.2),
+                                  color: theme.colorScheme.primary.withValues(
+                                    alpha: 0.2,
+                                  ),
                                   borderRadius: BorderRadius.circular(8),
                                   border: Border.all(
-                                    color: theme.colorScheme.primary.withValues(alpha: 0.4),
+                                    color: theme.colorScheme.primary.withValues(
+                                      alpha: 0.4,
+                                    ),
                                     width: 0.8,
                                   ),
                                 ),
@@ -520,10 +557,15 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
                           if (_extractedAction != null) ...[
                             const SizedBox(height: 8),
                             InkWell(
-                              onTap: _isActionAdded ? null : () => _createDayTaskFromVoice(context),
+                              onTap: _isActionAdded
+                                  ? null
+                                  : () => _createDayTaskFromVoice(context),
                               borderRadius: BorderRadius.circular(8),
                               child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 6,
+                                ),
                                 decoration: BoxDecoration(
                                   color: _isActionAdded
                                       ? Colors.green.withValues(alpha: 0.2)
@@ -532,7 +574,9 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
                                   border: Border.all(
                                     color: _isActionAdded
                                         ? Colors.green
-                                        : theme.colorScheme.primary.withValues(alpha: 0.5),
+                                        : theme.colorScheme.primary.withValues(
+                                            alpha: 0.5,
+                                          ),
                                     width: 0.8,
                                   ),
                                 ),
@@ -540,11 +584,15 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Icon(
-                                      _isActionAdded ? Icons.check_circle_rounded : Icons.add_task_rounded,
+                                      _isActionAdded
+                                          ? Icons.check_circle_rounded
+                                          : Icons.add_task_rounded,
                                       size: 14,
                                       color: _isActionAdded
                                           ? Colors.green
-                                          : theme.colorScheme.onPrimaryContainer,
+                                          : theme
+                                                .colorScheme
+                                                .onPrimaryContainer,
                                     ),
                                     const SizedBox(width: 6),
                                     Flexible(
@@ -559,7 +607,9 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
                                           fontWeight: FontWeight.bold,
                                           color: _isActionAdded
                                               ? Colors.green
-                                              : theme.colorScheme.onPrimaryContainer,
+                                              : theme
+                                                    .colorScheme
+                                                    .onPrimaryContainer,
                                         ),
                                       ),
                                     ),

@@ -63,20 +63,34 @@ class ChatTaskBubble extends StatelessWidget {
     final chatId = message.chatId;
     final outgoingColor = uiProvider.getOutgoingColor(isDark, chatId: chatId);
     final incomingColor = uiProvider.getIncomingColor(isDark, chatId: chatId);
-    final outgoingTextColor = uiProvider.getOutgoingTextColor(isDark, chatId: chatId);
-    final incomingTextColor = uiProvider.getIncomingTextColor(isDark, chatId: chatId);
+    final outgoingTextColor = uiProvider.getOutgoingTextColor(
+      isDark,
+      chatId: chatId,
+    );
+    final incomingTextColor = uiProvider.getIncomingTextColor(
+      isDark,
+      chatId: chatId,
+    );
     final metaColor = isMe
         ? uiProvider.getOutgoingMetaColor(isDark, chatId: chatId)
         : uiProvider.getIncomingMetaColor(isDark, chatId: chatId);
     final themeData = uiProvider.getThemeData(chatId: chatId);
-    final themeAccent = (themeData['accentColor'] as Color?) ??
-        (isDark ? themeData['color'] as Color : themeData['lightColor'] as Color);
+    final themeAccent =
+        (themeData['accentColor'] as Color?) ??
+        (isDark
+            ? themeData['color'] as Color
+            : themeData['lightColor'] as Color);
 
     final baseBg = isMe ? outgoingColor : incomingColor;
     final bgGradient = LinearGradient(
       colors: [
         baseBg.withValues(alpha: isDark ? 0.88 : 0.93),
-        (Color.lerp(baseBg, isDark ? Colors.black : Colors.white, isMe ? 0.12 : 0.08) ?? baseBg)
+        (Color.lerp(
+                  baseBg,
+                  isDark ? Colors.black : Colors.white,
+                  isMe ? 0.12 : 0.08,
+                ) ??
+                baseBg)
             .withValues(alpha: isDark ? 0.80 : 0.88),
       ],
       begin: Alignment.topLeft,
@@ -88,8 +102,8 @@ class ChatTaskBubble extends StatelessWidget {
     final cardBorderColor = isMe
         ? primaryTextColor.withValues(alpha: 0.16)
         : (isDark
-            ? themeAccent.withValues(alpha: 0.28)
-            : themeAccent.withValues(alpha: 0.2));
+              ? themeAccent.withValues(alpha: 0.28)
+              : themeAccent.withValues(alpha: 0.2));
 
     return MessageBubbleBase(
       message: message,
@@ -111,10 +125,7 @@ class ChatTaskBubble extends StatelessWidget {
         decoration: BoxDecoration(
           gradient: bgGradient,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: cardBorderColor,
-            width: 1.2,
-          ),
+          border: Border.all(color: cardBorderColor, width: 1.2),
           boxShadow: [
             BoxShadow(
               color: themeAccent.withValues(alpha: isDark ? 0.12 : 0.08),
@@ -272,9 +283,7 @@ class ChatTaskBubble extends StatelessWidget {
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
-                                  color: isMe
-                                      ? primaryTextColor
-                                      : themeAccent,
+                                  color: isMe ? primaryTextColor : themeAccent,
                                 ),
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -354,7 +363,9 @@ class ChatTaskBubble extends StatelessWidget {
                           vertical: 6,
                         ),
                         decoration: BoxDecoration(
-                          color: themeAccent.withValues(alpha: isMe ? 0.25 : 0.9),
+                          color: themeAccent.withValues(
+                            alpha: isMe ? 0.25 : 0.9,
+                          ),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
                             color: themeAccent.withValues(alpha: 0.4),

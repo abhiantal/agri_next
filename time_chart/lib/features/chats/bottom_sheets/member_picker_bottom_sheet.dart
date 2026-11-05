@@ -53,7 +53,8 @@ class MemberPickerBottomSheet extends StatefulWidget {
   }
 
   @override
-  State<MemberPickerBottomSheet> createState() => _MemberPickerBottomSheetState();
+  State<MemberPickerBottomSheet> createState() =>
+      _MemberPickerBottomSheetState();
 }
 
 // Retain MemberPickerSheet alias name if needed, but MemberPickerBottomSheet is canonical
@@ -221,8 +222,9 @@ class _MemberPickerBottomSheetState extends State<MemberPickerBottomSheet> {
                               onPressed: _handleDone,
                               style: FilledButton.styleFrom(
                                 visualDensity: VisualDensity.compact,
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 14),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
                                 ),
@@ -243,7 +245,9 @@ class _MemberPickerBottomSheetState extends State<MemberPickerBottomSheet> {
                       focusNode: _focusNode,
                       hint: 'Search by name or @username...',
                       prefixIcon: Icons.search_rounded,
-                      suffixIcon: _searchController.text.isNotEmpty ? Icons.clear : null,
+                      suffixIcon: _searchController.text.isNotEmpty
+                          ? Icons.clear
+                          : null,
                       onSuffixIconTap: _searchController.text.isNotEmpty
                           ? () {
                               _searchController.clear();
@@ -264,161 +268,197 @@ class _MemberPickerBottomSheetState extends State<MemberPickerBottomSheet> {
                             ),
                           )
                         : _contacts.isEmpty
-                            ? Center(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(24),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.search_off_rounded,
-                                        size: 48,
-                                        color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-                                      ),
-                                      const SizedBox(height: 12),
-                                      Text(
-                                        'No contacts found',
-                                        style: TextStyle(
-                                          fontSize: 14,
-                                          color: colorScheme.onSurfaceVariant,
-                                        ),
-                                      ),
-                                    ],
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.search_off_rounded,
+                                    size: 48,
+                                    color: colorScheme.onSurfaceVariant
+                                        .withValues(alpha: 0.5),
                                   ),
-                                ),
-                              )
-                            : ListView.builder(
-                                controller: scrollController,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 6,
-                                ),
-                                itemCount: _contacts.length,
-                                itemBuilder: (context, index) {
-                                  final contact = _contacts[index];
-                                  final isSelected = _currentSelection.contains(contact.id);
-                                  final primaryName = contact.name.isNotEmpty
-                                      ? contact.name
-                                      : contact.username;
-                                  final secondaryName =
-                                      contact.name.isNotEmpty && contact.username.isNotEmpty
-                                          ? '@${contact.username}'
-                                          : '';
-                                  final isSelf = contact.id ==
-                                      Supabase.instance.client.auth.currentUser?.id;
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    'No contacts found',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        : ListView.builder(
+                            controller: scrollController,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 6,
+                            ),
+                            itemCount: _contacts.length,
+                            itemBuilder: (context, index) {
+                              final contact = _contacts[index];
+                              final isSelected = _currentSelection.contains(
+                                contact.id,
+                              );
+                              final primaryName = contact.name.isNotEmpty
+                                  ? contact.name
+                                  : contact.username;
+                              final secondaryName =
+                                  contact.name.isNotEmpty &&
+                                      contact.username.isNotEmpty
+                                  ? '@${contact.username}'
+                                  : '';
+                              final isSelf =
+                                  contact.id ==
+                                  Supabase.instance.client.auth.currentUser?.id;
 
-                                  return Padding(
-                                    padding: const EdgeInsets.only(bottom: 8.0),
-                                    child: Material(
-                                      color: isSelected
-                                          ? colorScheme.primaryContainer.withValues(alpha: 0.35)
-                                          : colorScheme.surfaceContainerLow,
-                                      borderRadius: BorderRadius.circular(14),
-                                      clipBehavior: Clip.antiAlias,
-                                      child: InkWell(
-                                        onTap: () {
-                                          if (isSelf) {
-                                            AppSnackbar.warning("You can't add yourself");
-                                          } else {
-                                            _toggleSelection(contact);
-                                          }
-                                        },
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 14,
-                                            vertical: 10,
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 8.0),
+                                child: Material(
+                                  color: isSelected
+                                      ? colorScheme.primaryContainer.withValues(
+                                          alpha: 0.35,
+                                        )
+                                      : colorScheme.surfaceContainerLow,
+                                  borderRadius: BorderRadius.circular(14),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: InkWell(
+                                    onTap: () {
+                                      if (isSelf) {
+                                        AppSnackbar.warning(
+                                          "You can't add yourself",
+                                        );
+                                      } else {
+                                        _toggleSelection(contact);
+                                      }
+                                    },
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 10,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          UserAvatarCached(
+                                            imageUrl: contact.avatar,
+                                            name: primaryName,
+                                            size: 46,
                                           ),
-                                          child: Row(
-                                            children: [
-                                              UserAvatarCached(
-                                                imageUrl: contact.avatar,
-                                                name: primaryName,
-                                                size: 46,
-                                              ),
-                                              const SizedBox(width: 14),
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                          const SizedBox(width: 14),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Row(
                                                   children: [
-                                                    Row(
-                                                      children: [
-                                                        Flexible(
-                                                          child: Text(
-                                                            primaryName,
-                                                            style: theme.textTheme.titleMedium?.copyWith(
-                                                              fontWeight: FontWeight.w600,
+                                                    Flexible(
+                                                      child: Text(
+                                                        primaryName,
+                                                        style: theme
+                                                            .textTheme
+                                                            .titleMedium
+                                                            ?.copyWith(
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w600,
                                                             ),
-                                                            maxLines: 1,
-                                                            overflow: TextOverflow.ellipsis,
-                                                          ),
-                                                        ),
-                                                        if (isSelf) ...[
-                                                          const SizedBox(width: 8),
-                                                          Container(
-                                                            padding: const EdgeInsets.symmetric(
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                      ),
+                                                    ),
+                                                    if (isSelf) ...[
+                                                      const SizedBox(width: 8),
+                                                      Container(
+                                                        padding:
+                                                            const EdgeInsets.symmetric(
                                                               horizontal: 6,
                                                               vertical: 2,
                                                             ),
-                                                            decoration: BoxDecoration(
-                                                              color: colorScheme.primaryContainer,
-                                                              borderRadius: BorderRadius.circular(4),
-                                                            ),
-                                                            child: Text(
-                                                              'You',
-                                                              style: theme.textTheme.labelSmall?.copyWith(
-                                                                color: colorScheme.primary,
-                                                                fontWeight: FontWeight.bold,
+                                                        decoration: BoxDecoration(
+                                                          color: colorScheme
+                                                              .primaryContainer,
+                                                          borderRadius:
+                                                              BorderRadius.circular(
+                                                                4,
                                                               ),
-                                                            ),
-                                                          ),
-                                                        ],
-                                                      ],
-                                                    ),
-                                                    if (secondaryName.isNotEmpty) ...[
-                                                      const SizedBox(height: 2),
-                                                      Text(
-                                                        secondaryName,
-                                                        style: theme.textTheme.bodySmall?.copyWith(
-                                                          color: colorScheme.onSurfaceVariant,
                                                         ),
-                                                        maxLines: 1,
-                                                        overflow: TextOverflow.ellipsis,
+                                                        child: Text(
+                                                          'You',
+                                                          style: theme
+                                                              .textTheme
+                                                              .labelSmall
+                                                              ?.copyWith(
+                                                                color:
+                                                                    colorScheme
+                                                                        .primary,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .bold,
+                                                              ),
+                                                        ),
                                                       ),
                                                     ],
                                                   ],
                                                 ),
-                                              ),
-                                              Container(
-                                                width: 24,
-                                                height: 24,
-                                                decoration: BoxDecoration(
-                                                  shape: BoxShape.circle,
-                                                  color: isSelected
-                                                      ? colorScheme.primary
-                                                      : Colors.transparent,
-                                                  border: isSelected
-                                                      ? null
-                                                      : Border.all(
-                                                          color: colorScheme.outline,
-                                                          width: 2,
+                                                if (secondaryName
+                                                    .isNotEmpty) ...[
+                                                  const SizedBox(height: 2),
+                                                  Text(
+                                                    secondaryName,
+                                                    style: theme
+                                                        .textTheme
+                                                        .bodySmall
+                                                        ?.copyWith(
+                                                          color: colorScheme
+                                                              .onSurfaceVariant,
                                                         ),
-                                                ),
-                                                child: isSelected
-                                                    ? Icon(
-                                                        Icons.check_rounded,
-                                                        size: 16,
-                                                        color: colorScheme.onPrimary,
-                                                      )
-                                                    : null,
-                                              ),
-                                            ],
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
                                           ),
-                                        ),
+                                          Container(
+                                            width: 24,
+                                            height: 24,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: isSelected
+                                                  ? colorScheme.primary
+                                                  : Colors.transparent,
+                                              border: isSelected
+                                                  ? null
+                                                  : Border.all(
+                                                      color:
+                                                          colorScheme.outline,
+                                                      width: 2,
+                                                    ),
+                                            ),
+                                            child: isSelected
+                                                ? Icon(
+                                                    Icons.check_rounded,
+                                                    size: 16,
+                                                    color:
+                                                        colorScheme.onPrimary,
+                                                  )
+                                                : null,
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                  );
-                                },
-                              ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
                   ),
                 ],
               ),

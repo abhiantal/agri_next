@@ -141,7 +141,10 @@ class _ReportUserScreenState extends State<ReportUserScreen> {
   Future<void> _submitReport() async {
     if (_selectedReason == null) {
       HapticFeedback.heavyImpact();
-      AppSnackbar.warning('Select a Reason', description: 'Please choose the violation category.');
+      AppSnackbar.warning(
+        'Select a Reason',
+        description: 'Please choose the violation category.',
+      );
       return;
     }
 
@@ -167,7 +170,8 @@ class _ReportUserScreenState extends State<ReportUserScreen> {
           _blockUser
               ? 'Report Submitted & User Blocked'
               : 'Report Submitted to Sentinel',
-          description: 'Community moderators and AI sentinel are reviewing this incident.',
+          description:
+              'Community moderators and AI sentinel are reviewing this incident.',
         );
         Navigator.pop(context);
       }
@@ -183,7 +187,9 @@ class _ReportUserScreenState extends State<ReportUserScreen> {
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
 
-    final targetName = widget.userName ?? 'User ${widget.userId.length > 6 ? widget.userId.substring(0, 6) : widget.userId}';
+    final targetName =
+        widget.userName ??
+        'User ${widget.userId.length > 6 ? widget.userId.substring(0, 6) : widget.userId}';
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -217,7 +223,9 @@ class _ReportUserScreenState extends State<ReportUserScreen> {
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    const Color(0xFFFF5252).withValues(alpha: isDark ? 0.12 : 0.08),
+                    const Color(
+                      0xFFFF5252,
+                    ).withValues(alpha: isDark ? 0.12 : 0.08),
                     Colors.transparent,
                   ],
                 ),
@@ -261,24 +269,25 @@ class _ReportUserScreenState extends State<ReportUserScreen> {
                   const SizedBox(height: 12),
 
                   // Reason Options
-                  ..._reasons.map((reason) => _buildReasonTile(reason, isDark, theme)),
+                  ..._reasons.map(
+                    (reason) => _buildReasonTile(reason, isDark, theme),
+                  ),
 
                   const SizedBox(height: 20),
 
                   // Additional Details Input
                   const Text(
                     'Additional Context (Optional)',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 8),
                   Container(
                     decoration: BoxDecoration(
                       color: isDark
                           ? const Color(0xFF141722)
-                          : colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                          : colorScheme.surfaceContainerHighest.withValues(
+                              alpha: 0.5,
+                            ),
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
                         color: isDark ? Colors.white12 : Colors.black12,
@@ -290,10 +299,13 @@ class _ReportUserScreenState extends State<ReportUserScreen> {
                       maxLength: 300,
                       style: const TextStyle(fontSize: 13),
                       decoration: InputDecoration(
-                        hintText: 'Provide any helpful context for the moderation team...',
+                        hintText:
+                            'Provide any helpful context for the moderation team...',
                         hintStyle: TextStyle(
                           fontSize: 12,
-                          color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                          color: colorScheme.onSurfaceVariant.withValues(
+                            alpha: 0.7,
+                          ),
                         ),
                         border: InputBorder.none,
                         contentPadding: const EdgeInsets.all(16),
@@ -309,11 +321,16 @@ class _ReportUserScreenState extends State<ReportUserScreen> {
 
                   // Block User Toggle
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
                     decoration: BoxDecoration(
                       color: isDark
                           ? const Color(0xFF151824)
-                          : colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+                          : colorScheme.surfaceContainerHighest.withValues(
+                              alpha: 0.4,
+                            ),
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
                         color: _blockUser
@@ -326,7 +343,9 @@ class _ReportUserScreenState extends State<ReportUserScreen> {
                         Container(
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFF5252).withValues(alpha: 0.12),
+                            color: const Color(
+                              0xFFFF5252,
+                            ).withValues(alpha: 0.12),
                             shape: BoxShape.circle,
                           ),
                           child: const Icon(
@@ -352,7 +371,8 @@ class _ReportUserScreenState extends State<ReportUserScreen> {
                                 'You will no longer receive direct messages or invites.',
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+                                  color: colorScheme.onSurfaceVariant
+                                      .withValues(alpha: 0.8),
                                 ),
                               ),
                             ],
@@ -382,15 +402,15 @@ class _ReportUserScreenState extends State<ReportUserScreen> {
                         backgroundColor: const Color(0xFFFF5252),
                         foregroundColor: Colors.white,
                         elevation: 6,
-                        shadowColor: const Color(0xFFFF5252).withValues(alpha: 0.4),
+                        shadowColor: const Color(
+                          0xFFFF5252,
+                        ).withValues(alpha: 0.4),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
                         ),
                       ),
                       child: _isSubmitting
-                          ? const Center(
-                              child: FuturisticLoadingIndicator(),
-                            )
+                          ? const Center(child: FuturisticLoadingIndicator())
                           : const Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
@@ -518,7 +538,9 @@ class _ReportUserScreenState extends State<ReportUserScreen> {
                       style: TextStyle(
                         fontSize: 12,
                         fontStyle: FontStyle.italic,
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.9),
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.9,
+                        ),
                         height: 1.35,
                       ),
                       maxLines: 3,
@@ -556,10 +578,14 @@ class _ReportUserScreenState extends State<ReportUserScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
               color: isSelected
-                  ? const Color(0xFFFF5252).withValues(alpha: isDark ? 0.15 : 0.1)
+                  ? const Color(
+                      0xFFFF5252,
+                    ).withValues(alpha: isDark ? 0.15 : 0.1)
                   : (isDark
-                      ? const Color(0xFF141722)
-                      : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4)),
+                        ? const Color(0xFF141722)
+                        : theme.colorScheme.surfaceContainerHighest.withValues(
+                            alpha: 0.4,
+                          )),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
                 color: isSelected
@@ -581,7 +607,9 @@ class _ReportUserScreenState extends State<ReportUserScreen> {
                   child: Icon(
                     reason.icon,
                     size: 16,
-                    color: isSelected ? const Color(0xFFFF5252) : theme.colorScheme.onSurfaceVariant,
+                    color: isSelected
+                        ? const Color(0xFFFF5252)
+                        : theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -593,8 +621,12 @@ class _ReportUserScreenState extends State<ReportUserScreen> {
                         reason.title,
                         style: TextStyle(
                           fontSize: 13,
-                          fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                          color: isSelected ? const Color(0xFFFF5252) : theme.colorScheme.onSurface,
+                          fontWeight: isSelected
+                              ? FontWeight.w800
+                              : FontWeight.w600,
+                          color: isSelected
+                              ? const Color(0xFFFF5252)
+                              : theme.colorScheme.onSurface,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -602,7 +634,9 @@ class _ReportUserScreenState extends State<ReportUserScreen> {
                         reason.description,
                         style: TextStyle(
                           fontSize: 11,
-                          color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+                          color: theme.colorScheme.onSurfaceVariant.withValues(
+                            alpha: 0.8,
+                          ),
                         ),
                       ),
                     ],

@@ -98,7 +98,10 @@ class _ChatListFilterScreenState extends State<ChatListFilterScreen>
 
   Color _getThemeColor(ColorScheme colorScheme) => colorScheme.primary;
 
-  UserFollowCategory _getFollowCategory(ChatModel chat, FollowProvider? followProvider) {
+  UserFollowCategory _getFollowCategory(
+    ChatModel chat,
+    FollowProvider? followProvider,
+  ) {
     if (chat.otherUserId == null || followProvider == null) {
       return UserFollowCategory.none;
     }
@@ -120,7 +123,10 @@ class _ChatListFilterScreenState extends State<ChatListFilterScreen>
             .where((c) => c.isOneOnOne && c.otherUserId != null)
             .map((c) => c.otherUserId!)
             .toList();
-        final followProvider = Provider.of<FollowProvider?>(context, listen: false);
+        final followProvider = Provider.of<FollowProvider?>(
+          context,
+          listen: false,
+        );
         await followProvider?.initializeBatchButtonStates(otherIds);
       }
     } catch (e) {
@@ -265,7 +271,8 @@ class _ChatListFilterScreenState extends State<ChatListFilterScreen>
         }
 
         // Trigger batch follow status fetch for personal chats if needed
-        if (widget.filterType == ChatListFilterType.personal && followProvider != null) {
+        if (widget.filterType == ChatListFilterType.personal &&
+            followProvider != null) {
           final otherUserIds = allTypeItems
               .map((c) => c.otherUserId)
               .whereType<String>()
@@ -291,7 +298,8 @@ class _ChatListFilterScreenState extends State<ChatListFilterScreen>
               case PersonalChatFollowFilter.followers:
                 return cat == UserFollowCategory.follower;
               case PersonalChatFollowFilter.other:
-                return cat == UserFollowCategory.other || cat == UserFollowCategory.none;
+                return cat == UserFollowCategory.other ||
+                    cat == UserFollowCategory.none;
             }
           }).toList();
         }
@@ -324,13 +332,18 @@ class _ChatListFilterScreenState extends State<ChatListFilterScreen>
           children: [
             // Personal sub-filter bar for Follow, Following, Mutual, Other
             if (widget.filterType == ChatListFilterType.personal)
-              _buildPersonalSubFilterBar(theme, colorScheme, allTypeItems, followProvider),
+              _buildPersonalSubFilterBar(
+                theme,
+                colorScheme,
+                allTypeItems,
+                followProvider,
+              ),
 
             Expanded(
               child: filteredItems.isEmpty
                   ? (allTypeItems.isEmpty
-                      ? _buildEmptyState(context)
-                      : _buildSubFilterEmptyState(context))
+                        ? _buildEmptyState(context)
+                        : _buildSubFilterEmptyState(context))
                   : RefreshIndicator(
                       onRefresh: () => _handleRefresh(chatProvider),
                       color: color,
@@ -348,8 +361,16 @@ class _ChatListFilterScreenState extends State<ChatListFilterScreen>
                             );
                           }
                           final chat = item as ChatModel;
-                          final category = _getFollowCategory(chat, followProvider);
-                          return _buildTile(context, chat, chatProvider, category);
+                          final category = _getFollowCategory(
+                            chat,
+                            followProvider,
+                          );
+                          return _buildTile(
+                            context,
+                            chat,
+                            chatProvider,
+                            category,
+                          );
                         },
                       ),
                     ),
@@ -380,13 +401,17 @@ class _ChatListFilterScreenState extends State<ChatListFilterScreen>
     for (final chat in allPersonalChats) {
       final cat = _getFollowCategory(chat, followProvider);
       if (cat == UserFollowCategory.mutual) {
-        counts[PersonalChatFollowFilter.mutual] = (counts[PersonalChatFollowFilter.mutual] ?? 0) + 1;
+        counts[PersonalChatFollowFilter.mutual] =
+            (counts[PersonalChatFollowFilter.mutual] ?? 0) + 1;
       } else if (cat == UserFollowCategory.following) {
-        counts[PersonalChatFollowFilter.following] = (counts[PersonalChatFollowFilter.following] ?? 0) + 1;
+        counts[PersonalChatFollowFilter.following] =
+            (counts[PersonalChatFollowFilter.following] ?? 0) + 1;
       } else if (cat == UserFollowCategory.follower) {
-        counts[PersonalChatFollowFilter.followers] = (counts[PersonalChatFollowFilter.followers] ?? 0) + 1;
+        counts[PersonalChatFollowFilter.followers] =
+            (counts[PersonalChatFollowFilter.followers] ?? 0) + 1;
       } else {
-        counts[PersonalChatFollowFilter.other] = (counts[PersonalChatFollowFilter.other] ?? 0) + 1;
+        counts[PersonalChatFollowFilter.other] =
+            (counts[PersonalChatFollowFilter.other] ?? 0) + 1;
       }
     }
 
@@ -426,20 +451,23 @@ class _ChatListFilterScreenState extends State<ChatListFilterScreen>
                   borderRadius: BorderRadius.circular(20),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 200),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: isSelected
                           ? filterColor.withValues(alpha: isDark ? 0.22 : 0.15)
                           : (isDark
-                              ? Colors.white.withValues(alpha: 0.05)
-                              : Colors.white.withValues(alpha: 0.7)),
+                                ? Colors.white.withValues(alpha: 0.05)
+                                : Colors.white.withValues(alpha: 0.7)),
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
                         color: isSelected
                             ? filterColor.withValues(alpha: 0.7)
                             : (isDark
-                                ? Colors.white.withValues(alpha: 0.1)
-                                : Colors.black.withValues(alpha: 0.08)),
+                                  ? Colors.white.withValues(alpha: 0.1)
+                                  : Colors.black.withValues(alpha: 0.08)),
                         width: isSelected ? 1.2 : 0.8,
                       ),
                       boxShadow: isSelected
@@ -460,29 +488,38 @@ class _ChatListFilterScreenState extends State<ChatListFilterScreen>
                           size: 13,
                           color: isSelected
                               ? filterColor
-                              : (isDark ? Colors.white70 : colorScheme.onSurfaceVariant),
+                              : (isDark
+                                    ? Colors.white70
+                                    : colorScheme.onSurfaceVariant),
                         ),
                         const SizedBox(width: 5),
                         Text(
                           filter.label,
                           style: TextStyle(
                             fontSize: 12,
-                            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                            fontWeight: isSelected
+                                ? FontWeight.w700
+                                : FontWeight.w500,
                             color: isSelected
                                 ? (isDark ? Colors.white : filterColor)
-                                : (isDark ? Colors.white70 : colorScheme.onSurfaceVariant),
+                                : (isDark
+                                      ? Colors.white70
+                                      : colorScheme.onSurfaceVariant),
                           ),
                         ),
                         if (count > 0) ...[
                           const SizedBox(width: 5),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                              vertical: 1,
+                            ),
                             decoration: BoxDecoration(
                               color: isSelected
                                   ? filterColor.withValues(alpha: 0.3)
                                   : (isDark
-                                      ? Colors.white.withValues(alpha: 0.12)
-                                      : Colors.black.withValues(alpha: 0.06)),
+                                        ? Colors.white.withValues(alpha: 0.12)
+                                        : Colors.black.withValues(alpha: 0.06)),
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Text(
@@ -492,7 +529,9 @@ class _ChatListFilterScreenState extends State<ChatListFilterScreen>
                                 fontWeight: FontWeight.bold,
                                 color: isSelected
                                     ? (isDark ? Colors.white : filterColor)
-                                    : (isDark ? Colors.white60 : colorScheme.onSurfaceVariant),
+                                    : (isDark
+                                          ? Colors.white60
+                                          : colorScheme.onSurfaceVariant),
                               ),
                             ),
                           ),

@@ -19,11 +19,7 @@ class PollCreationSheet extends StatefulWidget {
   final String chatId;
   final ChatMessageModel? editMessage;
 
-  const PollCreationSheet({
-    super.key,
-    required this.chatId,
-    this.editMessage,
-  });
+  const PollCreationSheet({super.key, required this.chatId, this.editMessage});
 
   static Future<void> show({
     required BuildContext context,
@@ -34,10 +30,8 @@ class PollCreationSheet extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => PollCreationSheet(
-        chatId: chatId,
-        editMessage: editMessage,
-      ),
+      builder: (context) =>
+          PollCreationSheet(chatId: chatId, editMessage: editMessage),
     );
   }
 
@@ -250,7 +244,9 @@ class _PollCreationSheetState extends State<PollCreationSheet> {
                             fillColor: isDark
                                 ? Colors.white.withValues(alpha: 0.05)
                                 : Colors.white,
-                            borderColor: isDark ? Colors.white10 : Colors.black12,
+                            borderColor: isDark
+                                ? Colors.white10
+                                : Colors.black12,
                           ),
 
                           const SizedBox(height: 20),
@@ -290,13 +286,15 @@ class _PollCreationSheetState extends State<PollCreationSheet> {
                                     child: CustomTextField(
                                       controller: _optionControllers[index],
                                       hint: 'Option ${index + 1}',
-                                      prefixIcon: Icons.radio_button_unchecked_rounded,
+                                      prefixIcon:
+                                          Icons.radio_button_unchecked_rounded,
                                       borderRadius: BorderRadius.circular(14),
                                       fillColor: isDark
                                           ? Colors.white.withValues(alpha: 0.05)
                                           : Colors.white,
-                                      borderColor:
-                                          isDark ? Colors.white10 : Colors.black12,
+                                      borderColor: isDark
+                                          ? Colors.white10
+                                          : Colors.black12,
                                     ),
                                   ),
                                   if (_optionControllers.length > 2) ...[
@@ -374,15 +372,35 @@ class _PollCreationSheetState extends State<PollCreationSheet> {
                                   scrollDirection: Axis.horizontal,
                                   child: Row(
                                     children: [
-                                      _buildDurationChip(15, '15m', isDark: isDark),
+                                      _buildDurationChip(
+                                        15,
+                                        '15m',
+                                        isDark: isDark,
+                                      ),
                                       const SizedBox(width: 8),
-                                      _buildDurationChip(60, '1h', isDark: isDark),
+                                      _buildDurationChip(
+                                        60,
+                                        '1h',
+                                        isDark: isDark,
+                                      ),
                                       const SizedBox(width: 8),
-                                      _buildDurationChip(1440, '24h', isDark: isDark),
+                                      _buildDurationChip(
+                                        1440,
+                                        '24h',
+                                        isDark: isDark,
+                                      ),
                                       const SizedBox(width: 8),
-                                      _buildDurationChip(4320, '3d', isDark: isDark),
+                                      _buildDurationChip(
+                                        4320,
+                                        '3d',
+                                        isDark: isDark,
+                                      ),
                                       const SizedBox(width: 8),
-                                      _buildDurationChip(10080, '1w', isDark: isDark),
+                                      _buildDurationChip(
+                                        10080,
+                                        '1w',
+                                        isDark: isDark,
+                                      ),
                                     ],
                                   ),
                                 ),
@@ -495,11 +513,7 @@ class _PollCreationSheetState extends State<PollCreationSheet> {
     );
   }
 
-  Widget _buildDurationChip(
-    int minutes,
-    String label, {
-    required bool isDark,
-  }) {
+  Widget _buildDurationChip(int minutes, String label, {required bool isDark}) {
     final isSelected = _durationMinutes == minutes;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;

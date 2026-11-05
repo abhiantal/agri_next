@@ -263,10 +263,12 @@ class ChatAttachmentRepository {
             meta.remove('file_size');
             meta.remove('attachment_type');
           }
-          if (meta['starred_users'] is Map && (meta['starred_users'] as Map).isEmpty) {
+          if (meta['starred_users'] is Map &&
+              (meta['starred_users'] as Map).isEmpty) {
             meta.remove('starred_users');
           }
-          if (meta['starred_by'] is List && (meta['starred_by'] as List).isEmpty) {
+          if (meta['starred_by'] is List &&
+              (meta['starred_by'] as List).isEmpty) {
             meta.remove('starred_by');
           }
           await _powerSync.db.execute(

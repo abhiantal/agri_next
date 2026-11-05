@@ -65,35 +65,36 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
     _membersSub = ChatMemberRepository()
         .watchChatMembers(widget.communityId)
         .listen((models) {
-      if (!mounted) return;
-      if (models.isNotEmpty) {
-        setState(() {
-          _members = models
-              .map((m) => {
-                    'user_id': m.userId,
-                    'role': m.role.name,
-                    'is_active': m.isActive ? 1 : 0,
-                    'joined_at': m.joinedAt.toIso8601String(),
-                    'user_profiles': {
-                      'username': m.username,
-                      'display_name': m.fullName,
-                      'profile_url': m.avatarUrl,
+          if (!mounted) return;
+          if (models.isNotEmpty) {
+            setState(() {
+              _members = models
+                  .map(
+                    (m) => {
+                      'user_id': m.userId,
+                      'role': m.role.name,
+                      'is_active': m.isActive ? 1 : 0,
+                      'joined_at': m.joinedAt.toIso8601String(),
+                      'user_profiles': {
+                        'username': m.username,
+                        'display_name': m.fullName,
+                        'profile_url': m.avatarUrl,
+                      },
                     },
-                  })
-              .toList();
-          final currentUserId =
-              Supabase.instance.client.auth.currentUser?.id;
-          _isMember =
-              models.any((m) => m.userId == currentUserId && m.isActive);
-          _isAdmin = models.any(
-            (m) =>
-                m.userId == currentUserId &&
-                m.role.isAdmin &&
-                m.isActive,
-          );
+                  )
+                  .toList();
+              final currentUserId =
+                  Supabase.instance.client.auth.currentUser?.id;
+              _isMember = models.any(
+                (m) => m.userId == currentUserId && m.isActive,
+              );
+              _isAdmin = models.any(
+                (m) =>
+                    m.userId == currentUserId && m.role.isAdmin && m.isActive,
+              );
+            });
+          }
         });
-      }
-    });
   }
 
   @override
@@ -135,17 +136,19 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
               .first;
           if (liveList.length > members.length) {
             members = liveList
-                .map((m) => {
-                      'user_id': m.userId,
-                      'role': m.role.name,
-                      'is_active': m.isActive ? 1 : 0,
-                      'joined_at': m.joinedAt.toIso8601String(),
-                      'user_profiles': {
-                        'username': m.username,
-                        'display_name': m.fullName,
-                        'profile_url': m.avatarUrl,
-                      },
-                    })
+                .map(
+                  (m) => {
+                    'user_id': m.userId,
+                    'role': m.role.name,
+                    'is_active': m.isActive ? 1 : 0,
+                    'joined_at': m.joinedAt.toIso8601String(),
+                    'user_profiles': {
+                      'username': m.username,
+                      'display_name': m.fullName,
+                      'profile_url': m.avatarUrl,
+                    },
+                  },
+                )
                 .toList();
           }
         } catch (_) {}
@@ -232,8 +235,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
     if (!_isMember) return false;
 
     final whoCanAdd = _community!.whoCanAddMembers;
-    final membersCanInvite =
-        _community!.metadata['members_can_invite'] == true;
+    final membersCanInvite = _community!.metadata['members_can_invite'] == true;
 
     return whoCanAdd == ChatPermission.all || membersCanInvite;
   }
@@ -248,10 +250,8 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => QrCodeScreen(
-          chatId: widget.communityId,
-          chat: _community,
-        ),
+        builder: (_) =>
+            QrCodeScreen(chatId: widget.communityId, chat: _community),
       ),
     );
   }
@@ -335,7 +335,11 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
                   ] else ...[
                     _buildCyberHeader('Guidelines & Security', secondaryColor),
                     const SizedBox(height: 10),
-                    _buildMemberSecuritySection(primaryColor, secondaryColor, isDark),
+                    _buildMemberSecuritySection(
+                      primaryColor,
+                      secondaryColor,
+                      isDark,
+                    ),
                     const SizedBox(height: 24),
                   ],
 
@@ -351,7 +355,11 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
                     colorScheme.primary,
                   ),
                   const SizedBox(height: 10),
-                  _buildMembersPreviewCard(primaryColor, secondaryColor, isDark),
+                  _buildMembersPreviewCard(
+                    primaryColor,
+                    secondaryColor,
+                    isDark,
+                  ),
                 ],
               ),
             ),
@@ -406,16 +414,12 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
                   ? CachedNetworkImage(
                       imageUrl: _resolvedBannerUrl!,
                       fit: BoxFit.cover,
-                      placeholder: (ctx, url) => Container(
-                        color: colorScheme.surfaceContainerHighest,
-                      ),
+                      placeholder: (ctx, url) =>
+                          Container(color: colorScheme.surfaceContainerHighest),
                       errorWidget: (ctx, url, err) =>
                           _buildBannerFallback(colorScheme),
                     )
-                  : Image.file(
-                      File(_resolvedBannerUrl!),
-                                        fit: BoxFit.cover,
-                    )
+                  : Image.file(File(_resolvedBannerUrl!), fit: BoxFit.cover)
             else if (_community?.banner != null &&
                 _community!.banner!.isNotEmpty)
               ResolvedMediaWidget(
@@ -429,9 +433,8 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
                     fit: BoxFit.cover,
                   );
                 },
-                loadingBuilder: () => Container(
-                  color: colorScheme.surfaceContainerHighest,
-                ),
+                loadingBuilder: () =>
+                    Container(color: colorScheme.surfaceContainerHighest),
                 errorBuilder: () => _buildBannerFallback(colorScheme),
               )
             else
@@ -572,10 +575,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: LinearGradient(
-                    colors: [
-                      colorScheme.primary,
-                      colorScheme.tertiary,
-                    ],
+                    colors: [colorScheme.primary, colorScheme.tertiary],
                   ),
                   boxShadow: [
                     BoxShadow(
@@ -618,7 +618,9 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
                               fontSize: 18,
                               fontWeight: FontWeight.w900,
                               letterSpacing: -0.3,
-                              color: isDark ? Colors.white : colorScheme.onSurface,
+                              color: isDark
+                                  ? Colors.white
+                                  : colorScheme.onSurface,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -757,10 +759,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
               icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
               label: const Text(
                 'Enter Community Chat',
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 13.5,
-                ),
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
               ),
               style: FilledButton.styleFrom(
                 backgroundColor: colorScheme.primary,
@@ -826,9 +825,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
           decoration: BoxDecoration(
             color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: Colors.redAccent.withValues(alpha: 0.4),
-            ),
+            border: Border.all(color: Colors.redAccent.withValues(alpha: 0.4)),
           ),
           child: IconButton(
             icon: const Icon(
@@ -854,10 +851,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
             color: color,
             borderRadius: BorderRadius.circular(2),
             boxShadow: [
-              BoxShadow(
-                color: color.withValues(alpha: 0.5),
-                blurRadius: 6,
-              ),
+              BoxShadow(color: color.withValues(alpha: 0.5), blurRadius: 6),
             ],
           ),
         ),
@@ -954,9 +948,8 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
             () => Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (_) => ReportedContentScreen(
-                  communityId: widget.communityId,
-                ),
+                builder: (_) =>
+                    ReportedContentScreen(communityId: widget.communityId),
               ),
             ),
           ),
@@ -968,9 +961,8 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
             () => Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (_) => ModerationQueueScreen(
-                  communityId: widget.communityId,
-                ),
+                builder: (_) =>
+                    ModerationQueueScreen(communityId: widget.communityId),
               ),
             ),
           ),
@@ -1145,8 +1137,10 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
               children: [
                 SizedBox(
                   height: 38,
-                  width:
-                      (_members.take(4).length * 26.0 + 12).clamp(38.0, 130.0),
+                  width: (_members.take(4).length * 26.0 + 12).clamp(
+                    38.0,
+                    130.0,
+                  ),
                   child: Stack(
                     children: [
                       for (int i = 0; i < _members.take(4).length; i++)
@@ -1156,16 +1150,22 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               border: Border.all(
-                                color:
-                                    Theme.of(context).scaffoldBackgroundColor,
+                                color: Theme.of(
+                                  context,
+                                ).scaffoldBackgroundColor,
                                 width: 2,
                               ),
                             ),
                             child: UserAvatarCached(
-                              imageUrl: (_members[i]['user_profiles']
-                                  as Map<String, dynamic>?)?['profile_url'],
-                              name: (_members[i]['user_profiles']
-                                      as Map<String, dynamic>?)?['display_name'] ??
+                              imageUrl:
+                                  (_members[i]['user_profiles']
+                                      as Map<String, dynamic>?)?['profile_url'],
+                              name:
+                                  (_members[i]['user_profiles']
+                                      as Map<
+                                        String,
+                                        dynamic
+                                      >?)?['display_name'] ??
                                   'Member',
                               size: 34,
                             ),
@@ -1237,8 +1237,9 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
           ),
           value: isPromoted,
           activeThumbColor: primaryColor,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           onChanged: (val) async {
             final currentIds = List<String>.from(
               myProfile.promotedCommunityIds ?? [],
@@ -1259,9 +1260,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
                 ProfileUpdateDto.fromProfile(updatedProfile),
               );
               AppSnackbar.success(
-                val
-                    ? 'Community promoted'
-                    : 'Community removed from profile',
+                val ? 'Community promoted' : 'Community removed from profile',
               );
             } catch (e) {
               AppSnackbar.error('Failed to update profile');

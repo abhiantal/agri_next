@@ -242,7 +242,9 @@ class _ChatListTileState extends State<ChatListTile>
                 isGroup: item.variant == ChatTileVariant.group,
                 isCommunity: item.variant == ChatTileVariant.community,
                 followCategory: widget.followCategory,
-                showFollowRing: widget.followCategory != UserFollowCategory.none && item.variant == ChatTileVariant.personal,
+                showFollowRing:
+                    widget.followCategory != UserFollowCategory.none &&
+                    item.variant == ChatTileVariant.personal,
               ),
             ),
           ),

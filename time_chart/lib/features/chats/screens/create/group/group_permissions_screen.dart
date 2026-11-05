@@ -145,14 +145,20 @@ class _GroupPermissionsScreenState extends State<GroupPermissionsScreen> {
                       child: SizedBox(
                         width: 20,
                         height: 20,
-                        child: FuturisticLoadingIndicator(radius: 9, strokeWidth: 2),
+                        child: FuturisticLoadingIndicator(
+                          radius: 9,
+                          strokeWidth: 2,
+                        ),
                       ),
                     )
                   : TextButton(
                       onPressed: _savePermissions,
                       child: const Text(
                         'Save',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
                       ),
                     ),
             ),
@@ -202,14 +208,18 @@ class _GroupPermissionsScreenState extends State<GroupPermissionsScreen> {
                       _buildPermissionPicker(
                         'Who can send messages',
                         _whoCanSend,
-                        _isAdmin ? (val) => setState(() => _whoCanSend = val) : (_) {},
+                        _isAdmin
+                            ? (val) => setState(() => _whoCanSend = val)
+                            : (_) {},
                         Icons.chat_bubble_outline_rounded,
                       ),
                       const Divider(height: 1, indent: 16, endIndent: 16),
                       _buildPermissionPicker(
                         'Who can add members',
                         _whoCanAddMembers,
-                        _isAdmin ? (val) => setState(() => _whoCanAddMembers = val) : (_) {},
+                        _isAdmin
+                            ? (val) => setState(() => _whoCanAddMembers = val)
+                            : (_) {},
                         Icons.person_add_alt_1_rounded,
                       ),
                     ],
@@ -225,14 +235,18 @@ class _GroupPermissionsScreenState extends State<GroupPermissionsScreen> {
                       _buildPermissionPicker(
                         'Who can edit group info',
                         _whoCanEditInfo,
-                        _isAdmin ? (val) => setState(() => _whoCanEditInfo = val) : (_) {},
+                        _isAdmin
+                            ? (val) => setState(() => _whoCanEditInfo = val)
+                            : (_) {},
                         Icons.edit_note_rounded,
                       ),
                       const Divider(height: 1, indent: 16, endIndent: 16),
                       _buildPermissionPicker(
                         'Who can pin messages',
                         _whoCanPin,
-                        _isAdmin ? (val) => setState(() => _whoCanPin = val) : (_) {},
+                        _isAdmin
+                            ? (val) => setState(() => _whoCanPin = val)
+                            : (_) {},
                         Icons.push_pin_outlined,
                       ),
                     ],
@@ -249,21 +263,27 @@ class _GroupPermissionsScreenState extends State<GroupPermissionsScreen> {
                         title: 'Allow reactions',
                         subtitle: 'Members can use emoji reactions',
                         value: _allowReactions,
-                        onChanged: _isAdmin ? (val) => setState(() => _allowReactions = val) : null,
+                        onChanged: _isAdmin
+                            ? (val) => setState(() => _allowReactions = val)
+                            : null,
                       ),
                       const Divider(height: 1, indent: 16, endIndent: 16),
                       _buildSwitchTile(
                         title: 'Allow replies',
                         subtitle: 'Members can reply to messages',
                         value: _allowReplies,
-                        onChanged: _isAdmin ? (val) => setState(() => _allowReplies = val) : null,
+                        onChanged: _isAdmin
+                            ? (val) => setState(() => _allowReplies = val)
+                            : null,
                       ),
                       const Divider(height: 1, indent: 16, endIndent: 16),
                       _buildSwitchTile(
                         title: 'Allow forwarding',
                         subtitle: 'Members can forward to other chats',
                         value: _allowForwarding,
-                        onChanged: _isAdmin ? (val) => setState(() => _allowForwarding = val) : null,
+                        onChanged: _isAdmin
+                            ? (val) => setState(() => _allowForwarding = val)
+                            : null,
                       ),
                     ],
                   ),
@@ -363,13 +383,19 @@ class _GroupPermissionsScreenState extends State<GroupPermissionsScreen> {
                             }
                           }
                         : null,
-                    selectedColor: Theme.of(context).colorScheme.primaryContainer,
-                    checkmarkColor: Theme.of(context).colorScheme.onPrimaryContainer,
+                    selectedColor: Theme.of(
+                      context,
+                    ).colorScheme.primaryContainer,
+                    checkmarkColor: Theme.of(
+                      context,
+                    ).colorScheme.onPrimaryContainer,
                     labelStyle: TextStyle(
                       color: isSelected
                           ? Theme.of(context).colorScheme.onPrimaryContainer
                           : Theme.of(context).colorScheme.onSurface,
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                      fontWeight: isSelected
+                          ? FontWeight.bold
+                          : FontWeight.normal,
                     ),
                   ),
                 );

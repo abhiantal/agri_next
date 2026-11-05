@@ -19,7 +19,15 @@ import '../../bottom_sheets/member_admin_bottom_sheet.dart';
 import '../common/user_avatar_cached.dart';
 import 'member_role_badge.dart';
 
-enum MemberAction { manage, setNickname, assignRole, promote, demote, remove, block }
+enum MemberAction {
+  manage,
+  setNickname,
+  assignRole,
+  promote,
+  demote,
+  remove,
+  block,
+}
 
 class MemberTile extends StatelessWidget {
   final ChatMemberModel member;
@@ -54,12 +62,16 @@ class MemberTile extends StatelessWidget {
         final isOnline = provider.isUserOnline(member.userId);
         final isAdmin = member.role.isAdmin;
         final isOwner = member.role.isOwner;
-        final hasCustomTitle = member.settings.customTitle != null &&
+        final hasCustomTitle =
+            member.settings.customTitle != null &&
             member.settings.customTitle!.trim().isNotEmpty;
 
-        final followCategory = (!isMe && member.userId.isNotEmpty && followProvider != null)
+        final followCategory =
+            (!isMe && member.userId.isNotEmpty && followProvider != null)
             ? () {
-                final followState = followProvider.getButtonState(member.userId);
+                final followState = followProvider.getButtonState(
+                  member.userId,
+                );
                 return UserFollowCategory.fromStatusCheck(
                   iFollow: followState.isFollowing,
                   theyFollow: followState.theyFollow,
@@ -71,12 +83,16 @@ class MemberTile extends StatelessWidget {
         return Container(
           margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           decoration: BoxDecoration(
-            color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.025),
+            color: (isDark ? Colors.white : Colors.black).withValues(
+              alpha: 0.025,
+            ),
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color: isMe
                   ? colorScheme.primary.withValues(alpha: 0.3)
-                  : (isDark ? Colors.white : Colors.black).withValues(alpha: 0.05),
+                  : (isDark ? Colors.white : Colors.black).withValues(
+                      alpha: 0.05,
+                    ),
               width: 1,
             ),
           ),
@@ -85,10 +101,21 @@ class MemberTile extends StatelessWidget {
             borderRadius: BorderRadius.circular(18),
             child: InkWell(
               borderRadius: BorderRadius.circular(18),
-              onTap: onTap ?? (showActions && !isMe ? () => _showFuturisticAdminSheet(context, provider) : null),
-              onLongPress: onLongPress ?? (showActions && !isMe ? () => _showFuturisticAdminSheet(context, provider) : null),
+              onTap:
+                  onTap ??
+                  (showActions && !isMe
+                      ? () => _showFuturisticAdminSheet(context, provider)
+                      : null),
+              onLongPress:
+                  onLongPress ??
+                  (showActions && !isMe
+                      ? () => _showFuturisticAdminSheet(context, provider)
+                      : null),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
                 child: Row(
                   children: [
                     // Avatar with Cyber Glow and Follow Ring
@@ -100,13 +127,17 @@ class MemberTile extends StatelessWidget {
                             boxShadow: [
                               if (isOwner)
                                 BoxShadow(
-                                  color: const Color(0xFFFFB800).withValues(alpha: 0.35),
+                                  color: const Color(
+                                    0xFFFFB800,
+                                  ).withValues(alpha: 0.35),
                                   blurRadius: 10,
                                   spreadRadius: 1,
                                 )
                               else if (isAdmin)
                                 BoxShadow(
-                                  color: const Color(0xFF00E5FF).withValues(alpha: 0.35),
+                                  color: const Color(
+                                    0xFF00E5FF,
+                                  ).withValues(alpha: 0.35),
                                   blurRadius: 10,
                                   spreadRadius: 1,
                                 ),
@@ -127,7 +158,9 @@ class MemberTile extends StatelessWidget {
                               name: _getDisplayName(),
                               size: 46,
                               followCategory: followCategory,
-                              showFollowRing: !isMe && followCategory != UserFollowCategory.none,
+                              showFollowRing:
+                                  !isMe &&
+                                  followCategory != UserFollowCategory.none,
                             ),
                           ),
                         ),
@@ -173,7 +206,9 @@ class MemberTile extends StatelessWidget {
                                   style: theme.textTheme.titleMedium?.copyWith(
                                     fontWeight: FontWeight.w700,
                                     fontSize: 15,
-                                    color: isMe ? colorScheme.primary : colorScheme.onSurface,
+                                    color: isMe
+                                        ? colorScheme.primary
+                                        : colorScheme.onSurface,
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -187,10 +222,14 @@ class MemberTile extends StatelessWidget {
                                     vertical: 1.5,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: colorScheme.primary.withValues(alpha: 0.15),
+                                    color: colorScheme.primary.withValues(
+                                      alpha: 0.15,
+                                    ),
                                     borderRadius: BorderRadius.circular(8),
                                     border: Border.all(
-                                      color: colorScheme.primary.withValues(alpha: 0.4),
+                                      color: colorScheme.primary.withValues(
+                                        alpha: 0.4,
+                                      ),
                                       width: 0.8,
                                     ),
                                   ),
@@ -208,11 +247,14 @@ class MemberTile extends StatelessWidget {
                             ],
                           ),
                           const SizedBox(height: 2),
-                          if (member.username != null && member.username!.isNotEmpty)
+                          if (member.username != null &&
+                              member.username!.isNotEmpty)
                             Text(
                               '@${member.username}',
                               style: TextStyle(
-                                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
+                                color: colorScheme.onSurfaceVariant.withValues(
+                                  alpha: 0.75,
+                                ),
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w500,
                               ),
@@ -236,18 +278,26 @@ class MemberTile extends StatelessWidget {
                                   decoration: BoxDecoration(
                                     gradient: LinearGradient(
                                       colors: [
-                                        Colors.purpleAccent.withValues(alpha: 0.2),
-                                        Colors.deepPurpleAccent.withValues(alpha: 0.1),
+                                        Colors.purpleAccent.withValues(
+                                          alpha: 0.2,
+                                        ),
+                                        Colors.deepPurpleAccent.withValues(
+                                          alpha: 0.1,
+                                        ),
                                       ],
                                     ),
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
-                                      color: Colors.purpleAccent.withValues(alpha: 0.45),
+                                      color: Colors.purpleAccent.withValues(
+                                        alpha: 0.45,
+                                      ),
                                       width: 1,
                                     ),
                                     boxShadow: [
                                       BoxShadow(
-                                        color: Colors.purpleAccent.withValues(alpha: 0.2),
+                                        color: Colors.purpleAccent.withValues(
+                                          alpha: 0.2,
+                                        ),
                                         blurRadius: 6,
                                         spreadRadius: -1,
                                       ),
@@ -284,7 +334,8 @@ class MemberTile extends StatelessWidget {
                     if (showActions && !isMe)
                       Container(
                         decoration: BoxDecoration(
-                          color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.04),
+                          color: (isDark ? Colors.white : Colors.black)
+                              .withValues(alpha: 0.04),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: IconButton(
@@ -396,26 +447,35 @@ class MemberTile extends StatelessWidget {
     );
   }
 
-  void _showNicknameDialog(
-    BuildContext context,
-    ChatMessageProvider provider,
-  ) {
+  void _showNicknameDialog(BuildContext context, ChatMessageProvider provider) {
     final controller = TextEditingController(
       text: member.settings.customTitle ?? '',
     );
-    final presets = ['Founder', 'Security Sentinel', 'VIP Member', 'Lead Designer', 'Strategist', 'AI Core'];
+    final presets = [
+      'Founder',
+      'Security Sentinel',
+      'VIP Member',
+      'Lead Designer',
+      'Strategist',
+      'AI Core',
+    ];
 
     showDialog(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setState) {
           return AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+            ),
             title: const Row(
               children: [
                 Icon(Icons.badge_rounded, color: Colors.purpleAccent),
                 SizedBox(width: 10),
-                Text('Set Designation / Nickname', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                Text(
+                  'Set Designation / Nickname',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                ),
               ],
             ),
             content: SingleChildScrollView(
@@ -460,14 +520,23 @@ class MemberTile extends StatelessWidget {
                     children: [
                       ...presets.map(
                         (preset) => ActionChip(
-                          label: Text(preset, style: const TextStyle(fontSize: 11)),
+                          label: Text(
+                            preset,
+                            style: const TextStyle(fontSize: 11),
+                          ),
                           onPressed: () {
                             controller.text = preset;
                           },
                         ),
                       ),
                       ActionChip(
-                        label: const Text('Clear', style: TextStyle(fontSize: 11, color: Colors.redAccent)),
+                        label: const Text(
+                          'Clear',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.redAccent,
+                          ),
+                        ),
                         onPressed: () {
                           controller.clear();
                         },
@@ -512,7 +581,10 @@ class MemberTile extends StatelessWidget {
       context: context,
       builder: (dialogContext) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Text('Assign Role', style: TextStyle(fontWeight: FontWeight.w800)),
+        title: const Text(
+          'Assign Role',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -528,14 +600,30 @@ class MemberTile extends StatelessWidget {
                 color: Colors.transparent,
                 borderRadius: BorderRadius.circular(14),
                 child: ListTile(
-                  leading: const Icon(Icons.shield_rounded, color: Color(0xFF00E5FF)),
-                  title: const Text('Admin', style: TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: const Text('Can manage members, settings & moderation', style: TextStyle(fontSize: 12)),
-                  trailing: member.role == ChatMemberRole.admin ? const Icon(Icons.check_circle_rounded, color: Color(0xFF00E5FF)) : null,
+                  leading: const Icon(
+                    Icons.shield_rounded,
+                    color: Color(0xFF00E5FF),
+                  ),
+                  title: const Text(
+                    'Admin',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: const Text(
+                    'Can manage members, settings & moderation',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  trailing: member.role == ChatMemberRole.admin
+                      ? const Icon(
+                          Icons.check_circle_rounded,
+                          color: Color(0xFF00E5FF),
+                        )
+                      : null,
                   onTap: () {
                     Navigator.pop(dialogContext);
                     provider.assignMemberRole(member.userId, 'admin');
-                    AppSnackbar.success('${_getDisplayName()} assigned as Admin');
+                    AppSnackbar.success(
+                      '${_getDisplayName()} assigned as Admin',
+                    );
                   },
                 ),
               ),
@@ -543,22 +631,36 @@ class MemberTile extends StatelessWidget {
             Container(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: Colors.grey.withValues(alpha: 0.3),
-                ),
+                border: Border.all(color: Colors.grey.withValues(alpha: 0.3)),
               ),
               child: Material(
                 color: Colors.transparent,
                 borderRadius: BorderRadius.circular(14),
                 child: ListTile(
-                  leading: const Icon(Icons.person_rounded, color: Colors.blueGrey),
-                  title: const Text('Member', style: TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: const Text('Standard participant with messaging access', style: TextStyle(fontSize: 12)),
-                  trailing: member.role == ChatMemberRole.member ? const Icon(Icons.check_circle_rounded, color: Colors.green) : null,
+                  leading: const Icon(
+                    Icons.person_rounded,
+                    color: Colors.blueGrey,
+                  ),
+                  title: const Text(
+                    'Member',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: const Text(
+                    'Standard participant with messaging access',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  trailing: member.role == ChatMemberRole.member
+                      ? const Icon(
+                          Icons.check_circle_rounded,
+                          color: Colors.green,
+                        )
+                      : null,
                   onTap: () {
                     Navigator.pop(dialogContext);
                     provider.assignMemberRole(member.userId, 'member');
-                    AppSnackbar.success('${_getDisplayName()} assigned as Member');
+                    AppSnackbar.success(
+                      '${_getDisplayName()} assigned as Member',
+                    );
                   },
                 ),
               ),

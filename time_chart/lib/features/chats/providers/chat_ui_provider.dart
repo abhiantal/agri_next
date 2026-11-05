@@ -50,8 +50,10 @@ class ChatUIProvider extends ChangeNotifier {
   double get fontSizeValue => getFontSizeValue(chatId: _activeChatId);
   String? get activeChatId => _activeChatId;
 
-  Color? get customOutgoingColor => getCustomOutgoingColor(chatId: _activeChatId);
-  Color? get customIncomingColor => getCustomIncomingColor(chatId: _activeChatId);
+  Color? get customOutgoingColor =>
+      getCustomOutgoingColor(chatId: _activeChatId);
+  Color? get customIncomingColor =>
+      getCustomIncomingColor(chatId: _activeChatId);
 
   Future<SharedPreferences> _ensurePrefs() async {
     _prefs ??= await SharedPreferences.getInstance();
@@ -328,7 +330,8 @@ class ChatUIProvider extends ChangeNotifier {
     },
   ];
 
-  Map<String, dynamic> get activeThemeData => getThemeData(chatId: _activeChatId);
+  Map<String, dynamic> get activeThemeData =>
+      getThemeData(chatId: _activeChatId);
 
   Map<String, dynamic> getThemeData({String? chatId}) {
     final themeId = getSelectedTheme(chatId: chatId);
@@ -400,7 +403,9 @@ class ChatUIProvider extends ChangeNotifier {
       _globalWallpaper = id;
       _chatWallpapers.clear(); // Clear all individual overrides in memory
     } else {
-      final target = (chatId != null && chatId.isNotEmpty) ? chatId : _activeChatId;
+      final target = (chatId != null && chatId.isNotEmpty)
+          ? chatId
+          : _activeChatId;
       if (target != null && target.isNotEmpty) {
         _chatWallpapers[target] = id;
       }
@@ -422,7 +427,9 @@ class ChatUIProvider extends ChangeNotifier {
           }
         }
       } else {
-        final target = (chatId != null && chatId.isNotEmpty) ? chatId : _activeChatId;
+        final target = (chatId != null && chatId.isNotEmpty)
+            ? chatId
+            : _activeChatId;
         if (target != null && target.isNotEmpty) {
           if (id == null) {
             prefs.remove('chat_wallpaper_$target');
@@ -461,7 +468,9 @@ class ChatUIProvider extends ChangeNotifier {
       _chatBubbleStyles.clear();
       _chatFontSizes.clear();
     } else {
-      final target = (chatId != null && chatId.isNotEmpty) ? chatId : _activeChatId;
+      final target = (chatId != null && chatId.isNotEmpty)
+          ? chatId
+          : _activeChatId;
       if (target != null && target.isNotEmpty) {
         _chatThemes[target] = themeId;
         _chatOutgoingColors[target] = customOutgoing;
@@ -500,16 +509,24 @@ class ChatUIProvider extends ChangeNotifier {
           }
         }
       } else {
-        final target = (chatId != null && chatId.isNotEmpty) ? chatId : _activeChatId;
+        final target = (chatId != null && chatId.isNotEmpty)
+            ? chatId
+            : _activeChatId;
         if (target != null && target.isNotEmpty) {
           prefs.setString('chat_theme_$target', themeId);
           if (customOutgoing != null) {
-            prefs.setInt('chat_outgoing_color_$target', customOutgoing.toARGB32());
+            prefs.setInt(
+              'chat_outgoing_color_$target',
+              customOutgoing.toARGB32(),
+            );
           } else {
             prefs.remove('chat_outgoing_color_$target');
           }
           if (customIncoming != null) {
-            prefs.setInt('chat_incoming_color_$target', customIncoming.toARGB32());
+            prefs.setInt(
+              'chat_incoming_color_$target',
+              customIncoming.toARGB32(),
+            );
           } else {
             prefs.remove('chat_incoming_color_$target');
           }
@@ -528,8 +545,12 @@ class ChatUIProvider extends ChangeNotifier {
   }) {
     applyThemeSettings(
       themeId: theme,
-      customOutgoing: resetCustomColors ? null : getCustomOutgoingColor(chatId: chatId),
-      customIncoming: resetCustomColors ? null : getCustomIncomingColor(chatId: chatId),
+      customOutgoing: resetCustomColors
+          ? null
+          : getCustomOutgoingColor(chatId: chatId),
+      customIncoming: resetCustomColors
+          ? null
+          : getCustomIncomingColor(chatId: chatId),
       bubbleStyle: getBubbleStyle(chatId: chatId),
       fontSizeId: getFontSizeId(chatId: chatId),
       chatId: chatId,
@@ -561,7 +582,11 @@ class ChatUIProvider extends ChangeNotifier {
     );
   }
 
-  void setBubbleStyle(BubbleStyle style, {String? chatId, bool global = false}) {
+  void setBubbleStyle(
+    BubbleStyle style, {
+    String? chatId,
+    bool global = false,
+  }) {
     applyThemeSettings(
       themeId: getSelectedTheme(chatId: chatId),
       customOutgoing: getCustomOutgoingColor(chatId: chatId),
@@ -599,7 +624,9 @@ class ChatUIProvider extends ChangeNotifier {
       _chatBubbleStyles.clear();
       _chatFontSizes.clear();
     } else {
-      final target = (chatId != null && chatId.isNotEmpty) ? chatId : _activeChatId;
+      final target = (chatId != null && chatId.isNotEmpty)
+          ? chatId
+          : _activeChatId;
       if (target != null && target.isNotEmpty) {
         _chatThemes.remove(target);
         _chatOutgoingColors.remove(target);
@@ -629,7 +656,9 @@ class ChatUIProvider extends ChangeNotifier {
           }
         }
       } else {
-        final target = (chatId != null && chatId.isNotEmpty) ? chatId : _activeChatId;
+        final target = (chatId != null && chatId.isNotEmpty)
+            ? chatId
+            : _activeChatId;
         if (target != null && target.isNotEmpty) {
           prefs.remove('chat_theme_$target');
           prefs.remove('chat_outgoing_color_$target');
@@ -643,7 +672,9 @@ class ChatUIProvider extends ChangeNotifier {
 
   BoxDecoration getWallpaperDecoration(BuildContext context, {String? chatId}) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final defaultForTheme = isDark ? defaultDarkWallpaperPath : defaultLightWallpaperPath;
+    final defaultForTheme = isDark
+        ? defaultDarkWallpaperPath
+        : defaultLightWallpaperPath;
 
     String? path = getWallpaperId(chatId: chatId);
     if (path == null || path.isEmpty || path == 'default') {
@@ -656,26 +687,17 @@ class ChatUIProvider extends ChangeNotifier {
 
     if (path.startsWith('assets/')) {
       return BoxDecoration(
-        image: DecorationImage(
-          image: AssetImage(path),
-          fit: BoxFit.cover,
-        ),
+        image: DecorationImage(image: AssetImage(path), fit: BoxFit.cover),
       );
     } else if (path.startsWith('http://') || path.startsWith('https://')) {
       return BoxDecoration(
-        image: DecorationImage(
-          image: NetworkImage(path),
-          fit: BoxFit.cover,
-        ),
+        image: DecorationImage(image: NetworkImage(path), fit: BoxFit.cover),
       );
     } else {
       final file = File(path);
       if (file.existsSync()) {
         return BoxDecoration(
-          image: DecorationImage(
-            image: FileImage(file),
-            fit: BoxFit.cover,
-          ),
+          image: DecorationImage(image: FileImage(file), fit: BoxFit.cover),
         );
       }
       return BoxDecoration(

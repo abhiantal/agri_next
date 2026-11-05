@@ -141,8 +141,11 @@ class ModerationActionBottomSheet extends StatelessWidget {
       ),
       title: Text(
         title,
-        style:
-            TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: color),
+        style: TextStyle(
+          fontWeight: FontWeight.w700,
+          fontSize: 13,
+          color: color,
+        ),
       ),
       subtitle: Text(
         subtitle,

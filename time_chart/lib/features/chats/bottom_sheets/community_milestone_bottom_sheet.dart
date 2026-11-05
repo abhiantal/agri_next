@@ -64,9 +64,7 @@ class _CommunityMilestoneBottomSheetState
       ),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF161922) : theme.colorScheme.surface,
-        borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(28),
-        ),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         border: Border.all(
           color: colorScheme.primary.withValues(alpha: 0.3),
           width: 1,
@@ -104,8 +102,9 @@ class _CommunityMilestoneBottomSheetState
                       labelText: 'Update / Milestone Title',
                       hintText: 'e.g. Flutter SDK v3.0 Release',
                       filled: true,
-                      fillColor: colorScheme.surfaceContainerHighest
-                          .withValues(alpha: 0.3),
+                      fillColor: colorScheme.surfaceContainerHighest.withValues(
+                        alpha: 0.3,
+                      ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
                         borderSide: BorderSide(
@@ -122,8 +121,9 @@ class _CommunityMilestoneBottomSheetState
                       labelText: 'Short Description',
                       hintText: 'Details regarding this milestone...',
                       filled: true,
-                      fillColor: colorScheme.surfaceContainerHighest
-                          .withValues(alpha: 0.3),
+                      fillColor: colorScheme.surfaceContainerHighest.withValues(
+                        alpha: 0.3,
+                      ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
                         borderSide: BorderSide(

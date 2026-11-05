@@ -168,9 +168,21 @@ class _InChatSearchScreenState extends State<InChatSearchScreen> {
       case InChatSearchCategory.all:
         return results;
       case InChatSearchCategory.messages:
-        return results.where((r) => r.type == SearchResultType.message && (r.message?.isMediaMessage != true)).toList();
+        return results
+            .where(
+              (r) =>
+                  r.type == SearchResultType.message &&
+                  (r.message?.isMediaMessage != true),
+            )
+            .toList();
       case InChatSearchCategory.media:
-        return results.where((r) => r.type == SearchResultType.media || (r.message?.isMediaMessage == true)).toList();
+        return results
+            .where(
+              (r) =>
+                  r.type == SearchResultType.media ||
+                  (r.message?.isMediaMessage == true),
+            )
+            .toList();
       case InChatSearchCategory.links:
         return results.where((r) => r.type == SearchResultType.link).toList();
       case InChatSearchCategory.files:
@@ -199,17 +211,23 @@ class _InChatSearchScreenState extends State<InChatSearchScreen> {
         title: Container(
           height: 44,
           decoration: BoxDecoration(
-            color: colorScheme.surfaceContainerHighest.withValues(alpha: isDark ? 0.6 : 0.8),
+            color: colorScheme.surfaceContainerHighest.withValues(
+              alpha: isDark ? 0.6 : 0.8,
+            ),
             borderRadius: BorderRadius.circular(22),
             border: Border.all(
-              color: colorScheme.outlineVariant.withValues(alpha: isDark ? 0.3 : 0.5),
+              color: colorScheme.outlineVariant.withValues(
+                alpha: isDark ? 0.3 : 0.5,
+              ),
             ),
           ),
           child: TextField(
             controller: _searchController,
             focusNode: _focusNode,
             onChanged: _onSearchChanged,
-            style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w500,
+            ),
             decoration: InputDecoration(
               hintText: 'Search "${widget.chatName ?? 'chat'}"',
               hintStyle: TextStyle(
@@ -264,7 +282,12 @@ class _InChatSearchScreenState extends State<InChatSearchScreen> {
 
           return Column(
             children: [
-              _buildNavigationBar(provider, filteredResults, theme, colorScheme),
+              _buildNavigationBar(
+                provider,
+                filteredResults,
+                theme,
+                colorScheme,
+              ),
               Expanded(
                 child: ListView.builder(
                   controller: _scrollController,
@@ -304,7 +327,9 @@ class _InChatSearchScreenState extends State<InChatSearchScreen> {
         color: colorScheme.surface,
         border: Border(
           bottom: BorderSide(
-            color: colorScheme.outlineVariant.withValues(alpha: isDark ? 0.15 : 0.3),
+            color: colorScheme.outlineVariant.withValues(
+              alpha: isDark ? 0.15 : 0.3,
+            ),
           ),
         ),
       ),
@@ -318,27 +343,35 @@ class _InChatSearchScreenState extends State<InChatSearchScreen> {
               avatar: Icon(
                 category.icon,
                 size: 15,
-                color: isSelected ? colorScheme.onPrimary : colorScheme.onSurfaceVariant,
+                color: isSelected
+                    ? colorScheme.onPrimary
+                    : colorScheme.onSurfaceVariant,
               ),
               label: Text(
                 category.label,
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                  color: isSelected ? colorScheme.onPrimary : colorScheme.onSurfaceVariant,
+                  color: isSelected
+                      ? colorScheme.onPrimary
+                      : colorScheme.onSurfaceVariant,
                 ),
               ),
               selected: isSelected,
               showCheckmark: false,
               selectedColor: colorScheme.primary,
-              backgroundColor: colorScheme.surfaceContainerHighest.withValues(alpha: isDark ? 0.35 : 0.6),
+              backgroundColor: colorScheme.surfaceContainerHighest.withValues(
+                alpha: isDark ? 0.35 : 0.6,
+              ),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(18),
                 side: BorderSide(
                   color: isSelected
                       ? colorScheme.primary
-                      : colorScheme.outlineVariant.withValues(alpha: isDark ? 0.2 : 0.4),
+                      : colorScheme.outlineVariant.withValues(
+                          alpha: isDark ? 0.2 : 0.4,
+                        ),
                   width: 0.8,
                 ),
               ),
@@ -361,7 +394,10 @@ class _InChatSearchScreenState extends State<InChatSearchScreen> {
     ThemeData theme,
     ColorScheme colorScheme,
   ) {
-    final currentIndex = provider.currentResultIndex.clamp(0, filteredResults.length - 1);
+    final currentIndex = provider.currentResultIndex.clamp(
+      0,
+      filteredResults.length - 1,
+    );
     final countText = filteredResults.length == 1
         ? '1 result'
         : 'Result ${currentIndex + 1} of ${filteredResults.length}';
@@ -371,7 +407,9 @@ class _InChatSearchScreenState extends State<InChatSearchScreen> {
       decoration: BoxDecoration(
         color: colorScheme.surface,
         border: Border(
-          bottom: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.2)),
+          bottom: BorderSide(
+            color: colorScheme.outlineVariant.withValues(alpha: 0.2),
+          ),
         ),
       ),
       child: Row(
@@ -393,7 +431,9 @@ class _InChatSearchScreenState extends State<InChatSearchScreen> {
           const Spacer(),
           IconButton(
             tooltip: 'Previous match',
-            onPressed: currentIndex > 0 ? () => _previousResult(filteredResults) : null,
+            onPressed: currentIndex > 0
+                ? () => _previousResult(filteredResults)
+                : null,
             icon: Icon(
               Icons.keyboard_arrow_up_rounded,
               color: currentIndex > 0

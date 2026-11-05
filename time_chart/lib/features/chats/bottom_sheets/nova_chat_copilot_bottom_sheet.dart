@@ -48,12 +48,14 @@ class NovaChatCopilotBottomSheet extends StatefulWidget {
   }
 
   @override
-  State<NovaChatCopilotBottomSheet> createState() => _NovaChatCopilotBottomSheetState();
+  State<NovaChatCopilotBottomSheet> createState() =>
+      _NovaChatCopilotBottomSheetState();
 }
 
 typedef NovaChatCopilotSheet = NovaChatCopilotBottomSheet;
 
-class _NovaChatCopilotBottomSheetState extends State<NovaChatCopilotBottomSheet> {
+class _NovaChatCopilotBottomSheetState
+    extends State<NovaChatCopilotBottomSheet> {
   bool _isLoading = true;
   String _summary = '';
   List<String> _keyPoints = [];
@@ -81,10 +83,15 @@ class _NovaChatCopilotBottomSheetState extends State<NovaChatCopilotBottomSheet>
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _summary = 'No textual messages found in the recent window to synthesize.';
+          _summary =
+              'No textual messages found in the recent window to synthesize.';
           _keyPoints = [];
           _actionItems = [];
-          _smartReplies = ['Understood', 'Sounds good!', 'Let\'s catch up later'];
+          _smartReplies = [
+            'Understood',
+            'Sounds good!',
+            'Let\'s catch up later',
+          ];
         });
       }
       return;
@@ -100,7 +107,8 @@ class _NovaChatCopilotBottomSheetState extends State<NovaChatCopilotBottomSheet>
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _summary = result['summary'] as String? ?? 'Thread summarized successfully.';
+          _summary =
+              result['summary'] as String? ?? 'Thread summarized successfully.';
           _keyPoints = List<String>.from(result['keyPoints'] ?? []);
           _actionItems = List<String>.from(result['actionItems'] ?? []);
           _sentiment = result['sentiment'] as String? ?? 'Constructive';
@@ -111,10 +119,15 @@ class _NovaChatCopilotBottomSheetState extends State<NovaChatCopilotBottomSheet>
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _summary = 'Recent conversation centers on updates and ongoing tasks in ${widget.chatTitle}.';
+          _summary =
+              'Recent conversation centers on updates and ongoing tasks in ${widget.chatTitle}.';
           _keyPoints = ['Thread context captured', 'Ready for responses'];
           _actionItems = [];
-          _smartReplies = ['Thanks for the update!', 'Working on this now', 'Let me check and get back'];
+          _smartReplies = [
+            'Thanks for the update!',
+            'Working on this now',
+            'Let me check and get back',
+          ];
         });
       }
     }
@@ -242,7 +255,9 @@ class _NovaChatCopilotBottomSheetState extends State<NovaChatCopilotBottomSheet>
                             decoration: BoxDecoration(
                               color: colorScheme.surfaceContainerHighest,
                               borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: colorScheme.outlineVariant),
+                              border: Border.all(
+                                color: colorScheme.outlineVariant,
+                              ),
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -297,20 +312,25 @@ class _NovaChatCopilotBottomSheetState extends State<NovaChatCopilotBottomSheet>
                                     (pt) => Padding(
                                       padding: const EdgeInsets.only(bottom: 6),
                                       child: Row(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
                                         children: [
-                                          Text('• ',
-                                              style: TextStyle(
-                                                fontWeight: FontWeight.bold,
-                                                color: colorScheme.primary,
-                                              )),
+                                          Text(
+                                            '• ',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              color: colorScheme.primary,
+                                            ),
+                                          ),
                                           Expanded(
                                             child: Text(
                                               pt,
-                                              style: theme.textTheme.bodySmall?.copyWith(
-                                                color: colorScheme.onSurfaceVariant,
-                                                height: 1.3,
-                                              ),
+                                              style: theme.textTheme.bodySmall
+                                                  ?.copyWith(
+                                                    color: colorScheme
+                                                        .onSurfaceVariant,
+                                                    height: 1.3,
+                                                  ),
                                             ),
                                           ),
                                         ],
@@ -375,13 +395,17 @@ class _NovaChatCopilotBottomSheetState extends State<NovaChatCopilotBottomSheet>
                                         style: TextStyle(
                                           fontSize: 13,
                                           fontWeight: FontWeight.w500,
-                                          decoration: isAdded ? TextDecoration.lineThrough : null,
+                                          decoration: isAdded
+                                              ? TextDecoration.lineThrough
+                                              : null,
                                         ),
                                       ),
                                     ),
                                     const SizedBox(width: 8),
                                     InkWell(
-                                      onTap: isAdded ? null : () => _addDayTask(item),
+                                      onTap: isAdded
+                                          ? null
+                                          : () => _addDayTask(item),
                                       borderRadius: BorderRadius.circular(8),
                                       child: Container(
                                         padding: const EdgeInsets.symmetric(
@@ -392,13 +416,17 @@ class _NovaChatCopilotBottomSheetState extends State<NovaChatCopilotBottomSheet>
                                           color: isAdded
                                               ? colorScheme.primaryContainer
                                               : colorScheme.primary,
-                                          borderRadius: BorderRadius.circular(8),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
                                         ),
                                         child: Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
                                             Icon(
-                                              isAdded ? Icons.done_rounded : Icons.add_task_rounded,
+                                              isAdded
+                                                  ? Icons.done_rounded
+                                                  : Icons.add_task_rounded,
                                               size: 14,
                                               color: isAdded
                                                   ? colorScheme.primary
@@ -462,7 +490,8 @@ class _NovaChatCopilotBottomSheetState extends State<NovaChatCopilotBottomSheet>
                                       fontWeight: FontWeight.w500,
                                     ),
                                   ),
-                                  backgroundColor: colorScheme.surfaceContainerLow,
+                                  backgroundColor:
+                                      colorScheme.surfaceContainerLow,
                                   side: BorderSide(
                                     color: colorScheme.outlineVariant,
                                     width: 1,

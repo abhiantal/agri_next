@@ -206,7 +206,10 @@ class _CommunityPermissionsScreenState
                     ? const SizedBox(
                         width: 20,
                         height: 20,
-                        child: FuturisticLoadingIndicator(radius: 9, strokeWidth: 2),
+                        child: FuturisticLoadingIndicator(
+                          radius: 9,
+                          strokeWidth: 2,
+                        ),
                       )
                     : Text(
                         widget.communityId == null ? 'Apply' : 'Save',

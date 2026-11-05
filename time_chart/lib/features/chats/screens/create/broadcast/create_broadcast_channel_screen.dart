@@ -19,10 +19,12 @@ class CreateBroadcastChannelScreen extends StatefulWidget {
   const CreateBroadcastChannelScreen({super.key});
 
   @override
-  State<CreateBroadcastChannelScreen> createState() => _CreateBroadcastChannelScreenState();
+  State<CreateBroadcastChannelScreen> createState() =>
+      _CreateBroadcastChannelScreenState();
 }
 
-class _CreateBroadcastChannelScreenState extends State<CreateBroadcastChannelScreen> {
+class _CreateBroadcastChannelScreenState
+    extends State<CreateBroadcastChannelScreen> {
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _handleController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
@@ -120,7 +122,10 @@ class _CreateBroadcastChannelScreenState extends State<CreateBroadcastChannelScr
             groupId: chatId,
           );
           if (uploadedAvatarUrl != null) {
-            await provider.updateChatInfo(chatId: chatId, avatar: uploadedAvatarUrl);
+            await provider.updateChatInfo(
+              chatId: chatId,
+              avatar: uploadedAvatarUrl,
+            );
           }
         }
 
@@ -130,11 +135,15 @@ class _CreateBroadcastChannelScreenState extends State<CreateBroadcastChannelScr
           context.pop();
         }
       } else {
-        AppSnackbar.error(result.errorMessage ?? 'Failed to create broadcast channel');
+        AppSnackbar.error(
+          result.errorMessage ?? 'Failed to create broadcast channel',
+        );
       }
     } catch (e, s) {
       logE('Failed to create broadcast channel', error: e, stackTrace: s);
-      AppSnackbar.error('An unexpected error occurred while creating the channel.');
+      AppSnackbar.error(
+        'An unexpected error occurred while creating the channel.',
+      );
     } finally {
       if (mounted) setState(() => _isCreating = false);
     }
@@ -253,7 +262,11 @@ class _CreateBroadcastChannelScreenState extends State<CreateBroadcastChannelScr
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.info_outline, color: colorScheme.primary, size: 20),
+                  Icon(
+                    Icons.info_outline,
+                    color: colorScheme.primary,
+                    size: 20,
+                  ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -319,10 +332,15 @@ class _CreateBroadcastChannelScreenState extends State<CreateBroadcastChannelScr
                   label: Text(cat),
                   selected: isSelected,
                   selectedColor: colorScheme.primary.withValues(alpha: 0.2),
-                  backgroundColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+                  backgroundColor: colorScheme.surfaceContainerHighest
+                      .withValues(alpha: 0.3),
                   labelStyle: TextStyle(
-                    color: isSelected ? colorScheme.primary : colorScheme.onSurfaceVariant,
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                    color: isSelected
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant,
+                    fontWeight: isSelected
+                        ? FontWeight.bold
+                        : FontWeight.normal,
                   ),
                   onSelected: (selected) {
                     if (selected) {
@@ -362,7 +380,10 @@ class _CreateBroadcastChannelScreenState extends State<CreateBroadcastChannelScr
                     ? const FuturisticLoadingIndicator(radius: 10)
                     : const Text(
                         'Launch Channel',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
                       ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: colorScheme.primary,

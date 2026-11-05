@@ -15,7 +15,8 @@ class ChatThemeScreen extends StatefulWidget {
   State<ChatThemeScreen> createState() => _ChatThemeScreenState();
 }
 
-class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProviderStateMixin {
+class _ChatThemeScreenState extends State<ChatThemeScreen>
+    with SingleTickerProviderStateMixin {
   String _selectedTheme = 'default';
   String _selectedBubbleStyle = 'modern';
   String _selectedFontSize = 'medium';
@@ -48,7 +49,9 @@ class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProv
     final uiProvider = context.read<ChatUIProvider>();
     uiProvider.setActiveChatId(widget.chatId);
     _selectedTheme = uiProvider.getSelectedTheme(chatId: widget.chatId);
-    _selectedBubbleStyle = uiProvider.getBubbleStyle(chatId: widget.chatId).name;
+    _selectedBubbleStyle = uiProvider
+        .getBubbleStyle(chatId: widget.chatId)
+        .name;
     _selectedFontSize = uiProvider.getFontSizeId(chatId: widget.chatId);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -78,7 +81,9 @@ class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProv
       (t) => t['id'] == _selectedTheme,
       orElse: () => ChatUIProvider.chatThemes.first,
     );
-    final activeColor = isDark ? selectedThemeData['color'] : selectedThemeData['lightColor'];
+    final activeColor = isDark
+        ? selectedThemeData['color']
+        : selectedThemeData['lightColor'];
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -165,25 +170,46 @@ class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProv
               padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
               physics: const BouncingScrollPhysics(),
               children: [
-                _buildLivePreviewCard(theme, isDark, selectedThemeData, activeColor),
+                _buildLivePreviewCard(
+                  theme,
+                  isDark,
+                  selectedThemeData,
+                  activeColor,
+                ),
                 const SizedBox(height: 36),
-                _buildSectionTitle('Color Palette', Icons.palette_rounded, activeColor),
+                _buildSectionTitle(
+                  'Color Palette',
+                  Icons.palette_rounded,
+                  activeColor,
+                ),
                 const SizedBox(height: 14),
                 _buildColorGrid(isDark),
                 const SizedBox(height: 36),
-                _buildSectionTitle('Bubble Aesthetic', Icons.chat_bubble_rounded, activeColor),
+                _buildSectionTitle(
+                  'Bubble Aesthetic',
+                  Icons.chat_bubble_rounded,
+                  activeColor,
+                ),
                 const SizedBox(height: 14),
                 _buildBubbleStyleSelector(theme, isDark, activeColor),
                 const SizedBox(height: 36),
-                _buildSectionTitle('Typography Size', Icons.text_fields_rounded, activeColor),
+                _buildSectionTitle(
+                  'Typography Size',
+                  Icons.text_fields_rounded,
+                  activeColor,
+                ),
                 const SizedBox(height: 14),
                 _buildFontSizeSelector(theme, isDark, activeColor),
                 const SizedBox(height: 36),
-                _buildSectionTitle('Application Scope', Icons.tune_rounded, activeColor),
+                _buildSectionTitle(
+                  'Application Scope',
+                  Icons.tune_rounded,
+                  activeColor,
+                ),
                 const SizedBox(height: 14),
                 _buildScopeSelector(theme, activeColor),
                 const SizedBox(height: 44),
-                
+
                 // Action Buttons
                 Row(
                   children: [
@@ -192,8 +218,14 @@ class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProv
                         onPressed: _resetToDefault,
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 16),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                          side: BorderSide(color: theme.colorScheme.error.withValues(alpha: 0.5)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          side: BorderSide(
+                            color: theme.colorScheme.error.withValues(
+                              alpha: 0.5,
+                            ),
+                          ),
                         ),
                         child: Text(
                           'Reset',
@@ -212,12 +244,16 @@ class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProv
                         style: FilledButton.styleFrom(
                           backgroundColor: activeColor,
                           padding: const EdgeInsets.symmetric(vertical: 16),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
                           elevation: 8,
                           shadowColor: activeColor.withValues(alpha: 0.5),
                         ),
                         child: Text(
-                          _applyToAllChats ? 'Apply to All Chats' : 'Apply to This Chat',
+                          _applyToAllChats
+                              ? 'Apply to All Chats'
+                              : 'Apply to This Chat',
                           style: const TextStyle(
                             fontSize: 15.5,
                             fontWeight: FontWeight.w800,
@@ -265,16 +301,25 @@ class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProv
     // Dynamic incoming and outgoing colors matching theme
     final outgoingColor = isDark
         ? (themeData['outgoingDark'] as Color? ?? themeData['color'] as Color)
-        : (themeData['outgoingLight'] as Color? ?? themeData['lightColor'] as Color);
+        : (themeData['outgoingLight'] as Color? ??
+              themeData['lightColor'] as Color);
 
     final incomingColor = isDark
         ? (themeData['incomingDark'] as Color? ?? const Color(0xFF1E293B))
         : (themeData['incomingLight'] as Color? ?? const Color(0xFFF1F5F9));
 
-    final outgoingTextColor = ChatUIProvider.getTextColorForBackground(outgoingColor);
-    final incomingTextColor = ChatUIProvider.getTextColorForBackground(incomingColor);
-    final outgoingMetaColor = ChatUIProvider.getMetaColorForBackground(outgoingColor);
-    final incomingMetaColor = ChatUIProvider.getMetaColorForBackground(incomingColor);
+    final outgoingTextColor = ChatUIProvider.getTextColorForBackground(
+      outgoingColor,
+    );
+    final incomingTextColor = ChatUIProvider.getTextColorForBackground(
+      incomingColor,
+    );
+    final outgoingMetaColor = ChatUIProvider.getMetaColorForBackground(
+      outgoingColor,
+    );
+    final incomingMetaColor = ChatUIProvider.getMetaColorForBackground(
+      incomingColor,
+    );
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(26),
@@ -283,7 +328,9 @@ class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProv
         child: Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: theme.colorScheme.surface.withValues(alpha: isDark ? 0.35 : 0.65),
+            color: theme.colorScheme.surface.withValues(
+              alpha: isDark ? 0.35 : 0.65,
+            ),
             borderRadius: BorderRadius.circular(26),
             border: Border.all(
               color: activeColor.withValues(alpha: 0.35),
@@ -293,7 +340,7 @@ class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProv
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.08),
                 blurRadius: 20,
-              )
+              ),
             ],
           ),
           child: Column(
@@ -307,7 +354,11 @@ class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProv
                       color: activeColor.withValues(alpha: 0.2),
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(Icons.auto_awesome_rounded, color: activeColor, size: 17),
+                    child: Icon(
+                      Icons.auto_awesome_rounded,
+                      color: activeColor,
+                      size: 17,
+                    ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -323,7 +374,10 @@ class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProv
                   ),
                   const SizedBox(width: 8),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: activeColor.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(20),
@@ -417,11 +471,13 @@ class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProv
             color: color.withValues(alpha: 0.25),
             blurRadius: 8,
             offset: const Offset(0, 3),
-          )
+          ),
         ],
       ),
       child: Column(
-        crossAxisAlignment: isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        crossAxisAlignment: isMe
+            ? CrossAxisAlignment.end
+            : CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
@@ -469,14 +525,22 @@ class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProv
         crossAxisCount: 2,
         crossAxisSpacing: 12,
         mainAxisSpacing: 12,
-        childAspectRatio: context.responsive(standard: 1.55, compact: 1.45, tablet: 1.8),
+        childAspectRatio: context.responsive(
+          standard: 1.55,
+          compact: 1.45,
+          tablet: 1.8,
+        ),
       ),
       itemCount: ChatUIProvider.chatThemes.length,
       itemBuilder: (context, index) {
         final themeOption = ChatUIProvider.chatThemes[index];
         final isSelected = _selectedTheme == themeOption['id'];
-        final outgoing = isDark ? themeOption['outgoingDark'] : themeOption['outgoingLight'];
-        final incoming = isDark ? themeOption['incomingDark'] : themeOption['incomingLight'];
+        final outgoing = isDark
+            ? themeOption['outgoingDark']
+            : themeOption['outgoingLight'];
+        final incoming = isDark
+            ? themeOption['incomingDark']
+            : themeOption['incomingLight'];
         final primaryColor = themeOption['color'] as Color;
 
         return GestureDetector(
@@ -488,12 +552,18 @@ class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProv
             duration: const Duration(milliseconds: 250),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: isSelected 
-                  ? primaryColor.withValues(alpha: 0.14) 
-                  : Theme.of(context).colorScheme.surface.withValues(alpha: 0.5),
+              color: isSelected
+                  ? primaryColor.withValues(alpha: 0.14)
+                  : Theme.of(
+                      context,
+                    ).colorScheme.surface.withValues(alpha: 0.5),
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
-                color: isSelected ? primaryColor : Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.3),
+                color: isSelected
+                    ? primaryColor
+                    : Theme.of(
+                        context,
+                      ).colorScheme.outlineVariant.withValues(alpha: 0.3),
                 width: isSelected ? 2 : 1,
               ),
               boxShadow: isSelected
@@ -514,7 +584,10 @@ class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProv
                   height: 38,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.2), width: 1.5),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.2),
+                      width: 1.5,
+                    ),
                     boxShadow: [
                       BoxShadow(
                         color: primaryColor.withValues(alpha: 0.3),
@@ -546,7 +619,11 @@ class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProv
                                 shape: BoxShape.circle,
                                 color: Colors.black54,
                               ),
-                              child: const Icon(Icons.check_rounded, color: Colors.white, size: 16),
+                              child: const Icon(
+                                Icons.check_rounded,
+                                color: Colors.white,
+                                size: 16,
+                              ),
                             ),
                           ),
                       ],
@@ -562,10 +639,12 @@ class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProv
                       Text(
                         themeOption['name'],
                         style: TextStyle(
-                          color: isSelected 
-                              ? Theme.of(context).colorScheme.onSurface 
+                          color: isSelected
+                              ? Theme.of(context).colorScheme.onSurface
                               : Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                          fontWeight: isSelected
+                              ? FontWeight.w800
+                              : FontWeight.w600,
                           fontSize: 13,
                         ),
                         maxLines: 1,
@@ -575,7 +654,8 @@ class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProv
                       Text(
                         themeOption['tagline'] ?? '',
                         style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
+                          color: Theme.of(context).colorScheme.onSurfaceVariant
+                              .withValues(alpha: 0.75),
                           fontSize: 10.5,
                         ),
                         maxLines: 1,
@@ -592,7 +672,11 @@ class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProv
     );
   }
 
-  Widget _buildBubbleStyleSelector(ThemeData theme, bool isDark, Color activeColor) {
+  Widget _buildBubbleStyleSelector(
+    ThemeData theme,
+    bool isDark,
+    Color activeColor,
+  ) {
     return Row(
       children: _bubbleStyles.map((style) {
         final isSelected = _selectedBubbleStyle == style['id'];
@@ -610,27 +694,35 @@ class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProv
                 duration: const Duration(milliseconds: 250),
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 decoration: BoxDecoration(
-                  color: isSelected 
-                      ? activeColor 
+                  color: isSelected
+                      ? activeColor
                       : theme.colorScheme.surface.withValues(alpha: 0.6),
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(
-                    color: isSelected ? activeColor : theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+                    color: isSelected
+                        ? activeColor
+                        : theme.colorScheme.outlineVariant.withValues(
+                            alpha: 0.4,
+                          ),
                   ),
-                  boxShadow: isSelected ? [
-                    BoxShadow(
-                      color: activeColor.withValues(alpha: 0.3),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    )
-                  ] : null,
+                  boxShadow: isSelected
+                      ? [
+                          BoxShadow(
+                            color: activeColor.withValues(alpha: 0.3),
+                            blurRadius: 10,
+                            offset: const Offset(0, 4),
+                          ),
+                        ]
+                      : null,
                 ),
                 alignment: Alignment.center,
                 child: Text(
                   style['name']!,
                   style: TextStyle(
                     fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                    color: isSelected ? Colors.white : theme.colorScheme.onSurface,
+                    color: isSelected
+                        ? Colors.white
+                        : theme.colorScheme.onSurface,
                   ),
                 ),
               ),
@@ -641,13 +733,19 @@ class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProv
     );
   }
 
-  Widget _buildFontSizeSelector(ThemeData theme, bool isDark, Color activeColor) {
+  Widget _buildFontSizeSelector(
+    ThemeData theme,
+    bool isDark,
+    Color activeColor,
+  ) {
     return Container(
       padding: const EdgeInsets.all(5),
       decoration: BoxDecoration(
         color: theme.colorScheme.surface.withValues(alpha: 0.6),
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.3)),
+        border: Border.all(
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.3),
+        ),
       ),
       child: Row(
         children: _fontSizes.map((size) {
@@ -664,19 +762,23 @@ class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProv
                 decoration: BoxDecoration(
                   color: isSelected ? activeColor : Colors.transparent,
                   borderRadius: BorderRadius.circular(16),
-                  boxShadow: isSelected ? [
-                    BoxShadow(
-                      color: activeColor.withValues(alpha: 0.3),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
-                    )
-                  ] : null,
+                  boxShadow: isSelected
+                      ? [
+                          BoxShadow(
+                            color: activeColor.withValues(alpha: 0.3),
+                            blurRadius: 8,
+                            offset: const Offset(0, 3),
+                          ),
+                        ]
+                      : null,
                 ),
                 alignment: Alignment.center,
                 child: Text(
                   size['name']!,
                   style: TextStyle(
-                    color: isSelected ? Colors.white : theme.colorScheme.onSurfaceVariant,
+                    color: isSelected
+                        ? Colors.white
+                        : theme.colorScheme.onSurfaceVariant,
                     fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
                   ),
                 ),
@@ -721,16 +823,22 @@ class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProv
                       Icon(
                         Icons.chat_bubble_outline_rounded,
                         size: 18,
-                        color: !_applyToAllChats ? activeColor : theme.colorScheme.onSurfaceVariant,
+                        color: !_applyToAllChats
+                            ? activeColor
+                            : theme.colorScheme.onSurfaceVariant,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           'This Chat Only',
                           style: TextStyle(
-                            fontWeight: !_applyToAllChats ? FontWeight.w800 : FontWeight.w600,
+                            fontWeight: !_applyToAllChats
+                                ? FontWeight.w800
+                                : FontWeight.w600,
                             fontSize: 13,
-                            color: !_applyToAllChats ? activeColor : theme.colorScheme.onSurface,
+                            color: !_applyToAllChats
+                                ? activeColor
+                                : theme.colorScheme.onSurface,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -743,7 +851,9 @@ class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProv
                     'Independent to this chat',
                     style: TextStyle(
                       fontSize: 11,
-                      color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+                      color: theme.colorScheme.onSurfaceVariant.withValues(
+                        alpha: 0.8,
+                      ),
                     ),
                   ),
                 ],
@@ -782,16 +892,22 @@ class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProv
                       Icon(
                         Icons.public_rounded,
                         size: 18,
-                        color: _applyToAllChats ? activeColor : theme.colorScheme.onSurfaceVariant,
+                        color: _applyToAllChats
+                            ? activeColor
+                            : theme.colorScheme.onSurfaceVariant,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           'All Chats',
                           style: TextStyle(
-                            fontWeight: _applyToAllChats ? FontWeight.w800 : FontWeight.w600,
+                            fontWeight: _applyToAllChats
+                                ? FontWeight.w800
+                                : FontWeight.w600,
                             fontSize: 13,
-                            color: _applyToAllChats ? activeColor : theme.colorScheme.onSurface,
+                            color: _applyToAllChats
+                                ? activeColor
+                                : theme.colorScheme.onSurface,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -804,7 +920,9 @@ class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProv
                     'Global default for all',
                     style: TextStyle(
                       fontSize: 11,
-                      color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+                      color: theme.colorScheme.onSurfaceVariant.withValues(
+                        alpha: 0.8,
+                      ),
                     ),
                   ),
                 ],
@@ -850,13 +968,12 @@ class _ChatThemeScreenState extends State<ChatThemeScreen> with SingleTickerProv
     });
 
     final uiProvider = context.read<ChatUIProvider>();
-    uiProvider.resetChatTheme(
-      chatId: widget.chatId,
-      global: _applyToAllChats,
-    );
+    uiProvider.resetChatTheme(chatId: widget.chatId, global: _applyToAllChats);
 
     ErrorHandler.showSuccessSnackbar(
-      _applyToAllChats ? 'Reset defaults for all chats' : 'Reset theme for this chat',
+      _applyToAllChats
+          ? 'Reset defaults for all chats'
+          : 'Reset theme for this chat',
     );
   }
 }

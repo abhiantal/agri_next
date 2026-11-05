@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // FILE: lib/features/chat/widgets/input/chat_mention_popup.dart
 // PURPOSE: @ mention autocomplete popup for chat input
 // STYLE: WhatsApp-style mention suggestions
@@ -108,77 +108,77 @@ class _ChatMentionPopupState extends State<ChatMentionPopup> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxHeight: 300),
         child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: Text(
-              'Mentions',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
-                fontSize: 11,
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: Text(
+                'Mentions',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 11,
+                ),
               ),
             ),
-          ),
-          Flexible(
-            child: ListView.builder(
-              shrinkWrap: true,
-              itemCount: _suggestions.length,
-              itemBuilder: (context, index) {
-                final suggestion = _suggestions[index];
-                final isSelected = index == _selectedIndex;
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: _suggestions.length,
+                itemBuilder: (context, index) {
+                  final suggestion = _suggestions[index];
+                  final isSelected = index == _selectedIndex;
 
-                return ListTile(
-                  selected: isSelected,
-                  selectedTileColor: colorScheme.primaryContainer.withValues(
-                    alpha: 0.3,
-                  ),
-                  leading: UserAvatarCached(
-                    imageUrl: suggestion.avatarUrl,
-                    name: suggestion.fullName ?? 'User',
-                    size: 36,
-                  ),
-                  title: Text(
-                    suggestion.fullName ?? 'Unknown',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
+                  return ListTile(
+                    selected: isSelected,
+                    selectedTileColor: colorScheme.primaryContainer.withValues(
+                      alpha: 0.3,
                     ),
-                  ),
-                  subtitle: Text(
-                    '@${suggestion.username ?? suggestion.userId.substring(0, 8)}',
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  trailing: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: colorScheme.primaryContainer,
-                      shape: BoxShape.circle,
+                    leading: UserAvatarCached(
+                      imageUrl: suggestion.avatarUrl,
+                      name: suggestion.fullName ?? 'User',
+                      size: 36,
                     ),
-                    child: Text(
-                      '@',
-                      style: TextStyle(
-                        color: colorScheme.onPrimaryContainer,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 12,
+                    title: Text(
+                      suggestion.fullName ?? 'Unknown',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                  ),
-                  onTap: () {
-                    HapticFeedback.lightImpact();
-                    widget.onMentionSelected(
-                      suggestion.userId,
-                      suggestion.fullName ?? 'User',
-                    );
-                  },
-                );
-              },
+                    subtitle: Text(
+                      '@${suggestion.username ?? suggestion.userId.substring(0, 8)}',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    trailing: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: colorScheme.primaryContainer,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        '@',
+                        style: TextStyle(
+                          color: colorScheme.onPrimaryContainer,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      widget.onMentionSelected(
+                        suggestion.userId,
+                        suggestion.fullName ?? 'User',
+                      );
+                    },
+                  );
+                },
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
-}
+    );
+  }
 }

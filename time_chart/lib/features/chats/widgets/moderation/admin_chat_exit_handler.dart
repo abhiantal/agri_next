@@ -219,7 +219,9 @@ class AdminChatExitHandler {
           builder: (sheetInnerCtx, scrollController) {
             final bottomPadding = MediaQuery.of(sheetInnerCtx).padding.bottom;
             return ClipRRect(
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(28),
+              ),
               child: Material(
                 color: bgColor,
                 child: SafeArea(
@@ -243,199 +245,215 @@ class AdminChatExitHandler {
                             bottom: bottomPadding + 24,
                           ),
                           children: [
-                      // Glowing Shield Icon
-                      Center(
-                        child: Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: Colors.amber.withValues(alpha: 0.15),
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: Colors.amber.withValues(alpha: 0.4),
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.amber.withValues(alpha: 0.2),
-                                blurRadius: 16,
-                                spreadRadius: 2,
+                            // Glowing Shield Icon
+                            Center(
+                              child: Container(
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                  color: Colors.amber.withValues(alpha: 0.15),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.amber.withValues(alpha: 0.4),
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.amber.withValues(
+                                        alpha: 0.2,
+                                      ),
+                                      blurRadius: 16,
+                                      spreadRadius: 2,
+                                    ),
+                                  ],
+                                ),
+                                child: const Icon(
+                                  Icons.admin_panel_settings_rounded,
+                                  color: Colors.amber,
+                                  size: 32,
+                                ),
                               ),
-                            ],
-                          ),
-                          child: const Icon(
-                            Icons.admin_panel_settings_rounded,
-                            color: Colors.amber,
-                            size: 32,
-                          ),
+                            ),
+                            const SizedBox(height: 16),
+
+                            Text(
+                              'You are the only Admin/Owner of "$chatName". No $targetType can exist without an Admin or Owner.\n\nTo leave, you must transfer Admin/Ownership to another member, or permanently Delete & Dissolve this $targetType for all members.',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                                height: 1.45,
+                                fontSize: 13.5,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 24),
+
+                            // Option 1: Transfer Admin & Leave (Recommended)
+                            Material(
+                              color: colorScheme.primaryContainer.withValues(
+                                alpha: 0.3,
+                              ),
+                              borderRadius: BorderRadius.circular(18),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(18),
+                                onTap: () {
+                                  Navigator.pop(sheetCtx);
+                                  _showTransferMemberPicker(
+                                    context: context,
+                                    chatId: chatId,
+                                    chatName: chatName,
+                                    isCommunity: isCommunity,
+                                    otherMembers: otherMembers,
+                                    onCompleted: onCompleted,
+                                  );
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.all(10),
+                                        decoration: BoxDecoration(
+                                          color: colorScheme.primary.withValues(
+                                            alpha: 0.2,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                        ),
+                                        child: Icon(
+                                          Icons.swap_horiz_rounded,
+                                          color: colorScheme.primary,
+                                          size: 22,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 14),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'Transfer Ownership & Leave',
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 15,
+                                                color: colorScheme.onSurface,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              'Promote a member to Admin/Owner so the $targetType stays active',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color: colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Icon(
+                                        Icons.chevron_right_rounded,
+                                        color: colorScheme.primary,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+
+                            // Option 2: Delete & Dissolve Entire Chat
+                            Material(
+                              color: Colors.redAccent.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(18),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(18),
+                                onTap: () {
+                                  Navigator.pop(sheetCtx);
+                                  handleDeleteOrDissolveChat(
+                                    context: context,
+                                    chatId: chatId,
+                                    isCommunity: isCommunity,
+                                    chatName: chatName,
+                                    onCompleted: onCompleted,
+                                  );
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.all(10),
+                                        decoration: BoxDecoration(
+                                          color: Colors.redAccent.withValues(
+                                            alpha: 0.2,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                        ),
+                                        child: const Icon(
+                                          Icons.delete_forever_rounded,
+                                          color: Colors.redAccent,
+                                          size: 22,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 14),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            const Text(
+                                              'Delete & Abandon Group',
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 15,
+                                                color: Colors.redAccent,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              'Permanently delete and dissolve for all ${otherMembers.length} members',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color: colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const Icon(
+                                        Icons.chevron_right_rounded,
+                                        color: Colors.redAccent,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+
+                            // Cancel button
+                            TextButton(
+                              onPressed: () => Navigator.pop(sheetCtx),
+                              child: Text(
+                                'Cancel',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 16),
-
-              Text(
-                'You are the only Admin/Owner of "$chatName". No $targetType can exist without an Admin or Owner.\n\nTo leave, you must transfer Admin/Ownership to another member, or permanently Delete & Dissolve this $targetType for all members.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                  height: 1.45,
-                  fontSize: 13.5,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 24),
-
-              // Option 1: Transfer Admin & Leave (Recommended)
-              Material(
-                color: colorScheme.primaryContainer.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(18),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: () {
-                    Navigator.pop(sheetCtx);
-                    _showTransferMemberPicker(
-                      context: context,
-                      chatId: chatId,
-                      chatName: chatName,
-                      isCommunity: isCommunity,
-                      otherMembers: otherMembers,
-                      onCompleted: onCompleted,
-                    );
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: colorScheme.primary.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Icon(
-                            Icons.swap_horiz_rounded,
-                            color: colorScheme.primary,
-                            size: 22,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Transfer Ownership & Leave',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 15,
-                                  color: colorScheme.onSurface,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Promote a member to Admin/Owner so the $targetType stays active',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          color: colorScheme.primary,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              // Option 2: Delete & Dissolve Entire Chat
-              Material(
-                color: Colors.redAccent.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(18),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: () {
-                    Navigator.pop(sheetCtx);
-                    handleDeleteOrDissolveChat(
-                      context: context,
-                      chatId: chatId,
-                      isCommunity: isCommunity,
-                      chatName: chatName,
-                      onCompleted: onCompleted,
-                    );
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: Colors.redAccent.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Icon(
-                            Icons.delete_forever_rounded,
-                            color: Colors.redAccent,
-                            size: 22,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Delete & Abandon Group',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 15,
-                                  color: Colors.redAccent,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Permanently delete and dissolve for all ${otherMembers.length} members',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(
-                          Icons.chevron_right_rounded,
-                          color: Colors.redAccent,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              // Cancel button
-              TextButton(
-                onPressed: () => Navigator.pop(sheetCtx),
-                child: Text(
-                  'Cancel',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
                     ],
                   ),
                 ),
-              ],
-            ),
-          ),
-        ),
-      );
-    },
+              ),
+            );
+          },
         );
       },
     );
@@ -467,7 +485,9 @@ class AdminChatExitHandler {
           expand: false,
           builder: (pickerInnerCtx, scrollController) {
             return ClipRRect(
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(28),
+              ),
               child: Material(
                 color: bgColor,
                 child: SafeArea(
@@ -476,134 +496,143 @@ class AdminChatExitHandler {
                     children: [
                       StandardBottomSheetHeader(
                         title: 'Select New Owner / Admin',
-                        subtitle: 'Choose which member will take over $chatName',
+                        subtitle:
+                            'Choose which member will take over $chatName',
                         icon: Icons.admin_panel_settings_rounded,
                         showDragHandle: true,
                         onClose: () => Navigator.pop(pickerCtx),
                       ),
-              Expanded(
-                child: ListView.separated(
-                  controller: scrollController,
-                  padding: const EdgeInsets.all(16),
-                  itemCount: otherMembers.length,
-                  separatorBuilder: (context, index) => const SizedBox(height: 8),
-                  itemBuilder: (context, index) {
-                    final m = otherMembers[index];
-                    final profile =
-                        m['user_profiles'] as Map<String, dynamic>? ?? {};
-                    final userId = m['user_id'] as String;
-                    final displayName =
-                        profile['display_name'] ??
-                        profile['full_name'] ??
-                        profile['username'] ??
-                        'Member';
-                    final username = profile['username'];
-                    final profileUrl =
-                        profile['profile_url'] ?? profile['avatar_url'];
+                      Expanded(
+                        child: ListView.separated(
+                          controller: scrollController,
+                          padding: const EdgeInsets.all(16),
+                          itemCount: otherMembers.length,
+                          separatorBuilder: (context, index) =>
+                              const SizedBox(height: 8),
+                          itemBuilder: (context, index) {
+                            final m = otherMembers[index];
+                            final profile =
+                                m['user_profiles'] as Map<String, dynamic>? ??
+                                {};
+                            final userId = m['user_id'] as String;
+                            final displayName =
+                                profile['display_name'] ??
+                                profile['full_name'] ??
+                                profile['username'] ??
+                                'Member';
+                            final username = profile['username'];
+                            final profileUrl =
+                                profile['profile_url'] ?? profile['avatar_url'];
 
-                    return Material(
-                      color: colorScheme.surfaceContainerHighest.withValues(
-                        alpha: 0.4,
-                      ),
-                      borderRadius: BorderRadius.circular(16),
-                      child: ListTile(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        leading: UserAvatarCached(
-                          imageUrl: profileUrl,
-                          name: displayName,
-                          size: 42,
-                        ),
-                        title: Text(
-                          displayName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14.5,
-                          ),
-                        ),
-                        subtitle: username != null
-                            ? Text(
-                                '@$username',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: colorScheme.primary,
+                            return Material(
+                              color: colorScheme.surfaceContainerHighest
+                                  .withValues(alpha: 0.4),
+                              borderRadius: BorderRadius.circular(16),
+                              child: ListTile(
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
                                 ),
-                              )
-                            : null,
-                        trailing: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colorScheme.primary.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: colorScheme.primary.withValues(alpha: 0.4),
-                            ),
-                          ),
-                          child: Text(
-                            'Assign & Leave',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w800,
-                              color: colorScheme.primary,
-                            ),
-                          ),
-                        ),
-                        onTap: () async {
-                          Navigator.pop(pickerCtx);
-                          final confirmed =
-                              await ErrorHandler.showConfirmationDialog(
-                                context,
-                                title: 'Transfer & Leave',
-                                message:
-                                    'Transfer Ownership to $displayName and leave "$chatName"?',
-                                confirmText: 'Transfer & Leave',
-                                isDangerous: false,
-                              );
+                                leading: UserAvatarCached(
+                                  imageUrl: profileUrl,
+                                  name: displayName,
+                                  size: 42,
+                                ),
+                                title: Text(
+                                  displayName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 14.5,
+                                  ),
+                                ),
+                                subtitle: username != null
+                                    ? Text(
+                                        '@$username',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: colorScheme.primary,
+                                        ),
+                                      )
+                                    : null,
+                                trailing: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colorScheme.primary.withValues(
+                                      alpha: 0.15,
+                                    ),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: colorScheme.primary.withValues(
+                                        alpha: 0.4,
+                                      ),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    'Assign & Leave',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: colorScheme.primary,
+                                    ),
+                                  ),
+                                ),
+                                onTap: () async {
+                                  Navigator.pop(pickerCtx);
+                                  final confirmed =
+                                      await ErrorHandler.showConfirmationDialog(
+                                        context,
+                                        title: 'Transfer & Leave',
+                                        message:
+                                            'Transfer Ownership to $displayName and leave "$chatName"?',
+                                        confirmText: 'Transfer & Leave',
+                                        isDangerous: false,
+                                      );
 
-                          if (confirmed && context.mounted) {
-                            ErrorHandler.showLoading(
-                              'Transferring and leaving...',
+                                  if (confirmed && context.mounted) {
+                                    ErrorHandler.showLoading(
+                                      'Transferring and leaving...',
+                                    );
+                                    final chatProvider = context
+                                        .read<ChatProvider>();
+                                    try {
+                                      await chatProvider.transferOwnership(
+                                        chatId: chatId,
+                                        newOwnerUserId: userId,
+                                      );
+                                      await chatProvider.deleteChat(chatId);
+                                      ErrorHandler.hideLoading();
+                                      AppSnackbar.success(
+                                        'Ownership transferred to $displayName. You left $chatName.',
+                                      );
+                                      if (onCompleted != null) {
+                                        onCompleted();
+                                      } else if (context.mounted) {
+                                        Navigator.pop(context);
+                                      }
+                                    } catch (e) {
+                                      ErrorHandler.hideLoading();
+                                      AppSnackbar.error(
+                                        'Failed to transfer ownership',
+                                      );
+                                    }
+                                  }
+                                },
+                              ),
                             );
-                            final chatProvider = context.read<ChatProvider>();
-                            try {
-                              await chatProvider.transferOwnership(
-                                chatId: chatId,
-                                newOwnerUserId: userId,
-                              );
-                              await chatProvider.deleteChat(chatId);
-                              ErrorHandler.hideLoading();
-                              AppSnackbar.success(
-                                'Ownership transferred to $displayName. You left $chatName.',
-                              );
-                              if (onCompleted != null) {
-                                onCompleted();
-                              } else if (context.mounted) {
-                                Navigator.pop(context);
-                              }
-                            } catch (e) {
-                              ErrorHandler.hideLoading();
-                              AppSnackbar.error('Failed to transfer ownership');
-                            }
-                          }
-                        },
+                          },
+                        ),
                       ),
-                    );
-                  },
+                    ],
+                  ),
                 ),
               ),
-            ],
-          ),
-        ),
-      ),
-    );
+            );
           },
         );
       },

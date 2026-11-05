@@ -170,11 +170,10 @@ class ChatMessageAttachmentModel {
         break;
     }
 
-    final bool local = url.startsWith('/') ||
+    final bool local =
+        url.startsWith('/') ||
         url.startsWith('file://') ||
-        (url.length >= 3 &&
-            url[1] == ':' &&
-            (url[2] == '\\' || url[2] == '/'));
+        (url.length >= 3 && url[1] == ':' && (url[2] == '\\' || url[2] == '/'));
 
     return EnhancedMediaFile(
       id: id,

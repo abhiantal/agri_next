@@ -136,9 +136,9 @@ class ChatMemberModel {
       username: json['username'] as String?,
       avatarUrl:
           json['profile_url'] as String? ?? json['avatar_url'] as String?,
-      fullName: (json['full_name'] ??
-              json['display_name'] ??
-              json['username']) as String?,
+      fullName:
+          (json['full_name'] ?? json['display_name'] ?? json['username'])
+              as String?,
       isOnline: false, // Set at runtime
       lastSeen: null, // Set at runtime
     );

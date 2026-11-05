@@ -117,7 +117,12 @@ class ImageMessageBubble extends StatelessWidget {
           // Snap view-once or disappearing message countdown badge
           if (message.expiresAt != null)
             Container(
-              margin: const EdgeInsets.only(top: 4, left: 8, right: 8, bottom: 4),
+              margin: const EdgeInsets.only(
+                top: 4,
+                left: 8,
+                right: 8,
+                bottom: 4,
+              ),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
                 color: const Color(0xFFF59E0B).withValues(alpha: 0.18),

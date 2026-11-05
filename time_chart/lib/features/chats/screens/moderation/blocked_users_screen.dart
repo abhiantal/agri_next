@@ -189,7 +189,8 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
             )
           : ListView.builder(
               padding: const EdgeInsets.all(16),
-              itemCount: _bannedUsers.length + (!_isAdmin && _isLocalMode ? 1 : 0),
+              itemCount:
+                  _bannedUsers.length + (!_isAdmin && _isLocalMode ? 1 : 0),
               itemBuilder: (context, index) {
                 if (!_isAdmin && _isLocalMode && index == 0) {
                   return Container(
@@ -204,7 +205,11 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.lock_rounded, color: Colors.amber, size: 20),
+                        const Icon(
+                          Icons.lock_rounded,
+                          color: Colors.amber,
+                          size: 20,
+                        ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(

@@ -34,10 +34,12 @@ class MessageReactionsBottomSheet extends StatefulWidget {
   }
 
   @override
-  State<MessageReactionsBottomSheet> createState() => _MessageReactionsBottomSheetState();
+  State<MessageReactionsBottomSheet> createState() =>
+      _MessageReactionsBottomSheetState();
 }
 
-class _MessageReactionsBottomSheetState extends State<MessageReactionsBottomSheet>
+class _MessageReactionsBottomSheetState
+    extends State<MessageReactionsBottomSheet>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   late List<String> _tabs;
@@ -116,7 +118,8 @@ class _MessageReactionsBottomSheetState extends State<MessageReactionsBottomShee
                       if (tab == 'All') {
                         return Tab(text: 'All $totalCount');
                       }
-                      final count = widget.reactions.counts[tab] ??
+                      final count =
+                          widget.reactions.counts[tab] ??
                           (widget.reactions.userIds[tab]?.length ?? 0);
                       return Tab(
                         child: Row(
@@ -147,7 +150,9 @@ class _MessageReactionsBottomSheetState extends State<MessageReactionsBottomShee
                           return Center(
                             child: Text(
                               'No reactions',
-                              style: TextStyle(color: colorScheme.onSurfaceVariant),
+                              style: TextStyle(
+                                color: colorScheme.onSurfaceVariant,
+                              ),
                             ),
                           );
                         }
@@ -170,7 +175,9 @@ class _MessageReactionsBottomSheetState extends State<MessageReactionsBottomShee
                             final isCurrentUser = userId == currentUserId;
 
                             return FutureBuilder<UserProfile?>(
-                              future: ProfileRepository().getProfileById(userId),
+                              future: ProfileRepository().getProfileById(
+                                userId,
+                              ),
                               builder: (context, snapshot) {
                                 if (snapshot.hasError) {
                                   return const SizedBox.shrink();
@@ -179,8 +186,8 @@ class _MessageReactionsBottomSheetState extends State<MessageReactionsBottomShee
                                 final displayName = isCurrentUser
                                     ? 'You'
                                     : (profile?.displayName.isNotEmpty == true
-                                        ? profile!.displayName
-                                        : (profile?.username ?? 'User'));
+                                          ? profile!.displayName
+                                          : (profile?.username ?? 'User'));
                                 final avatarUrl = profile?.profileUrl;
 
                                 return ListTile(
@@ -190,12 +197,15 @@ class _MessageReactionsBottomSheetState extends State<MessageReactionsBottomShee
                                   ),
                                   leading: CircleAvatar(
                                     radius: 20,
-                                    backgroundColor: colorScheme.primaryContainer,
+                                    backgroundColor:
+                                        colorScheme.primaryContainer,
                                     backgroundImage:
-                                        avatarUrl != null && avatarUrl.isNotEmpty
-                                            ? NetworkImage(avatarUrl)
-                                            : null,
-                                    child: avatarUrl == null || avatarUrl.isEmpty
+                                        avatarUrl != null &&
+                                            avatarUrl.isNotEmpty
+                                        ? NetworkImage(avatarUrl)
+                                        : null,
+                                    child:
+                                        avatarUrl == null || avatarUrl.isEmpty
                                         ? Text(
                                             displayName.isNotEmpty
                                                 ? displayName[0].toUpperCase()
@@ -227,7 +237,8 @@ class _MessageReactionsBottomSheetState extends State<MessageReactionsBottomShee
                                   trailing: Container(
                                     padding: const EdgeInsets.all(6),
                                     decoration: BoxDecoration(
-                                      color: colorScheme.surfaceContainerHighest,
+                                      color:
+                                          colorScheme.surfaceContainerHighest,
                                       shape: BoxShape.circle,
                                     ),
                                     child: Text(

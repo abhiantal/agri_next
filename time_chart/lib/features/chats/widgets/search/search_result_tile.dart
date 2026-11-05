@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // FILE: lib/features/chat/widgets/search/search_result_tile.dart
 // PURPOSE: High-grade search result tile for chats, messages, media, files, links
 // STYLE: Sleek modern design with keyword highlighting and cached avatars
@@ -126,12 +126,16 @@ class SearchResultTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: isHighlighted
             ? colorScheme.primary.withValues(alpha: isDark ? 0.18 : 0.12)
-            : colorScheme.surfaceContainerHighest.withValues(alpha: isDark ? 0.35 : 0.5),
+            : colorScheme.surfaceContainerHighest.withValues(
+                alpha: isDark ? 0.35 : 0.5,
+              ),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: isHighlighted
               ? colorScheme.primary.withValues(alpha: 0.6)
-              : colorScheme.outlineVariant.withValues(alpha: isDark ? 0.2 : 0.35),
+              : colorScheme.outlineVariant.withValues(
+                  alpha: isDark ? 0.2 : 0.35,
+                ),
           width: isHighlighted ? 1.5 : 1,
         ),
       ),
@@ -168,7 +172,11 @@ class SearchResultTile extends StatelessWidget {
     );
   }
 
-  Widget _buildLeading(BuildContext context, ColorScheme colorScheme, bool isDark) {
+  Widget _buildLeading(
+    BuildContext context,
+    ColorScheme colorScheme,
+    bool isDark,
+  ) {
     switch (result.type) {
       case SearchResultType.chat:
       case SearchResultType.message:
@@ -236,14 +244,17 @@ class SearchResultTile extends StatelessWidget {
   }
 
   Widget _buildTitle(ThemeData theme, ColorScheme colorScheme, bool isDark) {
-    final baseStyle = theme.textTheme.bodyMedium?.copyWith(
+    final baseStyle =
+        theme.textTheme.bodyMedium?.copyWith(
           fontWeight: FontWeight.w600,
           color: colorScheme.onSurface,
         ) ??
         const TextStyle(fontWeight: FontWeight.w600);
 
     final highlightStyle = baseStyle.copyWith(
-      backgroundColor: const Color(0xFFF59E0B).withValues(alpha: isDark ? 0.4 : 0.3),
+      backgroundColor: const Color(
+        0xFFF59E0B,
+      ).withValues(alpha: isDark ? 0.4 : 0.3),
       color: isDark ? const Color(0xFFFDE68A) : const Color(0xFF92400E),
       fontWeight: FontWeight.w700,
     );
@@ -262,7 +273,8 @@ class SearchResultTile extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final baseStyle = theme.textTheme.bodySmall?.copyWith(
+    final baseStyle =
+        theme.textTheme.bodySmall?.copyWith(
           color: colorScheme.onSurfaceVariant,
           fontSize: 12.5,
           height: 1.25,
@@ -270,7 +282,9 @@ class SearchResultTile extends StatelessWidget {
         const TextStyle(fontSize: 12.5);
 
     final highlightStyle = baseStyle.copyWith(
-      backgroundColor: const Color(0xFFF59E0B).withValues(alpha: isDark ? 0.4 : 0.3),
+      backgroundColor: const Color(
+        0xFFF59E0B,
+      ).withValues(alpha: isDark ? 0.4 : 0.3),
       color: isDark ? const Color(0xFFFDE68A) : const Color(0xFF92400E),
       fontWeight: FontWeight.w700,
     );
@@ -315,7 +329,9 @@ class SearchResultTile extends StatelessWidget {
       }
 
       if (index > start) {
-        spans.add(TextSpan(text: text.substring(start, index), style: baseStyle));
+        spans.add(
+          TextSpan(text: text.substring(start, index), style: baseStyle),
+        );
       }
 
       spans.add(

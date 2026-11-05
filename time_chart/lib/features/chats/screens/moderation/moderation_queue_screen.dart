@@ -75,12 +75,12 @@ class _ModerationQueueScreenState extends State<ModerationQueueScreen>
   }
 
   double _calculateHealthIndex() {
-    final total = _messageQueue.length + _userQueue.length + _communityQueue.length;
+    final total =
+        _messageQueue.length + _userQueue.length + _communityQueue.length;
     if (total == 0) return 1.0;
 
-    final criticalCount = _messageQueue
-            .where((r) => r.severity == 'high')
-            .length +
+    final criticalCount =
+        _messageQueue.where((r) => r.severity == 'high').length +
         _userQueue.where((r) => r.severity == 'high').length +
         _communityQueue.where((r) => r.severity == 'high').length;
 
@@ -141,8 +141,10 @@ class _ModerationQueueScreenState extends State<ModerationQueueScreen>
 
       final toxicity = result['toxicityScore'] as num? ?? 50;
       final riskLevel = result['riskLevel']?.toString() ?? 'Moderate';
-      final recommendedAction = result['recommendedAction']?.toString() ?? 'Warn User';
-      final reasoning = result['reasoning']?.toString() ?? 'Content analyzed by AI model.';
+      final recommendedAction =
+          result['recommendedAction']?.toString() ?? 'Warn User';
+      final reasoning =
+          result['reasoning']?.toString() ?? 'Content analyzed by AI model.';
       final theme = Theme.of(context);
       final colorScheme = theme.colorScheme;
 
@@ -150,7 +152,9 @@ class _ModerationQueueScreenState extends State<ModerationQueueScreen>
         context: context,
         builder: (ctx) => AlertDialog(
           backgroundColor: colorScheme.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
           title: Row(
             children: [
               Container(
@@ -181,7 +185,9 @@ class _ModerationQueueScreenState extends State<ModerationQueueScreen>
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+                  color: colorScheme.surfaceContainerHighest.withValues(
+                    alpha: 0.35,
+                  ),
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
                     color: toxicity > 65
@@ -216,10 +222,16 @@ class _ModerationQueueScreenState extends State<ModerationQueueScreen>
                       ],
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
-                        color: (toxicity > 65 ? colorScheme.error : colorScheme.primary)
-                            .withValues(alpha: 0.15),
+                        color:
+                            (toxicity > 65
+                                    ? colorScheme.error
+                                    : colorScheme.primary)
+                                .withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
@@ -349,11 +361,19 @@ class _ModerationQueueScreenState extends State<ModerationQueueScreen>
             children: [
               // Community Health Index Gauge
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
+                ),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
-                    color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+                    color: colorScheme.surfaceContainerHighest.withValues(
+                      alpha: 0.45,
+                    ),
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
                       color: colorScheme.outlineVariant.withValues(alpha: 0.35),
@@ -365,7 +385,9 @@ class _ModerationQueueScreenState extends State<ModerationQueueScreen>
                         Icons.shield_rounded,
                         color: healthPercent > 80
                             ? Colors.greenAccent
-                            : (healthPercent > 50 ? Colors.orangeAccent : colorScheme.error),
+                            : (healthPercent > 50
+                                  ? Colors.orangeAccent
+                                  : colorScheme.error),
                         size: 20,
                       ),
                       const SizedBox(width: 10),
@@ -388,8 +410,8 @@ class _ModerationQueueScreenState extends State<ModerationQueueScreen>
                                     color: healthPercent > 80
                                         ? Colors.greenAccent
                                         : (healthPercent > 50
-                                            ? Colors.orangeAccent
-                                            : colorScheme.error),
+                                              ? Colors.orangeAccent
+                                              : colorScheme.error),
                                     fontWeight: FontWeight.w800,
                                     fontSize: 12,
                                   ),
@@ -399,12 +421,14 @@ class _ModerationQueueScreenState extends State<ModerationQueueScreen>
                             const SizedBox(height: 5),
                             FuturisticLinearLoadingIndicator(
                               value: health,
-                              backgroundColor: isDark ? Colors.white10 : Colors.black12,
+                              backgroundColor: isDark
+                                  ? Colors.white10
+                                  : Colors.black12,
                               color: healthPercent > 80
                                   ? Colors.greenAccent
                                   : (healthPercent > 50
-                                      ? Colors.orangeAccent
-                                      : colorScheme.error),
+                                        ? Colors.orangeAccent
+                                        : colorScheme.error),
                               minHeight: 4,
                               borderRadius: BorderRadius.circular(4),
                             ),
@@ -428,19 +452,35 @@ class _ModerationQueueScreenState extends State<ModerationQueueScreen>
                 child: TabBar(
                   controller: _tabController,
                   indicator: UnderlineTabIndicator(
-                    borderSide: BorderSide(color: colorScheme.primary, width: 3),
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
+                    borderSide: BorderSide(
+                      color: colorScheme.primary,
+                      width: 3,
+                    ),
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(3),
+                    ),
                     insets: const EdgeInsets.symmetric(horizontal: 16),
                   ),
                   indicatorSize: TabBarIndicatorSize.tab,
                   dividerColor: Colors.transparent,
                   labelColor: colorScheme.primary,
-                  unselectedLabelColor: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
-                  labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                  unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
+                  unselectedLabelColor: colorScheme.onSurfaceVariant.withValues(
+                    alpha: 0.7,
+                  ),
+                  labelStyle: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                  unselectedLabelStyle: const TextStyle(
+                    fontWeight: FontWeight.w500,
+                    fontSize: 13,
+                  ),
                   tabs: [
                     Tab(
-                      icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
+                      icon: const Icon(
+                        Icons.chat_bubble_outline_rounded,
+                        size: 16,
+                      ),
                       text: 'Messages (${_messageQueue.length})',
                       iconMargin: const EdgeInsets.only(bottom: 2),
                     ),
@@ -532,11 +572,7 @@ class _ModerationQueueScreenState extends State<ModerationQueueScreen>
     );
   }
 
-  Widget _buildReportCard(
-    ReportedItem item,
-    bool isDark,
-    ThemeData theme,
-  ) {
+  Widget _buildReportCard(ReportedItem item, bool isDark, ThemeData theme) {
     final colorScheme = theme.colorScheme;
     final isCritical = item.severity == 'high';
 
@@ -580,17 +616,23 @@ class _ModerationQueueScreenState extends State<ModerationQueueScreen>
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
-                          color: isCritical ? colorScheme.error : colorScheme.primary,
+                          color: isCritical
+                              ? colorScheme.error
+                              : colorScheme.primary,
                         ),
                       ),
                     ],
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
-                    color: (isCritical ? colorScheme.error : colorScheme.primary)
-                        .withValues(alpha: 0.12),
+                    color:
+                        (isCritical ? colorScheme.error : colorScheme.primary)
+                            .withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
@@ -598,7 +640,9 @@ class _ModerationQueueScreenState extends State<ModerationQueueScreen>
                     style: TextStyle(
                       fontSize: 9,
                       fontWeight: FontWeight.w900,
-                      color: isCritical ? colorScheme.error : colorScheme.primary,
+                      color: isCritical
+                          ? colorScheme.error
+                          : colorScheme.primary,
                     ),
                   ),
                 ),
@@ -612,7 +656,9 @@ class _ModerationQueueScreenState extends State<ModerationQueueScreen>
                 width: double.infinity,
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+                  color: colorScheme.surfaceContainerHighest.withValues(
+                    alpha: 0.35,
+                  ),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
                     color: colorScheme.outlineVariant.withValues(alpha: 0.25),
@@ -647,7 +693,11 @@ class _ModerationQueueScreenState extends State<ModerationQueueScreen>
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: () => _runAiDeepScan(item),
-                    icon: Icon(Icons.auto_awesome_rounded, size: 14, color: colorScheme.primary),
+                    icon: Icon(
+                      Icons.auto_awesome_rounded,
+                      size: 14,
+                      color: colorScheme.primary,
+                    ),
                     label: Text(
                       'AI Sentinel Scan',
                       style: TextStyle(
@@ -658,7 +708,9 @@ class _ModerationQueueScreenState extends State<ModerationQueueScreen>
                     ),
                     style: OutlinedButton.styleFrom(
                       side: BorderSide(color: colorScheme.primary, width: 1),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                       padding: const EdgeInsets.symmetric(vertical: 8),
                     ),
                   ),
@@ -670,12 +722,17 @@ class _ModerationQueueScreenState extends State<ModerationQueueScreen>
                     icon: const Icon(Icons.gavel_rounded, size: 14),
                     label: const Text(
                       'Take Action',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: colorScheme.error,
                       foregroundColor: colorScheme.onError,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                       padding: const EdgeInsets.symmetric(vertical: 8),
                     ),
                   ),

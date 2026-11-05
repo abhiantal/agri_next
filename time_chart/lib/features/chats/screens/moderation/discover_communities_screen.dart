@@ -335,15 +335,15 @@ class _DiscoverCommunitiesScreenState extends State<DiscoverCommunitiesScreen>
                           prefixIcon: Icons.search_rounded,
                           showClearButton: true,
                           onChanged: _onSearchChanged,
-                          onSubmitted: (query) =>
-                              _performSearch(query.trim()),
+                          onSubmitted: (query) => _performSearch(query.trim()),
                           isDense: true,
                           showBorder: true,
                           filled: true,
                           fillColor: colorScheme.surfaceContainerHighest
                               .withValues(alpha: 0.6),
-                          borderColor: colorScheme.outlineVariant
-                              .withValues(alpha: 0.4),
+                          borderColor: colorScheme.outlineVariant.withValues(
+                            alpha: 0.4,
+                          ),
                           focusedBorderColor: colorScheme.primary,
                           borderRadius: BorderRadius.circular(22),
                           contentPadding: const EdgeInsets.symmetric(
@@ -356,8 +356,9 @@ class _DiscoverCommunitiesScreenState extends State<DiscoverCommunitiesScreen>
                             color: colorScheme.onSurface,
                           ),
                           hintStyle: TextStyle(
-                            color: colorScheme.onSurfaceVariant
-                                .withValues(alpha: 0.55),
+                            color: colorScheme.onSurfaceVariant.withValues(
+                              alpha: 0.55,
+                            ),
                             fontSize: 13.5,
                           ),
                         ),
@@ -367,9 +368,7 @@ class _DiscoverCommunitiesScreenState extends State<DiscoverCommunitiesScreen>
                     // Hairline separator
                     Container(
                       height: 0.5,
-                      color: colorScheme.outlineVariant.withValues(
-                        alpha: 0.35,
-                      ),
+                      color: colorScheme.outlineVariant.withValues(alpha: 0.35),
                     ),
                   ],
                 ),
@@ -456,7 +455,8 @@ class _DiscoverCommunitiesScreenState extends State<DiscoverCommunitiesScreen>
                 catColor = _parseColor(cat.color, colorScheme.primary);
               } else if (cat is Map) {
                 catId = cat['id']?.toString() ?? '';
-                catName = cat['category_type']?.toString() ??
+                catName =
+                    cat['category_type']?.toString() ??
                     cat['name']?.toString() ??
                     'Category';
                 catColor = _parseColor(cat['color'], colorScheme.primary);
@@ -482,7 +482,9 @@ class _DiscoverCommunitiesScreenState extends State<DiscoverCommunitiesScreen>
                     boxShadow: isSelected
                         ? [
                             BoxShadow(
-                              color: colorScheme.primary.withValues(alpha: 0.25),
+                              color: colorScheme.primary.withValues(
+                                alpha: 0.25,
+                              ),
                               blurRadius: 6,
                               offset: const Offset(0, 2),
                             ),
@@ -569,7 +571,9 @@ class _DiscoverCommunitiesScreenState extends State<DiscoverCommunitiesScreen>
                       borderRadius: BorderRadius.circular(9),
                       border: isSelected
                           ? Border.all(
-                              color: colorScheme.primary.withValues(alpha: 0.35),
+                              color: colorScheme.primary.withValues(
+                                alpha: 0.35,
+                              ),
                               width: 1,
                             )
                           : null,
@@ -588,8 +592,9 @@ class _DiscoverCommunitiesScreenState extends State<DiscoverCommunitiesScreen>
                       tabs[index],
                       style: TextStyle(
                         fontSize: 12,
-                        fontWeight:
-                            isSelected ? FontWeight.w700 : FontWeight.w500,
+                        fontWeight: isSelected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
                         color: isSelected
                             ? colorScheme.primary
                             : colorScheme.onSurfaceVariant,
@@ -666,9 +671,7 @@ class _DiscoverCommunitiesScreenState extends State<DiscoverCommunitiesScreen>
   }
 
   Widget _buildSectionHeader(String title, String subtitle) {
-    return SliverToBoxAdapter(
-      child: _buildHeaderContent(title, subtitle),
-    );
+    return SliverToBoxAdapter(child: _buildHeaderContent(title, subtitle));
   }
 
   Widget _buildCommunityGrid(List<ChatModel> communities) {
@@ -901,7 +904,7 @@ class _FuturisticFeaturedCard extends StatelessWidget {
                             return Image(
                               image: isLocal
                                   ? FileImage(File(resolvedUrl))
-                                      as ImageProvider
+                                        as ImageProvider
                                   : CachedNetworkImageProvider(resolvedUrl),
                               fit: BoxFit.cover,
                             );
@@ -1189,7 +1192,8 @@ class _FuturisticCommunityCard extends StatelessWidget {
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                              if (community.metadata['is_verified'] == true) ...[
+                              if (community.metadata['is_verified'] ==
+                                  true) ...[
                                 const SizedBox(width: 4),
                                 Icon(
                                   Icons.verified_rounded,
@@ -1282,7 +1286,9 @@ class _FuturisticCommunityCard extends StatelessWidget {
                     community.description!,
                     style: TextStyle(
                       fontSize: 12,
-                      color: colorScheme.onSurfaceVariant.withValues(alpha: 0.9),
+                      color: colorScheme.onSurfaceVariant.withValues(
+                        alpha: 0.9,
+                      ),
                       height: 1.35,
                     ),
                     maxLines: 2,

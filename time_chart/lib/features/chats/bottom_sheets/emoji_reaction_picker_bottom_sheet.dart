@@ -20,9 +20,8 @@ class EmojiReactionPickerBottomSheet extends StatelessWidget {
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (ctx) => EmojiReactionPickerBottomSheet(
-        onEmojiSelected: onEmojiSelected,
-      ),
+      builder: (ctx) =>
+          EmojiReactionPickerBottomSheet(onEmojiSelected: onEmojiSelected),
     );
   }
 
@@ -60,8 +59,9 @@ class EmojiReactionPickerBottomSheet extends StatelessWidget {
             ),
             Expanded(
               child: ClipRRect(
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(16)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(16),
+                ),
                 child: EmojiPicker(
                   onEmojiSelected: (_, emoji) {
                     HapticFeedback.lightImpact();
@@ -89,8 +89,9 @@ class EmojiReactionPickerBottomSheet extends StatelessWidget {
                       initCategory: Category.SMILEYS,
                       backgroundColor: isDark
                           ? const Color(0xFF252525)
-                          : colorScheme.surfaceContainerHighest
-                              .withValues(alpha: 0.5),
+                          : colorScheme.surfaceContainerHighest.withValues(
+                              alpha: 0.5,
+                            ),
                       iconColor: isDark ? Colors.white54 : Colors.black45,
                       iconColorSelected: colorScheme.primary,
                       indicatorColor: colorScheme.primary,

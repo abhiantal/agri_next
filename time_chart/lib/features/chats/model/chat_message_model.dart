@@ -499,8 +499,11 @@ class ChatMessageModel {
       case ChatMessageType.system:
         return systemEventTypeRaw ?? 'System Message';
       case ChatMessageType.call:
-        final isVideo = metadata['is_video'] == true || metadata['is_video'] == 1;
-        final status = metadata['call_status']?.toString() ?? metadata['status']?.toString();
+        final isVideo =
+            metadata['is_video'] == true || metadata['is_video'] == 1;
+        final status =
+            metadata['call_status']?.toString() ??
+            metadata['status']?.toString();
         if (status == 'missed') {
           return isVideo ? '📹 Missed video call' : '📞 Missed voice call';
         } else if (status == 'rejected') {
@@ -602,11 +605,15 @@ class ChatMessageModel {
     // Per-user starred status from metadata or direct column
     DateTime? parsedStarredAt;
     if (json['starred_at'] != null) {
-      parsedStarredAt = DateTime.tryParse(json['starred_at'].toString())?.toLocal();
+      parsedStarredAt = DateTime.tryParse(
+        json['starred_at'].toString(),
+      )?.toLocal();
     } else if (currentUserId != null) {
       final starredUsers = parsedMetadata['starred_users'];
       if (starredUsers is Map && starredUsers[currentUserId] != null) {
-        parsedStarredAt = DateTime.tryParse(starredUsers[currentUserId].toString())?.toLocal();
+        parsedStarredAt = DateTime.tryParse(
+          starredUsers[currentUserId].toString(),
+        )?.toLocal();
       } else if (parsedMetadata['starred_by'] is List &&
           (parsedMetadata['starred_by'] as List).contains(currentUserId)) {
         parsedStarredAt = DateTime.now();
@@ -622,8 +629,11 @@ class ChatMessageModel {
         (parsedMetadata['starred_by'] as List).isEmpty) {
       parsedMetadata.remove('starred_by');
     }
-    final messageType = ChatMessageType.fromString(json['type'] as String? ?? 'text');
-    if (messageType == ChatMessageType.image || messageType == ChatMessageType.video) {
+    final messageType = ChatMessageType.fromString(
+      json['type'] as String? ?? 'text',
+    );
+    if (messageType == ChatMessageType.image ||
+        messageType == ChatMessageType.video) {
       parsedMetadata.remove('attachment_type');
       parsedMetadata.remove('file_name');
       parsedMetadata.remove('file_size');
@@ -680,7 +690,8 @@ class ChatMessageModel {
       // Hydration
       senderName: json['sender_name'] as String?,
       senderAvatar: json['sender_avatar'] as String?,
-      isMine: currentUserId != null &&
+      isMine:
+          currentUserId != null &&
           currentUserId.isNotEmpty &&
           senderId.isNotEmpty &&
           senderId == currentUserId,

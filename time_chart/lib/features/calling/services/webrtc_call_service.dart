@@ -70,33 +70,37 @@ class WebRTCCallService {
     );
 
     _incomingListenerChannel!
-      .onBroadcast(
-        event: 'call_offer',
-        callback: (payload) {
-          try {
-            final callData = payload['call'] as Map<String, dynamic>?;
-            final sdp = payload['sdp'] as String? ?? '';
-            if (callData != null) {
-              final call = CallModel.fromJson(callData);
-              logI('📞 WebRTC: Received incoming call offer from ${call.callerName}');
-              onIncomingCall(call, sdp);
+        .onBroadcast(
+          event: 'call_offer',
+          callback: (payload) {
+            try {
+              final callData = payload['call'] as Map<String, dynamic>?;
+              final sdp = payload['sdp'] as String? ?? '';
+              if (callData != null) {
+                final call = CallModel.fromJson(callData);
+                logI(
+                  '📞 WebRTC: Received incoming call offer from ${call.callerName}',
+                );
+                onIncomingCall(call, sdp);
+              }
+            } catch (e) {
+              logE('❌ WebRTC: Error parsing incoming call payload: $e');
             }
-          } catch (e) {
-            logE('❌ WebRTC: Error parsing incoming call payload: $e');
-          }
-        },
-      )
-      .onBroadcast(
-        event: 'call_cancelled',
-        callback: (payload) {
-          final callId = payload['callId'] as String? ?? '';
-          logI('📞 WebRTC: Received call_cancelled event for call $callId');
-          onCallCancelled(callId);
-        },
-      )
-      .subscribe((status, error) {
-        logI('📡 WebRTC: Incoming call channel ($channelName) subscribed: $status');
-      });
+          },
+        )
+        .onBroadcast(
+          event: 'call_cancelled',
+          callback: (payload) {
+            final callId = payload['callId'] as String? ?? '';
+            logI('📞 WebRTC: Received call_cancelled event for call $callId');
+            onCallCancelled(callId);
+          },
+        )
+        .subscribe((status, error) {
+          logI(
+            '📡 WebRTC: Incoming call channel ($channelName) subscribed: $status',
+          );
+        });
   }
 
   /// Stop listening for incoming calls
@@ -152,10 +156,7 @@ class WebRTCCallService {
         logI('📤 WebRTC: Receiver requested offer in room, re-broadcasting...');
         await _callRoomChannel?.sendBroadcastMessage(
           event: 'room_call_offer',
-          payload: {
-            'sdp': offer.sdp,
-            'type': offer.type,
-          },
+          payload: {'sdp': offer.sdp, 'type': offer.type},
         );
       },
     );
@@ -165,7 +166,10 @@ class WebRTCCallService {
   }
 
   /// Send call offer to receiver's dedicated channel with subscription await & retry
-  Future<void> _sendOfferToReceiver(CallModel call, RTCSessionDescription offer) async {
+  Future<void> _sendOfferToReceiver(
+    CallModel call,
+    RTCSessionDescription offer,
+  ) async {
     final receiverChannelName = 'call_user_${call.receiverId}';
     final receiverChannel = Supabase.instance.client.channel(
       receiverChannelName,
@@ -177,7 +181,7 @@ class WebRTCCallService {
       if (status == RealtimeSubscribeStatus.subscribed) {
         if (!completer.isCompleted) completer.complete(true);
       } else if (status == RealtimeSubscribeStatus.channelError ||
-                 status == RealtimeSubscribeStatus.timedOut) {
+          status == RealtimeSubscribeStatus.timedOut) {
         if (!completer.isCompleted) completer.complete(false);
       }
     });
@@ -187,7 +191,9 @@ class WebRTCCallService {
       onTimeout: () => false,
     );
 
-    logI('📡 WebRTC: Receiver channel ($receiverChannelName) subscribed: $isSubscribed');
+    logI(
+      '📡 WebRTC: Receiver channel ($receiverChannelName) subscribed: $isSubscribed',
+    );
 
     final offerPayload = {
       'call': call.toJson(),
@@ -289,16 +295,18 @@ class WebRTCCallService {
     );
 
     // Follow-up broadcast in background to ensure delivery
-    unawaited(Future.delayed(const Duration(milliseconds: 250), () {
-      _callRoomChannel?.sendBroadcastMessage(
-        event: 'call_answer',
-        payload: {
-          'sdp': answer.sdp,
-          'type': answer.type,
-          'connected_at_ms': connectedAtMs,
-        },
-      );
-    }));
+    unawaited(
+      Future.delayed(const Duration(milliseconds: 250), () {
+        _callRoomChannel?.sendBroadcastMessage(
+          event: 'call_answer',
+          payload: {
+            'sdp': answer.sdp,
+            'type': answer.type,
+            'connected_at_ms': connectedAtMs,
+          },
+        );
+      }),
+    );
 
     logI('📥 WebRTC: Answer created and broadcasted (connectedAt: )');
     onConnected(connectedAtMs);
@@ -348,49 +356,49 @@ class WebRTCCallService {
     final completer = Completer<bool>();
 
     _callRoomChannel!
-      .onBroadcast(
-        event: 'call_answer',
-        callback: (payload) {
-          final sdp = payload['sdp'] as String?;
-          final connectedAtMs = (payload['connected_at_ms'] as num?)?.toInt();
-          if (sdp != null) {
-            onAnswerReceived(sdp, connectedAtMs);
+        .onBroadcast(
+          event: 'call_answer',
+          callback: (payload) {
+            final sdp = payload['sdp'] as String?;
+            final connectedAtMs = (payload['connected_at_ms'] as num?)?.toInt();
+            if (sdp != null) {
+              onAnswerReceived(sdp, connectedAtMs);
+            }
+          },
+        )
+        .onBroadcast(
+          event: 'ice_candidate',
+          callback: (payload) {
+            final candidate = payload['candidate'] as Map<String, dynamic>?;
+            if (candidate != null) {
+              onCandidateReceived(candidate);
+            }
+          },
+        )
+        .onBroadcast(
+          event: 'call_ended',
+          callback: (_) {
+            logI('📞 WebRTC: Partner hung up');
+            onEndedReceived();
+          },
+        )
+        .onBroadcast(
+          event: 'call_rejected',
+          callback: (payload) {
+            final reason = payload['reason'] as String? ?? 'Declined';
+            logI('📞 WebRTC: Call was rejected: $reason');
+            onRejectedReceived(reason);
+          },
+        )
+        .subscribe((status, error) {
+          logI('📡 WebRTC: Call room channel status: $status');
+          if (status == RealtimeSubscribeStatus.subscribed) {
+            if (!completer.isCompleted) completer.complete(true);
+          } else if (status == RealtimeSubscribeStatus.channelError ||
+              status == RealtimeSubscribeStatus.timedOut) {
+            if (!completer.isCompleted) completer.complete(false);
           }
-        },
-      )
-      .onBroadcast(
-        event: 'ice_candidate',
-        callback: (payload) {
-          final candidate = payload['candidate'] as Map<String, dynamic>?;
-          if (candidate != null) {
-            onCandidateReceived(candidate);
-          }
-        },
-      )
-      .onBroadcast(
-        event: 'call_ended',
-        callback: (_) {
-          logI('📞 WebRTC: Partner hung up');
-          onEndedReceived();
-        },
-      )
-      .onBroadcast(
-        event: 'call_rejected',
-        callback: (payload) {
-          final reason = payload['reason'] as String? ?? 'Declined';
-          logI('📞 WebRTC: Call was rejected: $reason');
-          onRejectedReceived(reason);
-        },
-      )
-      .subscribe((status, error) {
-        logI('📡 WebRTC: Call room channel status: $status');
-        if (status == RealtimeSubscribeStatus.subscribed) {
-          if (!completer.isCompleted) completer.complete(true);
-        } else if (status == RealtimeSubscribeStatus.channelError ||
-                   status == RealtimeSubscribeStatus.timedOut) {
-          if (!completer.isCompleted) completer.complete(false);
-        }
-      });
+        });
 
     await completer.future.timeout(
       const Duration(seconds: 4),
@@ -423,7 +431,8 @@ class WebRTCCallService {
       logI('🔌 WebRTC: Connection state changed -> $state');
       if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
         onConnected();
-      } else if (state == RTCPeerConnectionState.RTCPeerConnectionStateDisconnected ||
+      } else if (state ==
+              RTCPeerConnectionState.RTCPeerConnectionStateDisconnected ||
           state == RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
           state == RTCPeerConnectionState.RTCPeerConnectionStateClosed) {
         onEnded();
@@ -457,7 +466,9 @@ class WebRTCCallService {
     };
 
     try {
-      _localStream = await navigator.mediaDevices.getUserMedia(mediaConstraints);
+      _localStream = await navigator.mediaDevices.getUserMedia(
+        mediaConstraints,
+      );
       localRenderer.srcObject = _localStream;
 
       _localStream!.getTracks().forEach((track) {
@@ -530,12 +541,11 @@ class WebRTCCallService {
   /// Start live device screen sharing via WebRTC getDisplayMedia
   Future<bool> startScreenShare() async {
     try {
-      final mediaConstraints = <String, dynamic>{
-        'audio': false,
-        'video': true,
-      };
+      final mediaConstraints = <String, dynamic>{'audio': false, 'video': true};
 
-      _screenStream = await navigator.mediaDevices.getDisplayMedia(mediaConstraints);
+      _screenStream = await navigator.mediaDevices.getDisplayMedia(
+        mediaConstraints,
+      );
       if (_screenStream == null || _screenStream!.getVideoTracks().isEmpty) {
         return false;
       }
@@ -603,7 +613,9 @@ class WebRTCCallService {
 
       if (receiverId != null && receiverId.isNotEmpty && callId != null) {
         try {
-          final receiverChannel = Supabase.instance.client.channel('call_user_$receiverId');
+          final receiverChannel = Supabase.instance.client.channel(
+            'call_user_$receiverId',
+          );
           await receiverChannel.sendBroadcastMessage(
             event: 'call_cancelled',
             payload: {'callId': callId},

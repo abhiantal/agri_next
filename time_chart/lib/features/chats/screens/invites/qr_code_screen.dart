@@ -13,11 +13,7 @@ class QrCodeScreen extends StatefulWidget {
   final String chatId;
   final ChatModel? chat;
 
-  const QrCodeScreen({
-    super.key,
-    required this.chatId,
-    this.chat,
-  });
+  const QrCodeScreen({super.key, required this.chatId, this.chat});
 
   @override
   State<QrCodeScreen> createState() => _QrCodeScreenState();
@@ -52,7 +48,8 @@ class _QrCodeScreenState extends State<QrCodeScreen> {
     final isDark = theme.brightness == Brightness.dark;
 
     final provider = context.read<ChatProvider>();
-    final chat = _loadedChat ??
+    final chat =
+        _loadedChat ??
         provider.chats.firstWhere(
           (c) => c.id == widget.chatId,
           orElse: () => provider.archivedChats.firstWhere(
@@ -142,10 +139,7 @@ class _QrCodeScreenState extends State<QrCodeScreen> {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         gradient: LinearGradient(
-                          colors: [
-                            colorScheme.primary,
-                            colorScheme.tertiary,
-                          ],
+                          colors: [colorScheme.primary, colorScheme.tertiary],
                         ),
                         boxShadow: [
                           BoxShadow(

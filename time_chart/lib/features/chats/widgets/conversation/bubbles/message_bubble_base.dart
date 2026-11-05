@@ -77,15 +77,24 @@ class MessageBubbleBase extends StatelessWidget {
 
     final currentStyle = uiProvider.getBubbleStyle(chatId: message.chatId);
     final resolvedSentColor =
-        sentColor ?? uiProvider.getOutgoingColor(isDark, chatId: message.chatId);
+        sentColor ??
+        uiProvider.getOutgoingColor(isDark, chatId: message.chatId);
     final resolvedReceivedColor =
-        receivedColor ?? uiProvider.getIncomingColor(isDark, chatId: message.chatId);
+        receivedColor ??
+        uiProvider.getIncomingColor(isDark, chatId: message.chatId);
 
-    final metaSentColor = ChatUIProvider.getMetaColorForBackground(resolvedSentColor);
-    final metaReceivedColor = ChatUIProvider.getMetaColorForBackground(resolvedReceivedColor);
+    final metaSentColor = ChatUIProvider.getMetaColorForBackground(
+      resolvedSentColor,
+    );
+    final metaReceivedColor = ChatUIProvider.getMetaColorForBackground(
+      resolvedReceivedColor,
+    );
     final themeData = uiProvider.getThemeData(chatId: message.chatId);
-    final themeAccent = (themeData['accentColor'] as Color?) ??
-        (isDark ? themeData['color'] as Color : themeData['lightColor'] as Color);
+    final themeAccent =
+        (themeData['accentColor'] as Color?) ??
+        (isDark
+            ? themeData['color'] as Color
+            : themeData['lightColor'] as Color);
 
     BorderRadius currentRadius = _getBorderRadius(currentStyle);
     if (padding == EdgeInsets.zero && isMedia) {
@@ -129,8 +138,7 @@ class MessageBubbleBase extends StatelessWidget {
           children: [
             Padding(
               padding: EdgeInsets.only(
-                bottom:
-                    (showTime || (showStatus && isMe)) && !isMedia ? 13 : 0,
+                bottom: (showTime || (showStatus && isMe)) && !isMedia ? 13 : 0,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -245,10 +253,10 @@ class MessageBubbleBase extends StatelessWidget {
                         ticks.MessageStatusTicks(
                           status: _mapMessageStatus(message.status),
                           size: 13,
-                          color: isMedia
-                              ? Colors.white
-                              : metaSentColor,
-                          readColor: isMedia ? const Color(0xFF00E5FF) : themeAccent,
+                          color: isMedia ? Colors.white : metaSentColor,
+                          readColor: isMedia
+                              ? const Color(0xFF00E5FF)
+                              : themeAccent,
                         ),
                       ],
                     ],
@@ -263,8 +271,9 @@ class MessageBubbleBase extends StatelessWidget {
     // Wrap with Reactions
     if (showReactions && message.hasReactions) {
       bubble = Column(
-        crossAxisAlignment:
-            isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        crossAxisAlignment: isMe
+            ? CrossAxisAlignment.end
+            : CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
           bubble,
@@ -284,8 +293,9 @@ class MessageBubbleBase extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 8),
       child: Row(
-        mainAxisAlignment:
-            isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
+        mainAxisAlignment: isMe
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (!isMe) ...[
@@ -313,7 +323,8 @@ class MessageBubbleBase extends StatelessWidget {
             else if (showName && senderName != null)
               const SizedBox(width: 36),
 
-            if (showAvatar || (showName && senderName != null)) const SizedBox(width: 6),
+            if (showAvatar || (showName && senderName != null))
+              const SizedBox(width: 6),
           ],
           Flexible(
             child: GestureDetector(

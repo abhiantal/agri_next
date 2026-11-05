@@ -93,7 +93,9 @@ class MemberAdminBottomSheet extends StatelessWidget {
                 children: [
                   StandardBottomSheetHeader(
                     title: displayName,
-                    subtitle: member.username != null ? '@${member.username}' : null,
+                    subtitle: member.username != null
+                        ? '@${member.username}'
+                        : null,
                     leading: UserAvatarCached(
                       imageUrl: member.avatarUrl,
                       name: displayName,
@@ -118,7 +120,8 @@ class MemberAdminBottomSheet extends StatelessWidget {
                           icon: Icons.badge_rounded,
                           iconColor: Colors.purpleAccent,
                           title: 'Set Nickname / Designation',
-                          subtitle: member.settings.customTitle != null &&
+                          subtitle:
+                              member.settings.customTitle != null &&
                                   member.settings.customTitle!.isNotEmpty
                               ? 'Current: "${member.settings.customTitle}"'
                               : 'Add a custom title (e.g. Lead Designer, Mod)',
@@ -233,8 +236,7 @@ class MemberAdminBottomSheet extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: ListTile(
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
         leading: Container(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
@@ -255,10 +257,7 @@ class MemberAdminBottomSheet extends StatelessWidget {
             color: isDanger ? Colors.redAccent : null,
           ),
         ),
-        subtitle: Text(
-          subtitle,
-          style: const TextStyle(fontSize: 12),
-        ),
+        subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
         trailing: const Icon(Icons.chevron_right_rounded, size: 20),
         onTap: () {
           HapticFeedback.lightImpact();

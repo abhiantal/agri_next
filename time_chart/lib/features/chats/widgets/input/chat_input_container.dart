@@ -320,7 +320,11 @@ class _ChatInputContainerState extends State<ChatInputContainer>
     if (result is List<XFile>) {
       for (var xFile in result) {
         final file = File(xFile.path);
-        if (!UniversalMediaService.validateFileSize(file, MediaBucket.chatMedia, showWarning: true)) {
+        if (!UniversalMediaService.validateFileSize(
+          file,
+          MediaBucket.chatMedia,
+          showWarning: true,
+        )) {
           continue;
         }
         await attachmentProvider.sendFile(
@@ -335,7 +339,11 @@ class _ChatInputContainerState extends State<ChatInputContainer>
     } else if (result is CameraCaptureResult) {
       for (var xFile in result.files) {
         final file = File(xFile.path);
-        if (!UniversalMediaService.validateFileSize(file, MediaBucket.chatMedia, showWarning: true)) {
+        if (!UniversalMediaService.validateFileSize(
+          file,
+          MediaBucket.chatMedia,
+          showWarning: true,
+        )) {
           continue;
         }
         await attachmentProvider.sendFile(
@@ -367,7 +375,11 @@ class _ChatInputContainerState extends State<ChatInputContainer>
       attachmentProvider.setActiveChatId(widget.chatId);
       for (var asset in result) {
         final file = asset.file;
-        if (!UniversalMediaService.validateFileSize(file, MediaBucket.chatMedia, showWarning: true)) {
+        if (!UniversalMediaService.validateFileSize(
+          file,
+          MediaBucket.chatMedia,
+          showWarning: true,
+        )) {
           continue;
         }
         await attachmentProvider.sendFile(
@@ -385,16 +397,18 @@ class _ChatInputContainerState extends State<ChatInputContainer>
   Future<void> _pickDocument() async {
     try {
       final attachmentProvider = context.read<ChatAttachmentProvider>();
-      final files = await FilePicker.pickFiles(
-        type: FileType.any,
-      );
+      final files = await FilePicker.pickFiles(type: FileType.any);
 
       if (files.isNotEmpty) {
         attachmentProvider.setActiveChatId(widget.chatId);
         for (var file in files) {
           if (file.path != null) {
             final docFile = File(file.path!);
-            if (!UniversalMediaService.validateFileSize(docFile, MediaBucket.chatMedia, showWarning: true)) {
+            if (!UniversalMediaService.validateFileSize(
+              docFile,
+              MediaBucket.chatMedia,
+              showWarning: true,
+            )) {
               continue;
             }
             await attachmentProvider.sendFile(
@@ -489,7 +503,8 @@ class _ChatInputContainerState extends State<ChatInputContainer>
                       4,
                       8,
                       8,
-                      (MediaQuery.of(context).viewInsets.bottom > 0 || _showEmojiPicker)
+                      (MediaQuery.of(context).viewInsets.bottom > 0 ||
+                              _showEmojiPicker)
                           ? 8
                           : MediaQuery.of(context).padding.bottom + 12,
                     ),
@@ -503,7 +518,9 @@ class _ChatInputContainerState extends State<ChatInputContainer>
                             child: IconButton(
                               icon: Icon(
                                 Icons.add,
-                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
                                 size: 26,
                               ),
                               onPressed: _handleAttachmentPressed,
@@ -516,18 +533,28 @@ class _ChatInputContainerState extends State<ChatInputContainer>
                             duration: const Duration(milliseconds: 200),
                             padding: const EdgeInsets.only(left: 4),
                             decoration: BoxDecoration(
-                              color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .surfaceContainerHighest
+                                  .withValues(alpha: 0.6),
                               borderRadius: BorderRadius.circular(24),
                               border: Border.all(
                                 color: widget.focusNode.hasFocus
-                                    ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.7)
-                                    : Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.4),
+                                    ? Theme.of(context).colorScheme.primary
+                                          .withValues(alpha: 0.7)
+                                    : Theme.of(context)
+                                          .colorScheme
+                                          .outlineVariant
+                                          .withValues(alpha: 0.4),
                                 width: widget.focusNode.hasFocus ? 1.4 : 1,
                               ),
                               boxShadow: widget.focusNode.hasFocus
                                   ? [
                                       BoxShadow(
-                                        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.18),
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .primary
+                                            .withValues(alpha: 0.18),
                                         blurRadius: 10,
                                         spreadRadius: 0.5,
                                       ),
@@ -544,7 +571,9 @@ class _ChatInputContainerState extends State<ChatInputContainer>
                                       _showEmojiPicker
                                           ? Icons.keyboard_rounded
                                           : Icons.emoji_emotions_outlined,
-                                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
                                       size: 22,
                                     ),
                                     onPressed: _handleEmojiPressed,
@@ -560,7 +589,8 @@ class _ChatInputContainerState extends State<ChatInputContainer>
                                             _isRecording = false;
                                             _recordingInitiallyLocked = false;
                                           }),
-                                          startLocked: _recordingInitiallyLocked,
+                                          startLocked:
+                                              _recordingInitiallyLocked,
                                         )
                                       : TextField(
                                           key: _inputFieldKey,
@@ -568,24 +598,34 @@ class _ChatInputContainerState extends State<ChatInputContainer>
                                           focusNode: widget.focusNode,
                                           maxLines: 6,
                                           minLines: 1,
-                                          textCapitalization: TextCapitalization.sentences,
-                                          style: Theme.of(context).textTheme.bodyLarge,
+                                          textCapitalization:
+                                              TextCapitalization.sentences,
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.bodyLarge,
                                           decoration: InputDecoration(
                                             hintText: provider.isReplyMode
                                                 ? 'Reply to message'
                                                 : 'Type a message',
-                                            hintStyle: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                                              color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
-                                            ),
+                                            hintStyle: Theme.of(context)
+                                                .textTheme
+                                                .bodyLarge
+                                                ?.copyWith(
+                                                  color: Theme.of(context)
+                                                      .colorScheme
+                                                      .onSurfaceVariant
+                                                      .withValues(alpha: 0.6),
+                                                ),
                                             border: InputBorder.none,
                                             enabledBorder: InputBorder.none,
                                             focusedBorder: InputBorder.none,
                                             isDense: true,
                                             filled: false,
                                             fillColor: Colors.transparent,
-                                            contentPadding: const EdgeInsets.symmetric(
-                                              vertical: 14,
-                                            ),
+                                            contentPadding:
+                                                const EdgeInsets.symmetric(
+                                                  vertical: 14,
+                                                ),
                                           ),
                                           onChanged: (_) => widget.onTyping(),
                                           onSubmitted: (_) => _handleSend(),
@@ -605,10 +645,11 @@ class _ChatInputContainerState extends State<ChatInputContainer>
                                       _recordingInitiallyLocked = false;
                                     }),
                                     onLongPressMoveUpdate: (details) {
-                                      _recorderKey.currentState?.updateDragPosition(
-                                        details.offsetFromOrigin.dx,
-                                        details.offsetFromOrigin.dy,
-                                      );
+                                      _recorderKey.currentState
+                                          ?.updateDragPosition(
+                                            details.offsetFromOrigin.dx,
+                                            details.offsetFromOrigin.dy,
+                                          );
                                     },
                                     onLongPressEnd: (details) {
                                       _recorderKey.currentState?.endDrag(0, 0);

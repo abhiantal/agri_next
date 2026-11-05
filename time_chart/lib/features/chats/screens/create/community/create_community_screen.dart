@@ -33,7 +33,6 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
 
-
   cat_model.Category? _selectedCategory;
 
   bool _isCreating = false;
@@ -56,7 +55,6 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
   @override
   void initState() {
     super.initState();
-
 
     if (_isEditing && widget.existingCommunity != null) {
       final chat = widget.existingCommunity!;
@@ -96,7 +94,6 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
 
   @override
   void dispose() {
-
     _nameController.dispose();
     _descriptionController.dispose();
     super.dispose();
@@ -216,95 +213,124 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
     setState(() => _isCreating = true);
     try {
       final provider = context.read<ChatProvider>();
-        
-        String? finalAvatar = _avatarPath;
-        String? finalBanner = _bannerPath;
-        
-        if (_isEditing) {
-          final chatId = widget.existingCommunity!.id;
-          final oldAvatar = widget.existingCommunity!.avatar;
-          final oldBanner = widget.existingCommunity!.banner;
-          
-          if (_avatarFile != null && _avatarPath == null) {
-            finalAvatar = await UniversalMediaService().uploadAvatar(_avatarFile!, communityId: chatId);
-          }
-          if (_bannerFile != null && _bannerPath == null) {
-            finalBanner = await UniversalMediaService().uploadCommunityBackground(_bannerFile!, communityId: chatId);
-          }
-        
-          await provider.updateChatInfo(
-            chatId: chatId,
-            name: _nameController.text.trim(),
-            description: _descriptionController.text.trim(),
-            avatar: finalAvatar,
-            banner: finalBanner,
-            visibility: _visibility,
+
+      String? finalAvatar = _avatarPath;
+      String? finalBanner = _bannerPath;
+
+      if (_isEditing) {
+        final chatId = widget.existingCommunity!.id;
+        final oldAvatar = widget.existingCommunity!.avatar;
+        final oldBanner = widget.existingCommunity!.banner;
+
+        if (_avatarFile != null && _avatarPath == null) {
+          finalAvatar = await UniversalMediaService().uploadAvatar(
+            _avatarFile!,
+            communityId: chatId,
           );
-  
-          // Delete old avatar if it was changed and was a Supabase URL
-          if (finalAvatar != null && finalAvatar != oldAvatar && oldAvatar != null && oldAvatar.startsWith('http')) {
-            UniversalMediaService().deleteSingle(mediaUrl: oldAvatar, bucket: MediaBucket.userAvatars);
-          }
-          // Delete old banner if it was changed and was a Supabase URL
-          if (finalBanner != null && finalBanner != oldBanner && oldBanner != null && oldBanner.startsWith('http')) {
-            UniversalMediaService().deleteSingle(mediaUrl: oldBanner, bucket: MediaBucket.userAvatars);
-          }
-  
-          final meta = Map<String, dynamic>.from(
-            widget.existingCommunity!.metadata,
+        }
+        if (_bannerFile != null && _bannerPath == null) {
+          finalBanner = await UniversalMediaService().uploadCommunityBackground(
+            _bannerFile!,
+            communityId: chatId,
           );
-          // Note: permissions are already saved in the permissions screen if editing, but we save basic metadata here
-          meta['category_id'] = _selectedCategory?.id;
-          meta['category_name'] = _selectedCategory?.categoryType;
-          await provider.updateChatMetadata(widget.existingCommunity!.id, meta);
-  
-          AppSnackbar.success('Community updated');
+        }
+
+        await provider.updateChatInfo(
+          chatId: chatId,
+          name: _nameController.text.trim(),
+          description: _descriptionController.text.trim(),
+          avatar: finalAvatar,
+          banner: finalBanner,
+          visibility: _visibility,
+        );
+
+        // Delete old avatar if it was changed and was a Supabase URL
+        if (finalAvatar != null &&
+            finalAvatar != oldAvatar &&
+            oldAvatar != null &&
+            oldAvatar.startsWith('http')) {
+          UniversalMediaService().deleteSingle(
+            mediaUrl: oldAvatar,
+            bucket: MediaBucket.userAvatars,
+          );
+        }
+        // Delete old banner if it was changed and was a Supabase URL
+        if (finalBanner != null &&
+            finalBanner != oldBanner &&
+            oldBanner != null &&
+            oldBanner.startsWith('http')) {
+          UniversalMediaService().deleteSingle(
+            mediaUrl: oldBanner,
+            bucket: MediaBucket.userAvatars,
+          );
+        }
+
+        final meta = Map<String, dynamic>.from(
+          widget.existingCommunity!.metadata,
+        );
+        // Note: permissions are already saved in the permissions screen if editing, but we save basic metadata here
+        meta['category_id'] = _selectedCategory?.id;
+        meta['category_name'] = _selectedCategory?.categoryType;
+        await provider.updateChatMetadata(widget.existingCommunity!.id, meta);
+
+        AppSnackbar.success('Community updated');
+        if (mounted) context.pop();
+      } else {
+        final result = await provider.createCommunityChat(
+          name: _nameController.text.trim(),
+          categoryId: _selectedCategory!.id,
+          avatar: null,
+          banner: null,
+          description: _descriptionController.text.trim(),
+          requireApproval: _requireApproval,
+          rules: _rules,
+          visibility: _visibility,
+        );
+        if (result.success) {
+          // Additional metadata for new community
+          final newChatId = result.data;
+          if (newChatId != null) {
+            if (_avatarFile != null) {
+              finalAvatar = await UniversalMediaService().uploadAvatar(
+                _avatarFile!,
+                communityId: newChatId,
+              );
+            }
+            if (_bannerFile != null) {
+              finalBanner = await UniversalMediaService()
+                  .uploadCommunityBackground(
+                    _bannerFile!,
+                    communityId: newChatId,
+                  );
+            }
+            if (finalAvatar != null || finalBanner != null) {
+              await provider.updateChatInfo(
+                chatId: newChatId,
+                avatar: finalAvatar,
+                banner: finalBanner,
+              );
+            }
+
+            final chat = await provider.getChatById(newChatId);
+            if (chat != null) {
+              final meta = Map<String, dynamic>.from(chat.metadata);
+              meta['members_can_invite'] = _membersCanInvite;
+              meta['admins_only_post'] = _adminsOnlyPost;
+              await provider.updateChatMetadata(newChatId, meta);
+            }
+            if (_selectedMembers.isNotEmpty) {
+              await provider.addMembers(
+                newChatId,
+                _selectedMembers.map((m) => m.id).toList(),
+              );
+            }
+          }
+          AppSnackbar.success('Community created!');
           if (mounted) context.pop();
         } else {
-          final result = await provider.createCommunityChat(
-            name: _nameController.text.trim(),
-            categoryId: _selectedCategory!.id,
-            avatar: null,
-            banner: null,
-            description: _descriptionController.text.trim(),
-            requireApproval: _requireApproval,
-            rules: _rules,
-            visibility: _visibility,
-          );
-          if (result.success) {
-            // Additional metadata for new community
-            final newChatId = result.data;
-            if (newChatId != null) {
-              if (_avatarFile != null) {
-                finalAvatar = await UniversalMediaService().uploadAvatar(_avatarFile!, communityId: newChatId);
-              }
-              if (_bannerFile != null) {
-                finalBanner = await UniversalMediaService().uploadCommunityBackground(_bannerFile!, communityId: newChatId);
-              }
-              if (finalAvatar != null || finalBanner != null) {
-                await provider.updateChatInfo(chatId: newChatId, avatar: finalAvatar, banner: finalBanner);
-              }
-              
-              final chat = await provider.getChatById(newChatId);
-              if (chat != null) {
-                final meta = Map<String, dynamic>.from(chat.metadata);
-                meta['members_can_invite'] = _membersCanInvite;
-                meta['admins_only_post'] = _adminsOnlyPost;
-                await provider.updateChatMetadata(newChatId, meta);
-              }
-              if (_selectedMembers.isNotEmpty) {
-                await provider.addMembers(
-                  newChatId,
-                  _selectedMembers.map((m) => m.id).toList(),
-                );
-              }
-            }
-            AppSnackbar.success('Community created!');
-            if (mounted) context.pop();
-          } else {
-            AppSnackbar.error('Failed to create community');
-          }
+          AppSnackbar.error('Failed to create community');
         }
+      }
     } catch (e) {
       logE('Failed to create community', error: e);
       AppSnackbar.error('Unable to create community. Please try again.');
@@ -423,13 +449,13 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
                             const Divider(height: 1, indent: 56),
                             _buildTile(
                               icon: Icons.person_add_alt_1_rounded,
-                              title: _isEditing ? 'Manage Members' : 'Add Members',
+                              title: _isEditing
+                                  ? 'Manage Members'
+                                  : 'Add Members',
                               subtitle: _selectedMembers.isEmpty
                                   ? 'Invite or add members to community'
                                   : '${_selectedMembers.length} active selections',
-                              trailing: const Icon(
-                                Icons.chevron_right_rounded,
-                              ),
+                              trailing: const Icon(Icons.chevron_right_rounded),
                               onTap: _openAddMembersScreen,
                             ),
                           ],
@@ -464,7 +490,9 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
                                             onTap: () {
                                               HapticFeedback.lightImpact();
                                               setState(
-                                                () => _selectedMembers.removeAt(index),
+                                                () => _selectedMembers.removeAt(
+                                                  index,
+                                                ),
                                               );
                                             },
                                             child: Container(
@@ -492,10 +520,11 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
                                       width: 60,
                                       child: Text(
                                         member.name.split(' ').first,
-                                        style: theme.textTheme.labelSmall?.copyWith(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                        ),
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                            ),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         textAlign: TextAlign.center,
@@ -532,7 +561,10 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
                 ? const SizedBox(
                     width: 20,
                     height: 20,
-                    child: FuturisticLoadingIndicator(radius: 9, strokeWidth: 2),
+                    child: FuturisticLoadingIndicator(
+                      radius: 9,
+                      strokeWidth: 2,
+                    ),
                   )
                 : Text(
                     _isEditing ? 'Save Changes' : 'Create Community',

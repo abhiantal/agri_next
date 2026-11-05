@@ -36,7 +36,8 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
             code.startsWith('https://timechart.com/join') ||
             code.startsWith('timechart://join')) {
           final uri = Uri.parse(code);
-          chatId = uri.queryParameters['c'] ??
+          chatId =
+              uri.queryParameters['c'] ??
               uri.queryParameters['code'] ??
               (uri.pathSegments.length > 1 ? uri.pathSegments.last : null);
         } else if (code.length > 20 && !code.contains(' ')) {

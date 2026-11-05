@@ -170,7 +170,9 @@ class ChatRepository {
           errStr.contains('failed host lookup') ||
           errStr.contains('network is unreachable') ||
           errStr.contains('software caused connection abort')) {
-        logW('Remote markAsRead deferred (network disconnected / backgrounded)');
+        logW(
+          'Remote markAsRead deferred (network disconnected / backgrounded)',
+        );
       } else {
         logE('Remote markAsRead error', error: e);
       }
@@ -565,7 +567,9 @@ class ChatRepository {
         'visibility': visibility.toJson(),
         'created_by': currentUserId,
         'who_can_send': adminsOnlyPost ? 'admins' : 'all',
-        'who_can_add_members': requireApproval ? 'admins' : (membersCanInvite ? 'all' : 'admins'),
+        'who_can_add_members': requireApproval
+            ? 'admins'
+            : (membersCanInvite ? 'all' : 'admins'),
         'metadata': {
           'category_id': categoryId,
           'require_approval': requireApproval,
@@ -662,7 +666,6 @@ class ChatRepository {
     }
   }
 
-
   Future<ChatResult<String>> sendSharedContent({
     required String chatId,
     required SharedContentType contentType,
@@ -729,10 +732,10 @@ class ChatRepository {
             'updated_at': now,
             'status': 'sent',
           });
-          await supa.from('chats').update({
-            'last_message_at': now,
-            'updated_at': now,
-          }).eq('id', chatId);
+          await supa
+              .from('chats')
+              .update({'last_message_at': now, 'updated_at': now})
+              .eq('id', chatId);
         } catch (e) {
           logW('Direct Supabase insert failed: $e');
         }
@@ -776,7 +779,8 @@ class ChatRepository {
 
   Future<ChatModel?> getChatById(String chatId) async {
     try {
-      final uid = currentUserId ?? Supabase.instance.client.auth.currentUser?.id ?? '';
+      final uid =
+          currentUserId ?? Supabase.instance.client.auth.currentUser?.id ?? '';
       final result = await _powerSync.querySingle(
         r'''
       SELECT 
@@ -914,7 +918,8 @@ class ChatRepository {
   }
 
   Stream<ChatModel?> watchChat(String chatId) {
-    final uid = currentUserId ?? Supabase.instance.client.auth.currentUser?.id ?? '';
+    final uid =
+        currentUserId ?? Supabase.instance.client.auth.currentUser?.id ?? '';
     if (uid.isEmpty) return Stream.value(null);
     return _powerSync
         .watchQuery(
