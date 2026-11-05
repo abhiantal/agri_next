@@ -344,4 +344,10 @@ class CategoryProvider extends ChangeNotifier {
     _categoriesCache.clear();
     notifyListeners();
   }
+
+  @override
+  void dispose() {
+    _categoriesCache.clear();
+    super.dispose();
+  }
 }

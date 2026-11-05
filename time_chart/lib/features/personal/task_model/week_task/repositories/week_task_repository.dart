@@ -282,7 +282,9 @@ class WeekTaskRepository {
       }
       await _powerSync.insert(_tableName, data);
       _notificationService.scheduleNotificationsForTask(enriched);
-      SubscriptionNotificationService().checkWeeklyTaskLimitsOffline(data['user_id'].toString()).ignore();
+      SubscriptionNotificationService()
+          .checkWeeklyTaskLimitsOffline(data['user_id'].toString())
+          .ignore();
       return enriched;
     } catch (e, st) {
       ErrorHandler.handleError(e, st, 'createTask');
@@ -471,13 +473,15 @@ class WeekTaskRepository {
         ],
         content: newContent,
         metrics: (existing?.metrics ?? const DailyMetrics()).copyWith(
-          status: isExplicitlyCompleted ? DayStatus.completed : DayStatus.inProgress,
+          status: isExplicitlyCompleted
+              ? DayStatus.completed
+              : DayStatus.inProgress,
           isComplete: isExplicitlyCompleted,
           submissionQuality: isExplicitlyCompleted
               ? ((existing?.metrics?.submissionQuality != null &&
-                      existing!.metrics!.submissionQuality!.isNotEmpty)
-                  ? existing.metrics!.submissionQuality
-                  : qualityTier)
+                        existing!.metrics!.submissionQuality!.isNotEmpty)
+                    ? existing.metrics!.submissionQuality
+                    : qualityTier)
               : existing?.metrics?.submissionQuality,
         ),
         dayInsights: existing?.dayInsights,
@@ -519,7 +523,8 @@ class WeekTaskRepository {
               }
             }
           }
-          targetWeekId ??= savedTask.weeklyInfo?.weeks?.firstOrNull?.weekId ?? 'week_1';
+          targetWeekId ??=
+              savedTask.weeklyInfo?.weeks?.firstOrNull?.weekId ?? 'week_1';
 
           // R10: Update all insight levels (Day, Week, Task) on every day-to-day action!
           _generateWeeklyInsightsIfNeeded(
@@ -528,10 +533,7 @@ class WeekTaskRepository {
             weekId: targetWeekId,
             forceRefresh: true,
           );
-          _refreshTaskInsightsIfNeeded(
-            userId: userId,
-            taskId: taskId,
-          );
+          _refreshTaskInsightsIfNeeded(userId: userId, taskId: taskId);
         }
       }
 
@@ -553,7 +555,8 @@ class WeekTaskRepository {
     final task = await getTaskById(taskId);
     if (task == null) throw Exception('Task not found');
     final existing = _getDayEntry(task, date);
-    final currentText = feedbackText ??
+    final currentText =
+        feedbackText ??
         existing?.content?.feedbackText ??
         'Completed scheduled daily focus session';
     return await addFeedback(
@@ -589,7 +592,9 @@ class WeekTaskRepository {
       if (targetEntry.dayInsights != null &&
           targetEntry.metrics?.submissionQuality != null &&
           targetEntry.metrics!.submissionQuality != 'pending') {
-        logI('Day $dayId already verified with insights, skipping async verification');
+        logI(
+          'Day $dayId already verified with insights, skipping async verification',
+        );
         return;
       }
 
@@ -607,9 +612,10 @@ class WeekTaskRepository {
       );
 
       final updatedEntry = _applyVerification(targetEntry, result);
-      final updatedDailies = (task.feedback?.dailyProgressList?.dailyFeedbacks ?? [])
-          .map((d) => d.dayId == dayId ? updatedEntry : d)
-          .toList();
+      final updatedDailies =
+          (task.feedback?.dailyProgressList?.dailyFeedbacks ?? [])
+              .map((d) => d.dayId == dayId ? updatedEntry : d)
+              .toList();
 
       final updatedTask = task.copyWith(
         feedback: (task.feedback ?? const Feedback()).copyWith(
@@ -668,9 +674,10 @@ class WeekTaskRepository {
         dayInsights: DayInsights.fromJson(insightsMap),
       );
 
-      final updatedDailies = (task.feedback?.dailyProgressList?.dailyFeedbacks ?? [])
-          .map((d) => d.dayId == dayId ? updatedEntry : d)
-          .toList();
+      final updatedDailies =
+          (task.feedback?.dailyProgressList?.dailyFeedbacks ?? [])
+              .map((d) => d.dayId == dayId ? updatedEntry : d)
+              .toList();
 
       final updatedTask = task.copyWith(
         feedback: (task.feedback ?? const Feedback()).copyWith(
@@ -764,10 +771,14 @@ class WeekTaskRepository {
       final date = _parseDate(day.scheduledDate ?? '');
       final dayEnd = _dayEnd(task, date);
       final isPastEndTime = now.isAfter(dayEnd);
-      final isTerminal = isPastEndTime || day.metrics?.isComplete == true || status == DayStatus.completed;
+      final isTerminal =
+          isPastEndTime ||
+          day.metrics?.isComplete == true ||
+          status == DayStatus.completed;
 
       if (hasFeedback) {
-        final isVerified = day.metrics?.submissionQuality != null &&
+        final isVerified =
+            day.metrics?.submissionQuality != null &&
             day.metrics!.submissionQuality!.isNotEmpty &&
             day.metrics!.submissionQuality != 'pending';
 
@@ -829,7 +840,8 @@ class WeekTaskRepository {
     if (userId.isNotEmpty && task.id != null) {
       for (final w in (weeklyInfo.weeks ?? <Week>[])) {
         final wEnd = w.endDate != null ? DateTime.tryParse(w.endDate!) : null;
-        final isEnded = wEnd != null &&
+        final isEnded =
+            wEnd != null &&
             now.isAfter(DateTime(wEnd.year, wEnd.month, wEnd.day, 23, 59, 59));
         if (isEnded && w.weeklyInsights == null && w.weekId != null) {
           _generateWeeklyInsightsIfNeeded(
@@ -880,7 +892,9 @@ class WeekTaskRepository {
       if (!forceRefresh) {
         // Only generate if insights don't already exist
         if (targetWeek!.weeklyInsights != null) {
-          logI('Weekly insights already exist for $weekId, skipping generation');
+          logI(
+            'Weekly insights already exist for $weekId, skipping generation',
+          );
           return;
         }
 
@@ -889,7 +903,8 @@ class WeekTaskRepository {
         final wEnd = targetWeek.endDate != null
             ? DateTime.tryParse(targetWeek.endDate!)
             : null;
-        final isPastEnd = wEnd != null &&
+        final isPastEnd =
+            wEnd != null &&
             now.isAfter(DateTime(wEnd.year, wEnd.month, wEnd.day, 23, 59, 59));
         final isWeekDone = targetWeek.isCompleted == true || isPastEnd;
 
@@ -917,7 +932,9 @@ class WeekTaskRepository {
       }).toList();
 
       final updatedTask = task.copyWith(
-        weeklyInfo: (task.weeklyInfo ?? const WeeklyInfo()).copyWith(weeks: updatedWeeks),
+        weeklyInfo: (task.weeklyInfo ?? const WeeklyInfo()).copyWith(
+          weeks: updatedWeeks,
+        ),
       );
 
       await updateTask(updatedTask);
@@ -994,12 +1011,11 @@ class WeekTaskRepository {
       }
 
       // 3. Refresh task-level insights
-      await _refreshTaskInsightsIfNeeded(
-        userId: userId,
-        taskId: taskId,
-      );
+      await _refreshTaskInsightsIfNeeded(userId: userId, taskId: taskId);
 
-      logI('✨ Successfully refreshed all insight levels (Day, Week, Task) for WeekTask: $taskId');
+      logI(
+        '✨ Successfully refreshed all insight levels (Day, Week, Task) for WeekTask: $taskId',
+      );
     } catch (e) {
       logW('Failed to refreshAllInsights for WeekTask $taskId: $e');
     }
@@ -1026,7 +1042,8 @@ class WeekTaskRepository {
     // ── R3: Automatic Missed-Day Detection ──
     if (feedbackCount == 0) {
       if (isPastEndTime) {
-        final failureInsights = day.dayInsights ??
+        final failureInsights =
+            day.dayInsights ??
             const DayInsights(
               strengths: [
                 'Scheduled Day Registered: Scheduled session was tracked on calendar.',
@@ -1090,7 +1107,8 @@ class WeekTaskRepository {
     final aiFailed = subQuality == 'verified:fail';
 
     if (aiFailed) {
-      final failureInsights = day.dayInsights ??
+      final failureInsights =
+          day.dayInsights ??
           const DayInsights(
             strengths: [
               'Attempt Logged: User submitted a daily feedback entry.',
@@ -1155,18 +1173,15 @@ class WeekTaskRepository {
     int totalPenalty = 0;
     if (isPastEndTime || isExplicitlyComplete) {
       final totalSlots = (durationHrs * 60 / 20).floor();
-      final int slotPenalty = _slotPenalty(
-        day,
-        task,
-        date,
-        totalSlots,
-      );
+      final int slotPenalty = _slotPenalty(day, task, date, totalSlots);
       totalPenalty = slotPenalty;
     }
 
     // ── Final score ──
     final int netPoints = totalEarned - totalPenalty;
-    final int progress = (netPoints > 0 ? (netPoints / 50.0 * 100) : 0).clamp(0, 100).toInt();
+    final int progress = (netPoints > 0 ? (netPoints / 50.0 * 100) : 0)
+        .clamp(0, 100)
+        .toInt();
 
     // ── Composite Daily Rating (0.0 to 5.0) ──
     final double rating = _calculateDailyRating(
@@ -1191,7 +1206,8 @@ class WeekTaskRepository {
         timeSpentHours: durationHrs,
         isComplete: isComplete,
         status: dayStatus,
-        submissionQuality: day.metrics?.submissionQuality ??
+        submissionQuality:
+            day.metrics?.submissionQuality ??
             WeeklyTaskAIService.mapQualityScoreToTier(qScore),
       ),
       dayInsights: day.dayInsights,
@@ -1256,16 +1272,21 @@ class WeekTaskRepository {
     if (netPoints <= 0) return 0.0;
     final completionRatio = (netPoints / 50.0).clamp(0.0, 1.0);
     final qualityRatio = (qualityScore / 100.0).clamp(0.0, 1.0);
-    final evidenceRatio = (mediaCount > 0 ? 0.7 : 0.0) + (wordCount >= 30 ? 0.3 : 0.0);
+    final evidenceRatio =
+        (mediaCount > 0 ? 0.7 : 0.0) + (wordCount >= 30 ? 0.3 : 0.0);
 
-    final composite = (0.40 * completionRatio + 0.40 * qualityRatio + 0.20 * evidenceRatio).clamp(0.0, 1.0);
+    final composite =
+        (0.40 * completionRatio + 0.40 * qualityRatio + 0.20 * evidenceRatio)
+            .clamp(0.0, 1.0);
     final raw = 1.0 + (4.0 * composite);
     return (raw * 10).roundToDouble() / 10.0;
   }
 
   DailyFeedback _applyVerification(DailyFeedback day, dynamic result) {
     final passed = result.isPass as bool? ?? false;
-    final quality = result.submissionQuality as String? ?? (passed ? 'good' : 'insufficient');
+    final quality =
+        result.submissionQuality as String? ??
+        (passed ? 'good' : 'insufficient');
     return day.copyWith(
       metrics: (day.metrics ?? DailyMetrics()).copyWith(
         submissionQuality: passed ? quality : 'verified:fail',
@@ -1395,7 +1416,9 @@ class WeekTaskRepository {
         .where((d) => d.metrics?.status != DayStatus.skipped)
         .toList();
 
-    final durationBonus = (task.metadata?.durationBonus != null && task.metadata!.durationBonus > 0)
+    final durationBonus =
+        (task.metadata?.durationBonus != null &&
+            task.metadata!.durationBonus > 0)
         ? task.metadata!.durationBonus
         : calculateDurationBonus(task.timeline?.hoursPerDay ?? 1);
 
@@ -1646,7 +1669,15 @@ class WeekTaskRepository {
     if (endStr != null) {
       final end = DateTime.tryParse(endStr);
       if (end != null) {
-        final endOfTask = DateTime(end.year, end.month, end.day, 23, 59, 59, 999);
+        final endOfTask = DateTime(
+          end.year,
+          end.month,
+          end.day,
+          23,
+          59,
+          59,
+          999,
+        );
         if (now.isAfter(endOfTask)) {
           final effective = dailies
               .where((d) => d.metrics?.status != DayStatus.skipped)
@@ -1662,7 +1693,8 @@ class WeekTaskRepository {
           if (allDone || meetsThresholds) {
             return TaskStatus.completed;
           }
-          final isHighPriority = task.indicators?.priority?.toLowerCase() == 'high';
+          final isHighPriority =
+              task.indicators?.priority?.toLowerCase() == 'high';
           return isHighPriority ? TaskStatus.failed : TaskStatus.missed;
         }
       }

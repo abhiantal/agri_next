@@ -667,10 +667,7 @@ class _AddEditLongGoalScreenState extends State<AddEditLongGoalScreen>
         'Generated ${generated.length} weekly AI plans with daily schedules!',
       );
     } on AIOfflineException catch (e) {
-      AppSnackbar.error(
-        'Internet Connection Required',
-        description: e.message,
-      );
+      AppSnackbar.error('Internet Connection Required', description: e.message);
     } on AIQuotaExceededException catch (e) {
       AppSnackbar.error(e.message);
     } on AIGenerationException catch (e) {
@@ -983,10 +980,14 @@ class _AddEditLongGoalScreenState extends State<AddEditLongGoalScreen>
         : ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
     String? startTimeStr, endTimeStr;
     if (_startTime != null && _endTime != null) {
-      startTimeStr =
-          TimePickerHelper.formatSlotString(_startTime!, includeSeconds: true);
-      endTimeStr =
-          TimePickerHelper.formatSlotString(_endTime!, includeSeconds: true);
+      startTimeStr = TimePickerHelper.formatSlotString(
+        _startTime!,
+        includeSeconds: true,
+      );
+      endTimeStr = TimePickerHelper.formatSlotString(
+        _endTime!,
+        includeSeconds: true,
+      );
     }
     return (start, end, days, startTimeStr, endTimeStr);
   }

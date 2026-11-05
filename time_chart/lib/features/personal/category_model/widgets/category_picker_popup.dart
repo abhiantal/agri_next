@@ -440,7 +440,9 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
                     icon: Icon(
                       Icons.clear_rounded,
                       size: 18,
-                      color: isDark ? Colors.grey[400] : colorScheme.onSurfaceVariant,
+                      color: isDark
+                          ? Colors.grey[400]
+                          : colorScheme.onSurfaceVariant,
                     ),
                     onPressed: () => setState(() => _searchQuery = ''),
                   )
@@ -539,7 +541,10 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
               },
               borderRadius: BorderRadius.circular(16),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFF22D3EE),
                   borderRadius: BorderRadius.circular(16),
@@ -554,11 +559,7 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
                 child: const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      Icons.add_rounded,
-                      size: 16,
-                      color: Colors.black,
-                    ),
+                    Icon(Icons.add_rounded, size: 16, color: Colors.black),
                     SizedBox(width: 4),
                     Text(
                       'NEW',
@@ -585,10 +586,14 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF141416) : colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+        color: isDark
+            ? const Color(0xFF141416)
+            : colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
         border: Border(
           top: BorderSide(
-            color: isDark ? Colors.white.withValues(alpha: 0.08) : colorScheme.outlineVariant,
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.08)
+                : colorScheme.outlineVariant,
             width: 1,
           ),
         ),
@@ -616,19 +621,29 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
                   ChoiceChip(
                     label: const Text('None'),
                     selected: _selectedSubType == null,
-                    selectedColor: isDark ? const Color(0xFF22D3EE) : colorScheme.primaryContainer,
-                    backgroundColor: isDark ? const Color(0xFF222226) : colorScheme.surfaceContainerHighest,
+                    selectedColor: isDark
+                        ? const Color(0xFF22D3EE)
+                        : colorScheme.primaryContainer,
+                    backgroundColor: isDark
+                        ? const Color(0xFF222226)
+                        : colorScheme.surfaceContainerHighest,
                     labelStyle: theme.textTheme.labelMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                       color: _selectedSubType == null
-                          ? (isDark ? Colors.black : colorScheme.onPrimaryContainer)
+                          ? (isDark
+                                ? Colors.black
+                                : colorScheme.onPrimaryContainer)
                           : (isDark ? Colors.white70 : colorScheme.onSurface),
                     ),
-                    checkmarkColor: isDark ? Colors.black : colorScheme.onPrimaryContainer,
+                    checkmarkColor: isDark
+                        ? Colors.black
+                        : colorScheme.onPrimaryContainer,
                     side: BorderSide(
                       color: _selectedSubType == null
                           ? const Color(0xFF22D3EE)
-                          : (isDark ? Colors.white.withValues(alpha: 0.08) : colorScheme.outlineVariant),
+                          : (isDark
+                                ? Colors.white.withValues(alpha: 0.08)
+                                : colorScheme.outlineVariant),
                     ),
                     onSelected: (selected) {
                       if (selected) _selectSubType(null);
@@ -640,19 +655,29 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
                     return ChoiceChip(
                       label: Text(subType),
                       selected: isSelected,
-                      selectedColor: isDark ? const Color(0xFF22D3EE) : colorScheme.primaryContainer,
-                      backgroundColor: isDark ? const Color(0xFF222226) : colorScheme.surfaceContainerHighest,
+                      selectedColor: isDark
+                          ? const Color(0xFF22D3EE)
+                          : colorScheme.primaryContainer,
+                      backgroundColor: isDark
+                          ? const Color(0xFF222226)
+                          : colorScheme.surfaceContainerHighest,
                       labelStyle: theme.textTheme.labelMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                         color: isSelected
-                            ? (isDark ? Colors.black : colorScheme.onPrimaryContainer)
+                            ? (isDark
+                                  ? Colors.black
+                                  : colorScheme.onPrimaryContainer)
                             : (isDark ? Colors.white70 : colorScheme.onSurface),
                       ),
-                      checkmarkColor: isDark ? Colors.black : colorScheme.onPrimaryContainer,
+                      checkmarkColor: isDark
+                          ? Colors.black
+                          : colorScheme.onPrimaryContainer,
                       side: BorderSide(
                         color: isSelected
                             ? const Color(0xFF22D3EE)
-                            : (isDark ? Colors.white.withValues(alpha: 0.08) : colorScheme.outlineVariant),
+                            : (isDark
+                                  ? Colors.white.withValues(alpha: 0.08)
+                                  : colorScheme.outlineVariant),
                       ),
                       onSelected: (selected) {
                         if (selected) _selectSubType(subType);
@@ -678,7 +703,9 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
         color: theme.colorScheme.surface,
         border: Border(
           top: BorderSide(
-            color: isDark ? Colors.white.withValues(alpha: 0.08) : colorScheme.outlineVariant,
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.08)
+                : colorScheme.outlineVariant,
             width: 1,
           ),
         ),
@@ -744,7 +771,9 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
               Icon(
                 Icons.category_outlined,
                 size: 72,
-                color: isDark ? Colors.grey[700] : colorScheme.outline.withValues(alpha: 0.5),
+                color: isDark
+                    ? Colors.grey[700]
+                    : colorScheme.outline.withValues(alpha: 0.5),
               ),
               const SizedBox(height: 20),
               Text(
@@ -764,7 +793,9 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
                     ? 'Try a different search term'
                     : 'No categories available',
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: isDark ? Colors.grey[500] : colorScheme.onSurfaceVariant,
+                  color: isDark
+                      ? Colors.grey[500]
+                      : colorScheme.onSurfaceVariant,
                 ),
                 textAlign: TextAlign.center,
               ),
@@ -833,8 +864,8 @@ class _CategoryCard extends StatelessWidget {
           color: isSelected
               ? const Color(0xFF22D3EE)
               : (isDark
-                  ? Colors.white.withValues(alpha: 0.06)
-                  : colorScheme.outline.withValues(alpha: 0.12)),
+                    ? Colors.white.withValues(alpha: 0.06)
+                    : colorScheme.outline.withValues(alpha: 0.12)),
           width: isSelected ? 1.5 : 1,
         ),
         boxShadow: isSelected
@@ -894,7 +925,9 @@ class _CategoryCard extends StatelessWidget {
                               style: theme.textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.w800,
                                 fontSize: 16,
-                                color: isDark ? Colors.white : colorScheme.onSurface,
+                                color: isDark
+                                    ? Colors.white
+                                    : colorScheme.onSurface,
                               ),
                             ),
                           ),
@@ -909,7 +942,9 @@ class _CategoryCard extends StatelessWidget {
                                 color: const Color(0xFF11383E),
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
-                                  color: const Color(0xFF22D3EE).withValues(alpha: 0.3),
+                                  color: const Color(
+                                    0xFF22D3EE,
+                                  ).withValues(alpha: 0.3),
                                 ),
                               ),
                               child: const Row(
@@ -946,7 +981,9 @@ class _CategoryCard extends StatelessWidget {
                                     : const Color(0xFFF3E8FF),
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
-                                  color: const Color(0xFFA855F7).withValues(alpha: 0.4),
+                                  color: const Color(
+                                    0xFFA855F7,
+                                  ).withValues(alpha: 0.4),
                                 ),
                               ),
                               child: const Row(
@@ -979,7 +1016,9 @@ class _CategoryCard extends StatelessWidget {
                         Text(
                           category.description!,
                           style: TextStyle(
-                            color: isDark ? Colors.grey[400] : colorScheme.onSurfaceVariant,
+                            color: isDark
+                                ? Colors.grey[400]
+                                : colorScheme.onSurfaceVariant,
                             fontSize: 12,
                             height: 1.3,
                           ),
@@ -1034,7 +1073,9 @@ class _CategoryCard extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (!category.isGlobal && onEdit != null && onDelete != null) ...[
+                    if (!category.isGlobal &&
+                        onEdit != null &&
+                        onDelete != null) ...[
                       GestureDetector(
                         onTap: onEdit,
                         child: Container(
@@ -1046,7 +1087,9 @@ class _CategoryCard extends StatelessWidget {
                                 ? const Color(0xFF0E3040)
                                 : const Color(0xFFE0F7FA),
                             border: Border.all(
-                              color: const Color(0xFF22D3EE).withValues(alpha: 0.4),
+                              color: const Color(
+                                0xFF22D3EE,
+                              ).withValues(alpha: 0.4),
                             ),
                           ),
                           child: const Icon(
@@ -1088,7 +1131,9 @@ class _CategoryCard extends StatelessWidget {
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           border: Border.all(
-                            color: isDark ? Colors.grey[700]! : Colors.grey[400]!,
+                            color: isDark
+                                ? Colors.grey[700]!
+                                : Colors.grey[400]!,
                             width: 2,
                           ),
                         ),

@@ -78,20 +78,22 @@ class GridTaskCard extends StatelessWidget {
         : Colors.white;
 
     final String displayPriority = task.indicators?.priority ?? 'medium';
-    final bool hasFeedback = (effectiveProgress?.feedbackCount ?? 0) >= 1 ||
+    final bool hasFeedback =
+        (effectiveProgress?.feedbackCount ?? 0) >= 1 ||
         (effectiveProgress?.feedbacks.isNotEmpty ?? false);
     final bool isPastEndTime = date != null && task.isDayPastEndTime(date!);
-    final bool isBetweenStartAndEnd = date != null && task.isWithinDailyWindow(date!);
+    final bool isBetweenStartAndEnd =
+        date != null && task.isWithinDailyWindow(date!);
 
     final String displayStatus = isBetweenStartAndEnd
         ? 'inProgress'
         : (isPastEndTime
-            ? (hasFeedback ? 'completed' : 'missed')
-            : (hasFeedback
-                ? 'completed'
-                : ((progress.status != null && progress.status!.isNotEmpty)
-                    ? progress.status!
-                    : 'pending')));
+              ? (hasFeedback ? 'completed' : 'missed')
+              : (hasFeedback
+                    ? 'completed'
+                    : ((progress.status != null && progress.status!.isNotEmpty)
+                          ? progress.status!
+                          : 'pending')));
 
     return InkWell(
       onTap: () {
@@ -168,7 +170,8 @@ class GridTaskCard extends StatelessWidget {
                               textColor.withValues(alpha: 0.1),
                               textColor,
                             ),
-                          if (task.location != null && task.location!.isNotEmpty)
+                          if (task.location != null &&
+                              task.location!.isNotEmpty)
                             _buildChip(
                               '${task.location!.name} (±${task.location!.radiusMeters.toInt()}m)',
                               Icons.location_on_rounded,

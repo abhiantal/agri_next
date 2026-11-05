@@ -733,7 +733,8 @@ class DayTaskProvider extends ChangeNotifier {
       final task = DayTaskModel(
         id: taskId ?? const Uuid().v4(),
         userId: _currentUserId!,
-        categoryId: (categoryId != null &&
+        categoryId:
+            (categoryId != null &&
                 categoryId != 'default' &&
                 categoryId.trim().isNotEmpty)
             ? categoryId.trim()

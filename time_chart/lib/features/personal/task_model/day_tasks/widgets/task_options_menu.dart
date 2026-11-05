@@ -37,13 +37,13 @@ Future<void> showTaskOptionsMenu(
           overlay.size.height - position.dy,
         )
       : (overlay != null
-          ? RelativeRect.fromLTRB(
-              overlay.size.width / 2 - 100,
-              overlay.size.height / 2 - 150,
-              overlay.size.width / 2 - 100,
-              overlay.size.height / 2 - 150,
-            )
-          : const RelativeRect.fromLTRB(100, 100, 0, 0));
+            ? RelativeRect.fromLTRB(
+                overlay.size.width / 2 - 100,
+                overlay.size.height / 2 - 150,
+                overlay.size.width / 2 - 100,
+                overlay.size.height / 2 - 150,
+              )
+            : const RelativeRect.fromLTRB(100, 100, 0, 0));
 
   final theme = Theme.of(context);
 
@@ -123,7 +123,8 @@ Future<void> showTaskOptionsMenu(
           'Complete Task',
           Colors.green,
         ),
-      if (!updatedTask.metadata.isComplete && updatedTask.indicators.status.toLowerCase() != 'skipped')
+      if (!updatedTask.metadata.isComplete &&
+          updatedTask.indicators.status.toLowerCase() != 'skipped')
         _popupItem(
           'skip',
           Icons.skip_next_rounded,
@@ -132,12 +133,7 @@ Future<void> showTaskOptionsMenu(
         ),
       const PopupMenuDivider(height: 8),
       if (!isPostedRaw)
-        _popupItem(
-          'post',
-          Icons.public_outlined,
-          'Post to Feed',
-          Colors.blue,
-        )
+        _popupItem('post', Icons.public_outlined, 'Post to Feed', Colors.blue)
       else ...[
         _popupItem(
           'view_post',
@@ -152,25 +148,10 @@ Future<void> showTaskOptionsMenu(
           Colors.orange,
         ),
       ],
-      _popupItem(
-        'share',
-        Icons.share_outlined,
-        'Share via Chat',
-        Colors.teal,
-      ),
+      _popupItem('share', Icons.share_outlined, 'Share via Chat', Colors.teal),
       const PopupMenuDivider(height: 8),
-      _popupItem(
-        'edit',
-        Icons.edit_outlined,
-        'Edit Task',
-        Colors.amber,
-      ),
-      _popupItem(
-        'delete',
-        Icons.delete_outline,
-        'Delete Task',
-        Colors.red,
-      ),
+      _popupItem('edit', Icons.edit_outlined, 'Edit Task', Colors.amber),
+      _popupItem('delete', Icons.delete_outline, 'Delete Task', Colors.red),
       const PopupMenuDivider(height: 8),
       _popupItem(
         'how_it_works',
@@ -204,8 +185,10 @@ Future<void> showTaskOptionsMenu(
       }
       break;
     case 'complete':
-      final success = await Provider.of<DayTaskProvider>(context, listen: false)
-          .completeTaskManually(updatedTask.id);
+      final success = await Provider.of<DayTaskProvider>(
+        context,
+        listen: false,
+      ).completeTaskManually(updatedTask.id);
       if (context.mounted && success) {
         snackbarService.showSuccess(
           'Task Completed',
@@ -518,7 +501,9 @@ Future<void> _handleSkipTask(BuildContext context, DayTaskModel task) async {
           style: ElevatedButton.styleFrom(
             backgroundColor: Colors.blueGrey,
             foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
           child: const Text('Skip'),
         ),
@@ -527,8 +512,10 @@ Future<void> _handleSkipTask(BuildContext context, DayTaskModel task) async {
   );
 
   if (confirmed == true && context.mounted) {
-    final success = await Provider.of<DayTaskProvider>(context, listen: false)
-        .skipTask(task.id);
+    final success = await Provider.of<DayTaskProvider>(
+      context,
+      listen: false,
+    ).skipTask(task.id);
     if (context.mounted && success) {
       snackbarService.showSuccess(
         'Task Skipped',

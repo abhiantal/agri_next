@@ -32,7 +32,8 @@ class WeeklyTaskOptionsMenu {
 
     // Check if posted (fresh from DB)
     bool isPostedRaw = task.socialInfo?.isPosted ?? false;
-    final overlay = Overlay.maybeOf(context)?.context.findRenderObject() as RenderBox?;
+    final overlay =
+        Overlay.maybeOf(context)?.context.findRenderObject() as RenderBox?;
 
     if (task.id != null && task.id!.isNotEmpty) {
       try {
@@ -385,7 +386,8 @@ class WeeklyTaskOptionsMenu {
         if (success) {
           snackbarService.showSuccess(
             'Day session completed! 🎉',
-            description: 'AI verification & Day Insights initiated strictly once.',
+            description:
+                'AI verification & Day Insights initiated strictly once.',
           );
           await provider.loadTasks();
         } else {
@@ -666,10 +668,7 @@ class WeeklyTaskOptionsMenu {
     BuildContext context,
     WeekTaskModel task,
   ) async {
-    await context.pushNamed(
-      'addWeeklyTask',
-      extra: {'existingTask': task},
-    );
+    await context.pushNamed('addWeeklyTask', extra: {'existingTask': task});
     if (context.mounted) {
       await Provider.of<WeekTaskProvider>(context, listen: false).refresh();
     }

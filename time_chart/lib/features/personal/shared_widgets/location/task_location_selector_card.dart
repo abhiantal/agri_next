@@ -40,9 +40,7 @@ class TaskLocationSelectorCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: theme.dividerColor.withValues(alpha: 0.15),
-        ),
+        border: Border.all(color: theme.dividerColor.withValues(alpha: 0.15)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -79,7 +77,10 @@ class TaskLocationSelectorCard extends StatelessWidget {
                   label: const Text('Change'),
                   style: TextButton.styleFrom(
                     visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                   ),
                 ),
             ],
@@ -101,7 +102,9 @@ class TaskLocationSelectorCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+                color: colorScheme.surfaceContainerHighest.withValues(
+                  alpha: 0.35,
+                ),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                   color: colorScheme.primary.withValues(alpha: 0.25),
@@ -127,13 +130,16 @@ class TaskLocationSelectorCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          location!.name.isNotEmpty ? location!.name : 'Pinned Location',
+                          location!.name.isNotEmpty
+                              ? location!.name
+                              : 'Pinned Location',
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
                           ),
                         ),
-                        if (location!.address != null && location!.address!.isNotEmpty) ...[
+                        if (location!.address != null &&
+                            location!.address!.isNotEmpty) ...[
                           const SizedBox(height: 2),
                           Text(
                             location!.address!,

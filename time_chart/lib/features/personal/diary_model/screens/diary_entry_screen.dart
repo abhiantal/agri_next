@@ -285,7 +285,9 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
   Future<void> _attachStudyNote() async {
     try {
       final note = await StudyNotePickerBottomSheet.show(context);
-      if (note != null && note.documentUrl != null && note.documentUrl!.isNotEmpty) {
+      if (note != null &&
+          note.documentUrl != null &&
+          note.documentUrl!.isNotEmpty) {
         final mediaFile = EnhancedMediaFile.fromUrl(
           id: 'note_${note.id}',
           url: note.documentUrl!,
@@ -404,8 +406,7 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
       final currentMonthCount = diaryProvider.entries
           .where(
             (e) =>
-                e.entryDate.year == now.year &&
-                e.entryDate.month == now.month,
+                e.entryDate.year == now.year && e.entryDate.month == now.month,
           )
           .length;
       if (!EntitlementGuard.canAccessDiary(
@@ -420,8 +421,9 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
 
     // Capture everything needed for the background task before popping and disposing
     final aiService = DiaryAIService();
-    final hasAiVoiceAccess =
-        EntitlementGuard.getEntitlements(context).hasDiaryVoiceOrAi;
+    final hasAiVoiceAccess = EntitlementGuard.getEntitlements(
+      context,
+    ).hasDiaryVoiceOrAi;
     final title = _titleController.text.trim();
     final feedbackText = _contentController.text.trim();
     final keyLearnings = _keyLearningsController.text
@@ -506,10 +508,7 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
           final remoteMediaFiles = selMedia.where((m) => !m.isLocal).toList();
           for (final m in remoteMediaFiles) {
             allAttachments.add(
-              DiaryAttachment(
-                type: _mediaTypeToString(m.type),
-                url: m.url,
-              ),
+              DiaryAttachment(type: _mediaTypeToString(m.type), url: m.url),
             );
           }
 
@@ -532,10 +531,12 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
               );
             }).toList(),
             dayTasks: selDayTaskIds.map((id) {
-              final found = allDayTasks.cast<Map<String, dynamic>?>().firstWhere(
-                (e) => e?['id']?.toString() == id,
-                orElse: () => null,
-              );
+              final found = allDayTasks
+                  .cast<Map<String, dynamic>?>()
+                  .firstWhere(
+                    (e) => e?['id']?.toString() == id,
+                    orElse: () => null,
+                  );
               final existingTitle = widget.entry?.linkedItems?.dayTasks
                   .cast<LinkedItem?>()
                   .firstWhere((t) => t?.id == id, orElse: () => null)
@@ -546,10 +547,12 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
               );
             }).toList(),
             weeklyTasks: selWeeklyTaskIds.map((id) {
-              final found = allWeeklyTasks.cast<Map<String, dynamic>?>().firstWhere(
-                (e) => e?['id']?.toString() == id,
-                orElse: () => null,
-              );
+              final found = allWeeklyTasks
+                  .cast<Map<String, dynamic>?>()
+                  .firstWhere(
+                    (e) => e?['id']?.toString() == id,
+                    orElse: () => null,
+                  );
               final existingTitle = widget.entry?.linkedItems?.weeklyTasks
                   .cast<LinkedItem?>()
                   .firstWhere((t) => t?.id == id, orElse: () => null)
@@ -560,10 +563,12 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
               );
             }).toList(),
             bucketItems: selBucketIds.map((id) {
-              final found = allBucketItems.cast<Map<String, dynamic>?>().firstWhere(
-                (e) => e?['id']?.toString() == id,
-                orElse: () => null,
-              );
+              final found = allBucketItems
+                  .cast<Map<String, dynamic>?>()
+                  .firstWhere(
+                    (e) => e?['id']?.toString() == id,
+                    orElse: () => null,
+                  );
               final existingTitle = widget.entry?.linkedItems?.bucketItems
                   .cast<LinkedItem?>()
                   .firstWhere((b) => b?.id == id, orElse: () => null)
@@ -648,9 +653,13 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
                         .where((e) => selGoalIds.contains(e['id'].toString()))
                         .toList();
                     final tasksContext = allDayTasks
-                        .where((e) => selDayTaskIds.contains(e['id'].toString()))
+                        .where(
+                          (e) => selDayTaskIds.contains(e['id'].toString()),
+                        )
                         .toList();
-                    final recentEntries = diaryProvider.entries.take(10).toList();
+                    final recentEntries = diaryProvider.entries
+                        .take(10)
+                        .toList();
 
                     Map<String, dynamic>? moodMap = savedEntry?.mood?.toJson();
                     List<Map<String, dynamic>>? qnaList = savedEntry?.shotQna
@@ -696,7 +705,9 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
                     }
 
                     if (insights != null && savedEntry != null) {
-                      logI('✅ AI insights generated in background successfully');
+                      logI(
+                        '✅ AI insights generated in background successfully',
+                      );
                       final refreshed = savedEntry.copyWith(insights: insights);
                       diaryProvider.updateEntryLocally(refreshed);
                     }
@@ -2290,10 +2301,7 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
   // 📖 SUMMARY DIALOG
   // ============================================================
   void _showSummary() {
-    DiarySummaryBottomSheet.show(
-      context,
-      summary: _generatedSummary,
-    );
+    DiarySummaryBottomSheet.show(context, summary: _generatedSummary);
   }
 
   // ============================================================
@@ -2392,7 +2400,8 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
               selected: isSelected,
               onSelected: (selected) {
                 if (selected) {
-                  final totalSelected = _selectedGoalIds.length +
+                  final totalSelected =
+                      _selectedGoalIds.length +
                       _selectedDayTaskIds.length +
                       _selectedWeeklyTaskIds.length +
                       _selectedBucketItemIds.length;
@@ -2477,8 +2486,8 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
         final title = b.title.trim().isNotEmpty
             ? b.title.trim()
             : (b.details.description.trim().isNotEmpty
-                ? b.details.description.trim()
-                : 'Bucket Item');
+                  ? b.details.description.trim()
+                  : 'Bucket Item');
         return {'id': b.id, 'title': title};
       }).toList();
     } catch (e) {

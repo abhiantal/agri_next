@@ -118,7 +118,8 @@ class _Cell {
   int get feedbackCount => hasFeedbackEntry ? 1 : 0;
   bool get isComplete => status == WeekDayStatus.completed;
   bool get canTap =>
-      isCurMonth && (inTimeline || isDueDate || hasFeedbackEntry || isStartDate);
+      isCurMonth &&
+      (inTimeline || isDueDate || hasFeedbackEntry || isStartDate);
 }
 
 class BucketCalendarWidget extends StatefulWidget {
@@ -892,11 +893,23 @@ class _BucketCalState extends State<BucketCalendarWidget>
         children: [
           item('Start Date', const Color(0xFF06B6D4), Icons.play_arrow_rounded),
           item('Due Date', const Color(0xFFF43F5E), Icons.flag_rounded),
-          item('Completed', const Color(0xFF10B981), Icons.check_circle_rounded),
-          item('In Timeline', const Color(0xFF3B82F6), Icons.calendar_today_rounded),
+          item(
+            'Completed',
+            const Color(0xFF10B981),
+            Icons.check_circle_rounded,
+          ),
+          item(
+            'In Timeline',
+            const Color(0xFF3B82F6),
+            Icons.calendar_today_rounded,
+          ),
           item('Missed/Overdue', const Color(0xFFEF4444), Icons.cancel_rounded),
           item('Verified', const Color(0xFF4CAF50), Icons.verified_rounded),
-          item('Unscheduled', const Color(0xFF64748B), Icons.pause_circle_outline_rounded),
+          item(
+            'Unscheduled',
+            const Color(0xFF64748B),
+            Icons.pause_circle_outline_rounded,
+          ),
         ],
       ),
     );

@@ -107,11 +107,15 @@ class _ShareInfoSectionState extends State<ShareInfoSection> {
     if (item == null) return 'Milestone';
     try {
       final t = item.title;
-      if (t != null && t.toString().trim().isNotEmpty) return t.toString().trim();
+      if (t != null && t.toString().trim().isNotEmpty) {
+        return t.toString().trim();
+      }
     } catch (_) {}
     try {
       final t = item.aboutTask?.taskName;
-      if (t != null && t.toString().trim().isNotEmpty) return t.toString().trim();
+      if (t != null && t.toString().trim().isNotEmpty) {
+        return t.toString().trim();
+      }
     } catch (_) {}
     return 'Milestone';
   }
@@ -305,7 +309,9 @@ class _ShareInfoSectionState extends State<ShareInfoSection> {
                     ? Colors.black.withValues(alpha: 0.2)
                     : widget.accentColor.withValues(alpha: 0.05),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: widget.accentColor.withValues(alpha: 0.1)),
+                border: Border.all(
+                  color: widget.accentColor.withValues(alpha: 0.1),
+                ),
               ),
               child: Row(
                 children: [

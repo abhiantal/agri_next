@@ -117,10 +117,8 @@ class LongGoalsRepository {
           parameters: [userId, _tableName, limit],
         )
         .map(
-          (results) => results
-              .map(_rowToModel)
-              .whereType<LongGoalModel>()
-              .toList(),
+          (results) =>
+              results.map(_rowToModel).whereType<LongGoalModel>().toList(),
         );
   }
 
@@ -141,7 +139,9 @@ class LongGoalsRepository {
 
       logI('⚠️ Goal not found locally: $id. Trying Supabase...');
       final connectivityResult = await Connectivity().checkConnectivity();
-      final hasInternet = connectivityResult.any((r) => r != ConnectivityResult.none);
+      final hasInternet = connectivityResult.any(
+        (r) => r != ConnectivityResult.none,
+      );
       if (hasInternet) {
         try {
           final response = await Supabase.instance.client
@@ -225,7 +225,9 @@ class LongGoalsRepository {
       unawaited(
         LongGoalNotificationService().scheduleNotificationsForGoal(enriched),
       );
-      SubscriptionNotificationService().checkLongGoalLimitsOffline(userId).ignore();
+      SubscriptionNotificationService()
+          .checkLongGoalLimitsOffline(userId)
+          .ignore();
 
       // R10: Generate initial insights (goal + week 1)
       unawaited(_generateInitialInsights(userId, enriched));
@@ -517,10 +519,9 @@ class LongGoalsRepository {
       }
 
       // R2: Instant deterministic verification for lightning-fast feedback submission
-      final verificationResult = _aiService.calculateFallbackDailyProgress(
-        [mergedEntry],
-        goal,
-      );
+      final verificationResult = _aiService.calculateFallbackDailyProgress([
+        mergedEntry,
+      ], goal);
 
       // R5: Compute status based on timing
       final dailyTimeSlotEndTime = goal.timeline?.dailyTimeSlot?.endTime;
@@ -607,8 +608,9 @@ class LongGoalsRepository {
         rating: verificationResult.qualityRating,
         isComplete: isSessionComplete,
         status: fbStatus,
-        submissionQuality:
-            isTerminal ? verificationResult.submissionQuality : 'pending',
+        submissionQuality: isTerminal
+            ? verificationResult.submissionQuality
+            : 'pending',
       );
 
       mergedEntry = mergedEntry.copyWith(metrics: finalMetrics);
@@ -680,10 +682,7 @@ class LongGoalsRepository {
             forceRefresh: true,
           );
           final updatedGoal = await _getGoalByIdRaw(id: saved.id!) ?? saved;
-          await _refreshGoalInsights(
-            userId: uid,
-            goal: updatedGoal,
-          );
+          await _refreshGoalInsights(userId: uid, goal: updatedGoal);
         }());
       }
 
@@ -725,11 +724,8 @@ class LongGoalsRepository {
 
       if (targetEntry == null) return goal;
 
-      final updatedMetrics =
-          (targetEntry.metrics ?? const DailyMetrics()).copyWith(
-        status: 'completed',
-        isComplete: true,
-      );
+      final updatedMetrics = (targetEntry.metrics ?? const DailyMetrics())
+          .copyWith(status: 'completed', isComplete: true);
 
       final updatedEntry = targetEntry.copyWith(metrics: updatedMetrics);
 
@@ -754,11 +750,7 @@ class LongGoalsRepository {
       if (saved != null) {
         final uid = saved.userId ?? currentUserId ?? '';
         unawaited(
-          _generateDayInsightsIfNeeded(
-            userId: uid,
-            goal: saved,
-            dayId: dayId,
-          ),
+          _generateDayInsightsIfNeeded(userId: uid, goal: saved, dayId: dayId),
         );
         unawaited(
           _runAsyncDailyVerification(
@@ -780,10 +772,7 @@ class LongGoalsRepository {
             forceRefresh: true,
           );
           final updatedGoal = await _getGoalByIdRaw(id: saved.id!) ?? saved;
-          await _refreshGoalInsights(
-            userId: uid,
-            goal: updatedGoal,
-          );
+          await _refreshGoalInsights(userId: uid, goal: updatedGoal);
         }());
       }
 
@@ -825,7 +814,9 @@ class LongGoalsRepository {
       if (targetEntry.dayInsights != null &&
           targetEntry.metrics?.submissionQuality != null &&
           targetEntry.metrics?.submissionQuality != 'pending') {
-        logI('Day $dayId already verified with insights, skipping async verification');
+        logI(
+          'Day $dayId already verified with insights, skipping async verification',
+        );
         return;
       }
 
@@ -1078,7 +1069,8 @@ class LongGoalsRepository {
                         ],
                         tomorrowFocus:
                             'Commit to launching the next scheduled session on time.',
-                        milestoneAlert: 'Missed session penalty applied (-10 pts)',
+                        milestoneAlert:
+                            'Missed session penalty applied (-10 pts)',
                         performanceScore: 0.0,
                         comparedToPlan: 'Behind schedule / Missed session',
                       )
@@ -1115,7 +1107,8 @@ class LongGoalsRepository {
           final wLog = currentLogs[w];
           bool weekChanged = false;
           final updatedDays = (wLog.dailyFeedbacks ?? []).map((d) {
-            if (d.metrics?.status == 'overdue' && d.metrics?.isComplete != true) {
+            if (d.metrics?.status == 'overdue' &&
+                d.metrics?.isComplete != true) {
               weekChanged = true;
               return d.copyWith(
                 metrics: (d.metrics ?? const DailyMetrics()).copyWith(
@@ -1207,7 +1200,8 @@ class LongGoalsRepository {
       final weeksNeedingInsights = <String>[];
       final updatedWeeks = currentWeeks.map((w) {
         final wEnd = w.endDate != null ? DateTime.tryParse(w.endDate!) : null;
-        final isPastEnd = wEnd != null &&
+        final isPastEnd =
+            wEnd != null &&
             now.isAfter(DateTime(wEnd.year, wEnd.month, wEnd.day, 23, 59, 59));
         final isComplete = w.isCompleted == true || isPastEnd;
         if (isComplete && w.weeklyInsights == null && w.weekId != null) {
@@ -1413,7 +1407,9 @@ class LongGoalsRepository {
       if (!forceRefresh) {
         // R10: Only generate if insights don't already exist
         if (targetWeek!.weeklyInsights != null) {
-          logI('Weekly insights already exist for $weekId, skipping generation');
+          logI(
+            'Weekly insights already exist for $weekId, skipping generation',
+          );
           return;
         }
 
@@ -1422,7 +1418,8 @@ class LongGoalsRepository {
         final wEnd = targetWeek.endDate != null
             ? DateTime.tryParse(targetWeek.endDate!)
             : null;
-        final isPastEnd = wEnd != null &&
+        final isPastEnd =
+            wEnd != null &&
             now.isAfter(DateTime(wEnd.year, wEnd.month, wEnd.day, 23, 59, 59));
         final isWeekDone = targetWeek.isCompleted == true || isPastEnd;
 
@@ -1537,12 +1534,11 @@ class LongGoalsRepository {
 
       // 3. Refresh goal-level insights
       final updatedGoal = await getGoalById(id: goalId) ?? goal;
-      await _refreshGoalInsights(
-        userId: userId,
-        goal: updatedGoal,
-      );
+      await _refreshGoalInsights(userId: userId, goal: updatedGoal);
 
-      logI('✨ Successfully refreshed all insight levels (Day, Week, Goal) for LongGoal: $goalId');
+      logI(
+        '✨ Successfully refreshed all insight levels (Day, Week, Goal) for LongGoal: $goalId',
+      );
     } catch (e) {
       logW('Failed to refreshAllGoalInsights for LongGoal $goalId: $e');
     }
@@ -1859,9 +1855,8 @@ class LongGoalsRepository {
           ? DateTime.tryParse(goal.timeline!.endDate!)
           : null;
       final now = DateTime.now();
-      final goalCreatedDate = DateTime.tryParse(goal.createdAt ?? '') ??
-          startDt ??
-          now;
+      final goalCreatedDate =
+          DateTime.tryParse(goal.createdAt ?? '') ?? startDt ?? now;
 
       final goalStatus = LongGoalModel.calculateGoalStatus(
         startDate: startDt,
@@ -1914,7 +1909,9 @@ class LongGoalsRepository {
       );
       final highestTierLevel = tierData['highestTierLevel'] as int;
       final highestTierName = tierData['highestTierName'] as String;
-      final unlockedTiers = List<String>.from(tierData['unlockedTiers'] as List);
+      final unlockedTiers = List<String>.from(
+        tierData['unlockedTiers'] as List,
+      );
 
       final updatedRewardsSummary =
           (goal.metadata?.rewardsSummary ?? const RewardsSummary()).copyWith(

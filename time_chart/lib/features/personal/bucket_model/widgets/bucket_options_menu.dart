@@ -92,7 +92,8 @@ class BucketOptionsMenu extends StatelessWidget {
       icon: Icon(Icons.more_vert_rounded, color: theme.colorScheme.primary),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       elevation: 8,
-      onSelected: (value) async => await _handleMenuAction(context, value, bucket),
+      onSelected: (value) async =>
+          await _handleMenuAction(context, value, bucket),
       itemBuilder: (ctx) => _buildMenuItems(ctx, bucket, theme),
     );
   }
@@ -358,7 +359,9 @@ Future<void> _handleFinaliseBucket(
     final result = await provider.finaliseBucket(bucket.bucketId);
     if (context.mounted) {
       if (result != null) {
-        AppSnackbar.success('Bucket finalised with points: ${result.metadata.netTotalPoints}');
+        AppSnackbar.success(
+          'Bucket finalised with points: ${result.metadata.netTotalPoints}',
+        );
       } else {
         AppSnackbar.error('Failed to finalise bucket');
       }
@@ -501,26 +504,26 @@ Future<void> _openShareScreen(
       if (!success) allSuccess = false;
     }
 
-      final userId = bucket.userId.isNotEmpty
-          ? bucket.userId
-          : (Supabase.instance.client.auth.currentUser?.id ?? '');
-      if (allSuccess) {
-        ErrorHandler.showSuccessSnackbar(
-          'Bucket shared to ${chatIds.length} chat(s)',
-          title: 'Shared',
-        );
-        if (context.mounted && userId.isNotEmpty) {
-          await provider.loadBuckets(userId);
-        }
-      } else {
-        ErrorHandler.showErrorSnackbar(
-          'Failed to share to some chats',
-          title: 'Error',
-        );
-        if (context.mounted && userId.isNotEmpty) {
-          await provider.loadBuckets(userId);
-        }
+    final userId = bucket.userId.isNotEmpty
+        ? bucket.userId
+        : (Supabase.instance.client.auth.currentUser?.id ?? '');
+    if (allSuccess) {
+      ErrorHandler.showSuccessSnackbar(
+        'Bucket shared to ${chatIds.length} chat(s)',
+        title: 'Shared',
+      );
+      if (context.mounted && userId.isNotEmpty) {
+        await provider.loadBuckets(userId);
       }
+    } else {
+      ErrorHandler.showErrorSnackbar(
+        'Failed to share to some chats',
+        title: 'Error',
+      );
+      if (context.mounted && userId.isNotEmpty) {
+        await provider.loadBuckets(userId);
+      }
+    }
   }
 }
 

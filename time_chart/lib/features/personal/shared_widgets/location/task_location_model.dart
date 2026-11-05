@@ -23,7 +23,8 @@ class TaskLocationModel {
   });
 
   /// Formatted short display name (e.g. "Equinox Gym • 30m" or "Starbucks")
-  String get displayName => name.isNotEmpty ? name : (address ?? 'Pinned Location');
+  String get displayName =>
+      name.isNotEmpty ? name : (address ?? 'Pinned Location');
 
   /// Indicates if this location contains valid non-zero GPS coordinates
   bool get hasCoordinates => latitude != 0.0 || longitude != 0.0;
@@ -74,13 +75,13 @@ class TaskLocationModel {
   }
 
   const TaskLocationModel.empty()
-      : name = '',
-        address = null,
-        latitude = 0.0,
-        longitude = 0.0,
-        radiusMeters = 30.0,
-        city = null,
-        country = null;
+    : name = '',
+      address = null,
+      latitude = 0.0,
+      longitude = 0.0,
+      radiusMeters = 30.0,
+      city = null,
+      country = null;
 
   bool get isEmpty => latitude == 0.0 && longitude == 0.0 && name.isEmpty;
   bool get isNotEmpty => !isEmpty;

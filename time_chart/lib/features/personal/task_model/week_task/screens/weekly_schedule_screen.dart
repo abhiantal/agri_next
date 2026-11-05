@@ -1745,8 +1745,7 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen>
     }).toList();
   }
 
-  String _formatTime(dynamic time) =>
-      TimePickerHelper.formatTimeString(time);
+  String _formatTime(dynamic time) => TimePickerHelper.formatTimeString(time);
 
   String _getDateForDay(int weekday) {
     final startOfWeek = _viewDate.subtract(

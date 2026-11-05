@@ -435,10 +435,7 @@ class _DayTaskCalState extends State<DayTaskCalendarDialog>
               final cellHeight = cellWidth / aspect;
               final rows = _rowCount(_months[_pg]);
               final gridHeight = (rows * cellHeight) + ((rows - 1) * _Tok.gap);
-              return SizedBox(
-                height: gridHeight,
-                child: _pager(th, dk),
-              );
+              return SizedBox(height: gridHeight, child: _pager(th, dk));
             },
           ),
           _dots(th, dk),
@@ -569,10 +566,7 @@ class _DayTaskCalState extends State<DayTaskCalendarDialog>
       if (isToday) {
         return AnimatedBuilder(
           animation: _pulA,
-          builder: (_, _) => Transform.scale(
-            scale: _pulA.value,
-            child: child,
-          ),
+          builder: (_, _) => Transform.scale(scale: _pulA.value, child: child),
         );
       }
       return child;
@@ -599,10 +593,19 @@ class _DayTaskCalState extends State<DayTaskCalendarDialog>
         children: [
           item('Start Date', const Color(0xFF06B6D4), Icons.play_arrow_rounded),
           item('Done', const Color(0xFF10B981), Icons.check_circle_rounded),
-          item('Today', const Color(0xFF3B82F6), Icons.play_circle_fill_rounded, isToday: true),
+          item(
+            'Today',
+            const Color(0xFF3B82F6),
+            Icons.play_circle_fill_rounded,
+            isToday: true,
+          ),
           item('Planned', const Color(0xFFF59E0B), Icons.schedule_rounded),
           item('Missed', const Color(0xFFEF4444), Icons.cancel_rounded),
-          item('Unscheduled', const Color(0xFF64748B), Icons.pause_circle_outline_rounded),
+          item(
+            'Unscheduled',
+            const Color(0xFF64748B),
+            Icons.pause_circle_outline_rounded,
+          ),
         ],
       ),
     );
@@ -953,7 +956,10 @@ class _DayTaskCalState extends State<DayTaskCalendarDialog>
                 top: 3,
                 left: 3,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 3,
+                    vertical: 1,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xFF06B6D4),
                     borderRadius: BorderRadius.circular(4),

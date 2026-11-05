@@ -422,7 +422,8 @@ class _DiaryCalendarWidgetState extends State<DiaryCalendarWidget>
                 );
                 final cellHeight = cellWidth / aspect;
                 final rows = _rowCount(_months[_pg]);
-                final gridHeight = (rows * cellHeight) + ((rows - 1) * _Tok.gap);
+                final gridHeight =
+                    (rows * cellHeight) + ((rows - 1) * _Tok.gap);
                 return SizedBox(
                   height: gridHeight,
                   child: PageView.builder(
@@ -563,12 +564,28 @@ class _DiaryCalendarWidgetState extends State<DiaryCalendarWidget>
         alignment: WrapAlignment.center,
         children: [
           item('Start Date', const Color(0xFF06B6D4), Icons.play_arrow_rounded),
-          item('Amazing', const Color(0xFF10B981), Icons.sentiment_very_satisfied_rounded),
-          item('Good', const Color(0xFF3B82F6), Icons.sentiment_satisfied_alt_rounded),
-          item('Okay', const Color(0xFFF59E0B), Icons.sentiment_neutral_rounded),
+          item(
+            'Amazing',
+            const Color(0xFF10B981),
+            Icons.sentiment_very_satisfied_rounded,
+          ),
+          item(
+            'Good',
+            const Color(0xFF3B82F6),
+            Icons.sentiment_satisfied_alt_rounded,
+          ),
+          item(
+            'Okay',
+            const Color(0xFFF59E0B),
+            Icons.sentiment_neutral_rounded,
+          ),
           item('Missed', const Color(0xFFEF4444), Icons.cancel_rounded),
           item('Today', th.colorScheme.primary, Icons.location_on_rounded),
-          item('Unscheduled', const Color(0xFF64748B), Icons.pause_circle_outline_rounded),
+          item(
+            'Unscheduled',
+            const Color(0xFF64748B),
+            Icons.pause_circle_outline_rounded,
+          ),
         ],
       ),
     );
@@ -669,7 +686,11 @@ class _DiaryCalendarWidgetState extends State<DiaryCalendarWidget>
       physics: const NeverScrollableScrollPhysics(),
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 7,
-        childAspectRatio: context.responsive(standard: 1.0, compact: 0.95, tablet: 1.1),
+        childAspectRatio: context.responsive(
+          standard: 1.0,
+          compact: 0.95,
+          tablet: 1.1,
+        ),
         crossAxisSpacing: _Tok.gap,
         mainAxisSpacing: _Tok.gap,
       ),
@@ -781,8 +802,7 @@ class _DiaryCalendarWidgetState extends State<DiaryCalendarWidget>
     final today = _d(DateTime.now());
 
     final isSignup = c.isStartDate;
-    final isMissed =
-        !hasEntry && !c.isBeforeSignup && c.date.isBefore(today);
+    final isMissed = !hasEntry && !c.isBeforeSignup && c.date.isBefore(today);
 
     List<Color>? gradientColors;
     if (hasEntry) {

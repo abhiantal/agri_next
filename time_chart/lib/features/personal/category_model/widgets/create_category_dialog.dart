@@ -56,11 +56,46 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
 
   // Curated modern emoji icons
   final List<String> _iconOptions = [
-    '📁', '🎯', '⭐', '💼', '🏃', '📚', '💪', '🎨',
-    '💰', '🏠', '🌟', '🔥', '✨', '🚀', '💎', '🎓',
-    '❤️', '🎵', '🍎', '⚽', '🎮', '📱', '✈️', '🏆',
-    '📝', '🛠️', '🎬', '📷', '🎤', '🎪', '🎭', '🎹',
-    '💡', '☕', '🧘', '🌿', '🧭', '🔬', '💻', '🤝',
+    '📁',
+    '🎯',
+    '⭐',
+    '💼',
+    '🏃',
+    '📚',
+    '💪',
+    '🎨',
+    '💰',
+    '🏠',
+    '🌟',
+    '🔥',
+    '✨',
+    '🚀',
+    '💎',
+    '🎓',
+    '❤️',
+    '🎵',
+    '🍎',
+    '⚽',
+    '🎮',
+    '📱',
+    '✈️',
+    '🏆',
+    '📝',
+    '🛠️',
+    '🎬',
+    '📷',
+    '🎤',
+    '🎪',
+    '🎭',
+    '🎹',
+    '💡',
+    '☕',
+    '🧘',
+    '🌿',
+    '🧭',
+    '🔬',
+    '💻',
+    '🤝',
   ];
 
   @override
@@ -130,19 +165,53 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
     List<String> rawSuggestions;
     switch (widget.categoryFor) {
       case CategoryForType.dayTask:
-        rawSuggestions = ['Deep Work', 'Meetings', 'Planning', 'Review', 'Admin', 'Research'];
+        rawSuggestions = [
+          'Deep Work',
+          'Meetings',
+          'Planning',
+          'Review',
+          'Admin',
+          'Research',
+        ];
         break;
       case CategoryForType.longGoal:
-        rawSuggestions = ['Milestone', 'Learning', 'Execution', 'Habit', 'Finance', 'Strategy'];
+        rawSuggestions = [
+          'Milestone',
+          'Learning',
+          'Execution',
+          'Habit',
+          'Finance',
+          'Strategy',
+        ];
         break;
       case CategoryForType.bucket:
-        rawSuggestions = ['Adventure', 'Travel', 'Experience', 'Skill', 'Personal', 'Fitness'];
+        rawSuggestions = [
+          'Adventure',
+          'Travel',
+          'Experience',
+          'Skill',
+          'Personal',
+          'Fitness',
+        ];
         break;
       case CategoryForType.weeklyTask:
-        rawSuggestions = ['High Priority', 'Routine', 'Health', 'Finance', 'Review', 'Errands'];
+        rawSuggestions = [
+          'High Priority',
+          'Routine',
+          'Health',
+          'Finance',
+          'Review',
+          'Errands',
+        ];
         break;
       case CategoryForType.community:
-        rawSuggestions = ['Discussion', 'Project', 'Study', 'Events', 'Networking'];
+        rawSuggestions = [
+          'Discussion',
+          'Project',
+          'Study',
+          'Events',
+          'Networking',
+        ];
         break;
       default:
         rawSuggestions = ['General', 'Priority', 'Routine', 'Project'];
@@ -151,7 +220,11 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
 
     // Filter out already added subtypes
     return rawSuggestions
-        .where((s) => !_subTypes.any((existing) => existing.toLowerCase() == s.toLowerCase()))
+        .where(
+          (s) => !_subTypes.any(
+            (existing) => existing.toLowerCase() == s.toLowerCase(),
+          ),
+        )
         .toList();
   }
 
@@ -321,7 +394,12 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
                         const SizedBox(height: 24),
 
                         // Section 1: Basic Information
-                        _buildSectionHeader(theme, 'BASIC DETAILS', Icons.info_outline_rounded, selectedColor),
+                        _buildSectionHeader(
+                          theme,
+                          'BASIC DETAILS',
+                          Icons.info_outline_rounded,
+                          selectedColor,
+                        ),
                         const SizedBox(height: 12),
                         _buildStyledTextField(
                           controller: _categoryNameController,
@@ -339,14 +417,20 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
                         _buildStyledTextField(
                           controller: _descriptionController,
                           label: 'Short Description',
-                          hint: 'Optional description or goal of this category...',
+                          hint:
+                              'Optional description or goal of this category...',
                           icon: Icons.notes_rounded,
                           maxLines: 2,
                         ),
                         const SizedBox(height: 24),
 
                         // Section 2: Appearance
-                        _buildSectionHeader(theme, 'APPEARANCE', Icons.palette_outlined, selectedColor),
+                        _buildSectionHeader(
+                          theme,
+                          'APPEARANCE',
+                          Icons.palette_outlined,
+                          selectedColor,
+                        ),
                         const SizedBox(height: 12),
 
                         // Icon Selector
@@ -354,7 +438,9 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
                           'Choose Icon',
                           style: theme.textTheme.bodySmall?.copyWith(
                             fontWeight: FontWeight.w700,
-                            color: colorScheme.onSurface.withValues(alpha: 0.75),
+                            color: colorScheme.onSurface.withValues(
+                              alpha: 0.75,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -366,7 +452,9 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
                           'Accent Color',
                           style: theme.textTheme.bodySmall?.copyWith(
                             fontWeight: FontWeight.w700,
-                            color: colorScheme.onSurface.withValues(alpha: 0.75),
+                            color: colorScheme.onSurface.withValues(
+                              alpha: 0.75,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -374,12 +462,19 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
                         const SizedBox(height: 24),
 
                         // Section 3: Sub-Categories
-                        _buildSectionHeader(theme, 'SUB-CATEGORIES / TAGS', Icons.tag_rounded, selectedColor),
+                        _buildSectionHeader(
+                          theme,
+                          'SUB-CATEGORIES / TAGS',
+                          Icons.tag_rounded,
+                          selectedColor,
+                        ),
                         const SizedBox(height: 6),
                         Text(
                           'Organize activities under specific sub-types (e.g., Running, Gym, Swimming)',
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurface.withValues(alpha: 0.55),
+                            color: colorScheme.onSurface.withValues(
+                              alpha: 0.55,
+                            ),
                             height: 1.3,
                           ),
                         ),
@@ -388,10 +483,18 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
                         const SizedBox(height: 12),
 
                         // Suggested Tags if available
-                        _buildSuggestedTagsSection(theme, colorScheme, selectedColor),
+                        _buildSuggestedTagsSection(
+                          theme,
+                          colorScheme,
+                          selectedColor,
+                        ),
 
                         // Current Subtypes Chips
-                        _buildSubTypesChipsList(theme, colorScheme, selectedColor),
+                        _buildSubTypesChipsList(
+                          theme,
+                          colorScheme,
+                          selectedColor,
+                        ),
                       ],
                     ),
                   ),
@@ -412,10 +515,7 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [
-            selectedColor,
-            selectedColor.withValues(alpha: 0.85),
-          ],
+          colors: [selectedColor, selectedColor.withValues(alpha: 0.85)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -434,10 +534,7 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
                 ),
               ],
             ),
-            child: Text(
-              _selectedIcon,
-              style: const TextStyle(fontSize: 28),
-            ),
+            child: Text(_selectedIcon, style: const TextStyle(fontSize: 28)),
           ),
           const SizedBox(width: 16),
           Expanded(
@@ -445,7 +542,9 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  widget.initialCategory != null ? 'Edit Category' : 'Create Custom Category',
+                  widget.initialCategory != null
+                      ? 'Edit Category'
+                      : 'Create Custom Category',
                   style: theme.textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w900,
                     color: Colors.white,
@@ -456,13 +555,18 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
                 Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.white.withValues(alpha: 0.22),
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
-                        CategoryForType.getDisplayName(widget.categoryFor).toUpperCase(),
+                        CategoryForType.getDisplayName(
+                          widget.categoryFor,
+                        ).toUpperCase(),
                         style: const TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.w800,
@@ -552,7 +656,9 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
                       Text(
                         desc,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurface.withValues(alpha: 0.65),
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.65,
+                          ),
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -586,7 +692,10 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
               children: [
                 for (final st in _subTypes.take(5))
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       color: selectedColor.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(8),
@@ -606,12 +715,17 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
                   ),
                 if (_subTypes.length > 5)
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 3,
+                    ),
                     child: Text(
                       '+${_subTypes.length - 5} more',
                       style: TextStyle(
                         fontSize: 10.5,
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.5,
+                        ),
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -624,7 +738,12 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
     );
   }
 
-  Widget _buildSectionHeader(ThemeData theme, String title, IconData icon, Color color) {
+  Widget _buildSectionHeader(
+    ThemeData theme,
+    String title,
+    IconData icon,
+    Color color,
+  ) {
     return Row(
       children: [
         Icon(icon, size: 16, color: color),
@@ -672,7 +791,9 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
           hint: hint,
           prefixIcon: icon,
           filled: true,
-          fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+          fillColor: colorScheme.surfaceContainerHighest.withValues(
+            alpha: 0.35,
+          ),
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 16,
             vertical: 14,
@@ -689,9 +810,7 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.25),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: colorScheme.outline.withValues(alpha: 0.12),
-        ),
+        border: Border.all(color: colorScheme.outline.withValues(alpha: 0.12)),
       ),
       child: RawScrollbar(
         controller: _iconScrollController,
@@ -728,9 +847,7 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
                 alignment: Alignment.center,
                 child: Text(
                   icon,
-                  style: TextStyle(
-                    fontSize: isSelected ? 22 : 19,
-                  ),
+                  style: TextStyle(fontSize: isSelected ? 22 : 19),
                 ),
               ),
             );
@@ -784,7 +901,11 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
     );
   }
 
-  Widget _buildSubTypeInput(ThemeData theme, ColorScheme colorScheme, Color selectedColor) {
+  Widget _buildSubTypeInput(
+    ThemeData theme,
+    ColorScheme colorScheme,
+    Color selectedColor,
+  ) {
     return Row(
       children: [
         Expanded(
@@ -809,19 +930,29 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
               suffixIcon: _subTypeController.text.isNotEmpty
                   ? IconButton(
                       icon: const Icon(Icons.clear_rounded, size: 18),
-                      onPressed: () => setState(() => _subTypeController.clear()),
+                      onPressed: () =>
+                          setState(() => _subTypeController.clear()),
                     )
                   : null,
               filled: true,
-              fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+              fillColor: colorScheme.surfaceContainerHighest.withValues(
+                alpha: 0.35,
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 14,
+              ),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: colorScheme.outline.withValues(alpha: 0.15)),
+                borderSide: BorderSide(
+                  color: colorScheme.outline.withValues(alpha: 0.15),
+                ),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: colorScheme.outline.withValues(alpha: 0.15)),
+                borderSide: BorderSide(
+                  color: colorScheme.outline.withValues(alpha: 0.15),
+                ),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
@@ -855,7 +986,11 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
     );
   }
 
-  Widget _buildSuggestedTagsSection(ThemeData theme, ColorScheme colorScheme, Color selectedColor) {
+  Widget _buildSuggestedTagsSection(
+    ThemeData theme,
+    ColorScheme colorScheme,
+    Color selectedColor,
+  ) {
     final suggestions = _getSuggestedSubTypes();
     if (suggestions.isEmpty) return const SizedBox.shrink();
 
@@ -864,7 +999,11 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
       children: [
         Row(
           children: [
-            Icon(Icons.auto_awesome_rounded, size: 14, color: selectedColor.withValues(alpha: 0.8)),
+            Icon(
+              Icons.auto_awesome_rounded,
+              size: 14,
+              color: selectedColor.withValues(alpha: 0.8),
+            ),
             const SizedBox(width: 6),
             Text(
               'Quick suggestions for this category:',
@@ -896,7 +1035,10 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
                   onPressed: () => _addSubType(suggestion),
                 ),
               );
@@ -908,7 +1050,11 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
     );
   }
 
-  Widget _buildSubTypesChipsList(ThemeData theme, ColorScheme colorScheme, Color selectedColor) {
+  Widget _buildSubTypesChipsList(
+    ThemeData theme,
+    ColorScheme colorScheme,
+    Color selectedColor,
+  ) {
     if (_subTypes.isEmpty) {
       return Container(
         width: double.infinity,
@@ -961,7 +1107,10 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
               TextButton(
                 onPressed: () => setState(() => _subTypes.clear()),
                 style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
@@ -1028,15 +1177,17 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
     );
   }
 
-  Widget _buildBottomActions(ThemeData theme, ColorScheme colorScheme, Color selectedColor) {
+  Widget _buildBottomActions(
+    ThemeData theme,
+    ColorScheme colorScheme,
+    Color selectedColor,
+  ) {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
       decoration: BoxDecoration(
         color: theme.scaffoldBackgroundColor,
         border: Border(
-          top: BorderSide(
-            color: colorScheme.outline.withValues(alpha: 0.1),
-          ),
+          top: BorderSide(color: colorScheme.outline.withValues(alpha: 0.1)),
         ),
       ),
       child: Row(
@@ -1061,7 +1212,9 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
               onPressed: _isSubmitting ? null : () => Navigator.pop(context),
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 16),
-                side: BorderSide(color: colorScheme.outline.withValues(alpha: 0.2)),
+                side: BorderSide(
+                  color: colorScheme.outline.withValues(alpha: 0.2),
+                ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
                 ),
@@ -1123,7 +1276,9 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            widget.initialCategory != null ? 'Save Changes' : 'Create Category',
+                            widget.initialCategory != null
+                                ? 'Save Changes'
+                                : 'Create Category',
                             style: const TextStyle(
                               fontWeight: FontWeight.w900,
                               fontSize: 15,
@@ -1163,9 +1318,9 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
 
     if (confirm == true && mounted) {
       setState(() => _isSubmitting = true);
-      final success = await context
-          .read<CategoryProvider>()
-          .deleteCategory(widget.initialCategory!.id);
+      final success = await context.read<CategoryProvider>().deleteCategory(
+        widget.initialCategory!.id,
+      );
       if (success && mounted) {
         Navigator.of(context).pop('deleted');
         AppSnackbar.success('Category deleted successfully');

@@ -100,7 +100,8 @@ class LocationService {
               !_isPlusCode(place.name!) &&
               !RegExp(r'^\d+$').hasMatch(place.name!)) {
             name = place.name!;
-          } else if (place.subLocality != null && place.subLocality!.isNotEmpty) {
+          } else if (place.subLocality != null &&
+              place.subLocality!.isNotEmpty) {
             name = place.subLocality!;
           } else if (place.locality != null && place.locality!.isNotEmpty) {
             name = place.locality!;
@@ -114,7 +115,8 @@ class LocationService {
 
         // 2. Build clean, deduplicated address
         final rawParts = [
-          if (place.street != null && !_isPlusCode(place.street!)) place.street!,
+          if (place.street != null && !_isPlusCode(place.street!))
+            place.street!,
           if (place.subLocality != null) place.subLocality!,
           if (place.locality != null) place.locality!,
           if (place.subAdministrativeArea != null) place.subAdministrativeArea!,
@@ -129,7 +131,9 @@ class LocationService {
         for (final part in rawParts) {
           final trimmed = part.trim();
           final lower = trimmed.toLowerCase();
-          if (trimmed.isNotEmpty && !_isPlusCode(trimmed) && !seen.contains(lower)) {
+          if (trimmed.isNotEmpty &&
+              !_isPlusCode(trimmed) &&
+              !seen.contains(lower)) {
             seen.add(lower);
             cleanParts.add(trimmed);
           }

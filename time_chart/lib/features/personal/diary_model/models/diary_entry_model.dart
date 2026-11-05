@@ -47,7 +47,8 @@ class DiaryEntryModel {
   });
 
   factory DiaryEntryModel.fromJson(Map<String, dynamic> json) {
-    final entryId = json['entry_id']?.toString() ?? json['id']?.toString() ?? '';
+    final entryId =
+        json['entry_id']?.toString() ?? json['id']?.toString() ?? '';
     final rawEntryDate = json['entry_date'];
     if (rawEntryDate == null) {
       logE('❌ Missing entry_date for diary entry ID: $entryId');
@@ -55,8 +56,13 @@ class DiaryEntryModel {
     }
     final parsedEntryDate = DateTime.tryParse(rawEntryDate.toString());
     if (parsedEntryDate == null) {
-      logE('❌ Unparseable entry_date "$rawEntryDate" for diary entry ID: $entryId');
-      throw FormatException('Unparseable entry_date: "$rawEntryDate"', rawEntryDate);
+      logE(
+        '❌ Unparseable entry_date "$rawEntryDate" for diary entry ID: $entryId',
+      );
+      throw FormatException(
+        'Unparseable entry_date: "$rawEntryDate"',
+        rawEntryDate,
+      );
     }
 
     final rawCreatedAt = json['created_at'];
@@ -449,13 +455,13 @@ class DiaryEntryModel {
 
     final double completionRatio = (pointsEarned / 500.0).clamp(0.0, 1.0);
     final double qualityRatio = (qScore / 100.0).clamp(0.0, 1.0);
-    final double evidenceRatio = (
-      (attachmentCount > 0 ? 0.6 : 0.0) + (wordCount >= 30 ? 0.4 : 0.0)
-    ).clamp(0.0, 1.0);
+    final double evidenceRatio =
+        ((attachmentCount > 0 ? 0.6 : 0.0) + (wordCount >= 30 ? 0.4 : 0.0))
+            .clamp(0.0, 1.0);
 
-    final double composite = (
-      0.40 * completionRatio + 0.40 * qualityRatio + 0.20 * evidenceRatio
-    ).clamp(0.0, 1.0);
+    final double composite =
+        (0.40 * completionRatio + 0.40 * qualityRatio + 0.20 * evidenceRatio)
+            .clamp(0.0, 1.0);
 
     final double rating = (1.0 + 4.0 * composite).clamp(0.0, 5.0);
     final int progress = (pointsEarned / 5.0).round().clamp(0, 100);

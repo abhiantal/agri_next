@@ -295,7 +295,9 @@ class _BucketCardWidgetState extends State<BucketCardWidget>
                     ),
                     TaskMetricIndicator(
                       type: TaskMetricType.status,
-                      value: widget.bucket.isCompleted ? 'completed' : 'in_progress',
+                      value: widget.bucket.isCompleted
+                          ? 'completed'
+                          : 'in_progress',
                       size: isCompact ? 20 : 24,
                       adaptToTheme: true,
                     ),

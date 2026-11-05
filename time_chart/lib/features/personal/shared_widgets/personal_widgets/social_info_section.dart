@@ -265,7 +265,10 @@ class _SocialInfoSectionState extends State<SocialInfoSection> {
           Supabase.instance.client.auth.currentUser?.id ??
           context.read<ProfileProvider>().currentProfile?.userId ??
           '';
-      await context.pushNamed('createPost', extra: {'currentUserId': currentUserId});
+      await context.pushNamed(
+        'createPost',
+        extra: {'currentUserId': currentUserId},
+      );
     }
   }
 
@@ -689,75 +692,74 @@ class _SocialInfoSectionState extends State<SocialInfoSection> {
                   ),
                 ),
                 // Post Status Pill
-                Builder(builder: (context) {
-                  final String vis = widget.socialInfo.visibility.toLowerCase();
-                  
-                  IconData pillIcon;
-                  Color pillColor;
-                  String pillText;
-                  
-                  switch (vis) {
-                    case 'public':
+                Builder(
+                  builder: (context) {
+                    final String vis = widget.socialInfo.visibility
+                        .toLowerCase();
+
+                    IconData pillIcon;
+                    Color pillColor;
+                    String pillText;
+
+                    switch (vis) {
+                      case 'public':
+                        pillIcon = Icons.public_rounded;
+                        pillColor = Colors.green;
+                        pillText = 'PUBLIC';
+                        break;
+                      case 'followers':
+                        pillIcon = Icons.people_outline_rounded;
+                        pillColor = Colors.blue;
+                        pillText = 'FOLLOWERS';
+                        break;
+                      case 'following':
+                        pillIcon = Icons.person_add_alt_1_rounded;
+                        pillColor = Colors.orange;
+                        pillText = 'FOLLOWING';
+                        break;
+                      case 'private':
+                      default:
+                        pillIcon = Icons.lock_rounded;
+                        pillColor = Colors.grey;
+                        pillText = 'PRIVATE';
+                        break;
+                    }
+
+                    // Fallback override if explicitly public via shareInfo
+                    if (widget.isVisibleToPublic && vis != 'public') {
                       pillIcon = Icons.public_rounded;
                       pillColor = Colors.green;
                       pillText = 'PUBLIC';
-                      break;
-                    case 'followers':
-                      pillIcon = Icons.people_outline_rounded;
-                      pillColor = Colors.blue;
-                      pillText = 'FOLLOWERS';
-                      break;
-                    case 'following':
-                      pillIcon = Icons.person_add_alt_1_rounded;
-                      pillColor = Colors.orange;
-                      pillText = 'FOLLOWING';
-                      break;
-                    case 'private':
-                    default:
-                      pillIcon = Icons.lock_rounded;
-                      pillColor = Colors.grey;
-                      pillText = 'PRIVATE';
-                      break;
-                  }
+                    }
 
-                  // Fallback override if explicitly public via shareInfo
-                  if (widget.isVisibleToPublic && vis != 'public') {
-                    pillIcon = Icons.public_rounded;
-                    pillColor = Colors.green;
-                    pillText = 'PUBLIC';
-                  }
-                  
-                  return Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: pillColor.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          pillIcon,
-                          size: 13,
-                          color: pillColor,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          pillText,
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.6,
-                            color: pillColor,
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: pillColor.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(pillIcon, size: 13, color: pillColor),
+                          const SizedBox(width: 4),
+                          Text(
+                            pillText,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.6,
+                              color: pillColor,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  );
-                }),
+                        ],
+                      ),
+                    );
+                  },
+                ),
               ],
             ),
           ),

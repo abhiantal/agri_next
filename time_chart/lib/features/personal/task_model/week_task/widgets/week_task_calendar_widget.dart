@@ -900,7 +900,8 @@ class _WTCalState extends State<WeekTaskCalendarWidget>
                   final gridWidth = width - 24; // 12 padding on each side
                   final cellWidth = (gridWidth - (6 * _Tok.gap)) / 7;
                   final rows = _rowCount(_months[_pg]);
-                  final gridHeight = (rows * cellWidth) + ((rows - 1) * _Tok.gap);
+                  final gridHeight =
+                      (rows * cellWidth) + ((rows - 1) * _Tok.gap);
                   return SizedBox(
                     height: gridHeight,
                     child: PageView.builder(
@@ -1198,7 +1199,10 @@ class _WTCalState extends State<WeekTaskCalendarWidget>
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 1.5,
+                ),
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
                     colors: [Color(0xFF06B6D4), Color(0xFF0891B2)],
@@ -1225,7 +1229,10 @@ class _WTCalState extends State<WeekTaskCalendarWidget>
               ),
               const SizedBox(width: 16),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 1.5,
+                ),
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
                     colors: [Color(0xFFF43F5E), Color(0xFFE11D48)],

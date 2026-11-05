@@ -537,9 +537,7 @@ class ItemMediaGallerySheet extends StatelessWidget {
                               if (status != null && status!.isNotEmpty)
                                 _buildBadge(
                                   label: status!.toUpperCase(),
-                                  color: CardColorHelper.getStatusColor(
-                                    status,
-                                  ),
+                                  color: CardColorHelper.getStatusColor(status),
                                 ),
                               if (priority != null && priority!.isNotEmpty)
                                 _buildBadge(

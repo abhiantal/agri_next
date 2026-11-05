@@ -102,8 +102,11 @@ class _DayScheduleScreenState extends State<DayScheduleScreen> {
   Future<void> _openCreateTaskForm() async {
     final now = DateTime.now();
     final startOfWeek = now.subtract(Duration(days: now.weekday - 1));
-    final startOfWeekMidnight =
-        DateTime(startOfWeek.year, startOfWeek.month, startOfWeek.day);
+    final startOfWeekMidnight = DateTime(
+      startOfWeek.year,
+      startOfWeek.month,
+      startOfWeek.day,
+    );
     final tasksThisWeek = context.read<DayTaskProvider>().tasks.where((t) {
       final taskDate = DateTime.tryParse(t.timeline.taskDate);
       return taskDate != null && !taskDate.isBefore(startOfWeekMidnight);
@@ -227,10 +230,8 @@ class _DayScheduleScreenState extends State<DayScheduleScreen> {
         IconButton(
           icon: const Icon(Icons.help_outline_rounded, size: 22),
           tooltip: 'Day Tasks Info',
-          onPressed: () => FeatureInfoCard.showEliteDialog(
-            context,
-            EliteFeatures.dayTasks,
-          ),
+          onPressed: () =>
+              FeatureInfoCard.showEliteDialog(context, EliteFeatures.dayTasks),
         ),
         IconButton(
           onPressed: _pickDate,

@@ -316,7 +316,9 @@ class _LongGoalFeedbackAddDialogState extends State<LongGoalFeedbackAddDialog> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+            color: theme.colorScheme.surfaceContainerHighest.withValues(
+              alpha: 0.3,
+            ),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
               color: _markDayCompleted

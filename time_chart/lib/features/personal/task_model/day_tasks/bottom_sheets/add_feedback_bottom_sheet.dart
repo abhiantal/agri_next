@@ -82,8 +82,7 @@ class _DayTaskFeedbackAddDialogState extends State<DayTaskFeedbackAddDialog> {
 
     final now = DateTime.now();
     final start = widget.task.timeline.startingTime;
-    final taskDate =
-        DateTime.tryParse(widget.task.timeline.taskDate) ?? start;
+    final taskDate = DateTime.tryParse(widget.task.timeline.taskDate) ?? start;
     final endOfDay = DateTime(
       taskDate.year,
       taskDate.month,
@@ -129,9 +128,15 @@ class _DayTaskFeedbackAddDialogState extends State<DayTaskFeedbackAddDialog> {
       child: Column(
         children: [
           StandardBottomSheetHeader(
-            title: widget.task.title.isNotEmpty ? widget.task.title : 'Day Task',
-            subtitle: !isAllowed ? 'Feedback Disabled' : 'Daily Task Completion & Feedback',
-            icon: !isAllowed ? Icons.lock_outline_rounded : Icons.check_circle_outline_rounded,
+            title: widget.task.title.isNotEmpty
+                ? widget.task.title
+                : 'Day Task',
+            subtitle: !isAllowed
+                ? 'Feedback Disabled'
+                : 'Daily Task Completion & Feedback',
+            icon: !isAllowed
+                ? Icons.lock_outline_rounded
+                : Icons.check_circle_outline_rounded,
             showDragHandle: true,
           ),
           Expanded(
@@ -283,7 +288,8 @@ class _DayTaskFeedbackAddDialogState extends State<DayTaskFeedbackAddDialog> {
       59,
       999,
     );
-    final blocked = (widget.task.metadata.isComplete ||
+    final blocked =
+        (widget.task.metadata.isComplete ||
             widget.task.indicators.status == 'completed') &&
         now.isAfter(widget.task.timeline.endingTime.toLocal());
 
@@ -468,7 +474,9 @@ class _DayTaskFeedbackAddDialogState extends State<DayTaskFeedbackAddDialog> {
               child: OutlinedButton.icon(
                 onPressed: isLocked ? null : _pickMedia,
                 icon: const Icon(Icons.camera_alt_rounded, size: 18),
-                label: Text(_selectedFiles.isEmpty ? 'Capture Photo' : 'Add Photo'),
+                label: Text(
+                  _selectedFiles.isEmpty ? 'Capture Photo' : 'Add Photo',
+                ),
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   shape: RoundedRectangleBorder(

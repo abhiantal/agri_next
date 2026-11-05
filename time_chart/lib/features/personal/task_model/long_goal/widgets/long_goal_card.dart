@@ -367,7 +367,9 @@ class _LongGoalCardState extends State<LongGoalCard>
                     ),
                     TaskMetricIndicator(
                       type: TaskMetricType.rating,
-                      value: widget.goal.metadata?.overallStats?.averageRating ?? 0.0,
+                      value:
+                          widget.goal.metadata?.overallStats?.averageRating ??
+                          0.0,
                       size: 24,
                       adaptToTheme: true,
                     ),

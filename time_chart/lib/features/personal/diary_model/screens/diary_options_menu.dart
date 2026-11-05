@@ -24,7 +24,8 @@ void showDiaryOptionsMenu(
     return; // Only owner can access diary options menu
   }
 
-  final overlay = Overlay.maybeOf(context)?.context.findRenderObject() as RenderBox?;
+  final overlay =
+      Overlay.maybeOf(context)?.context.findRenderObject() as RenderBox?;
   final pos = (overlay != null && position != null)
       ? RelativeRect.fromLTRB(
           position.dx,
@@ -33,13 +34,13 @@ void showDiaryOptionsMenu(
           overlay.size.height - position.dy,
         )
       : (overlay != null
-          ? RelativeRect.fromLTRB(
-              overlay.size.width / 2 - 100,
-              overlay.size.height / 2 - 150,
-              overlay.size.width / 2 - 100,
-              overlay.size.height / 2 - 150,
-            )
-          : const RelativeRect.fromLTRB(100, 100, 0, 0));
+            ? RelativeRect.fromLTRB(
+                overlay.size.width / 2 - 100,
+                overlay.size.height / 2 - 150,
+                overlay.size.width / 2 - 100,
+                overlay.size.height / 2 - 150,
+              )
+            : const RelativeRect.fromLTRB(100, 100, 0, 0));
 
   final theme = Theme.of(context);
 
@@ -193,52 +194,54 @@ void showDiaryOptionsMenu(
         if (onStateChanged != null) onStateChanged();
       }
       break;
-    case 'favorite': {
-      final diaryProvider = context.read<DiaryProvider>();
-      await diaryProvider.toggleFavorite(entry.id);
-      if (onStateChanged != null) onStateChanged();
-      break;
-    }
-    case 'pin': {
-      final diaryProvider = context.read<DiaryProvider>();
-      await diaryProvider.togglePinned(entry.id);
-      if (onStateChanged != null) onStateChanged();
-      break;
-    }
-    case 'private': {
-      final diaryProvider = context.read<DiaryProvider>();
-      await diaryProvider.togglePrivate(entry.id);
-      if (onStateChanged != null) onStateChanged();
-      break;
-    }
-    case 'delete': {
-      final diaryProvider = context.read<DiaryProvider>();
-      final confirmed = await ErrorHandler.showConfirmationDialog(
-        context,
-        title: 'Delete Entry',
-        message:
-            'Are you sure you want to delete this diary entry? This action cannot be undone and will delete all associated media, posts, and chat shares.',
-      );
-      if (confirmed == true && context.mounted) {
-        ErrorHandler.showLoading('Deleting...');
-        final success = await diaryProvider.deleteEntry(
-          entry.id,
-        );
-        ErrorHandler.hideLoading();
-        if (success) {
-          AppSnackbar.success('Entry deleted');
-          if (onStateChanged != null) onStateChanged();
-          if (context.mounted &&
-              (ModalRoute.of(context)?.settings.name != null ||
-                  Navigator.canPop(context))) {
-            Navigator.popUntil(context, (route) => route.isFirst);
-          }
-        } else if (context.mounted) {
-          AppSnackbar.error('Failed to delete entry');
-        }
+    case 'favorite':
+      {
+        final diaryProvider = context.read<DiaryProvider>();
+        await diaryProvider.toggleFavorite(entry.id);
+        if (onStateChanged != null) onStateChanged();
+        break;
       }
-      break;
-    }
+    case 'pin':
+      {
+        final diaryProvider = context.read<DiaryProvider>();
+        await diaryProvider.togglePinned(entry.id);
+        if (onStateChanged != null) onStateChanged();
+        break;
+      }
+    case 'private':
+      {
+        final diaryProvider = context.read<DiaryProvider>();
+        await diaryProvider.togglePrivate(entry.id);
+        if (onStateChanged != null) onStateChanged();
+        break;
+      }
+    case 'delete':
+      {
+        final diaryProvider = context.read<DiaryProvider>();
+        final confirmed = await ErrorHandler.showConfirmationDialog(
+          context,
+          title: 'Delete Entry',
+          message:
+              'Are you sure you want to delete this diary entry? This action cannot be undone and will delete all associated media, posts, and chat shares.',
+        );
+        if (confirmed == true && context.mounted) {
+          ErrorHandler.showLoading('Deleting...');
+          final success = await diaryProvider.deleteEntry(entry.id);
+          ErrorHandler.hideLoading();
+          if (success) {
+            AppSnackbar.success('Entry deleted');
+            if (onStateChanged != null) onStateChanged();
+            if (context.mounted &&
+                (ModalRoute.of(context)?.settings.name != null ||
+                    Navigator.canPop(context))) {
+              Navigator.popUntil(context, (route) => route.isFirst);
+            }
+          } else if (context.mounted) {
+            AppSnackbar.error('Failed to delete entry');
+          }
+        }
+        break;
+      }
     case 'post':
       await _handlePost(context, entry);
       if (onStateChanged != null) onStateChanged();

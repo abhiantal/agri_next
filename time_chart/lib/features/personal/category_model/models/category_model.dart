@@ -124,6 +124,7 @@ class Category {
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
+
   /// Helper to parse subTypes from various dynamic formats (JSON, Postgres Array, List, Map)
   static List<String> parseSubTypes(dynamic v) => _parseJsonbStringList(v);
 }

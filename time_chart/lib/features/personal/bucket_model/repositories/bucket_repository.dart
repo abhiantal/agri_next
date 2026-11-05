@@ -71,7 +71,9 @@ class BucketRepository {
     bool markItemCompleted = false,
   }) async {
     try {
-      logI('📝 Adding feedback to item $itemId in bucket $bucketId (markCompleted: $markItemCompleted)');
+      logI(
+        '📝 Adding feedback to item $itemId in bucket $bucketId (markCompleted: $markItemCompleted)',
+      );
 
       final bucket = await getBucket(bucketId);
       if (bucket == null) throw Exception('Bucket not found: $bucketId');
@@ -99,7 +101,9 @@ class BucketRepository {
       final success = await updateBucket(updatedBucket);
       if (!success) return null;
 
-      final targetItem = updatedBucket.checklist.firstWhere((i) => i.id == itemId);
+      final targetItem = updatedBucket.checklist.firstWhere(
+        (i) => i.id == itemId,
+      );
 
       // AI verification & Item Insights run ONLY if item is completed
       if (targetItem.done) {
@@ -109,7 +113,9 @@ class BucketRepository {
           feedbackId: pendingFeedback.id,
         );
       } else {
-        logI('⏸️ Item $itemId is in-progress: AI verification deferred until item completion.');
+        logI(
+          '⏸️ Item $itemId is in-progress: AI verification deferred until item completion.',
+        );
       }
 
       // Milestone detection (25%, 50%, 75%, 100%) & Bucket AI triggers
@@ -147,7 +153,8 @@ class BucketRepository {
       }
       ChecklistFeedback? newFeedback;
 
-      if ((text != null && text.trim().isNotEmpty) || (mediaUrls != null && mediaUrls.isNotEmpty)) {
+      if ((text != null && text.trim().isNotEmpty) ||
+          (mediaUrls != null && mediaUrls.isNotEmpty)) {
         newFeedback = ChecklistFeedback(
           id: DateTime.now().millisecondsSinceEpoch.toString(),
           timestamp: DateTime.now(),
@@ -166,7 +173,9 @@ class BucketRepository {
         return i.copyWith(
           done: true,
           date: i.date ?? DateTime.now(),
-          feedbacks: newFeedback != null ? [...i.feedbacks, newFeedback] : i.feedbacks,
+          feedbacks: newFeedback != null
+              ? [...i.feedbacks, newFeedback]
+              : i.feedbacks,
         );
       }).toList();
 
@@ -249,8 +258,12 @@ class BucketRepository {
 
       // L2: Item insights every time an item is checked/completed
       if (nowItemDone) {
-        final itemWithFeedback = updatedBucket.checklist.firstWhere((i) => i.id == itemId);
-        final unverifiedFeedback = itemWithFeedback.feedbacks.where((f) => f.isAiVerified == null).toList();
+        final itemWithFeedback = updatedBucket.checklist.firstWhere(
+          (i) => i.id == itemId,
+        );
+        final unverifiedFeedback = itemWithFeedback.feedbacks
+            .where((f) => f.isAiVerified == null)
+            .toList();
         if (unverifiedFeedback.isNotEmpty) {
           _runL1FeedbackInsightsAsync(
             bucketId: bucketId,
@@ -296,7 +309,9 @@ class BucketRepository {
       if (bucket == null) throw Exception('Bucket not found: $bucketId');
 
       // Already finalised and locked — idempotent
-      if (bucket.timeline.completeDate != null && bucket.isLocked) return bucket;
+      if (bucket.timeline.completeDate != null && bucket.isLocked) {
+        return bucket;
+      }
 
       final finalised = bucket.recalculateRewards();
 
@@ -324,10 +339,13 @@ class BucketRepository {
             percentile: 25,
             message: 'Target renewal recommended.',
           ),
-          milestoneSignificance: 'Retrospective failure evaluated: renew schedule with protected commitment blocks.',
+          milestoneSignificance:
+              'Retrospective failure evaluated: renew schedule with protected commitment blocks.',
         );
         toPersist = finalised.copyWith(
-          metadata: finalised.metadata.copyWith(bucketInsights: failureInsights),
+          metadata: finalised.metadata.copyWith(
+            bucketInsights: failureInsights,
+          ),
         );
       }
 
@@ -404,7 +422,9 @@ class BucketRepository {
 
       // Idempotency: skip if already verified
       if (feedback.isAiVerified != null) {
-        logI('⏭️ L1 Feedback Insights skipped: feedback $feedbackId already verified');
+        logI(
+          '⏭️ L1 Feedback Insights skipped: feedback $feedbackId already verified',
+        );
         return;
       }
 
@@ -477,7 +497,9 @@ class BucketRepository {
     final milestones = [25, 50, 75, 100];
     for (final m in milestones) {
       if (prevProgress < m && newProgress >= m) {
-        logI('🎯 Milestone $m% reached for bucket $bucketId (was $prevProgress%, now $newProgress%)');
+        logI(
+          '🎯 Milestone $m% reached for bucket $bucketId (was $prevProgress%, now $newProgress%)',
+        );
         if (m < 100) {
           await BucketNotificationService().triggerMilestoneNotification(
             updatedBucket,
@@ -490,21 +512,17 @@ class BucketRepository {
         }
 
         // Run bucket inside AI service on every milestone progression (25%, 50%, 75%, 100%)
-        _runL3BucketInsightsAsync(
-          bucketId: bucketId,
-          trigger: 'milestone_$m',
-        );
+        _runL3BucketInsightsAsync(bucketId: bucketId, trigger: 'milestone_$m');
       }
     }
 
-    if (updatedBucket.isCompleted && !previousBucket.isCompleted && newProgress < 100) {
+    if (updatedBucket.isCompleted &&
+        !previousBucket.isCompleted &&
+        newProgress < 100) {
       await BucketNotificationService().triggerCompletionNotification(
         updatedBucket,
       );
-      _runL3BucketInsightsAsync(
-        bucketId: bucketId,
-        trigger: 'all_items_done',
-      );
+      _runL3BucketInsightsAsync(bucketId: bucketId, trigger: 'all_items_done');
     }
   }
 
@@ -587,7 +605,9 @@ class BucketRepository {
     required String trigger,
   }) async {
     if (_evaluatingBucketIds.contains(bucketId)) {
-      logI('⏭️ L3 Bucket Insights skipped: already evaluating bucket $bucketId');
+      logI(
+        '⏭️ L3 Bucket Insights skipped: already evaluating bucket $bucketId',
+      );
       return;
     }
     _evaluatingBucketIds.add(bucketId);
@@ -599,14 +619,16 @@ class BucketRepository {
       if (bucket == null) return;
 
       // Skip duplicate evaluation if already present for this exact milestone
-      final currentMilestone = bucket.metadata.bucketInsights?.milestoneSignificance;
+      final currentMilestone =
+          bucket.metadata.bucketInsights?.milestoneSignificance;
       if (trigger != 'manual' && currentMilestone == trigger) {
         logI('⏭️ L3 Bucket Insights skipped: already present for $trigger');
         return;
       }
 
       // Timing guard: evaluate on milestone progress (25%, 50%, 75%, 100%), full completion, or finalisation
-      final isAllowed = trigger.startsWith('milestone_') ||
+      final isAllowed =
+          trigger.startsWith('milestone_') ||
           bucket.isCompleted ||
           bucket.isMissed ||
           bucket.isLocked ||
@@ -614,7 +636,9 @@ class BucketRepository {
           trigger == 'all_items_done' ||
           trigger == 'manual';
       if (!isAllowed) {
-        logI('⏭️ L3 Bucket Insights deferred: bucket $bucketId is in-progress without milestone.');
+        logI(
+          '⏭️ L3 Bucket Insights deferred: bucket $bucketId is in-progress without milestone.',
+        );
         return;
       }
 
@@ -636,7 +660,9 @@ class BucketRepository {
           personalGrowth: result.personalGrowth,
           recommendations: result.recommendations,
           comparisonToPeers: result.comparisonToPeers,
-          milestoneSignificance: trigger.startsWith('milestone_') ? trigger : result.milestoneSignificance,
+          milestoneSignificance: trigger.startsWith('milestone_')
+              ? trigger
+              : result.milestoneSignificance,
         ),
       );
 
@@ -660,10 +686,7 @@ class BucketRepository {
     required String bucketId,
     required String userId,
   }) async {
-    await _runL3BucketInsightsAsync(
-      bucketId: bucketId,
-      trigger: 'manual',
-    );
+    await _runL3BucketInsightsAsync(bucketId: bucketId, trigger: 'manual');
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -694,7 +717,9 @@ class BucketRepository {
 
       final id = await _powerSync.insert(_tableName, data);
       logI('✅ Bucket created locally: $id');
-      SubscriptionNotificationService().checkBucketLimitsOffline(data['user_id'].toString()).ignore();
+      SubscriptionNotificationService()
+          .checkBucketLimitsOffline(data['user_id'].toString())
+          .ignore();
       return bucket.copyWith(id: id);
     } catch (e, s) {
       ErrorHandler.handleError(e, s, 'Create bucket');
@@ -765,7 +790,8 @@ class BucketRepository {
     String? statusFilter,
     int limit = 1000,
   }) {
-    var sql = '''
+    var sql =
+        '''
       SELECT * FROM $_tableName
       WHERE user_id = ?
       AND id NOT IN (
@@ -1206,7 +1232,9 @@ class BucketRepository {
 
       // 5. Cancel all scheduled notifications for the bucket
       try {
-        await BucketNotificationService().cancelNotificationsForBucket(bucketId);
+        await BucketNotificationService().cancelNotificationsForBucket(
+          bucketId,
+        );
       } catch (e) {
         logW('Error cancelling notifications for bucket $bucketId: $e');
       }

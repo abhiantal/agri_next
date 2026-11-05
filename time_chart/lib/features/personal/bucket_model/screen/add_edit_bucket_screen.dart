@@ -32,7 +32,12 @@ class TaskSectionHeader extends StatelessWidget {
   final IconData icon;
   final String title;
   final Widget? trailing;
-  const TaskSectionHeader({super.key, required this.icon, required this.title, this.trailing});
+  const TaskSectionHeader({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.trailing,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -58,10 +63,7 @@ class TaskSectionHeader extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
           ),
         ),
-        if (trailing != null) ...[
-          const SizedBox(width: 8),
-          trailing!,
-        ],
+        if (trailing != null) ...[const SizedBox(width: 8), trailing!],
       ],
     );
   }
@@ -70,7 +72,11 @@ class TaskSectionHeader extends StatelessWidget {
 class TaskPrioritySelector extends StatelessWidget {
   final String value;
   final ValueChanged<String> onChanged;
-  const TaskPrioritySelector({super.key, required this.value, required this.onChanged});
+  const TaskPrioritySelector({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
 
   static const _options = [
     ('low', Colors.green, 'Low', Icons.flag_outlined),
@@ -125,7 +131,8 @@ class PriorityChip extends StatelessWidget {
   final (String, Color, String, IconData) opt;
   final bool selected;
   final VoidCallback onTap;
-  const PriorityChip({super.key, 
+  const PriorityChip({
+    super.key,
     required this.opt,
     required this.selected,
     required this.onTap,
@@ -188,7 +195,8 @@ class TaskCategoryTile extends StatelessWidget {
   final CategoryPickerResult? selected;
   final String categoryFor;
   final ValueChanged<CategoryPickerResult> onSelected;
-  const TaskCategoryTile({super.key, 
+  const TaskCategoryTile({
+    super.key,
     required this.selected,
     required this.categoryFor,
     required this.onSelected,
@@ -311,7 +319,7 @@ class TaskDateTile extends StatelessWidget {
   final ValueChanged<DateTime> onPicked;
   final bool clearable;
   const TaskDateTile({
-    super.key, 
+    super.key,
     required this.label,
     required this.date,
     required this.onPicked,
@@ -423,7 +431,8 @@ class TaskPrimaryButton extends StatelessWidget {
   final IconData icon;
   final bool loading;
   final VoidCallback? onTap;
-  const TaskPrimaryButton({super.key, 
+  const TaskPrimaryButton({
+    super.key,
     required this.label,
     required this.icon,
     required this.onTap,
@@ -551,7 +560,8 @@ class _AddEditBucketScreenState extends State<AddEditBucketScreen> {
       await context.read<CategoryProvider>().loadCategoriesByType('bucket');
       if (!mounted) return;
       final provider = context.read<BucketProvider>();
-      _original = widget.initialBucket ??
+      _original =
+          widget.initialBucket ??
           provider.getById(widget.bucketId!) ??
           provider.buckets.where((b) => b.id == widget.bucketId).firstOrNull ??
           await provider.refreshBucket(widget.bucketId!);
@@ -580,7 +590,8 @@ class _AddEditBucketScreenState extends State<AddEditBucketScreen> {
         _dueDate = _original!.timeline.dueDate;
         _priority = _original!.metadata.priority;
         // Restore category from bucket fields (if any)
-        if (_original!.categoryId != null && _original!.categoryId!.isNotEmpty) {
+        if (_original!.categoryId != null &&
+            _original!.categoryId!.isNotEmpty) {
           final cat = context.read<CategoryProvider>().getCategoryById(
             _original!.categoryId!,
           );

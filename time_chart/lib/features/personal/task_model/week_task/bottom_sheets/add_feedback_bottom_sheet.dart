@@ -107,8 +107,12 @@ class _WeeklyFeedbackAddDialogState extends State<WeeklyFeedbackAddDialog> {
         children: [
           StandardBottomSheetHeader(
             title: widget.task.aboutTask?.taskName ?? 'Week Task',
-            subtitle: !isAllowed ? 'Feedback Disabled' : 'Weekly Check-in & Review',
-            icon: !isAllowed ? Icons.lock_outline_rounded : Icons.task_alt_rounded,
+            subtitle: !isAllowed
+                ? 'Feedback Disabled'
+                : 'Weekly Check-in & Review',
+            icon: !isAllowed
+                ? Icons.lock_outline_rounded
+                : Icons.task_alt_rounded,
             showDragHandle: true,
           ),
           Expanded(
@@ -285,8 +289,8 @@ class _WeeklyFeedbackAddDialogState extends State<WeeklyFeedbackAddDialog> {
                 Text(
                   'Complete Session for Today',
                   style: theme.textTheme.titleSmall?.copyWith(
-                     fontWeight: FontWeight.w700,
-                     letterSpacing: -0.2,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -295,7 +299,9 @@ class _WeeklyFeedbackAddDialogState extends State<WeeklyFeedbackAddDialog> {
                       ? 'Finalizes today\'s session. Triggers single-run AI evaluation and generates Day Insights.'
                       : 'Logs intermediate checkpoint. Today\'s session remains active and in-progress.',
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+                    color: theme.colorScheme.onSurfaceVariant.withValues(
+                      alpha: 0.8,
+                    ),
                     fontSize: 11,
                   ),
                 ),
@@ -509,7 +515,9 @@ class _WeeklyFeedbackAddDialogState extends State<WeeklyFeedbackAddDialog> {
               child: OutlinedButton.icon(
                 onPressed: isLocked ? null : _pickMedia,
                 icon: const Icon(Icons.camera_alt_rounded, size: 18),
-                label: Text(_selectedFiles.isEmpty ? 'Capture Photo' : 'Add Photo'),
+                label: Text(
+                  _selectedFiles.isEmpty ? 'Capture Photo' : 'Add Photo',
+                ),
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   shape: RoundedRectangleBorder(
@@ -699,7 +707,9 @@ class _WeeklyFeedbackAddDialogState extends State<WeeklyFeedbackAddDialog> {
       }
       final allMediaPaths = [
         ...uploadMap.values,
-        ..._attachedNotes.map((n) => n.documentUrl).where((u) => u != null && u.isNotEmpty),
+        ..._attachedNotes
+            .map((n) => n.documentUrl)
+            .where((u) => u != null && u.isNotEmpty),
       ];
       final mediaUrls = allMediaPaths.join(',');
 
@@ -732,7 +742,9 @@ class _WeeklyFeedbackAddDialogState extends State<WeeklyFeedbackAddDialog> {
               (combinedFeedback.isNotEmpty ? 10 : 0);
 
           snackbarService.showSuccess(
-            _markDayCompleted ? 'Session completed & verified! 🎉' : 'Feedback checkpoint added! 📝',
+            _markDayCompleted
+                ? 'Session completed & verified! 🎉'
+                : 'Feedback checkpoint added! 📝',
             description: _markDayCompleted
                 ? '+$totalPoints points earned • AI verification & Day Insights initiated'
                 : '+$totalPoints points logged • Session still in progress',
@@ -752,7 +764,8 @@ class _WeeklyFeedbackAddDialogState extends State<WeeklyFeedbackAddDialog> {
         } else {
           snackbarService.showError(
             'Failed to add feedback',
-            description: provider.error ?? 'Please check schedule and try again',
+            description:
+                provider.error ?? 'Please check schedule and try again',
           );
         }
       }

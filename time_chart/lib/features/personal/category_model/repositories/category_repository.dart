@@ -226,7 +226,9 @@ class CategoryRepository {
         'category_for': categoryFor,
         'category_type': categoryType.trim(),
         'sub_types': jsonEncode({'items': cleanSubTypes}),
-        'description': description?.trim().isEmpty == true ? null : description?.trim(),
+        'description': description?.trim().isEmpty == true
+            ? null
+            : description?.trim(),
         'color': color ?? '#4CAF50',
         'icon': icon ?? '📁',
         'is_global': 0,
@@ -248,7 +250,9 @@ class CategoryRepository {
         categoryFor: categoryFor,
         categoryType: categoryType.trim(),
         subTypes: cleanSubTypes,
-        description: description?.trim().isEmpty == true ? null : description?.trim(),
+        description: description?.trim().isEmpty == true
+            ? null
+            : description?.trim(),
         color: color ?? '#4CAF50',
         icon: icon ?? '📁',
         isGlobal: false,
@@ -283,7 +287,9 @@ class CategoryRepository {
         updates['sub_types'] = jsonEncode({'items': cleanSubTypes});
       }
       if (description != null) {
-        updates['description'] = description.trim().isEmpty ? null : description.trim();
+        updates['description'] = description.trim().isEmpty
+            ? null
+            : description.trim();
       }
       if (color != null) updates['color'] = color;
       if (icon != null) updates['icon'] = icon;

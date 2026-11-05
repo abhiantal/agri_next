@@ -265,7 +265,9 @@ class _DiaryListScreenState extends State<DiaryListScreen>
       );
     } catch (e) {
       logE('❌ Navigation error', error: e);
-      ErrorHandler.showErrorSnackbar('Unable to open diary entry. Please try again.');
+      ErrorHandler.showErrorSnackbar(
+        'Unable to open diary entry. Please try again.',
+      );
     }
   }
 
@@ -422,7 +424,8 @@ class _DiaryListScreenState extends State<DiaryListScreen>
   }) {
     final isDark = theme.brightness == Brightness.dark;
     final colorScheme = theme.colorScheme;
-    final hasActiveFilter = _selectedFilter != 'all' ||
+    final hasActiveFilter =
+        _selectedFilter != 'all' ||
         _selectedMood != null ||
         _dateRange != null ||
         _searchQuery.isNotEmpty;
@@ -541,8 +544,9 @@ class _DiaryListScreenState extends State<DiaryListScreen>
                         ),
                       ),
                       style: TextButton.styleFrom(
-                        foregroundColor:
-                            isDark ? Colors.white70 : Colors.black54,
+                        foregroundColor: isDark
+                            ? Colors.white70
+                            : Colors.black54,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
                           vertical: 4,

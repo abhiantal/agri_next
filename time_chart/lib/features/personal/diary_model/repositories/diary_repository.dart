@@ -121,9 +121,12 @@ class DiaryRepository {
         'SELECT subscription_tier FROM user_profiles WHERE user_id = ?',
         [userId],
       );
-      final tier = (tierRow?['subscription_tier'] ?? 'free').toString().toLowerCase();
+      final tier = (tierRow?['subscription_tier'] ?? 'free')
+          .toString()
+          .toLowerCase();
       if (tier == 'free') {
-        final monthStart = '${entryDate.year}-${entryDate.month.toString().padLeft(2, '0')}-01';
+        final monthStart =
+            '${entryDate.year}-${entryDate.month.toString().padLeft(2, '0')}-01';
         final countRow = await _powerSync.db.getOptional(
           'SELECT COUNT(*) as count FROM diary_entries WHERE user_id = ? AND entry_date >= ?',
           [userId, monthStart],
@@ -185,9 +188,7 @@ class DiaryRepository {
           mood?.toJson() ??
               {'rating': 0, 'label': null, 'score': 0.0, 'emoji': null},
         ),
-        'shot_qna': jsonEncode(
-          shotQna?.map((q) => q.toJson()).toList() ?? [],
-        ),
+        'shot_qna': jsonEncode(shotQna?.map((q) => q.toJson()).toList() ?? []),
         'attachments': jsonEncode(
           attachments?.map((a) => a.toJson()).toList() ?? [],
         ),
@@ -507,12 +508,13 @@ class DiaryRepository {
       );
 
       if (post != null) {
-        final updatedSocial = (entry.socialInfo ?? const DiarySocialInfo()).copyWith(
-          isPosted: true,
-          postId: post.id,
-          postedAt: DateTime.now(),
-          visibility: visibility,
-        );
+        final updatedSocial = (entry.socialInfo ?? const DiarySocialInfo())
+            .copyWith(
+              isPosted: true,
+              postId: post.id,
+              postedAt: DateTime.now(),
+              visibility: visibility,
+            );
         return await updateSocialInfo(entryId, updatedSocial);
       }
       return null;
@@ -527,7 +529,9 @@ class DiaryRepository {
       final entry = await getEntryById(entryId);
       if (entry == null || entry.socialInfo?.postId == null) return false;
 
-      final success = await PostRepository().deletePost(entry.socialInfo!.postId!);
+      final success = await PostRepository().deletePost(
+        entry.socialInfo!.postId!,
+      );
       if (success) {
         final currentSocial = entry.socialInfo ?? const DiarySocialInfo();
         final updatedSocial = DiarySocialInfo(
@@ -686,7 +690,9 @@ class DiaryRepository {
       final entry = await getEntryById(entryId);
       if (entry == null) return false;
 
-      final updatedInsights = entry.insights?.copyWith(summary: summary) ?? DiaryInsights(summary: summary);
+      final updatedInsights =
+          entry.insights?.copyWith(summary: summary) ??
+          DiaryInsights(summary: summary);
 
       await _powerSync.update(_tableName, {
         'insights': jsonEncode(updatedInsights.toJson()),
@@ -781,7 +787,11 @@ class DiaryRepository {
       final parsed = _powerSync.parseJsonbFields(row, _jsonbColumns);
       return DiaryEntryModel.fromJson(parsed);
     } catch (e, stack) {
-      logE('❌ Failed to parse diary entry row ID ${row['id']}: $e', error: e, stackTrace: stack);
+      logE(
+        '❌ Failed to parse diary entry row ID ${row['id']}: $e',
+        error: e,
+        stackTrace: stack,
+      );
       return null;
     }
   }
@@ -916,10 +926,7 @@ class DiaryRepository {
         parameters: [userId, _tableName, limit, offset],
       );
 
-      return results
-          .map(_safeParseRow)
-          .whereType<DiaryEntryModel>()
-          .toList();
+      return results.map(_safeParseRow).whereType<DiaryEntryModel>().toList();
     } catch (e, stackTrace) {
       logE('❌ Error fetching all entries', error: e, stackTrace: stackTrace);
       return [];
@@ -940,10 +947,7 @@ class DiaryRepository {
         parameters: [userId, startStr, endStr],
       );
 
-      return results
-          .map(_safeParseRow)
-          .whereType<DiaryEntryModel>()
-          .toList();
+      return results.map(_safeParseRow).whereType<DiaryEntryModel>().toList();
     } catch (e, stackTrace) {
       logE(
         '❌ Error fetching entries by date range',
@@ -965,10 +969,7 @@ class DiaryRepository {
         parameters: [userId, '%$query%', '%$query%', limit],
       );
 
-      return results
-          .map(_safeParseRow)
-          .whereType<DiaryEntryModel>()
-          .toList();
+      return results.map(_safeParseRow).whereType<DiaryEntryModel>().toList();
     } catch (e, stackTrace) {
       logE('❌ Error searching entries', error: e, stackTrace: stackTrace);
       return [];
@@ -1057,10 +1058,7 @@ class DiaryRepository {
         parameters: [userId, limit],
       );
 
-      return results
-          .map(_safeParseRow)
-          .whereType<DiaryEntryModel>()
-          .toList();
+      return results.map(_safeParseRow).whereType<DiaryEntryModel>().toList();
     } catch (e, stackTrace) {
       logE(
         '❌ Error fetching favorite entries',
@@ -1080,10 +1078,7 @@ class DiaryRepository {
         parameters: [userId],
       );
 
-      return results
-          .map(_safeParseRow)
-          .whereType<DiaryEntryModel>()
-          .toList();
+      return results.map(_safeParseRow).whereType<DiaryEntryModel>().toList();
     } catch (e, stackTrace) {
       logE('❌ Error fetching pinned entries', error: e, stackTrace: stackTrace);
       return [];
@@ -1101,10 +1096,7 @@ class DiaryRepository {
         parameters: [userId, moodLabel, limit],
       );
 
-      return results
-          .map(_safeParseRow)
-          .whereType<DiaryEntryModel>()
-          .toList();
+      return results.map(_safeParseRow).whereType<DiaryEntryModel>().toList();
     } catch (e, stackTrace) {
       logE(
         '❌ Error fetching entries by mood',

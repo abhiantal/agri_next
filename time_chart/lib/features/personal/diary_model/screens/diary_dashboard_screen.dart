@@ -116,7 +116,9 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     try {
-      _todayEntry = _allEntries.firstWhere((e) => _isSameDay(e.entryDate, today));
+      _todayEntry = _allEntries.firstWhere(
+        (e) => _isSameDay(e.entryDate, today),
+      );
       _hasTodayEntry = true;
       _consistencyScore = _todayEntry?.metadata?.consistencyScore ?? 0.0;
     } catch (_) {
@@ -224,9 +226,7 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
     final now = DateTime.now();
     final entriesThisMonth = _allEntries
         .where(
-          (e) =>
-              e.entryDate.year == now.year &&
-              e.entryDate.month == now.month,
+          (e) => e.entryDate.year == now.year && e.entryDate.month == now.month,
         )
         .length;
 
@@ -308,7 +308,8 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
                                   child: Padding(
                                     padding: const EdgeInsets.all(16),
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
                                         // Today's Status Card
                                         _buildTodayStatusCard(
@@ -328,8 +329,8 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
                                               taskType: 'diary',
                                               taskTitle:
                                                   'Diary Entry: ${DateFormat('MMM d').format(activeTodayEntry.entryDate)}',
-                                              rewardPackage:
-                                                  activeTodayEntry.rewardPackage!,
+                                              rewardPackage: activeTodayEntry
+                                                  .rewardPackage!,
                                               width:
                                                   MediaQuery.of(
                                                     context,
@@ -512,8 +513,9 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
           ),
           boxShadow: [
             BoxShadow(
-              color: (isDone ? Colors.green : colorScheme.primary)
-                  .withValues(alpha: 0.3),
+              color: (isDone ? Colors.green : colorScheme.primary).withValues(
+                alpha: 0.3,
+              ),
               blurRadius: 20,
               offset: const Offset(0, 10),
             ),
@@ -627,9 +629,7 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
                         ),
                         child: Icon(
                           isDone ? Icons.visibility : Icons.add,
-                          color: isDone
-                              ? Colors.green
-                              : colorScheme.primary,
+                          color: isDone ? Colors.green : colorScheme.primary,
                           size: 36,
                         ),
                       ),
@@ -1070,7 +1070,9 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
                 ),
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: theme.colorScheme.outlineVariant.withValues(alpha: 0.3),
+                  color: theme.colorScheme.outlineVariant.withValues(
+                    alpha: 0.3,
+                  ),
                 ),
               ),
               child: Column(
@@ -1078,13 +1080,9 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
                   // 5 Mood Emojis Preview
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      'Amazing',
-                      'Good',
-                      'Okay',
-                      'Sad',
-                      'Rough',
-                    ].map((mood) {
+                    children: ['Amazing', 'Good', 'Okay', 'Sad', 'Rough'].map((
+                      mood,
+                    ) {
                       final color = _getMoodColor(mood);
                       return Column(
                         mainAxisSize: MainAxisSize.min,
@@ -1454,7 +1452,10 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
     );
   }
 
-  Widget _buildWeeklyCalendar(ThemeData theme, {List<DiaryEntryModel>? entries}) {
+  Widget _buildWeeklyCalendar(
+    ThemeData theme, {
+    List<DiaryEntryModel>? entries,
+  }) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final activeEntries = entries ?? _allEntries;

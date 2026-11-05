@@ -102,9 +102,15 @@ class _ChecklistFeedbackAddDialogState
       child: Column(
         children: [
           StandardBottomSheetHeader(
-            title: widget.item.task.isNotEmpty ? widget.item.task : 'Checklist Item',
-            subtitle: isLocked ? 'Item Locked' : 'Bucket Goal Check-in & Review',
-            icon: isLocked ? Icons.lock_outline_rounded : Icons.check_circle_outline_rounded,
+            title: widget.item.task.isNotEmpty
+                ? widget.item.task
+                : 'Checklist Item',
+            subtitle: isLocked
+                ? 'Item Locked'
+                : 'Bucket Goal Check-in & Review',
+            icon: isLocked
+                ? Icons.lock_outline_rounded
+                : Icons.check_circle_outline_rounded,
             showDragHandle: true,
           ),
           Expanded(
@@ -424,12 +430,20 @@ class _ChecklistFeedbackAddDialogState
         onChanged: (val) => setState(() => _markItemCompleted = val),
         activeTrackColor: accentColor,
         secondary: Icon(
-          _markItemCompleted ? Icons.check_circle_rounded : Icons.pending_actions_rounded,
-          color: _markItemCompleted ? accentColor : theme.colorScheme.onSurfaceVariant,
+          _markItemCompleted
+              ? Icons.check_circle_rounded
+              : Icons.pending_actions_rounded,
+          color: _markItemCompleted
+              ? accentColor
+              : theme.colorScheme.onSurfaceVariant,
         ),
         title: Text(
-          _markItemCompleted ? 'Mark Milestone Completed' : 'Save Note (In-Progress)',
-          style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+          _markItemCompleted
+              ? 'Mark Milestone Completed'
+              : 'Save Note (In-Progress)',
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
         ),
         subtitle: Text(
           _markItemCompleted
@@ -493,7 +507,9 @@ class _ChecklistFeedbackAddDialogState
                   _isSaving
                       ? 'Saving & Verifying...'
                       : (_markItemCompleted
-                            ? (widget.item.done ? 'Update & Verify' : 'Complete Task')
+                            ? (widget.item.done
+                                  ? 'Update & Verify'
+                                  : 'Complete Task')
                             : 'Save Progress Note'),
                 ),
                 style: ElevatedButton.styleFrom(

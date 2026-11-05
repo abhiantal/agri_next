@@ -618,10 +618,14 @@ class _FeedbackCardState extends State<_FeedbackCard> {
                       isReadOnly: true,
                     ),
                   ),
-              if (widget.entry.media.any((m) => !FeedbackNoteDocumentCard.isStudyNotePdf(m.url)))
+              if (widget.entry.media.any(
+                (m) => !FeedbackNoteDocumentCard.isStudyNotePdf(m.url),
+              ))
                 EnhancedMediaDisplay(
                   mediaFiles: widget.entry.media
-                      .where((m) => !FeedbackNoteDocumentCard.isStudyNotePdf(m.url))
+                      .where(
+                        (m) => !FeedbackNoteDocumentCard.isStudyNotePdf(m.url),
+                      )
                       .toList()
                       .asMap()
                       .entries
@@ -632,21 +636,21 @@ class _FeedbackCardState extends State<_FeedbackCard> {
                         ),
                       )
                       .toList(),
-                config: MediaDisplayConfig(
-                  layoutMode: MediaLayoutMode.grid,
-                  mediaBucket: widget.mediaBucket,
-                  gridColumns: 3,
-                  spacing: 8,
-                  borderRadius: 12,
-                  showDate: false,
-                  showFileName: false,
-                  showFileSize: false,
-                  allowDelete: false,
-                  allowFullScreen: true,
-                  enableAnimations: true,
-                  audioStyle: AudioPlayerStyle.card,
+                  config: MediaDisplayConfig(
+                    layoutMode: MediaLayoutMode.grid,
+                    mediaBucket: widget.mediaBucket,
+                    gridColumns: 3,
+                    spacing: 8,
+                    borderRadius: 12,
+                    showDate: false,
+                    showFileName: false,
+                    showFileSize: false,
+                    allowDelete: false,
+                    allowFullScreen: true,
+                    enableAnimations: true,
+                    audioStyle: AudioPlayerStyle.card,
+                  ),
                 ),
-              ),
             ],
             const SizedBox(height: 8),
             Row(

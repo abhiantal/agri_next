@@ -5,16 +5,10 @@ import 'package:time_chart/widgets/standard_bottom_sheet_header.dart';
 class DiarySummaryBottomSheet extends StatelessWidget {
   final String? summary;
 
-  const DiarySummaryBottomSheet({
-    super.key,
-    this.summary,
-  });
+  const DiarySummaryBottomSheet({super.key, this.summary});
 
   /// Static helper to display the Diary Summary bottom sheet.
-  static Future<void> show(
-    BuildContext context, {
-    required String? summary,
-  }) {
+  static Future<void> show(BuildContext context, {required String? summary}) {
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -53,10 +47,14 @@ class DiarySummaryBottomSheet extends StatelessWidget {
                       width: double.infinity,
                       padding: const EdgeInsets.all(20),
                       decoration: BoxDecoration(
-                        color: colorScheme.surfaceContainerHighest.withAlpha((255 * 0.5).toInt()),
+                        color: colorScheme.surfaceContainerHighest.withAlpha(
+                          (255 * 0.5).toInt(),
+                        ),
                         borderRadius: BorderRadius.circular(18),
                         border: Border.all(
-                          color: colorScheme.outlineVariant.withAlpha((255 * 0.5).toInt()),
+                          color: colorScheme.outlineVariant.withAlpha(
+                            (255 * 0.5).toInt(),
+                          ),
                         ),
                       ),
                       child: Text(

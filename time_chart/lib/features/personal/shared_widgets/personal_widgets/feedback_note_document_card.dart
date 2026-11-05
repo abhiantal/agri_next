@@ -33,7 +33,8 @@ class FeedbackNoteDocumentCard extends StatefulWidget {
   static bool isStudyNotePdf(String url) {
     final lower = url.toLowerCase();
     return lower.contains('notes-media') ||
-        (lower.endsWith('.pdf') && (lower.contains('note') || lower.contains('canvas')));
+        (lower.endsWith('.pdf') &&
+            (lower.contains('note') || lower.contains('canvas')));
   }
 
   /// Extract Note ID from a canonical storage path
@@ -114,16 +115,19 @@ class _FeedbackNoteDocumentCardState extends State<FeedbackNoteDocumentCard> {
       if (pdfBytes != null && pdfBytes.isNotEmpty) {
         final title = _note?.title ?? 'Study_Note';
         final safeName = '${title.replaceAll(RegExp(r'[^\w\s-]'), '_')}.pdf';
-        await Printing.sharePdf(
-          bytes: pdfBytes,
-          filename: safeName,
-        );
+        await Printing.sharePdf(bytes: pdfBytes, filename: safeName);
       } else {
-        snackbarService.showWarning('PDF unavailable', description: 'Could not load the note PDF file.');
+        snackbarService.showWarning(
+          'PDF unavailable',
+          description: 'Could not load the note PDF file.',
+        );
       }
     } catch (e) {
       logE('Error viewing note PDF: $e');
-      snackbarService.showError('Failed to open PDF', description: 'Could not open the document viewer. Please try again.');
+      snackbarService.showError(
+        'Failed to open PDF',
+        description: 'Could not open the document viewer. Please try again.',
+      );
     } finally {
       if (mounted) setState(() => _isOpeningPdf = false);
     }
@@ -143,11 +147,9 @@ class _FeedbackNoteDocumentCardState extends State<FeedbackNoteDocumentCard> {
         ),
       );
     } else {
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => NoteEditorScreen(note: _note),
-        ),
-      );
+      Navigator.of(
+        context,
+      ).push(MaterialPageRoute(builder: (_) => NoteEditorScreen(note: _note)));
     }
   }
 
@@ -167,9 +169,7 @@ class _FeedbackNoteDocumentCardState extends State<FeedbackNoteDocumentCard> {
               ? const Color(0xFF1E293B).withValues(alpha: 0.6)
               : const Color(0xFFF1F5F9),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: primaryIndigo.withValues(alpha: 0.15),
-          ),
+          border: Border.all(color: primaryIndigo.withValues(alpha: 0.15)),
         ),
         child: const Center(
           child: SizedBox(
@@ -203,10 +203,7 @@ class _FeedbackNoteDocumentCardState extends State<FeedbackNoteDocumentCard> {
                   const Color(0xFF1E1B4B).withValues(alpha: 0.65),
                   const Color(0xFF0F172A),
                 ]
-              : [
-                  const Color(0xFFEEF2FF),
-                  Colors.white,
-                ],
+              : [const Color(0xFFEEF2FF), Colors.white],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -234,7 +231,10 @@ class _FeedbackNoteDocumentCardState extends State<FeedbackNoteDocumentCard> {
               Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
                         colors: [primaryIndigo, skyCyan],
@@ -244,7 +244,11 @@ class _FeedbackNoteDocumentCardState extends State<FeedbackNoteDocumentCard> {
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.picture_as_pdf_rounded, size: 12, color: Colors.white),
+                        Icon(
+                          Icons.picture_as_pdf_rounded,
+                          size: 12,
+                          color: Colors.white,
+                        ),
                         SizedBox(width: 4),
                         Text(
                           'A4 STUDY NOTE',
@@ -260,7 +264,10 @@ class _FeedbackNoteDocumentCardState extends State<FeedbackNoteDocumentCard> {
                   ),
                   const SizedBox(width: 8),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: const Color(0xFF10B981).withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(6),
@@ -362,7 +369,9 @@ class _FeedbackNoteDocumentCardState extends State<FeedbackNoteDocumentCard> {
                           style: TextStyle(
                             fontSize: 10,
                             fontFamily: 'monospace',
-                            color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.4,
+                            ),
                           ),
                         ),
                       ],
@@ -381,7 +390,10 @@ class _FeedbackNoteDocumentCardState extends State<FeedbackNoteDocumentCard> {
                           ? const SizedBox(
                               width: 14,
                               height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
                             )
                           : const Icon(Icons.visibility_rounded, size: 15),
                       label: Text(_isOpeningPdf ? 'Opening...' : 'View A4 PDF'),
@@ -408,7 +420,9 @@ class _FeedbackNoteDocumentCardState extends State<FeedbackNoteDocumentCard> {
                       label: const Text('Open in StudyBook'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: primaryIndigo,
-                        side: BorderSide(color: primaryIndigo.withValues(alpha: 0.4)),
+                        side: BorderSide(
+                          color: primaryIndigo.withValues(alpha: 0.4),
+                        ),
                         visualDensity: VisualDensity.compact,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),
