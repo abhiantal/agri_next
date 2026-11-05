@@ -415,7 +415,9 @@ class CertificateService {
     final curStreak = '${_resolveCurrentStreak(dashboard, s)} days';
     final bestStreak = '${_resolveLongestStreak(dashboard, s)} days';
     final ratingVal = _resolveRating(dashboard, s);
-    final ratingStr = ratingVal.toStringAsFixed(1); // Always show real value, even 0.0
+    final ratingStr = ratingVal.toStringAsFixed(
+      1,
+    ); // Always show real value, even 0.0
     final avgProgress = _resolveProgress(dashboard, s, compRate);
     final progressStr = '$avgProgress%';
     final tierLabel = tier.toUpperCase();

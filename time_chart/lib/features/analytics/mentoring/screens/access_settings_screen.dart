@@ -98,22 +98,14 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
                 const SizedBox(height: 14),
 
                 // Live Access
-                _buildSectionTitle(
-                  theme,
-                  'LIVE ACCESS',
-                  Icons.sensors_rounded,
-                ),
+                _buildSectionTitle(theme, 'LIVE ACCESS', Icons.sensors_rounded),
                 const SizedBox(height: 8),
                 _buildLiveAccessSection(theme, colorScheme),
 
                 const SizedBox(height: 14),
 
                 // Duration
-                _buildSectionTitle(
-                  theme,
-                  'DURATION',
-                  Icons.timer_outlined,
-                ),
+                _buildSectionTitle(theme, 'DURATION', Icons.timer_outlined),
                 const SizedBox(height: 8),
                 _buildDurationSection(theme, colorScheme),
 
@@ -312,7 +304,8 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
   Widget _buildScreensSection(ThemeData theme, ColorScheme colorScheme) {
     final screens = _connection.allowedScreens.screens;
     final allPossibleScreens = AccessibleScreen.values;
-    final isAll = screens.length == allPossibleScreens.length &&
+    final isAll =
+        screens.length == allPossibleScreens.length &&
         allPossibleScreens.every((s) => screens.contains(s));
 
     return _SettingsCard(
@@ -373,13 +366,9 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
         rows.add(
           Row(
             children: [
-              Expanded(
-                child: _buildScreenTile(screens[i], colorScheme),
-              ),
+              Expanded(child: _buildScreenTile(screens[i], colorScheme)),
               const SizedBox(width: 8),
-              Expanded(
-                child: _buildScreenTile(screens[i + 1], colorScheme),
-              ),
+              Expanded(child: _buildScreenTile(screens[i + 1], colorScheme)),
             ],
           ),
         );
@@ -643,7 +632,11 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Row(
                 children: [
-                  const Icon(Icons.help_outline_rounded, size: 16, color: Colors.grey),
+                  const Icon(
+                    Icons.help_outline_rounded,
+                    size: 16,
+                    color: Colors.grey,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(

@@ -19,7 +19,6 @@ import '../widgets/screen_specific/my_data_widgets.dart';
 import '../widgets/screen_specific/competition_charts.dart';
 import 'competition_detail_screen.dart';
 
-
 // ============================================================
 // MY COMPETITION DATA SCREEN
 // ============================================================
@@ -655,9 +654,7 @@ class _MyCompetitionDataScreenState extends State<MyCompetitionDataScreen>
   }
 
   Widget _buildCategoryBreakdown(bool isDark, MyCompetitionData data) {
-    final distributionData = getDistributionData(
-      data.allParticipants,
-    );
+    final distributionData = getDistributionData(data.allParticipants);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),

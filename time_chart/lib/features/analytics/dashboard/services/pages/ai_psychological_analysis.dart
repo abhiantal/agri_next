@@ -1,4 +1,4 @@
-﻿// ai_psychological_analysis.dart
+// ai_psychological_analysis.dart
 // Premium AI Psychological Analysis with dynamic layout, side-by-side comparisons, and actionable insights.
 
 import 'package:pdf/pdf.dart';
@@ -535,7 +535,10 @@ class AiPsychologicalAnalysisService {
     _AnalysisSection section,
   ) {
     final icon = section.icon ?? '📌';
-    final cleanBody = section.body.replaceAll('**', '').replaceAll('*', '').trim();
+    final cleanBody = section.body
+        .replaceAll('**', '')
+        .replaceAll('*', '')
+        .trim();
 
     return pw.Container(
       padding: const pw.EdgeInsets.all(12),
@@ -681,8 +684,15 @@ class AiPsychologicalAnalysisService {
     // Check for bold title pattern: **Title**: Body OR **Title:** Body OR Title: Body
     final colonIndex = text.indexOf(':');
     if (colonIndex > 0 && colonIndex < 40) {
-      final potentialTitle = text.substring(0, colonIndex).replaceAll('*', '').trim();
-      final body = text.substring(colonIndex + 1).replaceAll('**', '').replaceAll('*', '').trim();
+      final potentialTitle = text
+          .substring(0, colonIndex)
+          .replaceAll('*', '')
+          .trim();
+      final body = text
+          .substring(colonIndex + 1)
+          .replaceAll('**', '')
+          .replaceAll('*', '')
+          .trim();
 
       if (potentialTitle.isNotEmpty && body.isNotEmpty) {
         return pw.RichText(

@@ -2142,7 +2142,8 @@ class _RowCard extends StatelessWidget {
                               ),
                               if (entry.subscriptionTier != null &&
                                   entry.subscriptionTier!.isNotEmpty &&
-                                  entry.subscriptionTier!.toLowerCase() != 'free') ...[
+                                  entry.subscriptionTier!.toLowerCase() !=
+                                      'free') ...[
                                 const SizedBox(width: 4),
                                 ProfileBadgeWidget.fromTier(
                                   tier: entry.subscriptionTier,

@@ -1,4 +1,4 @@
-﻿// categories_rewards.dart
+// categories_rewards.dart
 // Premium Categories & Rewards with treemap, progression timeline, and next reward tracker.
 // Redesigned to match the beautiful flutter app dashboard UI.
 
@@ -862,7 +862,10 @@ class CategoriesRewardsService {
                 ),
               ),
               pw.Container(
-                padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                padding: const pw.EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 2,
+                ),
                 decoration: pw.BoxDecoration(
                   color: _C.goldPale,
                   borderRadius: pw.BorderRadius.circular(4),

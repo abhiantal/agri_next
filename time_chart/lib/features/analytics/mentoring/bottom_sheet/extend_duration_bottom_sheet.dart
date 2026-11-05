@@ -33,10 +33,8 @@ class ExtendDurationBottomSheet extends StatefulWidget {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       useSafeArea: true,
-      builder: (context) => ExtendDurationBottomSheet(
-        connection: connection,
-        onExtend: onExtend,
-      ),
+      builder: (context) =>
+          ExtendDurationBottomSheet(connection: connection, onExtend: onExtend),
     );
   }
 
@@ -123,7 +121,7 @@ class _ExtendDurationBottomSheetState extends State<ExtendDurationBottomSheet> {
                                           alpha: 0.5,
                                         )
                                       : colorScheme.surfaceContainerHighest
-                                          .withValues(alpha: 0.5),
+                                            .withValues(alpha: 0.5),
                                   borderRadius: BorderRadius.circular(16),
                                   border: Border.all(
                                     color: isSelected
@@ -148,7 +146,7 @@ class _ExtendDurationBottomSheetState extends State<ExtendDurationBottomSheet> {
                                           color: isSelected
                                               ? colorScheme.primary
                                               : colorScheme.onSurfaceVariant
-                                                  .withValues(alpha: 0.5),
+                                                    .withValues(alpha: 0.5),
                                           width: 2,
                                         ),
                                         color: isSelected
@@ -205,7 +203,8 @@ class _ExtendDurationBottomSheetState extends State<ExtendDurationBottomSheet> {
                                       ),
                                     ),
                                     if ((duration == AccessDuration.sixMonths ||
-                                            duration == AccessDuration.always) &&
+                                            duration ==
+                                                AccessDuration.always) &&
                                         !EntitlementGuard.getEntitlements(
                                           context,
                                         ).hasMentorshipDetailScreens) ...[
@@ -336,8 +335,6 @@ class _ExtendDurationBottomSheetState extends State<ExtendDurationBottomSheet> {
       },
     );
   }
-
-
 
   Future<void> _handleExtend() async {
     final ent = EntitlementGuard.getEntitlements(context);

@@ -51,7 +51,9 @@ class LeaderboardRepository {
   }) async {
     try {
       final connectivity = await Connectivity().checkConnectivity();
-      final hasInterface = connectivity.any((r) => r != ConnectivityResult.none);
+      final hasInterface = connectivity.any(
+        (r) => r != ConnectivityResult.none,
+      );
 
       // If interface is missing or PowerSync indicates offline, load from local SQLite cache cleanly
       if (!hasInterface || !PowerSyncService().isOnline) {
@@ -83,7 +85,10 @@ class LeaderboardRepository {
         logW('[LeaderboardRepo] performance_analytics query: $e');
       }
 
-      final entries = await _processProfilesAndAnalytics(profiles, analyticsRows);
+      final entries = await _processProfilesAndAnalytics(
+        profiles,
+        analyticsRows,
+      );
       if (entries.isNotEmpty) {
         _cachedLeaderboard = entries;
       }
@@ -94,7 +99,9 @@ class LeaderboardRepository {
     }
   }
 
-  Future<List<LeaderboardEntry>> _loadFromLocalCache({int limit = _defaultLimit}) async {
+  Future<List<LeaderboardEntry>> _loadFromLocalCache({
+    int limit = _defaultLimit,
+  }) async {
     if (PowerSyncService().isInitialized) {
       try {
         final localProfiles = await PowerSyncService().db.getAll(
@@ -104,7 +111,10 @@ class LeaderboardRepository {
           'SELECT * FROM $_analyticsTable LIMIT $limit',
         );
         if (localProfiles.isNotEmpty || localAnalytics.isNotEmpty) {
-          final entries = await _processProfilesAndAnalytics(localProfiles, localAnalytics);
+          final entries = await _processProfilesAndAnalytics(
+            localProfiles,
+            localAnalytics,
+          );
           if (entries.isNotEmpty) {
             _cachedLeaderboard = entries;
             return entries;
@@ -122,7 +132,9 @@ class LeaderboardRepository {
   // Uses Supabase Realtime to push updates immediately.
   // ============================================================
 
-  Stream<List<LeaderboardEntry>> watchLeaderboard({int limit = _defaultLimit}) async* {
+  Stream<List<LeaderboardEntry>> watchLeaderboard({
+    int limit = _defaultLimit,
+  }) async* {
     // 1. Immediate fetch (from local SQLite or cache if offline)
     try {
       final initial = await getLeaderboard(limit: limit);
@@ -134,9 +146,9 @@ class LeaderboardRepository {
     // 2. Watch local PowerSync performance_analytics updates if available
     if (PowerSyncService().isInitialized) {
       try {
-        yield* PowerSyncService().db.watch(
-          'SELECT id FROM $_analyticsTable LIMIT 1',
-        ).asyncMap((_) async => await getLeaderboard(limit: limit));
+        yield* PowerSyncService().db
+            .watch('SELECT id FROM $_analyticsTable LIMIT 1')
+            .asyncMap((_) async => await getLeaderboard(limit: limit));
       } catch (e) {
         logW('[LeaderboardRepo] PowerSync watch failed: $e');
       }
@@ -216,8 +228,9 @@ class LeaderboardRepository {
     }
 
     // 4. If any user in analyticsMap is missing from profilesMap, query Supabase
-    final missingUids =
-        analyticsMap.keys.where((k) => !profilesMap.containsKey(k)).toList();
+    final missingUids = analyticsMap.keys
+        .where((k) => !profilesMap.containsKey(k))
+        .toList();
     if (missingUids.isNotEmpty) {
       try {
         final fetched = await _supabase
@@ -225,8 +238,7 @@ class LeaderboardRepository {
             .select('*')
             .inFilter('user_id', missingUids);
         for (final fp in fetched) {
-          final uid =
-              fp['user_id']?.toString() ?? fp['id']?.toString() ?? '';
+          final uid = fp['user_id']?.toString() ?? fp['id']?.toString() ?? '';
           if (uid.isNotEmpty) {
             profilesMap[uid] = Map<String, dynamic>.from(fp);
           }
@@ -356,7 +368,9 @@ class LeaderboardRepository {
         String? location;
         if (profile != null) {
           organization = profile['organization_name'] as String?;
-          location = profile['organization_location'] as String? ?? profile['address'] as String?;
+          location =
+              profile['organization_location'] as String? ??
+              profile['address'] as String?;
 
           final orgData = profile['organization'];
           if (orgData is Map) {
@@ -484,7 +498,8 @@ class LeaderboardRepository {
           displayName = p['display_name'] as String?;
           avatarUrl = p['profile_url'] as String?;
           organization = p['organization_name'] as String?;
-          location = p['organization_location'] as String? ?? p['address'] as String?;
+          location =
+              p['organization_location'] as String? ?? p['address'] as String?;
           subscriptionTier = p['subscription_tier'] as String?;
           final orgData = p['organization'];
           if (orgData is Map) {

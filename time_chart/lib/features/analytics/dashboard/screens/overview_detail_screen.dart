@@ -1668,7 +1668,9 @@ class _TaskCardHeader extends StatelessWidget {
                     Text(
                       '$total items total',
                       style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.5,
+                        ),
                         fontSize: 10,
                       ),
                       maxLines: 1,
@@ -1733,7 +1735,9 @@ class _RateBarRow extends StatelessWidget {
                     child: Text(
                       label,
                       style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.65),
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.65,
+                        ),
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

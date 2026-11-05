@@ -999,7 +999,11 @@ class _RewardStatsGrid extends StatelessWidget {
         crossAxisCount: 2,
         crossAxisSpacing: 10,
         mainAxisSpacing: 10,
-        childAspectRatio: context.responsive(standard: 1.55, compact: 1.4, tablet: 1.8),
+        childAspectRatio: context.responsive(
+          standard: 1.55,
+          compact: 1.4,
+          tablet: 1.8,
+        ),
       ),
       itemCount: tiles.length,
       itemBuilder: (context, i) {
@@ -1316,7 +1320,11 @@ class _TierCollectionPanel extends StatelessWidget {
         crossAxisCount: 4,
         crossAxisSpacing: 8,
         mainAxisSpacing: 8,
-        childAspectRatio: context.responsive(standard: 0.68, compact: 0.62, tablet: 0.8),
+        childAspectRatio: context.responsive(
+          standard: 0.68,
+          compact: 0.62,
+          tablet: 0.8,
+        ),
       ),
       itemCount: tiers.length,
       itemBuilder: (context, i) {
@@ -1428,10 +1436,10 @@ class _TierCollectionPanel extends StatelessWidget {
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
                           color: isEarned
-                            ? color
-                            : theme.colorScheme.onSurface.withValues(
-                                alpha: 0.3,
-                              ),
+                              ? color
+                              : theme.colorScheme.onSurface.withValues(
+                                  alpha: 0.3,
+                                ),
                         ),
                       ),
                     ),
@@ -1826,7 +1834,8 @@ class _RecentRewardsList extends StatelessWidget {
             source: parsedSource,
             suggestion: '',
             calculatedAt: r.earnedAt as DateTime? ?? DateTime.now(),
-            rewardColor: (r.tierColor as Color?)?.toARGB32()
+            rewardColor: (r.tierColor as Color?)
+                ?.toARGB32()
                 .toRadixString(16)
                 .padLeft(8, '0')
                 .substring(2),

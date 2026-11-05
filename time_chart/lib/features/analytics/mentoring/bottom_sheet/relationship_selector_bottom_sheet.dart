@@ -110,7 +110,10 @@ class _RelationshipSelectorBottomSheetState
                     // Header (Grey elevated container)
                     Container(
                       color: colorScheme.surfaceContainer,
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
                       child: Row(
                         children: [
                           Container(
@@ -177,9 +180,8 @@ class _RelationshipSelectorBottomSheetState
                           children: [
                             ...RelationshipType.values.map((type) {
                               final isSelected = _selectedType == type;
-                              final color = MentoringColors.getRelationshipColor(
-                                type,
-                              );
+                              final color =
+                                  MentoringColors.getRelationshipColor(type);
 
                               return _RelationshipOptionTile(
                                 type: type,
@@ -243,16 +245,16 @@ class _RelationshipSelectorBottomSheetState
                                   ? () {
                                       final label =
                                           _selectedType ==
-                                                      RelationshipType.custom &&
-                                                  _customLabelController
-                                                      .text
-                                                      .isNotEmpty
-                                              ? _customLabelController.text
-                                              : null;
-                                      Navigator.pop(
-                                        context,
-                                        (_selectedType, label),
-                                      );
+                                                  RelationshipType.custom &&
+                                              _customLabelController
+                                                  .text
+                                                  .isNotEmpty
+                                          ? _customLabelController.text
+                                          : null;
+                                      Navigator.pop(context, (
+                                        _selectedType,
+                                        label,
+                                      ));
                                     }
                                   : null,
                               child: const Text('Apply'),

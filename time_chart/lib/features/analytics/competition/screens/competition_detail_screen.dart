@@ -23,7 +23,6 @@ import '../widgets/common/competition_shared_widgets.dart';
 import '../widgets/screen_specific/detail_widgets.dart';
 import '../widgets/screen_specific/competition_charts.dart';
 
-
 // ============================================================
 // COMPETITION DETAIL SCREEN
 // ============================================================

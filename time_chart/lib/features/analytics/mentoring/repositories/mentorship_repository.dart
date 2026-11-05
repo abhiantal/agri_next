@@ -92,27 +92,33 @@ class MentorshipRepository {
     // Convert booleans from SQLite int (0/1) to Dart bool
     if (payload.containsKey('is_live_enabled')) {
       payload['is_live_enabled'] =
-          (payload['is_live_enabled'] == 1 || payload['is_live_enabled'] == true);
+          (payload['is_live_enabled'] == 1 ||
+          payload['is_live_enabled'] == true);
     }
     if (payload.containsKey('is_pinned_by_owner')) {
       payload['is_pinned_by_owner'] =
-          (payload['is_pinned_by_owner'] == 1 || payload['is_pinned_by_owner'] == true);
+          (payload['is_pinned_by_owner'] == 1 ||
+          payload['is_pinned_by_owner'] == true);
     }
     if (payload.containsKey('is_pinned_by_mentor')) {
       payload['is_pinned_by_mentor'] =
-          (payload['is_pinned_by_mentor'] == 1 || payload['is_pinned_by_mentor'] == true);
+          (payload['is_pinned_by_mentor'] == 1 ||
+          payload['is_pinned_by_mentor'] == true);
     }
     if (payload.containsKey('notify_owner_on_view')) {
       payload['notify_owner_on_view'] =
-          (payload['notify_owner_on_view'] == 1 || payload['notify_owner_on_view'] == true);
+          (payload['notify_owner_on_view'] == 1 ||
+          payload['notify_owner_on_view'] == true);
     }
     if (payload.containsKey('notify_mentor_on_update')) {
       payload['notify_mentor_on_update'] =
-          (payload['notify_mentor_on_update'] == 1 || payload['notify_mentor_on_update'] == true);
+          (payload['notify_mentor_on_update'] == 1 ||
+          payload['notify_mentor_on_update'] == true);
     }
     if (payload.containsKey('notify_mentor_on_inactive')) {
       payload['notify_mentor_on_inactive'] =
-          (payload['notify_mentor_on_inactive'] == 1 || payload['notify_mentor_on_inactive'] == true);
+          (payload['notify_mentor_on_inactive'] == 1 ||
+          payload['notify_mentor_on_inactive'] == true);
     }
 
     payload.remove('user_id');
@@ -133,7 +139,9 @@ class MentorshipRepository {
       await supabaseClient
           .from(_tableName)
           .upsert(payload, onConflict: 'owner_id, mentor_id');
-      logI('⚡ Live Supabase upsert completed for pair (${payload['owner_id']}, ${payload['mentor_id']})');
+      logI(
+        '⚡ Live Supabase upsert completed for pair (${payload['owner_id']}, ${payload['mentor_id']})',
+      );
     } catch (e) {
       logW('Supabase live upsert error: $e');
       rethrow;
@@ -141,7 +149,10 @@ class MentorshipRepository {
   }
 
   /// Direct Supabase update (awaitable)
-  Future<void> _updateSupabaseDirect(String recordId, Map<String, dynamic> data) async {
+  Future<void> _updateSupabaseDirect(
+    String recordId,
+    Map<String, dynamic> data,
+  ) async {
     try {
       final connectivity = await Connectivity().checkConnectivity();
       final hasInternet = connectivity.any((r) => r != ConnectivityResult.none);
@@ -151,10 +162,7 @@ class MentorshipRepository {
       if (supabaseClient.auth.currentUser == null) return;
 
       final payload = _prepareSupabasePayload(data);
-      await supabaseClient
-          .from(_tableName)
-          .update(payload)
-          .eq('id', recordId);
+      await supabaseClient.from(_tableName).update(payload).eq('id', recordId);
       logI('⚡ Live Supabase update completed for connection $recordId');
     } catch (e) {
       logW('Supabase live update error for $recordId: $e');
@@ -171,10 +179,7 @@ class MentorshipRepository {
       final supabaseClient = Supabase.instance.client;
       if (supabaseClient.auth.currentUser == null) return;
 
-      await supabaseClient
-          .from(_tableName)
-          .delete()
-          .eq('id', recordId);
+      await supabaseClient.from(_tableName).delete().eq('id', recordId);
       logI('⚡ Live Supabase delete completed for connection $recordId');
     } catch (e) {
       logW('Supabase live delete error for $recordId: $e');
@@ -193,9 +198,7 @@ class MentorshipRepository {
       final resolvedOwnerId = await _resolveAuthUserId(connection.ownerId);
       final resolvedMentorId = await _resolveAuthUserId(connection.mentorId);
 
-      logI(
-        '📝 Creating access request: $resolvedMentorId → $resolvedOwnerId',
-      );
+      logI('📝 Creating access request: $resolvedMentorId → $resolvedOwnerId');
 
       // Check if a connection record already exists for this pair (local or remote)
       final existing = await getConnectionForPair(
@@ -225,7 +228,8 @@ class MentorshipRepository {
         await _upsertToSupabaseDirect(processedData);
       } catch (cloudErr) {
         logE('Cloud upsert error: $cloudErr');
-        final cleanMsg = cloudErr.toString()
+        final cleanMsg = cloudErr
+            .toString()
             .replaceAll('Exception: ', '')
             .replaceAll('PostgrestException(', '')
             .replaceAll(RegExp(r', code:.*'), '');
@@ -242,7 +246,9 @@ class MentorshipRepository {
       }
 
       logI('✅ Access request created/updated: $recordId');
-      SubscriptionNotificationService().checkMentorshipLimitsOffline(resolvedOwnerId).ignore();
+      SubscriptionNotificationService()
+          .checkMentorshipLimitsOffline(resolvedOwnerId)
+          .ignore();
       ErrorHandler.showSuccessSnackbar('Access request sent successfully');
 
       return connection.copyWith(
@@ -265,9 +271,7 @@ class MentorshipRepository {
       final resolvedOwnerId = await _resolveAuthUserId(connection.ownerId);
       final resolvedMentorId = await _resolveAuthUserId(connection.mentorId);
 
-      logI(
-        '📤 Creating share offer: $resolvedOwnerId → $resolvedMentorId',
-      );
+      logI('📤 Creating share offer: $resolvedOwnerId → $resolvedMentorId');
 
       final now = DateTime.now();
       // Check if a connection record already exists for this pair (local or remote)
@@ -308,7 +312,8 @@ class MentorshipRepository {
         await _upsertToSupabaseDirect(processedData);
       } catch (cloudErr) {
         logE('Cloud upsert error: $cloudErr');
-        final cleanMsg = cloudErr.toString()
+        final cleanMsg = cloudErr
+            .toString()
             .replaceAll('Exception: ', '')
             .replaceAll('PostgrestException(', '')
             .replaceAll(RegExp(r', code:.*'), '');
@@ -317,7 +322,9 @@ class MentorshipRepository {
       }
 
       if (existing != null && existing.id.isNotEmpty) {
-        logI('🔄 Reusing and updating existing connection for share offer: $recordId');
+        logI(
+          '🔄 Reusing and updating existing connection for share offer: $recordId',
+        );
         await _powerSync.update(_tableName, processedData, recordId);
       } else {
         logI('➕ Inserting new connection record for share offer: $recordId');
@@ -325,7 +332,9 @@ class MentorshipRepository {
       }
 
       logI('✅ Share offer created/updated: $recordId');
-      SubscriptionNotificationService().checkMentorshipLimitsOffline(resolvedOwnerId).ignore();
+      SubscriptionNotificationService()
+          .checkMentorshipLimitsOffline(resolvedOwnerId)
+          .ignore();
       ErrorHandler.showSuccessSnackbar('Access shared successfully');
 
       return connection.copyWith(
@@ -369,7 +378,9 @@ class MentorshipRepository {
         );
         final supabase = SupabaseService();
         final connectivity = await Connectivity().checkConnectivity();
-        final hasInternet = connectivity.any((r) => r != ConnectivityResult.none);
+        final hasInternet = connectivity.any(
+          (r) => r != ConnectivityResult.none,
+        );
         if (!supabase.isInitialized || !hasInternet) return null;
 
         final remoteResult = await supabase.client
@@ -420,7 +431,9 @@ class MentorshipRepository {
       if (connections.isEmpty) {
         final supabase = SupabaseService();
         final connectivity = await Connectivity().checkConnectivity();
-        final hasInternet = connectivity.any((r) => r != ConnectivityResult.none);
+        final hasInternet = connectivity.any(
+          (r) => r != ConnectivityResult.none,
+        );
         if (supabase.isInitialized && hasInternet) {
           final remote = await supabase.client
               .from(_tableName)
@@ -474,7 +487,9 @@ class MentorshipRepository {
       if (connections.isEmpty) {
         final supabase = SupabaseService();
         final connectivity = await Connectivity().checkConnectivity();
-        final hasInternet = connectivity.any((r) => r != ConnectivityResult.none);
+        final hasInternet = connectivity.any(
+          (r) => r != ConnectivityResult.none,
+        );
         if (supabase.isInitialized && hasInternet) {
           final remote = await supabase.client
               .from(_tableName)
@@ -535,7 +550,9 @@ class MentorshipRepository {
       if (connections.isEmpty) {
         final supabase = SupabaseService();
         final connectivity = await Connectivity().checkConnectivity();
-        final hasInternet = connectivity.any((r) => r != ConnectivityResult.none);
+        final hasInternet = connectivity.any(
+          (r) => r != ConnectivityResult.none,
+        );
         if (supabase.isInitialized && hasInternet) {
           var query = supabase.client
               .from(_tableName)
@@ -545,14 +562,18 @@ class MentorshipRepository {
           if (status != null) {
             query = query.eq('request_status', status.value);
           }
-          final remoteResults =
-              await query.order('requested_at', ascending: false);
+          final remoteResults = await query.order(
+            'requested_at',
+            ascending: false,
+          );
           if (remoteResults.isNotEmpty) {
             connections = remoteResults.map((row) {
               final parsed = _parseJsonbFields(row);
               return MentorshipConnection.fromJson(parsed);
             }).toList();
-            logI('✅ Fetched ${connections.length} incoming requests live from Supabase');
+            logI(
+              '✅ Fetched ${connections.length} incoming requests live from Supabase',
+            );
           }
         }
       }
@@ -600,7 +621,9 @@ class MentorshipRepository {
       if (connections.isEmpty) {
         final supabase = SupabaseService();
         final connectivity = await Connectivity().checkConnectivity();
-        final hasInternet = connectivity.any((r) => r != ConnectivityResult.none);
+        final hasInternet = connectivity.any(
+          (r) => r != ConnectivityResult.none,
+        );
         if (supabase.isInitialized && hasInternet) {
           var query = supabase.client
               .from(_tableName)
@@ -610,14 +633,18 @@ class MentorshipRepository {
           if (status != null) {
             query = query.eq('request_status', status.value);
           }
-          final remoteResults =
-              await query.order('requested_at', ascending: false);
+          final remoteResults = await query.order(
+            'requested_at',
+            ascending: false,
+          );
           if (remoteResults.isNotEmpty) {
             connections = remoteResults.map((row) {
               final parsed = _parseJsonbFields(row);
               return MentorshipConnection.fromJson(parsed);
             }).toList();
-            logI('✅ Fetched ${connections.length} outgoing requests live from Supabase');
+            logI(
+              '✅ Fetched ${connections.length} outgoing requests live from Supabase',
+            );
           }
         }
       }
@@ -654,7 +681,9 @@ class MentorshipRepository {
       if (connections.isEmpty) {
         final supabase = SupabaseService();
         final connectivity = await Connectivity().checkConnectivity();
-        final hasInternet = connectivity.any((r) => r != ConnectivityResult.none);
+        final hasInternet = connectivity.any(
+          (r) => r != ConnectivityResult.none,
+        );
         if (supabase.isInitialized && hasInternet) {
           final remote = await supabase.client
               .from(_tableName)
@@ -708,7 +737,9 @@ class MentorshipRepository {
         );
         final supabase = SupabaseService();
         final connectivity = await Connectivity().checkConnectivity();
-        final hasInternet = connectivity.any((r) => r != ConnectivityResult.none);
+        final hasInternet = connectivity.any(
+          (r) => r != ConnectivityResult.none,
+        );
         if (!supabase.isInitialized || !hasInternet) return null;
 
         final remoteResult = await supabase.client
@@ -1655,7 +1686,9 @@ class MentorshipRepository {
     if (cleanQuery.isEmpty) return [];
 
     try {
-      logI('🔍 Searching users globally by username or display name: $cleanQuery');
+      logI(
+        '🔍 Searching users globally by username or display name: $cleanQuery',
+      );
 
       final supabase = SupabaseService();
       final connectivity = await Connectivity().checkConnectivity();
@@ -1666,12 +1699,18 @@ class MentorshipRepository {
           final response = await supabase.client
               .from('user_profiles')
               .select('*')
-              .or('username.ilike.%$cleanQuery%,display_name.ilike.%$cleanQuery%')
+              .or(
+                'username.ilike.%$cleanQuery%,display_name.ilike.%$cleanQuery%',
+              )
               .limit(30);
 
           if (response.isNotEmpty) {
             final users = response
-                .map((row) => UserProfile.fromJson(Map<String, dynamic>.from(row as Map)))
+                .map(
+                  (row) => UserProfile.fromJson(
+                    Map<String, dynamic>.from(row as Map),
+                  ),
+                )
                 .toList();
             logI('✅ Remote search returned ${users.length} users');
             return users;
@@ -1690,10 +1729,7 @@ class MentorshipRepository {
         ORDER BY username ASC
         LIMIT 30
         ''',
-        parameters: [
-          '%$lowerQuery%',
-          '%$lowerQuery%',
-        ],
+        parameters: ['%$lowerQuery%', '%$lowerQuery%'],
       );
 
       final users = results

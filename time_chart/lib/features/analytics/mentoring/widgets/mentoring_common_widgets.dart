@@ -945,7 +945,9 @@ class _LiveStatusBadgeState extends State<LiveStatusBadge>
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.labelSmall?.copyWith(
-                  color: _getTextColor(isDarkMode).withAlpha((255 * 0.7).toInt()),
+                  color: _getTextColor(
+                    isDarkMode,
+                  ).withAlpha((255 * 0.7).toInt()),
                   fontSize: config.fontSize - 1,
                 ),
               ),

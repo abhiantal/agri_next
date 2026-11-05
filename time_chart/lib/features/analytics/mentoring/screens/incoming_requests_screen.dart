@@ -592,7 +592,11 @@ class _IncomingRequestsScreenState extends State<IncomingRequestsScreen>
           child: FilledButton.icon(
             onPressed: () => _handleAccept(request),
             icon: const Icon(Icons.check, size: 18),
-            label: const Text('Accept', maxLines: 1, overflow: TextOverflow.ellipsis),
+            label: const Text(
+              'Accept',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             style: FilledButton.styleFrom(
               backgroundColor: Colors.green,
               padding: const EdgeInsets.symmetric(vertical: 10),
@@ -605,7 +609,11 @@ class _IncomingRequestsScreenState extends State<IncomingRequestsScreen>
           child: OutlinedButton.icon(
             onPressed: () => _handleCustomize(request),
             icon: const Icon(Icons.tune, size: 18),
-            label: const Text('Customize', maxLines: 1, overflow: TextOverflow.ellipsis),
+            label: const Text(
+              'Customize',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             style: OutlinedButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 10),
             ),

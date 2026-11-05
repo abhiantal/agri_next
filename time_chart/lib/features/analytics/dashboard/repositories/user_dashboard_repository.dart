@@ -137,11 +137,19 @@ class UserDashboardRepository {
   void _syncDashboardNotifications(UserDashboard dashboard) {
     if (dashboard.userId.isEmpty || dashboard.userId != _currentUserId) return;
     try {
-      final hasTodayItems = dashboard.today.dayTasks.isNotEmpty ||
+      final hasTodayItems =
+          dashboard.today.dayTasks.isNotEmpty ||
           dashboard.today.bucketsEntry.isNotEmpty ||
           dashboard.today.diaryEntry.hasEntry;
-      DashboardNotificationService().scheduleNoActivityCheck(dashboard.userId, hasTodayItems).ignore();
-      DashboardNotificationService().scheduleStreakWarning(dashboard.userId, dashboard.streaks.risk.isAtRisk).ignore();
+      DashboardNotificationService()
+          .scheduleNoActivityCheck(dashboard.userId, hasTodayItems)
+          .ignore();
+      DashboardNotificationService()
+          .scheduleStreakWarning(
+            dashboard.userId,
+            dashboard.streaks.risk.isAtRisk,
+          )
+          .ignore();
     } catch (e) {
       logW('⚠️ [Repo] Error syncing dashboard notifications: $e');
     }
@@ -230,7 +238,9 @@ class UserDashboardRepository {
 
         final supabase = SupabaseService();
         final connectivity = await Connectivity().checkConnectivity();
-        final hasInternet = connectivity.any((r) => r != ConnectivityResult.none);
+        final hasInternet = connectivity.any(
+          (r) => r != ConnectivityResult.none,
+        );
 
         if (supabase.isInitialized && hasInternet) {
           // get_dashboard RPC returns the full row as JSONB
@@ -252,7 +262,8 @@ class UserDashboardRepository {
           } on TimeoutException {
             logW('⚠️ [Repo] get_dashboard RPC timed out - using local data');
           } catch (e) {
-            final isPerm = e.toString().contains('42501') ||
+            final isPerm =
+                e.toString().contains('42501') ||
                 e.toString().contains('permission denied');
             logW(
               '⚠️ [Repo] get_dashboard RPC unavailable (${isPerm ? "database permissions pending" : e}) - using local data fallback',
@@ -523,13 +534,18 @@ class UserDashboardRepository {
 
       if (userId == _currentUserId) {
         if (section == 'today') {
-          final hasTodayItems = (data['day_tasks'] as List?)?.isNotEmpty == true ||
+          final hasTodayItems =
+              (data['day_tasks'] as List?)?.isNotEmpty == true ||
               (data['buckets_entry'] as List?)?.isNotEmpty == true ||
               data['diary_entry']?['has_entry'] == true;
-          DashboardNotificationService().scheduleNoActivityCheck(userId, hasTodayItems).ignore();
+          DashboardNotificationService()
+              .scheduleNoActivityCheck(userId, hasTodayItems)
+              .ignore();
         } else if (section == 'streaks') {
           final isAtRisk = data['risk']?['is_at_risk'] == true;
-          DashboardNotificationService().scheduleStreakWarning(userId, isAtRisk).ignore();
+          DashboardNotificationService()
+              .scheduleStreakWarning(userId, isAtRisk)
+              .ignore();
         }
       }
 

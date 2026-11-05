@@ -623,24 +623,32 @@ class _MyMenteesScreenState extends State<MyMenteesScreen>
         break;
       case _SortOption.streak:
         sorted.sort((a, b) {
-          final aStreak = (a.cachedSnapshot['overview']?['current_streak'] ??
-                  a.cachedSnapshot['current_streak'] ??
-                  0) as num;
-          final bStreak = (b.cachedSnapshot['overview']?['current_streak'] ??
-                  b.cachedSnapshot['current_streak'] ??
-                  0) as num;
+          final aStreak =
+              (a.cachedSnapshot['overview']?['current_streak'] ??
+                      a.cachedSnapshot['current_streak'] ??
+                      0)
+                  as num;
+          final bStreak =
+              (b.cachedSnapshot['overview']?['current_streak'] ??
+                      b.cachedSnapshot['current_streak'] ??
+                      0)
+                  as num;
           final cmp = bStreak.compareTo(aStreak);
           return cmp != 0 ? cmp : b.viewCount.compareTo(a.viewCount);
         });
         break;
       case _SortOption.points:
         sorted.sort((a, b) {
-          final aPoints = (a.cachedSnapshot['overview']?['total_points'] ??
-                  a.cachedSnapshot['total_points'] ??
-                  0) as num;
-          final bPoints = (b.cachedSnapshot['overview']?['total_points'] ??
-                  b.cachedSnapshot['total_points'] ??
-                  0) as num;
+          final aPoints =
+              (a.cachedSnapshot['overview']?['total_points'] ??
+                      a.cachedSnapshot['total_points'] ??
+                      0)
+                  as num;
+          final bPoints =
+              (b.cachedSnapshot['overview']?['total_points'] ??
+                      b.cachedSnapshot['total_points'] ??
+                      0)
+                  as num;
           final cmp = bPoints.compareTo(aPoints);
           return cmp != 0 ? cmp : b.viewCount.compareTo(a.viewCount);
         });
@@ -743,7 +751,8 @@ class _MyMenteesScreenState extends State<MyMenteesScreen>
 
   Future<void> _navigateToViewMentee(MentorshipConnection mentee) async {
     final isOnline = await MentoringUtils.ensureOnline(
-      message: 'You are offline. An internet connection is required to view mentee dashboard.',
+      message:
+          'You are offline. An internet connection is required to view mentee dashboard.',
     );
     if (!isOnline) return;
 

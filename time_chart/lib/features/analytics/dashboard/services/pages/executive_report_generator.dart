@@ -1088,7 +1088,10 @@ class ExecutiveReportService {
                 ),
               ),
               pw.Container(
-                padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                padding: const pw.EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 2,
+                ),
                 decoration: pw.BoxDecoration(
                   color: _C.goldPale,
                   borderRadius: pw.BorderRadius.circular(4),
@@ -1126,16 +1129,19 @@ class ExecutiveReportService {
           _bulletPoint(
             fonts,
             '⚡ Strategic Focus',
-            data.longGoalsStats.completionRate < (data.dailyTasksStats.completionRate - 15)
+            data.longGoalsStats.completionRate <
+                    (data.dailyTasksStats.completionRate - 15)
                 ? 'Long-term goals (${data.longGoalsStats.completionRate.toStringAsFixed(0)}%) lag daily tasks. Immediate gratification bias favors short-term wins.'
-                : (data.weeklyTasksStats.completionRate < (data.dailyTasksStats.completionRate - 15)
-                    ? 'Weekly task adherence (${data.weeklyTasksStats.completionRate.toStringAsFixed(0)}%) dips mid-week. Schedule continuity requires proactive protection.'
-                    : 'Balanced execution cadence maintained across daily, weekly, and strategic milestones.'),
+                : (data.weeklyTasksStats.completionRate <
+                          (data.dailyTasksStats.completionRate - 15)
+                      ? 'Weekly task adherence (${data.weeklyTasksStats.completionRate.toStringAsFixed(0)}%) dips mid-week. Schedule continuity requires proactive protection.'
+                      : 'Balanced execution cadence maintained across daily, weekly, and strategic milestones.'),
           ),
           _bulletPoint(
             fonts,
             '🎯 Priority Action',
-            data.longGoalsStats.completionRate < (data.dailyTasksStats.completionRate - 15)
+            data.longGoalsStats.completionRate <
+                    (data.dailyTasksStats.completionRate - 15)
                 ? 'Schedule a dedicated 45-minute focus block this week strictly for high-impact long goals.'
                 : 'Maintain current cadence and pre-commit to your top 3 weekly outcomes to preserve forward momentum.',
           ),

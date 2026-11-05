@@ -79,7 +79,9 @@ class _DurationSelectorBottomSheetState
                       width: 40,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: colorScheme.outline.withAlpha((255 * 0.3).toInt()),
+                        color: colorScheme.outline.withAlpha(
+                          (255 * 0.3).toInt(),
+                        ),
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -88,7 +90,10 @@ class _DurationSelectorBottomSheetState
                   // Header (Grey elevated container)
                   Container(
                     color: colorScheme.surfaceContainer,
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 12,
+                    ),
                     child: Row(
                       children: [
                         Container(
@@ -331,11 +336,7 @@ class _DurationOptionTile extends StatelessWidget {
                           child: const Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(
-                                Icons.lock,
-                                size: 10,
-                                color: Colors.amber,
-                              ),
+                              Icon(Icons.lock, size: 10, color: Colors.amber),
                               SizedBox(width: 2),
                               Text(
                                 'PRO',

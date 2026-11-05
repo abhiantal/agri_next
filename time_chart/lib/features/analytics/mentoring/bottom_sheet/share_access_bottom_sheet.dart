@@ -180,7 +180,8 @@ class _ShareAccessBottomSheetState extends State<ShareAccessBottomSheet> {
                   slivers: [
                     StandardBottomSheetHeader.sliver(
                       title: 'Share Mentorship Access',
-                      subtitle: 'Grant screen viewing permissions to a mentee or peer',
+                      subtitle:
+                          'Grant screen viewing permissions to a mentee or peer',
                       icon: Icons.supervisor_account_rounded,
                       showDivider: true,
                     ),
@@ -214,15 +215,16 @@ class _ShareAccessBottomSheetState extends State<ShareAccessBottomSheet> {
                                         MentoringHelpers.getDefaultScreens(
                                           type,
                                         );
-                                    final ent = EntitlementGuard.getEntitlements(
-                                      context,
-                                    );
-                                    _selectedScreens = ent
-                                            .hasMentorshipDetailScreens
+                                    final ent =
+                                        EntitlementGuard.getEntitlements(
+                                          context,
+                                        );
+                                    _selectedScreens =
+                                        ent.hasMentorshipDetailScreens
                                         ? defScreens
                                         : defScreens
-                                            .where((s) => s.isOverview)
-                                            .toList();
+                                              .where((s) => s.isOverview)
+                                              .toList();
                                     if (_selectedScreens.isEmpty) {
                                       _selectedScreens = [
                                         AccessibleScreen.dashboard,
@@ -861,8 +863,9 @@ class _ShareAccessBottomSheetState extends State<ShareAccessBottomSheet> {
     }
 
     if (!ent.canCustomizeMentorshipPermissions) {
-      finalPermissions =
-          MentoringHelpers.getDefaultPermissions(_selectedRelationship);
+      finalPermissions = MentoringHelpers.getDefaultPermissions(
+        _selectedRelationship,
+      );
     }
 
     setState(() => _isLoading = true);

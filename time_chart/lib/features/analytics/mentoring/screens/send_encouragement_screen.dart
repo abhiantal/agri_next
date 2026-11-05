@@ -220,11 +220,7 @@ class _SendEncouragementScreenState extends State<SendEncouragementScreen>
             ),
             shape: BoxShape.circle,
           ),
-          child: const Icon(
-            Icons.favorite,
-            color: Colors.white,
-            size: 18,
-          ),
+          child: const Icon(Icons.favorite, color: Colors.white, size: 18),
         ),
       ],
     );
@@ -330,7 +326,9 @@ class _SendEncouragementScreenState extends State<SendEncouragementScreen>
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  MentoringHelpers.getStatusIcon(widget.connection.accessStatus),
+                  MentoringHelpers.getStatusIcon(
+                    widget.connection.accessStatus,
+                  ),
                   size: 14,
                   color: MentoringColors.getStatusColor(
                     widget.connection.accessStatus,
@@ -398,9 +396,7 @@ class _SendEncouragementScreenState extends State<SendEncouragementScreen>
       decoration: BoxDecoration(
         color: colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: colorScheme.outline.withValues(alpha: 0.15),
-        ),
+        border: Border.all(color: colorScheme.outline.withValues(alpha: 0.15)),
       ),
       child: GridView.builder(
         shrinkWrap: true,
@@ -410,7 +406,11 @@ class _SendEncouragementScreenState extends State<SendEncouragementScreen>
           crossAxisCount: 6,
           crossAxisSpacing: 8,
           mainAxisSpacing: 8,
-          childAspectRatio: context.responsive(standard: 1.0, compact: 0.95, tablet: 1.15),
+          childAspectRatio: context.responsive(
+            standard: 1.0,
+            compact: 0.95,
+            tablet: 1.15,
+          ),
         ),
         itemBuilder: (context, index) {
           final emoji = MentoringConstants.encouragementEmojis[index];
@@ -432,7 +432,9 @@ class _SendEncouragementScreenState extends State<SendEncouragementScreen>
               decoration: BoxDecoration(
                 color: isSelected
                     ? colorScheme.primaryContainer
-                    : colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+                    : colorScheme.surfaceContainerHighest.withValues(
+                        alpha: 0.45,
+                      ),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: isSelected ? colorScheme.primary : Colors.transparent,
@@ -452,10 +454,7 @@ class _SendEncouragementScreenState extends State<SendEncouragementScreen>
                 child: AnimatedScale(
                   scale: isSelected ? 1.2 : 1.0,
                   duration: const Duration(milliseconds: 200),
-                  child: Text(
-                    emoji,
-                    style: const TextStyle(fontSize: 22),
-                  ),
+                  child: Text(emoji, style: const TextStyle(fontSize: 22)),
                 ),
               ),
             ),
@@ -472,9 +471,7 @@ class _SendEncouragementScreenState extends State<SendEncouragementScreen>
       decoration: BoxDecoration(
         color: colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: colorScheme.outline.withValues(alpha: 0.15),
-        ),
+        border: Border.all(color: colorScheme.outline.withValues(alpha: 0.15)),
       ),
       child: GridView.builder(
         shrinkWrap: true,
@@ -484,7 +481,11 @@ class _SendEncouragementScreenState extends State<SendEncouragementScreen>
           crossAxisCount: 2,
           crossAxisSpacing: 8,
           mainAxisSpacing: 8,
-          childAspectRatio: context.responsive(standard: 2.2, compact: 1.9, tablet: 2.6),
+          childAspectRatio: context.responsive(
+            standard: 2.2,
+            compact: 1.9,
+            tablet: 2.6,
+          ),
         ),
         itemBuilder: (context, index) {
           final message = MentoringConstants.quickEncouragementMessages[index];
@@ -508,7 +509,9 @@ class _SendEncouragementScreenState extends State<SendEncouragementScreen>
               decoration: BoxDecoration(
                 color: isSelected
                     ? colorScheme.primary.withValues(alpha: 0.15)
-                    : colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+                    : colorScheme.surfaceContainerHighest.withValues(
+                        alpha: 0.35,
+                      ),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: isSelected
@@ -537,7 +540,9 @@ class _SendEncouragementScreenState extends State<SendEncouragementScreen>
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                        fontWeight: isSelected
+                            ? FontWeight.bold
+                            : FontWeight.w500,
                         color: isSelected
                             ? colorScheme.primary
                             : colorScheme.onSurface,
@@ -571,9 +576,7 @@ class _SendEncouragementScreenState extends State<SendEncouragementScreen>
       decoration: BoxDecoration(
         color: colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: colorScheme.outline.withValues(alpha: 0.15),
-        ),
+        border: Border.all(color: colorScheme.outline.withValues(alpha: 0.15)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -590,7 +593,9 @@ class _SendEncouragementScreenState extends State<SendEncouragementScreen>
                 fontSize: 13,
               ),
               filled: true,
-              fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+              fillColor: colorScheme.surfaceContainerHighest.withValues(
+                alpha: 0.4,
+              ),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: BorderSide.none,
@@ -614,7 +619,8 @@ class _SendEncouragementScreenState extends State<SendEncouragementScreen>
     bool isDarkMode,
   ) {
     final hasEmoji = _selectedEmoji != null;
-    final hasMessage = _selectedQuickMessage != null ||
+    final hasMessage =
+        _selectedQuickMessage != null ||
         _messageController.text.trim().isNotEmpty;
     final hasContent = hasEmoji || hasMessage;
 
@@ -660,7 +666,9 @@ class _SendEncouragementScreenState extends State<SendEncouragementScreen>
               : AnimatedSwitcher(
                   duration: const Duration(milliseconds: 200),
                   child: Icon(
-                    hasContent ? Icons.send_rounded : Icons.favorite_border_rounded,
+                    hasContent
+                        ? Icons.send_rounded
+                        : Icons.favorite_border_rounded,
                     key: ValueKey(hasContent),
                     size: 18,
                   ),
@@ -744,7 +752,10 @@ class _SendEncouragementScreenState extends State<SendEncouragementScreen>
     } catch (e, s) {
       logE('Error sending encouragement', error: e, stackTrace: s);
       if (mounted) {
-        AppSnackbar.error('Failed to send encouragement', description: 'Could not send message. Please try again.');
+        AppSnackbar.error(
+          'Failed to send encouragement',
+          description: 'Could not send message. Please try again.',
+        );
       }
     } finally {
       if (mounted) {

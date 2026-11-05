@@ -635,7 +635,9 @@ class ActivityTimelineTile extends StatelessWidget {
             // Avatar
             GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: onAvatarTap ?? () => _navigateToProfile(context, event.userId),
+              onTap:
+                  onAvatarTap ??
+                  () => _navigateToProfile(context, event.userId),
               child: ProfileAvatar(
                 imageUrl: event.userAvatar,
                 fallbackText: event.userName,
@@ -643,7 +645,9 @@ class ActivityTimelineTile extends StatelessWidget {
                 borderColor: event.typeColor,
                 borderWidth: 2,
                 userId: event.userId,
-                onTap: onAvatarTap ?? () => _navigateToProfile(context, event.userId),
+                onTap:
+                    onAvatarTap ??
+                    () => _navigateToProfile(context, event.userId),
               ),
             ),
             const SizedBox(width: 12),

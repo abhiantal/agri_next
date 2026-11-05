@@ -7,10 +7,7 @@ import 'package:time_chart/widgets/standard_bottom_sheet_header.dart';
 class MenteeConnectionInfoBottomSheet extends StatelessWidget {
   final MentorshipConnection connection;
 
-  const MenteeConnectionInfoBottomSheet({
-    super.key,
-    required this.connection,
-  });
+  const MenteeConnectionInfoBottomSheet({super.key, required this.connection});
 
   static Future<void> show(
     BuildContext context, {
@@ -55,8 +52,11 @@ class MenteeConnectionInfoBottomSheet extends StatelessWidget {
                           color: colorScheme.primaryContainer,
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Icon(Icons.help_outline_rounded,
-                            color: colorScheme.primary, size: 20),
+                        child: Icon(
+                          Icons.help_outline_rounded,
+                          color: colorScheme.primary,
+                          size: 20,
+                        ),
                       ),
                       onClose: () => Navigator.of(context).pop(),
                     ),
@@ -87,7 +87,8 @@ class MenteeConnectionInfoBottomSheet extends StatelessWidget {
                               label: 'Expires',
                               value: connection.hasExpiration
                                   ? MentoringHelpers.formatDate(
-                                      connection.expiresAt)
+                                      connection.expiresAt,
+                                    )
                                   : 'Never',
                             ),
                             const Divider(height: 24),

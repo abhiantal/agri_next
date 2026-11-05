@@ -111,7 +111,9 @@ class BattleChallengeRepository {
       );
 
       logI('✅ [Battle Repo] battle created locally: $id');
-      SubscriptionNotificationService().checkCompetitionLimitsOffline(_currentUserId).ignore();
+      SubscriptionNotificationService()
+          .checkCompetitionLimitsOffline(_currentUserId)
+          .ignore();
 
       // Build the creator's initial stats snapshot server-side.
       // Non-fatal if it fails — the trigger rebuilds on next PA update.
@@ -160,7 +162,9 @@ class BattleChallengeRepository {
 
         final supabase = SupabaseService();
         final connectivity = await Connectivity().checkConnectivity();
-        final hasInternet = connectivity.any((r) => r != ConnectivityResult.none);
+        final hasInternet = connectivity.any(
+          (r) => r != ConnectivityResult.none,
+        );
         if (!supabase.isInitialized || !hasInternet) {
           if (!hasInternet) {
             logW('⚠️ [Battle Repo] offline - skipping get_battle RPC');
@@ -238,7 +242,9 @@ class BattleChallengeRepository {
         // Supabase direct query fallback (RLS filters by participant)
         final supabase = SupabaseService();
         final connectivity = await Connectivity().checkConnectivity();
-        final hasInternet = connectivity.any((r) => r != ConnectivityResult.none);
+        final hasInternet = connectivity.any(
+          (r) => r != ConnectivityResult.none,
+        );
         if (!supabase.isInitialized || !hasInternet) return [];
 
         final result = await supabase.client
@@ -469,12 +475,16 @@ class BattleChallengeRepository {
           final response = await supabase.client
               .from('user_profiles')
               .select('*')
-              .or('username.ilike.%$cleanQuery%,display_name.ilike.%$cleanQuery%')
+              .or(
+                'username.ilike.%$cleanQuery%,display_name.ilike.%$cleanQuery%',
+              )
               .limit(limit);
 
           if (response.isNotEmpty) {
             final users = response.map((row) {
-              final p = UserProfile.fromJson(Map<String, dynamic>.from(row as Map));
+              final p = UserProfile.fromJson(
+                Map<String, dynamic>.from(row as Map),
+              );
               final authId = p.userId.isNotEmpty ? p.userId : p.id;
               return UserSearchResult(
                 id: authId,
@@ -486,11 +496,15 @@ class BattleChallengeRepository {
                 score: p.score,
               );
             }).toList();
-            logI('✅ [Battle Repo] remote search returned ${users.length} users');
+            logI(
+              '✅ [Battle Repo] remote search returned ${users.length} users',
+            );
             return users;
           }
         } catch (remoteError) {
-          logW('[Battle Repo] remote search failed, falling back to local: $remoteError');
+          logW(
+            '[Battle Repo] remote search failed, falling back to local: $remoteError',
+          );
         }
       }
 

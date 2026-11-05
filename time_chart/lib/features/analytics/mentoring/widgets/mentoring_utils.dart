@@ -957,7 +957,8 @@ class MentoringHelpers {
   /// Verifies active internet connectivity before opening/navigating to mentee dashboard screens.
   /// If offline, triggers a snackbar alert and returns false to prevent dashboard navigation.
   static Future<bool> ensureOnline({
-    String message = 'You are offline. An internet connection is required to access the mentee dashboard.',
+    String message =
+        'You are offline. An internet connection is required to access the mentee dashboard.',
   }) async {
     final online = await isOnline();
     if (!online) {

@@ -1008,7 +1008,10 @@ class PerformanceDeepDiveService {
                 ),
               ),
               pw.Container(
-                padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                padding: const pw.EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 2,
+                ),
                 decoration: pw.BoxDecoration(
                   color: _C.goldPale,
                   borderRadius: pw.BorderRadius.circular(4),

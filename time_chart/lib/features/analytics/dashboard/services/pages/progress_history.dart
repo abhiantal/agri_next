@@ -889,8 +889,8 @@ class ProgressHistoryService {
     final String consistencyInsight = consistencyScore >= 80
         ? "Elite habit automaticity ($consistencyScore%). Neural execution pathways are locked in."
         : (consistencyScore >= 50
-            ? "Steady cadence ($consistencyScore%). Minimizing mid-week variance will compound output."
-            : "Volatile execution ($consistencyScore%). Anchor daily habits to fixed morning routines.");
+              ? "Steady cadence ($consistencyScore%). Minimizing mid-week variance will compound output."
+              : "Volatile execution ($consistencyScore%). Anchor daily habits to fixed morning routines.");
 
     return pw.Container(
       padding: const pw.EdgeInsets.all(12),
@@ -914,7 +914,10 @@ class ProgressHistoryService {
                 ),
               ),
               pw.Container(
-                padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                padding: const pw.EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 2,
+                ),
                 decoration: pw.BoxDecoration(
                   color: _C.goldLight,
                   borderRadius: pw.BorderRadius.circular(4),
@@ -937,16 +940,8 @@ class ProgressHistoryService {
             '📈 Trend Trajectory:',
             '30-day moving trajectory is "${data.trend}". Moving average dampens short-term daily volatility.',
           ),
-          _explainRow(
-            fonts,
-            '⚡ Weekly Velocity:',
-            weekInsight,
-          ),
-          _explainRow(
-            fonts,
-            '🎯 Habit Automaticity:',
-            consistencyInsight,
-          ),
+          _explainRow(fonts, '⚡ Weekly Velocity:', weekInsight),
+          _explainRow(fonts, '🎯 Habit Automaticity:', consistencyInsight),
           _explainRow(
             fonts,
             '🔥 Heatmap Balance:',

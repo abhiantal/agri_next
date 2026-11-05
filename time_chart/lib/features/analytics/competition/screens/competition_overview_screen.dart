@@ -69,11 +69,14 @@ class _CompetitionOverviewScreenState extends State<CompetitionOverviewScreen>
     }
 
     final hasPin = await SecurityService().hasPinForModule('battle');
-    final isDirectEnabled = await SecurityService().isModuleLockEnabled('battle');
+    final isDirectEnabled = await SecurityService().isModuleLockEnabled(
+      'battle',
+    );
     if (!mounted) return;
 
     final security = context.read<SettingsProvider>().security;
-    final bool requireLock = hasPin && (security.requireAuthFor.battle || isDirectEnabled);
+    final bool requireLock =
+        hasPin && (security.requireAuthFor.battle || isDirectEnabled);
 
     if (mounted) {
       setState(() {
@@ -128,9 +131,7 @@ class _CompetitionOverviewScreenState extends State<CompetitionOverviewScreen>
         widget.userId ?? Supabase.instance.client.auth.currentUser?.id ?? '';
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => CompetitionsListScreen(userId: uid),
-      ),
+      MaterialPageRoute(builder: (_) => CompetitionsListScreen(userId: uid)),
     );
   }
 
@@ -139,7 +140,8 @@ class _CompetitionOverviewScreenState extends State<CompetitionOverviewScreen>
 
     final currentUserId = Supabase.instance.client.auth.currentUser?.id;
     final myProfile = context.read<ProfileProvider>().myProfile;
-    final isMe = (currentUserId != null && currentUserId == targetUserId.trim()) ||
+    final isMe =
+        (currentUserId != null && currentUserId == targetUserId.trim()) ||
         (myProfile != null &&
             (myProfile.id == targetUserId.trim() ||
                 myProfile.userId == targetUserId.trim()));
@@ -191,9 +193,7 @@ class _CompetitionOverviewScreenState extends State<CompetitionOverviewScreen>
     final colorScheme = theme.colorScheme;
 
     if (_isCheckingLock) {
-      return const Scaffold(
-        body: Center(child: FuturisticLoadingIndicator()),
-      );
+      return const Scaffold(body: Center(child: FuturisticLoadingIndicator()));
     }
 
     if (_isLocked) {
@@ -594,7 +594,11 @@ class _CompetitionOverviewScreenState extends State<CompetitionOverviewScreen>
       crossAxisCount: 2,
       crossAxisSpacing: 12,
       mainAxisSpacing: 12,
-      childAspectRatio: context.responsive(standard: 0.9, compact: 0.85, tablet: 1.05),
+      childAspectRatio: context.responsive(
+        standard: 0.9,
+        compact: 0.85,
+        tablet: 1.05,
+      ),
       children: [
         ProgressGridCard(
           title: 'Tasks',

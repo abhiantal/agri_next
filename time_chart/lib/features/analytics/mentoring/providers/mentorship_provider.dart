@@ -48,6 +48,7 @@ class MentorshipProvider extends ChangeNotifier {
   // STATE
   // ============================================================
 
+  bool _isDisposed = false;
   List<MentorshipConnection> _myMentors = [];
   List<MentorshipConnection> _myMentees = [];
   List<MentorshipConnection> _allIncomingRequests = [];
@@ -128,10 +129,12 @@ class MentorshipProvider extends ChangeNotifier {
 
   /// Total active or pending connections counting against user plan quota
   int get activeConnectionsCount {
-    final activeMentors =
-        _myMentors.where((m) => (m.isActive || m.isPaused) && !m.isExpired).length;
-    final activeMentees =
-        _myMentees.where((m) => (m.isActive || m.isPaused) && !m.isExpired).length;
+    final activeMentors = _myMentors
+        .where((m) => (m.isActive || m.isPaused) && !m.isExpired)
+        .length;
+    final activeMentees = _myMentees
+        .where((m) => (m.isActive || m.isPaused) && !m.isExpired)
+        .length;
     final pendingOutgoing = outgoingRequests.length;
     return activeMentors + activeMentees + pendingOutgoing;
   }
@@ -1227,7 +1230,14 @@ class MentorshipProvider extends ChangeNotifier {
   }
 
   @override
+  void notifyListeners() {
+    if (_isDisposed) return;
+    super.notifyListeners();
+  }
+
+  @override
   void dispose() {
+    _isDisposed = true;
     _stopWatching();
     super.dispose();
   }

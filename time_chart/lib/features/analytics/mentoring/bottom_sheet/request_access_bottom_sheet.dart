@@ -164,7 +164,8 @@ class _RequestAccessBottomSheetState extends State<RequestAccessBottomSheet> {
                   slivers: [
                     StandardBottomSheetHeader.sliver(
                       title: 'Request Mentorship Access',
-                      subtitle: 'Send access request with desired duration & permissions',
+                      subtitle:
+                          'Send access request with desired duration & permissions',
                       icon: Icons.lock_open_rounded,
                       showDivider: true,
                     ),

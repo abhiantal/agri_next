@@ -83,8 +83,9 @@ class OutgoingRequestDetailsBottomSheet extends StatelessWidget {
                       title: targetName,
                       leading: CircleAvatar(
                         radius: 20,
-                        backgroundColor:
-                            MentoringHelpers.getAvatarColor(targetName),
+                        backgroundColor: MentoringHelpers.getAvatarColor(
+                          targetName,
+                        ),
                         backgroundImage: targetAvatar != null
                             ? NetworkImage(targetAvatar!)
                             : null,
@@ -99,9 +100,7 @@ class OutgoingRequestDetailsBottomSheet extends StatelessWidget {
                               )
                             : null,
                       ),
-                      badge: RequestStatusBadge(
-                        status: request.requestStatus,
-                      ),
+                      badge: RequestStatusBadge(status: request.requestStatus),
                       showDragHandle: true,
                       showDivider: true,
                     ),

@@ -17,7 +17,6 @@ import '../widgets/common/competition_helpers.dart';
 import '../../../chats/widgets/common/user_avatar_cached.dart';
 import '../../../../widgets/standard_bottom_sheet_header.dart';
 
-
 class AddCompetitorSheet extends StatefulWidget {
   const AddCompetitorSheet({super.key});
 
@@ -106,7 +105,8 @@ class _AddCompetitorSheetState extends State<AddCompetitorSheet> {
                   slivers: [
                     StandardBottomSheetHeader.sliver(
                       title: 'Add Competitor',
-                      subtitle: 'Invite friends to battle or track duel progress',
+                      subtitle:
+                          'Invite friends to battle or track duel progress',
                       icon: Icons.person_add_alt_1_rounded,
                       showDivider: true,
                     ),
@@ -227,8 +227,10 @@ class _AddCompetitorSheetState extends State<AddCompetitorSheet> {
   Widget _buildUserTile(UserSearchResult user, bool isDark) {
     final theme = Theme.of(context);
     final provider = context.watch<BattleChallengeProvider>();
-    final isCompeting =
-        provider.isCompetingWith(user.id, targetProfileId: user.profileId);
+    final isCompeting = provider.isCompetingWith(
+      user.id,
+      targetProfileId: user.profileId,
+    );
     final isAdding = provider.isAddingCompetitor;
 
     final primaryName = user.displayName.isNotEmpty
@@ -272,7 +274,8 @@ class _AddCompetitorSheetState extends State<AddCompetitorSheet> {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    if (user.id == Supabase.instance.client.auth.currentUser?.id) ...[
+                    if (user.id ==
+                        Supabase.instance.client.auth.currentUser?.id) ...[
                       const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(

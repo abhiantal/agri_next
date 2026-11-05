@@ -909,70 +909,78 @@ class _CenterProgressDisplay extends StatelessWidget {
                 ),
               ],
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                // Percentage with gradient
-                ShaderMask(
-                  shaderCallback: (r) => LinearGradient(
-                    colors: [prodColor, prodColor.withValues(alpha: 0.7)],
-                  ).createShader(r),
-                  child: Text(
-                    '$pct%',
-                    style: const TextStyle(
-                      fontSize: 32,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
-                      height: 1.0,
-                      letterSpacing: -1.5,
-                    ),
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(8.0),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      // Percentage with gradient
+                      ShaderMask(
+                        shaderCallback: (r) => LinearGradient(
+                          colors: [prodColor, prodColor.withValues(alpha: 0.7)],
+                        ).createShader(r),
+                        child: Text(
+                          '$pct%',
+                          style: const TextStyle(
+                            fontSize: 32,
+                            fontWeight: FontWeight.w900,
+                            color: Colors.white,
+                            height: 1.0,
+                            letterSpacing: -1.5,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Productive',
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: sub,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 1,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      // Stats Row
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          _StatCol(
+                            label: 'Done',
+                            value: '$done',
+                            color: isDarkMode
+                                ? const Color(0xFF00FF88)
+                                : const Color(0xFF10B981),
+                          ),
+                          Container(
+                            width: 1,
+                            height: 16,
+                            color: sub.withValues(alpha: 0.2),
+                            margin: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          _StatCol(
+                            label: 'Active',
+                            value: '$active',
+                            color: isDarkMode
+                                ? const Color(0xFFFFD700)
+                                : const Color(0xFFF59E0B),
+                          ),
+                          Container(
+                            width: 1,
+                            height: 16,
+                            color: sub.withValues(alpha: 0.2),
+                            margin: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          _StatCol(label: 'Total', value: '$total', color: fg),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  'Productive',
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: sub,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 1,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                // Stats Row
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    _StatCol(
-                      label: 'Done',
-                      value: '$done',
-                      color: isDarkMode
-                          ? const Color(0xFF00FF88)
-                          : const Color(0xFF10B981),
-                    ),
-                    Container(
-                      width: 1,
-                      height: 16,
-                      color: sub.withValues(alpha: 0.2),
-                      margin: const EdgeInsets.symmetric(horizontal: 8),
-                    ),
-                    _StatCol(
-                      label: 'Active',
-                      value: '$active',
-                      color: isDarkMode
-                          ? const Color(0xFFFFD700)
-                          : const Color(0xFFF59E0B),
-                    ),
-                    Container(
-                      width: 1,
-                      height: 16,
-                      color: sub.withValues(alpha: 0.2),
-                      margin: const EdgeInsets.symmetric(horizontal: 8),
-                    ),
-                    _StatCol(label: 'Total', value: '$total', color: fg),
-                  ],
-                ),
-              ],
+              ),
             ),
           ),
         );

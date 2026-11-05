@@ -111,8 +111,8 @@ class _PermissionSelectorBottomSheetState
                           isSelected: _permissions.isMinimal,
                           onTap: () {
                             setState(
-                              () =>
-                                  _permissions = MentorshipPermissions.minimal(),
+                              () => _permissions =
+                                  MentorshipPermissions.minimal(),
                             );
                             HapticFeedback.selectionClick();
                           },
@@ -152,8 +152,9 @@ class _PermissionSelectorBottomSheetState
                             title: 'Points & Total Score',
                             value: _permissions.showPoints,
                             onChanged: (v) => setState(
-                              () => _permissions =
-                                  _permissions.copyWith(showPoints: v),
+                              () => _permissions = _permissions.copyWith(
+                                showPoints: v,
+                              ),
                             ),
                           ),
                           _PermissionToggle(
@@ -161,8 +162,9 @@ class _PermissionSelectorBottomSheetState
                             title: 'Current Streak',
                             value: _permissions.showStreak,
                             onChanged: (v) => setState(
-                              () => _permissions =
-                                  _permissions.copyWith(showStreak: v),
+                              () => _permissions = _permissions.copyWith(
+                                showStreak: v,
+                              ),
                             ),
                           ),
                           _PermissionToggle(
@@ -170,8 +172,9 @@ class _PermissionSelectorBottomSheetState
                             title: 'Leaderboard Rank',
                             value: _permissions.showRank,
                             onChanged: (v) => setState(
-                              () => _permissions =
-                                  _permissions.copyWith(showRank: v),
+                              () => _permissions = _permissions.copyWith(
+                                showRank: v,
+                              ),
                             ),
                           ),
 
@@ -184,8 +187,9 @@ class _PermissionSelectorBottomSheetState
                             title: 'Task Names',
                             value: _permissions.showTasks,
                             onChanged: (v) => setState(
-                              () => _permissions =
-                                  _permissions.copyWith(showTasks: v),
+                              () => _permissions = _permissions.copyWith(
+                                showTasks: v,
+                              ),
                             ),
                           ),
                           _PermissionToggle(
@@ -194,8 +198,9 @@ class _PermissionSelectorBottomSheetState
                             subtitle: 'Due dates, progress, etc.',
                             value: _permissions.showTaskDetails,
                             onChanged: (v) => setState(
-                              () => _permissions =
-                                  _permissions.copyWith(showTaskDetails: v),
+                              () => _permissions = _permissions.copyWith(
+                                showTaskDetails: v,
+                              ),
                             ),
                           ),
                           _PermissionToggle(
@@ -203,8 +208,9 @@ class _PermissionSelectorBottomSheetState
                             title: 'Goal Names',
                             value: _permissions.showGoals,
                             onChanged: (v) => setState(
-                              () => _permissions =
-                                  _permissions.copyWith(showGoals: v),
+                              () => _permissions = _permissions.copyWith(
+                                showGoals: v,
+                              ),
                             ),
                           ),
                           _PermissionToggle(
@@ -213,8 +219,9 @@ class _PermissionSelectorBottomSheetState
                             subtitle: 'Progress, deadlines, etc.',
                             value: _permissions.showGoalDetails,
                             onChanged: (v) => setState(
-                              () => _permissions =
-                                  _permissions.copyWith(showGoalDetails: v),
+                              () => _permissions = _permissions.copyWith(
+                                showGoalDetails: v,
+                              ),
                             ),
                           ),
 
@@ -227,8 +234,9 @@ class _PermissionSelectorBottomSheetState
                             title: 'Mood Data',
                             value: _permissions.showMood,
                             onChanged: (v) => setState(
-                              () =>
-                                  _permissions = _permissions.copyWith(showMood: v),
+                              () => _permissions = _permissions.copyWith(
+                                showMood: v,
+                              ),
                             ),
                           ),
                           _PermissionToggle(
@@ -236,8 +244,9 @@ class _PermissionSelectorBottomSheetState
                             title: 'Diary Entries',
                             value: _permissions.showDiary,
                             onChanged: (v) => setState(
-                              () =>
-                                  _permissions = _permissions.copyWith(showDiary: v),
+                              () => _permissions = _permissions.copyWith(
+                                showDiary: v,
+                              ),
                             ),
                           ),
                           _PermissionToggle(
@@ -245,8 +254,9 @@ class _PermissionSelectorBottomSheetState
                             title: 'Rewards Earned',
                             value: _permissions.showRewards,
                             onChanged: (v) => setState(
-                              () => _permissions =
-                                  _permissions.copyWith(showRewards: v),
+                              () => _permissions = _permissions.copyWith(
+                                showRewards: v,
+                              ),
                             ),
                           ),
                           _PermissionToggle(
@@ -254,8 +264,9 @@ class _PermissionSelectorBottomSheetState
                             title: 'Overall Progress',
                             value: _permissions.showProgress,
                             onChanged: (v) => setState(
-                              () => _permissions =
-                                  _permissions.copyWith(showProgress: v),
+                              () => _permissions = _permissions.copyWith(
+                                showProgress: v,
+                              ),
                             ),
                           ),
                         ],

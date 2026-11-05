@@ -885,7 +885,8 @@ class _OutgoingRequestsScreenState extends State<OutgoingRequestsScreen>
 
   Future<void> _navigateToViewMentee(MentorshipConnection request) async {
     final isOnline = await MentoringUtils.ensureOnline(
-      message: 'You are offline. An internet connection is required to view mentee dashboard.',
+      message:
+          'You are offline. An internet connection is required to view mentee dashboard.',
     );
     if (!isOnline) return;
 
@@ -1191,4 +1192,3 @@ class _InfoRow extends StatelessWidget {
     );
   }
 }
-

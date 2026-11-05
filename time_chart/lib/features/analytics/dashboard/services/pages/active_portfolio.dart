@@ -509,27 +509,32 @@ class ActivePortfolioService {
 
     final String balanceNote;
     if (total == 0) {
-      balanceNote = 'No active items currently tracked. Allocate new commitments to generate forward momentum.';
+      balanceNote =
+          'No active items currently tracked. Allocate new commitments to generate forward momentum.';
     } else if (longTerm == 0) {
-      balanceNote = 'Portfolio is 100% tactical (${data.activeDayTasksCount} daily, ${data.activeWeekTasksCount} weekly). Introduce a strategic goal to build long-term leverage.';
+      balanceNote =
+          'Portfolio is 100% tactical (${data.activeDayTasksCount} daily, ${data.activeWeekTasksCount} weekly). Introduce a strategic goal to build long-term leverage.';
     } else {
-      balanceNote = 'Well-balanced: $shortTerm tactical items (${data.activeDayTasksCount} daily, ${data.activeWeekTasksCount} weekly) aligned with $longTerm strategic commitments (${data.activeGoalsCount} goals, ${data.activeBucketsCount} buckets).';
+      balanceNote =
+          'Well-balanced: $shortTerm tactical items (${data.activeDayTasksCount} daily, ${data.activeWeekTasksCount} weekly) aligned with $longTerm strategic commitments (${data.activeGoalsCount} goals, ${data.activeBucketsCount} buckets).';
     }
 
     final String velocityNote;
     if (total == 0) {
       velocityNote = 'Pipeline is clear and ready for task allocation.';
     } else if (completedEstimate > 0) {
-      velocityNote = '$completedEstimate item(s) near completion (≥80%), $startedEstimate in active progress, $notStarted pending. Finalizing near-complete items will quickly free mental bandwidth.';
+      velocityNote =
+          '$completedEstimate item(s) near completion (≥80%), $startedEstimate in active progress, $notStarted pending. Finalizing near-complete items will quickly free mental bandwidth.';
     } else {
-      velocityNote = '$startedEstimate item(s) underway, $notStarted pending initiation. Focus on advancing primary items past the 50% threshold.';
+      velocityNote =
+          '$startedEstimate item(s) underway, $notStarted pending initiation. Focus on advancing primary items past the 50% threshold.';
     }
 
     final String cognitiveNote = total > 10
         ? 'High concurrent load ($total items). Risk of context-switching friction—batch related work together.'
         : (total >= 5
-            ? 'Moderate workload ($total items). Maintain structured focus blocks to preserve execution depth.'
-            : 'Focused active workload ($total items). Clear bandwidth for deep execution.');
+              ? 'Moderate workload ($total items). Maintain structured focus blocks to preserve execution depth.'
+              : 'Focused active workload ($total items). Clear bandwidth for deep execution.');
 
     return pw.Container(
       padding: const pw.EdgeInsets.all(12),
@@ -553,7 +558,10 @@ class ActivePortfolioService {
                 ),
               ),
               pw.Container(
-                padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                padding: const pw.EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 2,
+                ),
                 decoration: pw.BoxDecoration(
                   color: _C.goldPale,
                   borderRadius: pw.BorderRadius.circular(4),
@@ -571,11 +579,7 @@ class ActivePortfolioService {
             ],
           ),
           pw.SizedBox(height: 8),
-          _explainRow(
-            fonts,
-            '📦 Pipeline Velocity:',
-            velocityNote,
-          ),
+          _explainRow(fonts, '📦 Pipeline Velocity:', velocityNote),
           _explainRow(
             fonts,
             '🚦 Overdue Status:',
@@ -584,16 +588,8 @@ class ActivePortfolioService {
                 : 'Zero overdue items. Execution latency is optimal with high delivery punctuality.',
             textColor: overdueCount > 0 ? _C.danger : _C.emerald,
           ),
-          _explainRow(
-            fonts,
-            '⚖ Strategic Balance:',
-            balanceNote,
-          ),
-          _explainRow(
-            fonts,
-            '🧠 Bandwidth & Focus:',
-            cognitiveNote,
-          ),
+          _explainRow(fonts, '⚖ Strategic Balance:', balanceNote),
+          _explainRow(fonts, '🧠 Bandwidth & Focus:', cognitiveNote),
           pw.SizedBox(height: 6),
           pw.Container(
             padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),

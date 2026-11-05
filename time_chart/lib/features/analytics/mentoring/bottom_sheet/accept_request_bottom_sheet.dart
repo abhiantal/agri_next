@@ -145,7 +145,8 @@ class _AcceptRequestBottomSheetState extends State<AcceptRequestBottomSheet>
                   slivers: [
                     StandardBottomSheetHeader.sliver(
                       title: 'Accept Mentorship Request',
-                      subtitle: 'Configure screen access and duration permissions',
+                      subtitle:
+                          'Configure screen access and duration permissions',
                       icon: Icons.how_to_reg_rounded,
                       showDivider: true,
                     ),
@@ -485,39 +486,38 @@ class _AcceptRequestBottomSheetState extends State<AcceptRequestBottomSheet>
               height: 16,
               color: colorScheme.outline.withValues(alpha: 0.2),
             ),
-            ...allScreens.map(
-              (screen) {
-                final isLocked = !screen.isOverview &&
-                    !EntitlementGuard.getEntitlements(
-                      context,
-                    ).hasMentorshipDetailScreens;
-                return _buildCheckboxTile(
-                  theme,
-                  colorScheme,
-                  title: screen.label,
-                  subtitle: screen.description,
-                  icon: screen.icon,
-                  isLocked: isLocked,
-                  isChecked: _selectedScreens.contains(screen),
-                  onChanged: (value) {
-                    if (isLocked) {
-                      EntitlementGuard.canAccessMentorshipDetailScreen(
-                        context: context,
-                        screen: screen,
-                      );
-                      return;
+            ...allScreens.map((screen) {
+              final isLocked =
+                  !screen.isOverview &&
+                  !EntitlementGuard.getEntitlements(
+                    context,
+                  ).hasMentorshipDetailScreens;
+              return _buildCheckboxTile(
+                theme,
+                colorScheme,
+                title: screen.label,
+                subtitle: screen.description,
+                icon: screen.icon,
+                isLocked: isLocked,
+                isChecked: _selectedScreens.contains(screen),
+                onChanged: (value) {
+                  if (isLocked) {
+                    EntitlementGuard.canAccessMentorshipDetailScreen(
+                      context: context,
+                      screen: screen,
+                    );
+                    return;
+                  }
+                  setState(() {
+                    if (value == true) {
+                      _selectedScreens.add(screen);
+                    } else {
+                      _selectedScreens.remove(screen);
                     }
-                    setState(() {
-                      if (value == true) {
-                        _selectedScreens.add(screen);
-                      } else {
-                        _selectedScreens.remove(screen);
-                      }
-                    });
-                  },
-                );
-              },
-            ),
+                  });
+                },
+              );
+            }),
           ],
         ],
       ),
@@ -645,19 +645,13 @@ class _AcceptRequestBottomSheetState extends State<AcceptRequestBottomSheet>
                             vertical: 1,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.amber.withAlpha(
-                              (255 * 0.2).toInt(),
-                            ),
+                            color: Colors.amber.withAlpha((255 * 0.2).toInt()),
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: const Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(
-                                Icons.lock,
-                                size: 10,
-                                color: Colors.amber,
-                              ),
+                              Icon(Icons.lock, size: 10, color: Colors.amber),
                               SizedBox(width: 2),
                               Text(
                                 'PRO',
@@ -840,10 +834,12 @@ class _AcceptRequestBottomSheetState extends State<AcceptRequestBottomSheet>
     }
 
     final ent = EntitlementGuard.getEntitlements(context);
-    List<AccessibleScreen>? customScreens =
-        _showCustomize ? _selectedScreens : null;
-    MentorshipPermissions? customPermissions =
-        _showCustomize ? _permissions : null;
+    List<AccessibleScreen>? customScreens = _showCustomize
+        ? _selectedScreens
+        : null;
+    MentorshipPermissions? customPermissions = _showCustomize
+        ? _permissions
+        : null;
 
     if (!ent.hasMentorshipDetailScreens) {
       if (customScreens != null) {

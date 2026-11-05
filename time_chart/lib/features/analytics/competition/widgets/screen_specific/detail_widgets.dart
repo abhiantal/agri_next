@@ -665,7 +665,9 @@ class _LiveScoreProgressState extends State<LiveScoreProgress>
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
-                                  color: isDark ? Colors.white54 : Colors.black45,
+                                  color: isDark
+                                      ? Colors.white54
+                                      : Colors.black45,
                                 ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -686,7 +688,9 @@ class _LiveScoreProgressState extends State<LiveScoreProgress>
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
-                                  color: isDark ? Colors.white54 : Colors.black45,
+                                  color: isDark
+                                      ? Colors.white54
+                                      : Colors.black45,
                                 ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -1204,7 +1208,9 @@ class _MetricComparisonCardState extends State<MetricComparisonCard>
       progress: userShare,
       progressBarName: '',
       progressColor: metric.userColor,
-      backgroundColor: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.05),
+      backgroundColor: isDark
+          ? Colors.white10
+          : Colors.black.withValues(alpha: 0.05),
       baseHeight: 20,
       progressLabelDisplay: ProgressLabelDisplay.none,
       borderRadius: 10,

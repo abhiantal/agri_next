@@ -57,91 +57,100 @@ class _CompetitionsListScreenState extends State<CompetitionsListScreen> {
   void _startWatchingCompetitors() {
     setState(() => _isLoading = true);
     final repo = BattleChallengeRepository();
-    _battlesSub = repo.watchBattlesForUser(widget.userId).listen((battles) {
-      final List<CompetitorListItem> loadedItems = [];
-      final Set<String> seenIds = {};
+    _battlesSub = repo
+        .watchBattlesForUser(widget.userId)
+        .listen(
+          (battles) {
+            final List<CompetitorListItem> loadedItems = [];
+            final Set<String> seenIds = {};
 
-      for (final b in battles) {
-        if (!b.isActive) continue;
+            for (final b in battles) {
+              if (!b.isActive) continue;
 
-        // 1. If widget.userId is not the creator, creator is a competitor
-        if (b.userId != widget.userId && b.userStats != null) {
-          if (!seenIds.contains(b.userId)) {
-            seenIds.add(b.userId);
-            final name = b.userStats!.displayName.isNotEmpty
-                ? b.userStats!.displayName
-                : 'Competitor';
-            loadedItems.add(
-              CompetitorListItem(
-                userId: b.userId,
-                displayName: name,
-                profileUrl: b.userStats!.profileUrl,
-                averageProgress: b.userStats!.progressAverage,
-              ),
-            );
-            _loadAvatar(b.userId, b.userStats!.profileUrl);
-          }
-        }
+              // 1. If widget.userId is not the creator, creator is a competitor
+              if (b.userId != widget.userId && b.userStats != null) {
+                if (!seenIds.contains(b.userId)) {
+                  seenIds.add(b.userId);
+                  final name = b.userStats!.displayName.isNotEmpty
+                      ? b.userStats!.displayName
+                      : 'Competitor';
+                  loadedItems.add(
+                    CompetitorListItem(
+                      userId: b.userId,
+                      displayName: name,
+                      profileUrl: b.userStats!.profileUrl,
+                      averageProgress: b.userStats!.progressAverage,
+                    ),
+                  );
+                  _loadAvatar(b.userId, b.userStats!.profileUrl);
+                }
+              }
 
-        // 2. Members (slots 1 to 5)
-        final memberStats = [
-          (b.member1Id, b.member1Stats),
-          (b.member2Id, b.member2Stats),
-          (b.member3Id, b.member3Stats),
-          (b.member4Id, b.member4Stats),
-          (b.member5Id, b.member5Stats),
-        ];
+              // 2. Members (slots 1 to 5)
+              final memberStats = [
+                (b.member1Id, b.member1Stats),
+                (b.member2Id, b.member2Stats),
+                (b.member3Id, b.member3Stats),
+                (b.member4Id, b.member4Stats),
+                (b.member5Id, b.member5Stats),
+              ];
 
-        for (final entry in memberStats) {
-          final mId = entry.$1;
-          final mStat = entry.$2;
-          if (mId != null && mId != widget.userId && !seenIds.contains(mId)) {
-            seenIds.add(mId);
-            final name = mStat?.displayName.isNotEmpty == true
-                ? mStat!.displayName
-                : 'Competitor';
-            final prog = mStat?.progressAverage ?? 0;
-            final pUrl = mStat?.profileUrl;
-            loadedItems.add(
-              CompetitorListItem(
-                userId: mId,
-                displayName: name,
-                profileUrl: pUrl,
-                averageProgress: prog,
-              ),
-            );
-            _loadAvatar(mId, pUrl);
-          }
-        }
+              for (final entry in memberStats) {
+                final mId = entry.$1;
+                final mStat = entry.$2;
+                if (mId != null &&
+                    mId != widget.userId &&
+                    !seenIds.contains(mId)) {
+                  seenIds.add(mId);
+                  final name = mStat?.displayName.isNotEmpty == true
+                      ? mStat!.displayName
+                      : 'Competitor';
+                  final prog = mStat?.progressAverage ?? 0;
+                  final pUrl = mStat?.profileUrl;
+                  loadedItems.add(
+                    CompetitorListItem(
+                      userId: mId,
+                      displayName: name,
+                      profileUrl: pUrl,
+                      averageProgress: prog,
+                    ),
+                  );
+                  _loadAvatar(mId, pUrl);
+                }
+              }
 
-        // 3. Fallback check across all parsed members
-        for (final m in b.members) {
-          if (m.id.isNotEmpty && m.id != widget.userId && !seenIds.contains(m.id)) {
-            seenIds.add(m.id);
-            loadedItems.add(
-              CompetitorListItem(
-                userId: m.id,
-                displayName: m.name.isNotEmpty ? m.name : 'Competitor',
-                profileUrl: m.profileUrl,
-                averageProgress: 0,
-              ),
-            );
-            _loadAvatar(m.id, m.profileUrl);
-          }
-        }
-      }
+              // 3. Fallback check across all parsed members
+              for (final m in b.members) {
+                if (m.id.isNotEmpty &&
+                    m.id != widget.userId &&
+                    !seenIds.contains(m.id)) {
+                  seenIds.add(m.id);
+                  loadedItems.add(
+                    CompetitorListItem(
+                      userId: m.id,
+                      displayName: m.name.isNotEmpty ? m.name : 'Competitor',
+                      profileUrl: m.profileUrl,
+                      averageProgress: 0,
+                    ),
+                  );
+                  _loadAvatar(m.id, m.profileUrl);
+                }
+              }
+            }
 
-      if (mounted) {
-        setState(() {
-          _competitors = loadedItems;
-          _isLoading = false;
-        });
-      }
-    }, onError: (e) {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
-    });
+            if (mounted) {
+              setState(() {
+                _competitors = loadedItems;
+                _isLoading = false;
+              });
+            }
+          },
+          onError: (e) {
+            if (mounted) {
+              setState(() => _isLoading = false);
+            }
+          },
+        );
   }
 
   Future<void> _loadAvatar(String userId, String? url) async {

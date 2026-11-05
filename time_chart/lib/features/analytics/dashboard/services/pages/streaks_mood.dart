@@ -1006,7 +1006,10 @@ class StreaksMoodService {
                 ),
               ),
               pw.Container(
-                padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                padding: const pw.EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 2,
+                ),
                 decoration: pw.BoxDecoration(
                   color: _C.goldLight,
                   borderRadius: pw.BorderRadius.circular(4),
@@ -1035,14 +1038,18 @@ class StreaksMoodService {
             fonts,
             '⚡ Burnout Assessment:',
             'Risk level: $riskLabel. ${risk >= 70 ? 'High exhaustion markers. Prioritize physical recovery immediately.' : (risk >= 40 ? 'Moderate tension detected. Modulate cognitive demands.' : 'Optimal wellbeing zone. High mental resilience.')}',
-            textColor: risk >= 70 ? _C.danger : (risk >= 40 ? _C.coral : _C.emerald),
+            textColor: risk >= 70
+                ? _C.danger
+                : (risk >= 40 ? _C.coral : _C.emerald),
           ),
           pw.SizedBox(height: 6),
           pw.Container(
             padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 7),
             decoration: pw.BoxDecoration(
               color: const PdfColor.fromInt(0xFFFDFBF7),
-              border: pw.Border(left: pw.BorderSide(color: _C.gold, width: 3.5)),
+              border: pw.Border(
+                left: pw.BorderSide(color: _C.gold, width: 3.5),
+              ),
             ),
             child: pw.Row(
               crossAxisAlignment: pw.CrossAxisAlignment.start,

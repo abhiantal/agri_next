@@ -91,11 +91,14 @@ class _MentoringHubScreenState extends State<MentoringHubScreen>
     }
 
     final hasPin = await SecurityService().hasPinForModule('mentoring');
-    final isDirectEnabled = await SecurityService().isModuleLockEnabled('mentoring');
+    final isDirectEnabled = await SecurityService().isModuleLockEnabled(
+      'mentoring',
+    );
     if (!mounted) return;
 
     final security = context.read<SettingsProvider>().security;
-    final bool requireLock = hasPin && (security.requireAuthFor.mentoring || isDirectEnabled);
+    final bool requireLock =
+        hasPin && (security.requireAuthFor.mentoring || isDirectEnabled);
 
     if (mounted) {
       setState(() {
@@ -124,9 +127,7 @@ class _MentoringHubScreenState extends State<MentoringHubScreen>
     final isDarkMode = theme.brightness == Brightness.dark;
 
     if (_isCheckingLock) {
-      return const Scaffold(
-        body: Center(child: FuturisticLoadingIndicator()),
-      );
+      return const Scaffold(body: Center(child: FuturisticLoadingIndicator()));
     }
 
     if (_isLocked) {

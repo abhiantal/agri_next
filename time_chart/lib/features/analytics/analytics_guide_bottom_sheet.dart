@@ -33,7 +33,8 @@ class AnalyticsGuideBottomSheet extends StatelessWidget {
             children: [
               StandardBottomSheetHeader(
                 title: 'Analytics & Growth Modules',
-                subtitle: 'Overview of performance tracking and visual insight tools',
+                subtitle:
+                    'Overview of performance tracking and visual insight tools',
                 icon: Icons.auto_awesome_rounded,
                 showDragHandle: true,
               ),

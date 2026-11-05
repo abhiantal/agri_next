@@ -99,7 +99,8 @@ class _ViewMenteeScreenState extends State<ViewMenteeScreen> {
     UserDashboardProvider provider,
   ) async {
     final isOnline = await MentoringUtils.ensureOnline(
-      message: 'You are offline. An internet connection is required to open the ${screen.label} dashboard.',
+      message:
+          'You are offline. An internet connection is required to open the ${screen.label} dashboard.',
     );
     if (!isOnline) return;
     if (!mounted) return;
@@ -297,7 +298,8 @@ class _ViewMenteeScreenState extends State<ViewMenteeScreen> {
           final profile = mentorshipProvider.getUserProfile(
             _connection.ownerId,
           );
-          final menteeName = (profile?.displayName.isNotEmpty == true
+          final menteeName =
+              (profile?.displayName.isNotEmpty == true
                   ? profile!.displayName
                   : _connection.relationshipLabel) ??
               'Mentee';
@@ -581,13 +583,18 @@ class _ViewMenteeScreenState extends State<ViewMenteeScreen> {
                 crossAxisCount: 2,
                 crossAxisSpacing: 12,
                 mainAxisSpacing: 12,
-                childAspectRatio: context.responsive(standard: 1.05, compact: 0.98, tablet: 1.2),
+                childAspectRatio: context.responsive(
+                  standard: 1.05,
+                  compact: 0.98,
+                  tablet: 1.2,
+                ),
               ),
               itemCount: _navScreens.length,
               itemBuilder: (context, index) {
                 final screen = _navScreens[index];
                 final ent = EntitlementGuard.getEntitlements(context);
-                final isLocked = !screen.isOverview && !ent.hasMentorshipDetailScreens;
+                final isLocked =
+                    !screen.isOverview && !ent.hasMentorshipDetailScreens;
                 final bgColor = screen.color;
                 final subtitle = isLocked
                     ? 'Pro Achiever required'
@@ -600,7 +607,9 @@ class _ViewMenteeScreenState extends State<ViewMenteeScreen> {
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
                       color: isLocked
-                          ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.35)
+                          ? colorScheme.surfaceContainerHighest.withValues(
+                              alpha: 0.35,
+                            )
                           : bgColor.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
@@ -630,7 +639,9 @@ class _ViewMenteeScreenState extends State<ViewMenteeScreen> {
                                 style: TextStyle(
                                   fontSize: 22,
                                   color: isLocked
-                                      ? colorScheme.onSurface.withValues(alpha: 0.5)
+                                      ? colorScheme.onSurface.withValues(
+                                          alpha: 0.5,
+                                        )
                                       : null,
                                 ),
                               ),
@@ -642,10 +653,14 @@ class _ViewMenteeScreenState extends State<ViewMenteeScreen> {
                                   vertical: 3,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFCD7F32).withValues(alpha: 0.18),
+                                  color: const Color(
+                                    0xFFCD7F32,
+                                  ).withValues(alpha: 0.18),
                                   borderRadius: BorderRadius.circular(8),
                                   border: Border.all(
-                                    color: const Color(0xFFCD7F32).withValues(alpha: 0.6),
+                                    color: const Color(
+                                      0xFFCD7F32,
+                                    ).withValues(alpha: 0.6),
                                     width: 1,
                                   ),
                                 ),
@@ -746,19 +761,24 @@ class _ViewMenteeScreenState extends State<ViewMenteeScreen> {
       case AccessibleScreen.categoryStats:
         final count = dashboard.categoryStats.stats.length;
         final top = dashboard.categoryStats.topCategory;
-        return top.isNotEmpty ? '$count categories • Top: $top' : '$count categories';
+        return top.isNotEmpty
+            ? '$count categories • Top: $top'
+            : '$count categories';
       case AccessibleScreen.streaks:
         final streak = dashboard.streaks.currentStreak;
         final longest = dashboard.streaks.longestStreak;
         return '$streak day streak (Best: $longest)';
       case AccessibleScreen.mood:
-        final emoji = dashboard.mood.todayMood?.emoji ?? dashboard.mood.moodEmoji;
+        final emoji =
+            dashboard.mood.todayMood?.emoji ?? dashboard.mood.moodEmoji;
         final avg = dashboard.mood.averageMoodLast7Days;
         return 'Mood $emoji (Avg ${avg.toStringAsFixed(1)})';
       case AccessibleScreen.rewards:
         final count = dashboard.rewards.totalRewardsEarned;
         final tier = dashboard.rewards.bestTierAchieved;
-        return tier != 'none' ? '$count earned • $tier tier' : '$count rewards earned';
+        return tier != 'none'
+            ? '$count earned • $tier tier'
+            : '$count rewards earned';
       case AccessibleScreen.weeklyHistory:
         final done = dashboard.weeklyHistory.totalTasksCompleted;
         return '$done tasks completed';
@@ -989,7 +1009,8 @@ class _ViewMenteeScreenState extends State<ViewMenteeScreen> {
 
     final mentorshipProvider = context.read<MentorshipProvider>();
     final profile = mentorshipProvider.getUserProfile(_connection.ownerId);
-    final menteeName = (profile?.displayName.isNotEmpty == true
+    final menteeName =
+        (profile?.displayName.isNotEmpty == true
             ? profile!.displayName
             : null) ??
         _getMenteeName();
@@ -1018,4 +1039,3 @@ class _ViewMenteeScreenState extends State<ViewMenteeScreen> {
     MenteeConnectionInfoBottomSheet.show(context, connection: _connection);
   }
 }
-

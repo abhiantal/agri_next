@@ -46,8 +46,7 @@ class ScreenSelectorBottomSheet extends StatefulWidget {
 /// Backward compatibility alias
 typedef ScreenSelectorMenu = ScreenSelectorBottomSheet;
 
-class _ScreenSelectorBottomSheetState
-    extends State<ScreenSelectorBottomSheet> {
+class _ScreenSelectorBottomSheetState extends State<ScreenSelectorBottomSheet> {
   late List<AccessibleScreen> _selectedScreens;
 
   bool get _isAllSelected =>
@@ -87,7 +86,9 @@ class _ScreenSelectorBottomSheetState
                       width: 40,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: colorScheme.outline.withAlpha((255 * 0.3).toInt()),
+                        color: colorScheme.outline.withAlpha(
+                          (255 * 0.3).toInt(),
+                        ),
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -96,7 +97,10 @@ class _ScreenSelectorBottomSheetState
                   // Header (Grey elevated container)
                   Container(
                     color: colorScheme.surfaceContainer,
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 12,
+                    ),
                     child: Row(
                       children: [
                         Container(
@@ -169,7 +173,9 @@ class _ScreenSelectorBottomSheetState
                         final screen = screenOptions[index];
                         final isSelected = _selectedScreens.contains(screen);
                         final ent = EntitlementGuard.getEntitlements(context);
-                        final isLocked = !screen.isOverview && !ent.hasMentorshipDetailScreens;
+                        final isLocked =
+                            !screen.isOverview &&
+                            !ent.hasMentorshipDetailScreens;
 
                         return _ScreenOptionTile(
                           screen: screen,
@@ -319,34 +325,40 @@ class _ScreenSelectorBottomSheetState
                         ),
                       ),
                       const SizedBox(width: 6),
-                      Builder(builder: (context) {
-                        final ent = EntitlementGuard.getEntitlements(context);
-                        if (ent.hasMentorshipDetailScreens) {
-                          return const SizedBox.shrink();
-                        }
-                        return Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 1.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFCD7F32).withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(
-                              color: const Color(0xFFCD7F32).withValues(alpha: 0.5),
-                              width: 0.8,
+                      Builder(
+                        builder: (context) {
+                          final ent = EntitlementGuard.getEntitlements(context);
+                          if (ent.hasMentorshipDetailScreens) {
+                            return const SizedBox.shrink();
+                          }
+                          return Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1.5,
                             ),
-                          ),
-                          child: const Text(
-                            'PRO',
-                            style: TextStyle(
-                              fontSize: 8.5,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFFCD7F32),
+                            decoration: BoxDecoration(
+                              color: const Color(
+                                0xFFCD7F32,
+                              ).withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: const Color(
+                                  0xFFCD7F32,
+                                ).withValues(alpha: 0.5),
+                                width: 0.8,
+                              ),
                             ),
-                          ),
-                        );
-                      }),
+                            child: const Text(
+                              'PRO',
+                              style: TextStyle(
+                                fontSize: 8.5,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFFCD7F32),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
                     ],
                   ),
                   Text(
@@ -443,10 +455,14 @@ class _ScreenOptionTile extends StatelessWidget {
                               vertical: 1.5,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFCD7F32).withValues(alpha: 0.15),
+                              color: const Color(
+                                0xFFCD7F32,
+                              ).withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(6),
                               border: Border.all(
-                                color: const Color(0xFFCD7F32).withValues(alpha: 0.5),
+                                color: const Color(
+                                  0xFFCD7F32,
+                                ).withValues(alpha: 0.5),
                                 width: 0.8,
                               ),
                             ),

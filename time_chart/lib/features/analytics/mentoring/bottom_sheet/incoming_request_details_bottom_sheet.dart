@@ -83,8 +83,9 @@ class IncomingRequestDetailsBottomSheet extends StatelessWidget {
                       title: requesterName,
                       leading: CircleAvatar(
                         radius: 20,
-                        backgroundColor:
-                            MentoringHelpers.getAvatarColor(requesterName),
+                        backgroundColor: MentoringHelpers.getAvatarColor(
+                          requesterName,
+                        ),
                         backgroundImage: requesterAvatar != null
                             ? NetworkImage(requesterAvatar!)
                             : null,
@@ -136,7 +137,8 @@ class IncomingRequestDetailsBottomSheet extends StatelessWidget {
                               value: request.duration.label,
                               subtitle: request.duration.description,
                             ),
-                            if (request.requestMessage?.isNotEmpty ?? false) ...[
+                            if (request.requestMessage?.isNotEmpty ??
+                                false) ...[
                               const SizedBox(height: 16),
                               _DetailRow(
                                 icon: Icons.chat_bubble_outline,
@@ -265,8 +267,6 @@ class IncomingRequestDetailsBottomSheet extends StatelessWidget {
     );
   }
 }
-
-
 
 class _DetailRow extends StatelessWidget {
   final IconData icon;

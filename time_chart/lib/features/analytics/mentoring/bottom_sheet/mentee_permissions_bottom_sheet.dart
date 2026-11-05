@@ -6,10 +6,7 @@ import 'package:time_chart/widgets/standard_bottom_sheet_header.dart';
 class MenteePermissionsBottomSheet extends StatelessWidget {
   final MentorshipConnection connection;
 
-  const MenteePermissionsBottomSheet({
-    super.key,
-    required this.connection,
-  });
+  const MenteePermissionsBottomSheet({super.key, required this.connection});
 
   static Future<void> show(
     BuildContext context, {
@@ -19,7 +16,8 @@ class MenteePermissionsBottomSheet extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => MenteePermissionsBottomSheet(connection: connection),
+      builder: (context) =>
+          MenteePermissionsBottomSheet(connection: connection),
     );
   }
 
@@ -55,8 +53,11 @@ class MenteePermissionsBottomSheet extends StatelessWidget {
                           color: colorScheme.primaryContainer,
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Icon(Icons.visibility,
-                            color: colorScheme.primary, size: 20),
+                        child: Icon(
+                          Icons.visibility,
+                          color: colorScheme.primary,
+                          size: 20,
+                        ),
                       ),
                       onClose: () => Navigator.of(context).pop(),
                     ),

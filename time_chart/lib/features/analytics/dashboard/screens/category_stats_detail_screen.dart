@@ -1155,7 +1155,11 @@ class _CategoryGridCards extends StatelessWidget {
         crossAxisCount: 2,
         crossAxisSpacing: 12,
         mainAxisSpacing: 12,
-        childAspectRatio: context.responsive(standard: 0.88, compact: 0.82, tablet: 1.0),
+        childAspectRatio: context.responsive(
+          standard: 0.88,
+          compact: 0.82,
+          tablet: 1.0,
+        ),
       ),
       itemCount: sorted.length,
       itemBuilder: (context, i) {

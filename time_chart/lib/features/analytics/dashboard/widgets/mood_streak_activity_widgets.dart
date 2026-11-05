@@ -356,7 +356,11 @@ class StreakMilestonesGrid extends StatelessWidget {
         crossAxisCount: 3,
         crossAxisSpacing: 12,
         mainAxisSpacing: 12,
-        childAspectRatio: context.responsive(standard: 0.9, compact: 0.85, tablet: 1.05),
+        childAspectRatio: context.responsive(
+          standard: 0.9,
+          compact: 0.85,
+          tablet: 1.05,
+        ),
       ),
       itemCount: milestones.length,
       itemBuilder: (context, index) {
@@ -541,7 +545,11 @@ class ActivityStatisticsCard extends StatelessWidget {
           physics: const NeverScrollableScrollPhysics(),
           crossAxisSpacing: 8,
           mainAxisSpacing: 8,
-          childAspectRatio: context.responsive(standard: 1.6, compact: 1.45, tablet: 1.9),
+          childAspectRatio: context.responsive(
+            standard: 1.6,
+            compact: 1.45,
+            tablet: 1.9,
+          ),
           children: boxes,
         ),
       ],

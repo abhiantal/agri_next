@@ -1058,7 +1058,11 @@ class _StreakStatsGrid extends StatelessWidget {
         crossAxisCount: 2,
         crossAxisSpacing: 10,
         mainAxisSpacing: 10,
-        childAspectRatio: context.responsive(standard: 1.7, compact: 1.5, tablet: 2.0),
+        childAspectRatio: context.responsive(
+          standard: 1.7,
+          compact: 1.5,
+          tablet: 2.0,
+        ),
       ),
       itemCount: tiles.length,
       itemBuilder: (context, i) {

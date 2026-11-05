@@ -482,10 +482,10 @@ enum AccessibleScreen {
 
   /// List of screens available on the Free Starter plan
   static List<AccessibleScreen> get overviewScreens => [
-        AccessibleScreen.dashboard,
-        AccessibleScreen.today,
-        AccessibleScreen.streaks,
-      ];
+    AccessibleScreen.dashboard,
+    AccessibleScreen.today,
+    AccessibleScreen.streaks,
+  ];
 
   String get value {
     switch (this) {
