@@ -301,7 +301,10 @@ class _FollowingScreenState extends State<FollowingScreen>
         ),
         clipBehavior: Clip.antiAlias,
         child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 8,
+          ),
           leading: GestureDetector(
             onTap: () => _navigateToProfile(user.userId),
             child: Container(
@@ -317,10 +320,10 @@ class _FollowingScreenState extends State<FollowingScreen>
                 backgroundColor: theme.colorScheme.primaryContainer,
                 backgroundImage: _avatarCache[user.userId] != null
                     ? (_avatarCache[user.userId]!.startsWith('http') ||
-                                _avatarCache[user.userId]!.startsWith('https')
-                            ? NetworkImage(_avatarCache[user.userId]!)
-                            : FileImage(File(_avatarCache[user.userId]!)))
-                        as ImageProvider
+                                  _avatarCache[user.userId]!.startsWith('https')
+                              ? NetworkImage(_avatarCache[user.userId]!)
+                              : FileImage(File(_avatarCache[user.userId]!)))
+                          as ImageProvider
                     : null,
                 child: _avatarCache[user.userId] == null
                     ? Text(
@@ -421,7 +424,9 @@ class _FollowingScreenState extends State<FollowingScreen>
                       value: user.isMuted ? 'unmute' : 'mute',
                       child: Row(
                         children: [
-                          Icon(user.isMuted ? Icons.volume_up : Icons.volume_off),
+                          Icon(
+                            user.isMuted ? Icons.volume_up : Icons.volume_off,
+                          ),
                           const SizedBox(width: 8),
                           Text(user.isMuted ? 'Unmute' : 'Mute'),
                         ],
@@ -635,7 +640,10 @@ class _FollowingScreenState extends State<FollowingScreen>
         ),
         clipBehavior: Clip.antiAlias,
         child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 8,
+          ),
           leading: GestureDetector(
             onTap: () => _navigateToProfile(suggestion.userId),
             child: CircleAvatar(
@@ -687,8 +695,8 @@ class _FollowingScreenState extends State<FollowingScreen>
                       suggestion.hasMutualConnections
                           ? Icons.people
                           : (suggestion.reason == 'top_achiever'
-                              ? Icons.emoji_events_outlined
-                              : Icons.trending_up),
+                                ? Icons.emoji_events_outlined
+                                : Icons.trending_up),
                       size: 12,
                       color: theme.colorScheme.primary,
                     ),

@@ -35,7 +35,8 @@ class QuoteComposerBottomSheet extends StatefulWidget {
   }
 
   @override
-  State<QuoteComposerBottomSheet> createState() => _QuoteComposerBottomSheetState();
+  State<QuoteComposerBottomSheet> createState() =>
+      _QuoteComposerBottomSheetState();
 }
 
 class _QuoteComposerBottomSheetState extends State<QuoteComposerBottomSheet> {
@@ -76,10 +77,7 @@ class _QuoteComposerBottomSheetState extends State<QuoteComposerBottomSheet> {
       }
     } catch (e) {
       if (mounted) {
-        AppSnackbar.error(
-          'Failed to Quote Repost',
-          description: e.toString(),
-        );
+        AppSnackbar.error('Failed to Quote Repost', description: e.toString());
       }
     } finally {
       if (mounted) setState(() => _isPosting = false);
@@ -91,8 +89,11 @@ class _QuoteComposerBottomSheetState extends State<QuoteComposerBottomSheet> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final post = widget.feedPost.post;
-    final authorName = widget.feedPost.displayName ?? widget.feedPost.username ?? 'Creator';
-    final handle = widget.feedPost.username != null ? '@${widget.feedPost.username}' : '';
+    final authorName =
+        widget.feedPost.displayName ?? widget.feedPost.username ?? 'Creator';
+    final handle = widget.feedPost.username != null
+        ? '@${widget.feedPost.username}'
+        : '';
 
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
@@ -146,7 +147,10 @@ class _QuoteComposerBottomSheetState extends State<QuoteComposerBottomSheet> {
                       ),
                       const SizedBox(width: 4),
                       IconButton(
-                        icon: Icon(Icons.close, color: colorScheme.onSurfaceVariant),
+                        icon: Icon(
+                          Icons.close,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
                         visualDensity: VisualDensity.compact,
                         onPressed: () => Navigator.pop(context),
                       ),
@@ -166,9 +170,12 @@ class _QuoteComposerBottomSheetState extends State<QuoteComposerBottomSheet> {
                         maxLength: 280,
                         style: theme.textTheme.bodyLarge,
                         decoration: InputDecoration(
-                          hintText: 'Add your thoughts, insights, or reaction...',
+                          hintText:
+                              'Add your thoughts, insights, or reaction...',
                           hintStyle: theme.textTheme.bodyMedium?.copyWith(
-                            color: colorScheme.onSurfaceVariant.withAlpha((255 * 0.6).toInt()),
+                            color: colorScheme.onSurfaceVariant.withAlpha(
+                              (255 * 0.6).toInt(),
+                            ),
                           ),
                           border: InputBorder.none,
                           contentPadding: const EdgeInsets.symmetric(
@@ -183,10 +190,14 @@ class _QuoteComposerBottomSheetState extends State<QuoteComposerBottomSheet> {
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: colorScheme.surfaceContainerHighest.withAlpha((255 * 0.5).toInt()),
+                          color: colorScheme.surfaceContainerHighest.withAlpha(
+                            (255 * 0.5).toInt(),
+                          ),
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
-                            color: colorScheme.outlineVariant.withAlpha((255 * 0.6).toInt()),
+                            color: colorScheme.outlineVariant.withAlpha(
+                              (255 * 0.6).toInt(),
+                            ),
                           ),
                         ),
                         child: Column(
@@ -225,9 +236,10 @@ class _QuoteComposerBottomSheetState extends State<QuoteComposerBottomSheet> {
                                   Flexible(
                                     child: Text(
                                       handle,
-                                      style: theme.textTheme.bodySmall?.copyWith(
-                                        color: colorScheme.onSurfaceVariant,
-                                      ),
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: colorScheme.onSurfaceVariant,
+                                          ),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
@@ -241,7 +253,9 @@ class _QuoteComposerBottomSheetState extends State<QuoteComposerBottomSheet> {
                               Text(
                                 post.caption!,
                                 style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colorScheme.onSurface.withAlpha((255 * 0.8).toInt()),
+                                  color: colorScheme.onSurface.withAlpha(
+                                    (255 * 0.8).toInt(),
+                                  ),
                                 ),
                                 maxLines: 3,
                                 overflow: TextOverflow.ellipsis,

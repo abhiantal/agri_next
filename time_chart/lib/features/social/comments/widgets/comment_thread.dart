@@ -173,7 +173,8 @@ class _CommentRepliesState extends State<CommentReplies>
       } else {
         _expandController.reverse();
       }
-    } else if (widget.parentComment.isExpanded && _expandController.value < 1.0) {
+    } else if (widget.parentComment.isExpanded &&
+        _expandController.value < 1.0) {
       _expandController.value = 1.0;
     }
   }
@@ -213,8 +214,9 @@ class _CommentRepliesState extends State<CommentReplies>
     }).toList();
 
     final totalReplies = widget.parentComment.repliesCount;
-    final remainingReplies =
-        totalReplies > replies.length ? totalReplies - replies.length : 0;
+    final remainingReplies = totalReplies > replies.length
+        ? totalReplies - replies.length
+        : 0;
     final isLoading = commentProvider.isRepliesLoading(widget.parentComment.id);
 
     return Column(

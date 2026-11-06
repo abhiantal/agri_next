@@ -70,7 +70,8 @@ class PostCard extends StatelessWidget {
     final mediaItems = resolvedPost.post.media.items;
     final hasAudio = mediaItems.any((m) => m.isAudio);
     final hasVisualMedia = mediaItems.any((m) => !m.isAudio);
-    final hasArticle = resolvedPost.post.articleData != null &&
+    final hasArticle =
+        resolvedPost.post.articleData != null &&
         resolvedPost.post.articleData!.content.trim().isNotEmpty;
     final hasPoll = resolvedPost.post.pollData != null;
     final hasAd = resolvedPost.post.adData != null;
@@ -142,7 +143,8 @@ class PostCard extends StatelessWidget {
 
     if (hasVisualMedia) {
       final isAllVideo = mediaItems.every((m) => m.isVideo);
-      if (isAllVideo && (postType == PostType.video || postType == PostType.reel)) {
+      if (isAllVideo &&
+          (postType == PostType.video || postType == PostType.reel)) {
         return VideoPostCard(
           post: resolvedPost,
           currentUserId: currentUserId,

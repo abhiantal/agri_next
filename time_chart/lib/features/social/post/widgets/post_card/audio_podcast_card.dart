@@ -64,11 +64,42 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget>
 
   // Normalized waveform height profile (36 varied bars)
   static const List<double> _waveformHeights = [
-    0.35, 0.55, 0.85, 0.45, 0.95, 0.65, 0.40, 0.80,
-    1.00, 0.70, 0.45, 0.90, 0.55, 0.75, 0.95, 0.60,
-    0.50, 0.85, 0.40, 0.90, 0.60, 0.75, 0.45, 0.85,
-    0.65, 0.80, 0.50, 0.95, 0.45, 0.65, 0.40, 0.55,
-    0.80, 0.60, 0.75, 0.45,
+    0.35,
+    0.55,
+    0.85,
+    0.45,
+    0.95,
+    0.65,
+    0.40,
+    0.80,
+    1.00,
+    0.70,
+    0.45,
+    0.90,
+    0.55,
+    0.75,
+    0.95,
+    0.60,
+    0.50,
+    0.85,
+    0.40,
+    0.90,
+    0.60,
+    0.75,
+    0.45,
+    0.85,
+    0.65,
+    0.80,
+    0.50,
+    0.95,
+    0.45,
+    0.65,
+    0.40,
+    0.55,
+    0.80,
+    0.60,
+    0.75,
+    0.45,
   ];
 
   @override
@@ -80,7 +111,9 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget>
       duration: const Duration(milliseconds: 1100),
     );
 
-    _playerStateSubscription = _audioPlayer.onPlayerStateChanged.listen((state) {
+    _playerStateSubscription = _audioPlayer.onPlayerStateChanged.listen((
+      state,
+    ) {
       if (mounted) {
         final isPlaying = state == PlayerState.playing;
         setState(() {
@@ -305,11 +338,13 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget>
       if (!_isSourceLoaded) {
         final resolved = await _resolvePlaybackUrl();
         if (resolved != null && resolved.isNotEmpty) {
-          Source source = (resolved.startsWith('http://') || resolved.startsWith('https://'))
+          Source source =
+              (resolved.startsWith('http://') ||
+                  resolved.startsWith('https://'))
               ? UrlSource(resolved)
               : (resolved.startsWith('assets/')
-                  ? AssetSource(resolved.replaceFirst('assets/', ''))
-                  : DeviceFileSource(resolved));
+                    ? AssetSource(resolved.replaceFirst('assets/', ''))
+                    : DeviceFileSource(resolved));
           await _audioPlayer.setSource(source);
           _isSourceLoaded = true;
         }
@@ -356,7 +391,9 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget>
       mediaUrl: widget.audioUrl,
       isPodcast: true,
       onSeekToTimestamp: (seconds) {
-        _seekToFraction(_duration.inSeconds > 0 ? seconds / _duration.inSeconds : 0.0);
+        _seekToFraction(
+          _duration.inSeconds > 0 ? seconds / _duration.inSeconds : 0.0,
+        );
       },
     );
   }
@@ -409,7 +446,10 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget>
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4.5,
+                ),
                 decoration: BoxDecoration(
                   color: AppTheme.brandPrimary.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(10),
@@ -463,7 +503,10 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget>
                   onTap: _openNovaMediaIntel,
                   borderRadius: BorderRadius.circular(10),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: theme.colorScheme.surface,
                       borderRadius: BorderRadius.circular(10),
@@ -506,11 +549,17 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget>
               return GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTapDown: (details) {
-                  final frac = (details.localPosition.dx / totalWidth).clamp(0.0, 1.0);
+                  final frac = (details.localPosition.dx / totalWidth).clamp(
+                    0.0,
+                    1.0,
+                  );
                   _seekToFraction(frac);
                 },
                 onHorizontalDragUpdate: (details) {
-                  final frac = (details.localPosition.dx / totalWidth).clamp(0.0, 1.0);
+                  final frac = (details.localPosition.dx / totalWidth).clamp(
+                    0.0,
+                    1.0,
+                  );
                   _seekToFraction(frac);
                 },
                 child: SizedBox(
@@ -525,35 +574,42 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget>
                       return AnimatedBuilder(
                         animation: _waveAnimController,
                         builder: (context, _) {
-                          final rawProfile = _waveformHeights[index % _waveformHeights.length];
+                          final rawProfile =
+                              _waveformHeights[index % _waveformHeights.length];
                           double dynamicMultiplier = 1.0;
 
                           if (_isPlaying && isPlayed) {
-                            final wave = math.sin((index * 0.45) +
-                                (_waveAnimController.value * 2 * math.pi));
+                            final wave = math.sin(
+                              (index * 0.45) +
+                                  (_waveAnimController.value * 2 * math.pi),
+                            );
                             dynamicMultiplier = 0.85 + (wave.abs() * 0.35);
                           }
 
-                          final barHeight = (rawProfile * 34.0 * dynamicMultiplier)
-                              .clamp(6.0, 38.0);
+                          final barHeight =
+                              (rawProfile * 34.0 * dynamicMultiplier).clamp(
+                                6.0,
+                                38.0,
+                              );
 
                           return Container(
                             width: 3.6,
                             height: barHeight,
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(3),
-                              gradient: isPlayed
-                                  ? AppTheme.heroGradient
-                                  : null,
+                              gradient: isPlayed ? AppTheme.heroGradient : null,
                               color: isPlayed
                                   ? null
                                   : (isDark
-                                      ? theme.colorScheme.onSurface.withValues(alpha: 0.18)
-                                      : Colors.black.withValues(alpha: 0.12)),
+                                        ? theme.colorScheme.onSurface
+                                              .withValues(alpha: 0.18)
+                                        : Colors.black.withValues(alpha: 0.12)),
                               boxShadow: (isPlayed && _isPlaying)
                                   ? [
                                       BoxShadow(
-                                        color: AppTheme.brandPrimary.withValues(alpha: 0.4),
+                                        color: AppTheme.brandPrimary.withValues(
+                                          alpha: 0.4,
+                                        ),
                                         blurRadius: 5,
                                         offset: const Offset(0, 1),
                                       ),
@@ -599,7 +655,9 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget>
                             height: 20,
                             child: CircularProgressIndicator(
                               strokeWidth: 2.2,
-                              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                Colors.white,
+                              ),
                             ),
                           )
                         : Icon(
@@ -669,7 +727,10 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget>
                 onTap: _cycleSpeed,
                 borderRadius: BorderRadius.circular(8),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 5,
+                  ),
                   decoration: BoxDecoration(
                     color: AppTheme.brandPrimary.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(8),
@@ -723,8 +784,8 @@ class _AudioPodcastCardState extends State<AudioPodcastCard> {
 
   String _getAudioUrl() {
     final mediaList = widget.post.post.media.items;
-    final audioItem = mediaList.where((m) => m.isAudio).firstOrNull ??
-        mediaList.firstOrNull;
+    final audioItem =
+        mediaList.where((m) => m.isAudio).firstOrNull ?? mediaList.firstOrNull;
     return audioItem?.url ?? '';
   }
 
@@ -753,10 +814,7 @@ class _AudioPodcastCardState extends State<AudioPodcastCard> {
             ),
 
           // AppTheme-styled Audio Player Widget
-          AudioPlayerWidget(
-            audioUrl: audioUrl,
-            post: widget.post,
-          ),
+          AudioPlayerWidget(audioUrl: audioUrl, post: widget.post),
         ],
       ),
     );

@@ -163,7 +163,10 @@ class _ReactionButtonState extends State<ReactionButton>
 
         if (widget.targetType == ReactionTargetType.post && mounted) {
           try {
-            final state = provider.getReactionState(widget.targetType, widget.targetId);
+            final state = provider.getReactionState(
+              widget.targetType,
+              widget.targetId,
+            );
             context.read<PostProvider>().syncPostReaction(
               postId: widget.targetId,
               userReaction: state.currentReaction?.name,
@@ -225,7 +228,10 @@ class _ReactionButtonState extends State<ReactionButton>
 
         if (widget.targetType == ReactionTargetType.post) {
           try {
-            final state = provider.getReactionState(widget.targetType, widget.targetId);
+            final state = provider.getReactionState(
+              widget.targetType,
+              widget.targetId,
+            );
             postProvider.syncPostReaction(
               postId: widget.targetId,
               userReaction: state.currentReaction?.name,
@@ -252,10 +258,17 @@ class _ReactionButtonState extends State<ReactionButton>
       widget.targetType,
       widget.targetId,
     );
-    final hasProviderState = reactionState.counts.isNotEmpty || reactionState.currentReaction != null;
-    final effectiveReaction = hasProviderState ? reactionState.currentReaction : _currentReaction;
-    final liveCount = reactionState.counts['total'] ?? reactionState.counts['like'];
-    final effectiveCount = (hasProviderState && liveCount != null) ? liveCount : _currentCount;
+    final hasProviderState =
+        reactionState.counts.isNotEmpty ||
+        reactionState.currentReaction != null;
+    final effectiveReaction = hasProviderState
+        ? reactionState.currentReaction
+        : _currentReaction;
+    final liveCount =
+        reactionState.counts['total'] ?? reactionState.counts['like'];
+    final effectiveCount = (hasProviderState && liveCount != null)
+        ? liveCount
+        : _currentCount;
     final isReacted = effectiveReaction != null;
     final activeColor = widget.activeColor ?? theme.colorScheme.primary;
     final inactiveColor =
@@ -512,7 +525,10 @@ class _LikeDislikeButtonState extends State<LikeDislikeButton>
         widget.initialLikeCount != oldWidget.initialLikeCount ||
         widget.initialReaction != oldWidget.initialReaction) {
       final provider = context.read<ReactionProvider>();
-      final state = provider.getReactionState(widget.targetType, widget.targetId);
+      final state = provider.getReactionState(
+        widget.targetType,
+        widget.targetId,
+      );
       if (state.counts.isEmpty) {
         final counts = {
           'like': widget.initialLikeCount,
@@ -557,7 +573,10 @@ class _LikeDislikeButtonState extends State<LikeDislikeButton>
 
       if (widget.targetType == ReactionTargetType.post && mounted) {
         try {
-          final state = provider.getReactionState(widget.targetType, widget.targetId);
+          final state = provider.getReactionState(
+            widget.targetType,
+            widget.targetId,
+          );
           context.read<PostProvider>().syncPostReaction(
             postId: widget.targetId,
             userReaction: state.currentReaction?.name,
@@ -616,7 +635,8 @@ class _LikeDislikeButtonState extends State<LikeDislikeButton>
 
   Widget _buildIcon(ReactionType? currentReaction, Color inactiveColor) {
     if (currentReaction != null) {
-      if (currentReaction == ReactionType.love || currentReaction == ReactionType.like) {
+      if (currentReaction == ReactionType.love ||
+          currentReaction == ReactionType.like) {
         return const Icon(
           Icons.favorite_rounded,
           color: Color(0xFFEF4444),
@@ -645,7 +665,10 @@ class _LikeDislikeButtonState extends State<LikeDislikeButton>
       widget.targetId,
     );
     final currentReaction = state.currentReaction;
-    final currentCount = state.counts['total'] ?? state.counts['like'] ?? widget.initialLikeCount;
+    final currentCount =
+        state.counts['total'] ??
+        state.counts['like'] ??
+        widget.initialLikeCount;
 
     final inactiveColor = widget.isVertical
         ? Colors.white
@@ -653,7 +676,8 @@ class _LikeDislikeButtonState extends State<LikeDislikeButton>
 
     final reactionButton = GestureDetector(
       onTap: () => _handleTap(currentReaction ?? ReactionType.love),
-      onLongPressStart: (details) => _showPicker(context, details.globalPosition),
+      onLongPressStart: (details) =>
+          _showPicker(context, details.globalPosition),
       behavior: HitTestBehavior.opaque,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 250),
@@ -673,7 +697,9 @@ class _LikeDislikeButtonState extends State<LikeDislikeButton>
                 boxShadow: currentReaction != null
                     ? [
                         BoxShadow(
-                          color: const Color(0xFFEF4444).withValues(alpha: 0.35),
+                          color: const Color(
+                            0xFFEF4444,
+                          ).withValues(alpha: 0.35),
                           blurRadius: 12,
                           spreadRadius: 1,
                         ),
@@ -683,10 +709,8 @@ class _LikeDislikeButtonState extends State<LikeDislikeButton>
             : null,
         child: AnimatedBuilder(
           animation: _scaleAnimation,
-          builder: (context, child) => Transform.scale(
-            scale: _scaleAnimation.value,
-            child: child,
-          ),
+          builder: (context, child) =>
+              Transform.scale(scale: _scaleAnimation.value, child: child),
           child: _buildIcon(currentReaction, inactiveColor),
         ),
       ),
@@ -699,12 +723,7 @@ class _LikeDislikeButtonState extends State<LikeDislikeButton>
               color: Colors.white,
               fontSize: 12.5,
               fontWeight: FontWeight.w700,
-              shadows: [
-                Shadow(
-                  color: Colors.black54,
-                  blurRadius: 4,
-                ),
-              ],
+              shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
             )
           : theme.textTheme.bodyMedium?.copyWith(
               fontWeight: currentCount > 0 ? FontWeight.bold : FontWeight.w500,
@@ -718,22 +737,14 @@ class _LikeDislikeButtonState extends State<LikeDislikeButton>
     if (widget.isVertical) {
       return Column(
         mainAxisSize: MainAxisSize.min,
-        children: [
-          reactionButton,
-          const SizedBox(height: 4),
-          countText,
-        ],
+        children: [reactionButton, const SizedBox(height: 4), countText],
       );
     }
 
     return Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        reactionButton,
-        const SizedBox(width: 6),
-        countText,
-      ],
+      children: [reactionButton, const SizedBox(width: 6), countText],
     );
   }
 }

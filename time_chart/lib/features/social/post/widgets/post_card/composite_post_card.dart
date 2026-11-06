@@ -87,7 +87,8 @@ class _CompositePostCardState extends State<CompositePostCard>
   void didUpdateWidget(CompositePostCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     final wasVoted =
-        oldWidget.post.post.pollData?.hasUserVoted(widget.currentUserId) ?? false;
+        oldWidget.post.post.pollData?.hasUserVoted(widget.currentUserId) ??
+        false;
     if (!wasVoted && _hasVoted) {
       _selectedOptionId = _pollData?.getUserVote(widget.currentUserId);
       _pollResultController.forward();
@@ -130,7 +131,8 @@ class _CompositePostCardState extends State<CompositePostCard>
     final visualMedia = mediaList.where((m) => !m.isAudio).toList();
     final audioMedia = mediaList.where((m) => m.isAudio).toList();
     final articleData = post.post.articleData;
-    final hasArticle = articleData != null && articleData.content.trim().isNotEmpty;
+    final hasArticle =
+        articleData != null && articleData.content.trim().isNotEmpty;
     final pollData = _pollData;
     final hasPoll = pollData != null;
     final adData = post.post.adData;
@@ -196,10 +198,7 @@ class _CompositePostCardState extends State<CompositePostCard>
 
           // 4. Working Audio Player (if attached)
           if (audioMedia.isNotEmpty) ...[
-            AudioPlayerWidget(
-              audioUrl: audioMedia.first.url,
-              post: post,
-            ),
+            AudioPlayerWidget(audioUrl: audioMedia.first.url, post: post),
             const SizedBox(height: 6),
           ],
 
@@ -251,7 +250,9 @@ class _CompositePostCardState extends State<CompositePostCard>
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
               color: indigoColor.withValues(alpha: 0.08),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(15)),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(15),
+              ),
             ),
             child: Row(
               children: [
@@ -300,7 +301,9 @@ class _CompositePostCardState extends State<CompositePostCard>
                   style: GoogleFonts.poppins(
                     fontSize: 14,
                     height: 1.6,
-                    color: isDark ? Colors.white.withValues(alpha: 0.9) : Colors.black87,
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.9)
+                        : Colors.black87,
                   ),
                 ),
                 if (!widget.isInDetailView && wordCount > 35) ...[
@@ -358,7 +361,10 @@ class _CompositePostCardState extends State<CompositePostCard>
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 3.5,
+                ),
                 decoration: BoxDecoration(
                   color: emeraldColor.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(8),
@@ -440,7 +446,9 @@ class _CompositePostCardState extends State<CompositePostCard>
                     border: Border.all(
                       color: isSelected
                           ? grad[0]
-                          : (isDark ? theme.colorScheme.outlineVariant : Colors.black12),
+                          : (isDark
+                                ? theme.colorScheme.outlineVariant
+                                : Colors.black12),
                       width: isSelected ? 1.8 : 1,
                     ),
                   ),
@@ -456,8 +464,12 @@ class _CompositePostCardState extends State<CompositePostCard>
                               decoration: BoxDecoration(
                                 gradient: LinearGradient(
                                   colors: [
-                                    grad[0].withValues(alpha: isSelected ? 0.35 : 0.15),
-                                    grad[1].withValues(alpha: isSelected ? 0.25 : 0.08),
+                                    grad[0].withValues(
+                                      alpha: isSelected ? 0.35 : 0.15,
+                                    ),
+                                    grad[1].withValues(
+                                      alpha: isSelected ? 0.25 : 0.08,
+                                    ),
                                   ],
                                 ),
                               ),
@@ -476,10 +488,14 @@ class _CompositePostCardState extends State<CompositePostCard>
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   border: Border.all(
-                                    color: isSelected ? grad[0] : theme.colorScheme.outline,
+                                    color: isSelected
+                                        ? grad[0]
+                                        : theme.colorScheme.outline,
                                     width: isSelected ? 2 : 1.2,
                                   ),
-                                  color: isSelected ? grad[0] : Colors.transparent,
+                                  color: isSelected
+                                      ? grad[0]
+                                      : Colors.transparent,
                                 ),
                                 child: isSelected
                                     ? const Icon(
@@ -497,7 +513,9 @@ class _CompositePostCardState extends State<CompositePostCard>
                                   overflow: TextOverflow.ellipsis,
                                   style: GoogleFonts.poppins(
                                     fontSize: 13,
-                                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
                                     color: theme.colorScheme.onSurface,
                                   ),
                                 ),
@@ -517,7 +535,9 @@ class _CompositePostCardState extends State<CompositePostCard>
                                   style: GoogleFonts.poppins(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w700,
-                                    color: isSelected ? grad[0] : theme.colorScheme.onSurfaceVariant,
+                                    color: isSelected
+                                        ? grad[0]
+                                        : theme.colorScheme.onSurfaceVariant,
                                   ),
                                 ),
                             ],
@@ -553,17 +573,11 @@ class _CompositePostCardState extends State<CompositePostCard>
             ? theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45)
             : theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: goldColor.withValues(alpha: 0.35),
-        ),
+        border: Border.all(color: goldColor.withValues(alpha: 0.35)),
       ),
       child: Row(
         children: [
-          const Icon(
-            Icons.campaign_rounded,
-            color: goldColor,
-            size: 20,
-          ),
+          const Icon(Icons.campaign_rounded, color: goldColor, size: 20),
           const SizedBox(width: 10),
           Expanded(
             child: Column(

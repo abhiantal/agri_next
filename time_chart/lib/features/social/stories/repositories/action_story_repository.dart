@@ -13,7 +13,8 @@ import 'package:time_chart/media_utility/universal_media_service.dart';
 import '../models/action_story_model.dart';
 
 class ActionStoryRepository {
-  static final ActionStoryRepository _instance = ActionStoryRepository._internal();
+  static final ActionStoryRepository _instance =
+      ActionStoryRepository._internal();
   factory ActionStoryRepository() => _instance;
   ActionStoryRepository._internal();
 
@@ -25,7 +26,9 @@ class ActionStoryRepository {
   /// Create and publish a new 24h Proof-of-Action Story in the posts table (post_type = 'story').
   Future<ActionStoryItem?> createStory(ActionStoryItem story) async {
     try {
-      final effectiveUserId = story.userId.isNotEmpty ? story.userId : currentUserId;
+      final effectiveUserId = story.userId.isNotEmpty
+          ? story.userId
+          : currentUserId;
       final storyId = story.id.isNotEmpty ? story.id : const Uuid().v4();
       final now = DateTime.now().toUtc();
 
@@ -36,7 +39,8 @@ class ActionStoryRepository {
         expiresAt: story.expiresAt ?? now.add(const Duration(hours: 24)),
       );
 
-      final isVideo = model.mediaUrl.toLowerCase().endsWith('.mp4') ||
+      final isVideo =
+          model.mediaUrl.toLowerCase().endsWith('.mp4') ||
           model.mediaUrl.toLowerCase().endsWith('.mov') ||
           model.mediaUrl.toLowerCase().endsWith('.avi');
 
@@ -73,7 +77,9 @@ class ActionStoryRepository {
       };
 
       await _powerSync.insert(_postsTable, row);
-      logI('📸 Created action story in posts table: $storyId (${model.type.name})');
+      logI(
+        '📸 Created action story in posts table: $storyId (${model.type.name})',
+      );
 
       if (_powerSync.isOnline) {
         try {
@@ -121,10 +127,12 @@ class ActionStoryRepository {
 
       // 2. Also directly remove from Supabase Storage bucket
       if (_powerSync.isOnline) {
-        await Supabase.instance.client.storage
-            .from(bucketName)
-            .remove([storagePath]);
-        logI('🗑️ Deleted story storage media: $storagePath from bucket $bucketName');
+        await Supabase.instance.client.storage.from(bucketName).remove([
+          storagePath,
+        ]);
+        logI(
+          '🗑️ Deleted story storage media: $storagePath from bucket $bucketName',
+        );
       }
     } catch (e) {
       logW('Warning deleting story storage media $rawUrlOrPath: $e');
@@ -145,7 +153,9 @@ class ActionStoryRepository {
           if (rows.isNotEmpty && rows.first['media'] != null) {
             final m = rows.first['media'];
             if (m is String) {
-              try { mediaItems = jsonDecode(m); } catch (_) {}
+              try {
+                mediaItems = jsonDecode(m);
+              } catch (_) {}
             } else if (m is List) {
               mediaItems = m;
             }
@@ -163,7 +173,9 @@ class ActionStoryRepository {
           if (res != null && res['media'] != null) {
             final m = res['media'];
             if (m is String) {
-              try { mediaItems = jsonDecode(m); } catch (_) {}
+              try {
+                mediaItems = jsonDecode(m);
+              } catch (_) {}
             } else if (m is List) {
               mediaItems = m;
             }
@@ -181,9 +193,16 @@ class ActionStoryRepository {
       // 2. Cascade delete database records
       if (_powerSync.isInitialized) {
         try {
-          await _powerSync.execute('DELETE FROM post_views WHERE post_id = ?', [storyId]);
-          await _powerSync.execute("DELETE FROM reactions WHERE target_type = 'post' AND target_id = ?", [storyId]);
-          await _powerSync.execute('DELETE FROM comments WHERE post_id = ?', [storyId]);
+          await _powerSync.execute('DELETE FROM post_views WHERE post_id = ?', [
+            storyId,
+          ]);
+          await _powerSync.execute(
+            "DELETE FROM reactions WHERE target_type = 'post' AND target_id = ?",
+            [storyId],
+          );
+          await _powerSync.execute('DELETE FROM comments WHERE post_id = ?', [
+            storyId,
+          ]);
         } catch (_) {}
       }
       await _powerSync.delete(_postsTable, storyId);
@@ -191,7 +210,11 @@ class ActionStoryRepository {
         try {
           final supa = Supabase.instance.client;
           await supa.from('post_views').delete().eq('post_id', storyId);
-          await supa.from('reactions').delete().eq('target_type', 'post').eq('target_id', storyId);
+          await supa
+              .from('reactions')
+              .delete()
+              .eq('target_type', 'post')
+              .eq('target_id', storyId);
           await supa.from('comments').delete().eq('post_id', storyId);
           await supa.from(_postsTable).delete().eq('id', storyId);
         } catch (_) {}
@@ -209,7 +232,9 @@ class ActionStoryRepository {
   Future<void> cleanupExpiredStories() async {
     try {
       final now = DateTime.now().toUtc();
-      final cutoffIso = now.subtract(const Duration(hours: 24)).toIso8601String();
+      final cutoffIso = now
+          .subtract(const Duration(hours: 24))
+          .toIso8601String();
 
       final Set<String> expiredIds = {};
       final List<String> mediaUrlsToDelete = [];
@@ -236,12 +261,16 @@ class ActionStoryRepository {
             if (m != null) {
               List<dynamic> items = [];
               if (m is String) {
-                try { items = jsonDecode(m); } catch (_) {}
+                try {
+                  items = jsonDecode(m);
+                } catch (_) {}
               } else if (m is List) {
                 items = m;
               }
               for (final item in items) {
-                final url = (item is Map) ? item['url']?.toString() : item?.toString();
+                final url = (item is Map)
+                    ? item['url']?.toString()
+                    : item?.toString();
                 if (url != null && url.isNotEmpty) mediaUrlsToDelete.add(url);
               }
             }
@@ -267,12 +296,16 @@ class ActionStoryRepository {
             if (m != null) {
               List<dynamic> items = [];
               if (m is String) {
-                try { items = jsonDecode(m); } catch (_) {}
+                try {
+                  items = jsonDecode(m);
+                } catch (_) {}
               } else if (m is List) {
                 items = m;
               }
               for (final item in items) {
-                final url = (item is Map) ? item['url']?.toString() : item?.toString();
+                final url = (item is Map)
+                    ? item['url']?.toString()
+                    : item?.toString();
                 if (url != null && url.isNotEmpty) mediaUrlsToDelete.add(url);
               }
             }
@@ -284,7 +317,9 @@ class ActionStoryRepository {
 
       if (expiredIds.isEmpty) return;
 
-      logI('🧹 Auto-deleting ${expiredIds.length} expired stories (>24h), ${mediaUrlsToDelete.length} storage files, and associated data...');
+      logI(
+        '🧹 Auto-deleting ${expiredIds.length} expired stories (>24h), ${mediaUrlsToDelete.length} storage files, and associated data...',
+      );
 
       // 3. Delete media files from Supabase Storage bucket and local cache
       for (final url in mediaUrlsToDelete) {
@@ -295,9 +330,17 @@ class ActionStoryRepository {
       if (_powerSync.isInitialized) {
         for (final id in expiredIds) {
           try {
-            await _powerSync.execute('DELETE FROM post_views WHERE post_id = ?', [id]);
-            await _powerSync.execute("DELETE FROM reactions WHERE target_type = 'post' AND target_id = ?", [id]);
-            await _powerSync.execute('DELETE FROM comments WHERE post_id = ?', [id]);
+            await _powerSync.execute(
+              'DELETE FROM post_views WHERE post_id = ?',
+              [id],
+            );
+            await _powerSync.execute(
+              "DELETE FROM reactions WHERE target_type = 'post' AND target_id = ?",
+              [id],
+            );
+            await _powerSync.execute('DELETE FROM comments WHERE post_id = ?', [
+              id,
+            ]);
             await _powerSync.delete(_postsTable, id);
           } catch (e) {
             logW('Error auto-deleting local expired story $id: $e');
@@ -311,10 +354,16 @@ class ActionStoryRepository {
           final supa = Supabase.instance.client;
           final idList = expiredIds.toList();
           await supa.from('post_views').delete().inFilter('post_id', idList);
-          await supa.from('reactions').delete().eq('target_type', 'post').inFilter('target_id', idList);
+          await supa
+              .from('reactions')
+              .delete()
+              .eq('target_type', 'post')
+              .inFilter('target_id', idList);
           await supa.from('comments').delete().inFilter('post_id', idList);
           await supa.from(_postsTable).delete().inFilter('id', idList);
-          logI('✓ Successfully removed ${expiredIds.length} expired stories, storage files, and child data from Supabase');
+          logI(
+            '✓ Successfully removed ${expiredIds.length} expired stories, storage files, and child data from Supabase',
+          );
         } catch (supaErr) {
           logW('Supabase expired stories cascade delete error: $supaErr');
         }
@@ -368,7 +417,11 @@ class ActionStoryRepository {
   }
 
   /// Record a cheer (reaction emoji like 🔥, ⚡, 👏) using unified reactions table
-  Future<void> recordCheer(String storyId, String viewerId, String cheerEmoji) async {
+  Future<void> recordCheer(
+    String storyId,
+    String viewerId,
+    String cheerEmoji,
+  ) async {
     if (storyId.isEmpty || viewerId.isEmpty) return;
     try {
       final reactionId = const Uuid().v4();
@@ -381,8 +434,17 @@ class ActionStoryRepository {
       } else if (cheerEmoji == '👏') {
         validReactionType = 'support';
       } else if (const [
-        'like', 'love', 'celebrate', 'support', 'insightful',
-        'curious', 'haha', 'wow', 'sad', 'angry', 'dislike'
+        'like',
+        'love',
+        'celebrate',
+        'support',
+        'insightful',
+        'curious',
+        'haha',
+        'wow',
+        'sad',
+        'angry',
+        'dislike',
       ].contains(cheerEmoji)) {
         validReactionType = cheerEmoji;
       }
@@ -430,18 +492,25 @@ class ActionStoryRepository {
       final uid = row['user_id']?.toString() ?? '';
       if (uid.isEmpty) continue;
 
-      final isViewed = row['is_viewed_by_me'] == 1 || row['is_viewed_by_me'] == true;
+      final isViewed =
+          row['is_viewed_by_me'] == 1 || row['is_viewed_by_me'] == true;
       final item = ActionStoryItem.fromPostRow(row, isViewed);
 
       // Filter expired stories (>24h) safely in Dart
       if (item.isExpired) continue;
 
       userStories.putIfAbsent(uid, () => []).add(item);
-      userMeta.putIfAbsent(uid, () => {
-        'username': row['username']?.toString() ?? 'creator',
-        'display_name': row['display_name']?.toString() ?? row['username']?.toString() ?? 'Creator',
-        'profile_url': row['profile_url']?.toString(),
-      });
+      userMeta.putIfAbsent(
+        uid,
+        () => {
+          'username': row['username']?.toString() ?? 'creator',
+          'display_name':
+              row['display_name']?.toString() ??
+              row['username']?.toString() ??
+              'Creator',
+          'profile_url': row['profile_url']?.toString(),
+        },
+      );
     }
 
     final List<UserStoryGroup> groups = [];
@@ -457,28 +526,32 @@ class ActionStoryRepository {
     if (primaryMyUid != null) {
       final myStories = userStories[primaryMyUid]!;
       final meta = userMeta[primaryMyUid]!;
-      groups.add(UserStoryGroup(
-        userId: primaryMyUid,
-        username: meta['username'],
-        displayName: meta['display_name'],
-        avatarUrl: meta['profile_url'],
-        isCurrentUser: true,
-        stories: myStories,
-      ));
+      groups.add(
+        UserStoryGroup(
+          userId: primaryMyUid,
+          username: meta['username'],
+          displayName: meta['display_name'],
+          avatarUrl: meta['profile_url'],
+          isCurrentUser: true,
+          stories: myStories,
+        ),
+      );
     }
 
     // Add other users' stories
     userStories.forEach((uid, stories) {
       if (uid == primaryMyUid || isMyStory(uid)) return;
       final meta = userMeta[uid]!;
-      groups.add(UserStoryGroup(
-        userId: uid,
-        username: meta['username'],
-        displayName: meta['display_name'],
-        avatarUrl: meta['profile_url'],
-        isCurrentUser: false,
-        stories: stories,
-      ));
+      groups.add(
+        UserStoryGroup(
+          userId: uid,
+          username: meta['username'],
+          displayName: meta['display_name'],
+          avatarUrl: meta['profile_url'],
+          isCurrentUser: false,
+          stories: stories,
+        ),
+      );
     });
 
     _cachedStoryGroups = groups;
@@ -486,7 +559,9 @@ class ActionStoryRepository {
   }
 
   /// Direct fetch of active stories combining local SQLite and online Supabase
-  Future<List<UserStoryGroup>> fetchActiveStoryGroups(String currentUserId) async {
+  Future<List<UserStoryGroup>> fetchActiveStoryGroups(
+    String currentUserId,
+  ) async {
     // Automatically trigger background deletion of any stories older than 24h
     unawaited(cleanupExpiredStories());
 
@@ -540,7 +615,10 @@ class ActionStoryRepository {
     // 2. Query Supabase directly (strictly last 24h, guarantees newly posted stories are immediately found)
     try {
       final supaClient = Supabase.instance.client;
-      final cutoffIso = DateTime.now().toUtc().subtract(const Duration(hours: 24)).toIso8601String();
+      final cutoffIso = DateTime.now()
+          .toUtc()
+          .subtract(const Duration(hours: 24))
+          .toIso8601String();
       final onlineRows = await supaClient
           .from('posts')
           .select('*')
@@ -552,10 +630,7 @@ class ActionStoryRepository {
         final id = row['id']?.toString() ?? '';
         if (id.isEmpty) continue;
         if (!combinedRows.containsKey(id)) {
-          combinedRows[id] = {
-            ...row,
-            'is_viewed_by_me': 0,
-          };
+          combinedRows[id] = {...row, 'is_viewed_by_me': 0};
         }
       }
     } catch (supaErr) {
@@ -596,12 +671,16 @@ class ActionStoryRepository {
     }
 
     final groups = _buildGroups(combinedRows.values, isMyStory);
-    logI('📸 Active stories loaded: groups=${groups.length}, totalStories=${combinedRows.length}');
+    logI(
+      '📸 Active stories loaded: groups=${groups.length}, totalStories=${combinedRows.length}',
+    );
     return groups;
   }
 
   /// Stream active stories from posts table grouped by user in real time
-  Stream<List<UserStoryGroup>> watchActiveStoryGroups(String currentUserId) async* {
+  Stream<List<UserStoryGroup>> watchActiveStoryGroups(
+    String currentUserId,
+  ) async* {
     if (_cachedStoryGroups.isNotEmpty) {
       yield _cachedStoryGroups;
     }
@@ -612,8 +691,9 @@ class ActionStoryRepository {
 
     // Listen to SQLite updates
     if (_powerSync.isInitialized) {
-      yield* _powerSync.watchQuery(
-        '''
+      yield* _powerSync
+          .watchQuery(
+            '''
         SELECT 
           p.*,
           ui.username,
@@ -626,10 +706,11 @@ class ActionStoryRepository {
           AND (julianday('now') - julianday(p.created_at)) * 24 <= 24
         ORDER BY p.created_at ASC
         ''',
-        parameters: [currentUserId],
-      ).asyncMap((_) async {
-        return await fetchActiveStoryGroups(currentUserId);
-      });
+            parameters: [currentUserId],
+          )
+          .asyncMap((_) async {
+            return await fetchActiveStoryGroups(currentUserId);
+          });
     }
   }
 }

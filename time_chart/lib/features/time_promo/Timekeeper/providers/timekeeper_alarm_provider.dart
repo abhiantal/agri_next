@@ -24,8 +24,9 @@ class TimekeeperAlarmProvider extends ChangeNotifier {
     await TimekeeperAlarmService.instance.initialize();
 
     // Listen to ringing alarms from Timekeeper
-    _ringSubscription =
-        TimekeeperAlarmService.instance.ringingStream.listen((alarm) {
+    _ringSubscription = TimekeeperAlarmService.instance.ringingStream.listen((
+      alarm,
+    ) {
       _currentlyRingingAlarm = alarm;
       notifyListeners();
     });
@@ -76,7 +77,10 @@ class TimekeeperAlarmProvider extends ChangeNotifier {
     final index = _alarms.indexWhere((a) => a.id == alarmId);
     if (index == -1) return;
 
-    final updated = _alarms[index].copyWith(isEnabled: isEnabled, snoozeCount: 0);
+    final updated = _alarms[index].copyWith(
+      isEnabled: isEnabled,
+      snoozeCount: 0,
+    );
     _alarms[index] = updated;
     notifyListeners();
 

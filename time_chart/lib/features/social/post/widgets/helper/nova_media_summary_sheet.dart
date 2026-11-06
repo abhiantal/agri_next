@@ -121,10 +121,7 @@ class _NovaMediaSummarySheetState extends State<NovaMediaSummarySheet> {
       setState(() {
         _addedActionItems.add(taskTitle);
       });
-      AppSnackbar.success(
-        'Action Added to Day Tasks',
-        description: taskTitle,
-      );
+      AppSnackbar.success('Action Added to Day Tasks', description: taskTitle);
     }
   }
 
@@ -134,7 +131,8 @@ class _NovaMediaSummarySheetState extends State<NovaMediaSummarySheet> {
     buffer.writeln('# 🧠 NOVA COGNITIVE INTEL: ${widget.mediaTitle}');
     buffer.writeln('**Creator:** ${widget.authorName}');
     buffer.writeln(
-        '**Format:** ${widget.isPodcast ? 'Podcast Audio' : 'Video Lecture'}');
+      '**Format:** ${widget.isPodcast ? 'Podcast Audio' : 'Video Lecture'}',
+    );
     buffer.writeln('\n## ⚡ Executive Summary');
     buffer.writeln(_intel.summary);
 
@@ -223,7 +221,10 @@ class _NovaMediaSummarySheetState extends State<NovaMediaSummarySheet> {
                   Expanded(
                     child: ListView(
                       controller: scrollController,
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 6,
+                      ),
                       children: [
                         // Executive TL;DR Card
                         Container(
@@ -232,7 +233,9 @@ class _NovaMediaSummarySheetState extends State<NovaMediaSummarySheet> {
                             color: colorScheme.surfaceContainer,
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
-                              color: colorScheme.outline.withValues(alpha: 0.15),
+                              color: colorScheme.outline.withValues(
+                                alpha: 0.15,
+                              ),
                             ),
                           ),
                           child: Column(
@@ -259,10 +262,13 @@ class _NovaMediaSummarySheetState extends State<NovaMediaSummarySheet> {
                                   if (_intel.isCached)
                                     Container(
                                       padding: const EdgeInsets.symmetric(
-                                          horizontal: 6, vertical: 2),
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFF10B981)
-                                            .withValues(alpha: 0.15),
+                                        color: const Color(
+                                          0xFF10B981,
+                                        ).withValues(alpha: 0.15),
                                         borderRadius: BorderRadius.circular(6),
                                       ),
                                       child: const Text(
@@ -311,14 +317,18 @@ class _NovaMediaSummarySheetState extends State<NovaMediaSummarySheet> {
                               padding: const EdgeInsets.only(bottom: 8),
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 14, vertical: 10),
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
                                 decoration: BoxDecoration(
                                   color: colorScheme.surfaceContainer,
                                   borderRadius: BorderRadius.circular(14),
                                   border: Border.all(
                                     color: isAdded
                                         ? const Color(0xFF10B981)
-                                        : colorScheme.outline.withValues(alpha: 0.15),
+                                        : colorScheme.outline.withValues(
+                                            alpha: 0.15,
+                                          ),
                                   ),
                                 ),
                                 child: Row(
@@ -326,7 +336,8 @@ class _NovaMediaSummarySheetState extends State<NovaMediaSummarySheet> {
                                     Icon(
                                       isAdded
                                           ? Icons.check_circle_rounded
-                                          : Icons.check_box_outline_blank_rounded,
+                                          : Icons
+                                                .check_box_outline_blank_rounded,
                                       size: 18,
                                       color: isAdded
                                           ? const Color(0xFF10B981)
@@ -336,22 +347,26 @@ class _NovaMediaSummarySheetState extends State<NovaMediaSummarySheet> {
                                     Expanded(
                                       child: Text(
                                         action,
-                                        style: theme.textTheme.bodyMedium?.copyWith(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 13,
-                                          color: isAdded
-                                              ? colorScheme.onSurfaceVariant
-                                              : colorScheme.onSurface,
-                                          decoration: isAdded
-                                              ? TextDecoration.lineThrough
-                                              : null,
-                                        ),
+                                        style: theme.textTheme.bodyMedium
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 13,
+                                              color: isAdded
+                                                  ? colorScheme.onSurfaceVariant
+                                                  : colorScheme.onSurface,
+                                              decoration: isAdded
+                                                  ? TextDecoration.lineThrough
+                                                  : null,
+                                            ),
                                       ),
                                     ),
                                     if (!isAdded)
                                       IconButton(
-                                        icon: const Icon(Icons.add_task_rounded,
-                                            color: Color(0xFF10B981), size: 20),
+                                        icon: const Icon(
+                                          Icons.add_task_rounded,
+                                          color: Color(0xFF10B981),
+                                          size: 20,
+                                        ),
                                         onPressed: () => _addDayTask(action),
                                         tooltip: 'Add to Day Tasks',
                                       )
@@ -410,19 +425,27 @@ class _NovaMediaSummarySheetState extends State<NovaMediaSummarySheet> {
                                     color: colorScheme.surfaceContainer,
                                     borderRadius: BorderRadius.circular(12),
                                     border: Border.all(
-                                      color: colorScheme.outline.withValues(alpha: 0.15),
+                                      color: colorScheme.outline.withValues(
+                                        alpha: 0.15,
+                                      ),
                                     ),
                                   ),
                                   child: Row(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Container(
                                         padding: const EdgeInsets.symmetric(
-                                            horizontal: 8, vertical: 4),
+                                          horizontal: 8,
+                                          vertical: 4,
+                                        ),
                                         decoration: BoxDecoration(
-                                          color: const Color(0xFF8B5CF6)
-                                              .withValues(alpha: 0.2),
-                                          borderRadius: BorderRadius.circular(6),
+                                          color: const Color(
+                                            0xFF8B5CF6,
+                                          ).withValues(alpha: 0.2),
+                                          borderRadius: BorderRadius.circular(
+                                            6,
+                                          ),
                                         ),
                                         child: Text(
                                           chapter.timestamp,
@@ -446,14 +469,16 @@ class _NovaMediaSummarySheetState extends State<NovaMediaSummarySheet> {
                                                 fontSize: 13,
                                               ),
                                             ),
-                                            if (chapter.description.isNotEmpty) ...[
+                                            if (chapter
+                                                .description
+                                                .isNotEmpty) ...[
                                               const SizedBox(height: 2),
                                               Text(
                                                 chapter.description,
                                                 style: TextStyle(
                                                   fontSize: 11,
-                                                  color:
-                                                      colorScheme.onSurfaceVariant,
+                                                  color: colorScheme
+                                                      .onSurfaceVariant,
                                                 ),
                                               ),
                                             ],
@@ -498,7 +523,9 @@ class _NovaMediaSummarySheetState extends State<NovaMediaSummarySheet> {
                                   color: colorScheme.surfaceContainer,
                                   borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
-                                    color: colorScheme.outline.withValues(alpha: 0.15),
+                                    color: colorScheme.outline.withValues(
+                                      alpha: 0.15,
+                                    ),
                                   ),
                                 ),
                                 child: Row(
@@ -546,7 +573,9 @@ class _NovaMediaSummarySheetState extends State<NovaMediaSummarySheet> {
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: colorScheme.onSurface,
                                 side: BorderSide(
-                                  color: isDark ? Colors.white24 : Colors.black12,
+                                  color: isDark
+                                      ? Colors.white24
+                                      : Colors.black12,
                                 ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),

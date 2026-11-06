@@ -35,6 +35,7 @@ class PomodoroSoundscapeSheet extends StatefulWidget {
 class _PomodoroSoundscapeSheetState extends State<PomodoroSoundscapeSheet> {
   final AudioPlayer _audioPlayer = AudioPlayer();
   final TtsService _ttsService = TtsService();
+  StreamSubscription? _playerCompleteSub;
 
   int _selectedTab =
       0; // 0: Default Tones, 1: Custom Songs, 2: TTS Coach, 3: Soundscapes
@@ -56,7 +57,7 @@ class _PomodoroSoundscapeSheetState extends State<PomodoroSoundscapeSheet> {
     super.initState();
     final pomodoro = context.read<PomodoroProvider>();
     _sentenceController = TextEditingController(text: pomodoro.ttsSentence);
-    _audioPlayer.onPlayerComplete.listen((_) {
+    _playerCompleteSub = _audioPlayer.onPlayerComplete.listen((_) {
       if (mounted) {
         setState(() => _currentlyPlayingPath = null);
       }
@@ -65,6 +66,7 @@ class _PomodoroSoundscapeSheetState extends State<PomodoroSoundscapeSheet> {
 
   @override
   void dispose() {
+    _playerCompleteSub?.cancel();
     _sentenceController.dispose();
     _audioPlayer.stop();
     _audioPlayer.dispose();

@@ -44,11 +44,8 @@ class StoryOptionsBottomSheet extends StatelessWidget {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       useSafeArea: true,
-      builder: (sheetContext) => StoryOptionsBottomSheet(
-        story: story,
-        group: group,
-        isOwner: isOwner,
-      ),
+      builder: (sheetContext) =>
+          StoryOptionsBottomSheet(story: story, group: group, isOwner: isOwner),
     );
   }
 
@@ -98,7 +95,8 @@ class StoryOptionsBottomSheet extends StatelessWidget {
                           iconColor: colorScheme.primary,
                           iconBgColor: colorScheme.primaryContainer,
                           title: 'Add Another Story',
-                          subtitle: 'Post a new photo, video, or proof of action',
+                          subtitle:
+                              'Post a new photo, video, or proof of action',
                           badge: 'NEW',
                           action: StoryOptionAction.addStory,
                         ),
@@ -111,9 +109,12 @@ class StoryOptionsBottomSheet extends StatelessWidget {
                           colorScheme: colorScheme,
                           icon: Icons.remove_red_eye_rounded,
                           iconColor: const Color(0xFF0284C7),
-                          iconBgColor: const Color(0xFF0284C7).withValues(alpha: 0.15),
+                          iconBgColor: const Color(
+                            0xFF0284C7,
+                          ).withValues(alpha: 0.15),
                           title: 'Viewers & Activity Radar',
-                          subtitle: '${story.viewsCount} viewers • Inspect real-time engagement',
+                          subtitle:
+                              '${story.viewsCount} viewers • Inspect real-time engagement',
                           badge: 'LIVE',
                           action: StoryOptionAction.viewAnalytics,
                         ),
@@ -156,7 +157,8 @@ class StoryOptionsBottomSheet extends StatelessWidget {
                           iconColor: colorScheme.error,
                           iconBgColor: colorScheme.errorContainer,
                           title: 'Delete Story',
-                          subtitle: 'Permanently remove this story from profile & feed',
+                          subtitle:
+                              'Permanently remove this story from profile & feed',
                           isDestructive: true,
                           action: StoryOptionAction.deleteStory,
                         ),
@@ -212,7 +214,8 @@ class StoryOptionsBottomSheet extends StatelessWidget {
                           iconColor: colorScheme.error,
                           iconBgColor: colorScheme.errorContainer,
                           title: 'Report Story',
-                          subtitle: 'Flag inappropriate, spam, or abusive content',
+                          subtitle:
+                              'Flag inappropriate, spam, or abusive content',
                           isDestructive: true,
                           action: StoryOptionAction.reportStory,
                         ),

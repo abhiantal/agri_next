@@ -14,7 +14,8 @@ class PostRepostSheet {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final postProvider = context.read<PostProvider>();
-    final currentPost = postProvider.getPostById(feedPost.post.id) ?? feedPost.post;
+    final currentPost =
+        postProvider.getPostById(feedPost.post.id) ?? feedPost.post;
     final hasReposted = currentPost.hasReposted;
 
     showModalBottomSheet(
@@ -45,7 +46,10 @@ class PostRepostSheet {
 
                   // Actions List
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
                     child: Column(
                       children: [
                         if (hasReposted) ...[
@@ -56,7 +60,8 @@ class PostRepostSheet {
                             iconColor: colorScheme.error,
                             iconBgColor: colorScheme.errorContainer,
                             title: 'Undo Repost',
-                            subtitle: 'Remove this post from your profile and timeline',
+                            subtitle:
+                                'Remove this post from your profile and timeline',
                             isDestructive: true,
                             onTap: () async {
                               Navigator.pop(sheetContext);
@@ -77,7 +82,8 @@ class PostRepostSheet {
                             iconColor: colorScheme.secondary,
                             iconBgColor: colorScheme.secondaryContainer,
                             title: 'Edit Quote Commentary',
-                            subtitle: 'Update your thoughts attached to this repost',
+                            subtitle:
+                                'Update your thoughts attached to this repost',
                             badge: 'EDIT',
                             onTap: () {
                               Navigator.pop(sheetContext);
@@ -96,7 +102,8 @@ class PostRepostSheet {
                             iconColor: colorScheme.primary,
                             iconBgColor: colorScheme.primaryContainer,
                             title: 'Instant Repost',
-                            subtitle: 'Instantly share this post to your followers\' feed',
+                            subtitle:
+                                'Instantly share this post to your followers\' feed',
                             badge: '1-TAP',
                             onTap: () async {
                               Navigator.pop(sheetContext);
@@ -104,7 +111,8 @@ class PostRepostSheet {
                               await postProvider.toggleRepost(currentPost.id);
                               AppSnackbar.success(
                                 'Reposted to Timeline',
-                                description: 'Shared with your followers and network.',
+                                description:
+                                    'Shared with your followers and network.',
                               );
                             },
                           ),
@@ -117,7 +125,8 @@ class PostRepostSheet {
                             iconColor: colorScheme.tertiary,
                             iconBgColor: colorScheme.tertiaryContainer,
                             title: 'Quote Repost',
-                            subtitle: 'Add your personal thoughts, insights, or reaction',
+                            subtitle:
+                                'Add your personal thoughts, insights, or reaction',
                             badge: 'COMMENTARY',
                             onTap: () {
                               Navigator.pop(sheetContext);
@@ -267,4 +276,3 @@ class PostRepostSheet {
     );
   }
 }
-

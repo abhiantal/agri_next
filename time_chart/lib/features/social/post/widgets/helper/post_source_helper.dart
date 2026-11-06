@@ -42,16 +42,12 @@ class PostSourceHelper {
 
   static bool isBucket(String s) {
     final clean = s.toLowerCase().replaceAll('_', '').replaceAll(' ', '');
-    return clean == 'bucket' ||
-        clean == 'bucketlist' ||
-        clean == 'bucketmodel';
+    return clean == 'bucket' || clean == 'bucketlist' || clean == 'bucketmodel';
   }
 
   static bool isDiary(String s) {
     final clean = s.toLowerCase().replaceAll('_', '').replaceAll(' ', '');
-    return clean == 'diary' ||
-        clean == 'diaryentry' ||
-        clean == 'diarymodel';
+    return clean == 'diary' || clean == 'diaryentry' || clean == 'diarymodel';
   }
 
   static void navigateToSourceDetail(

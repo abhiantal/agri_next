@@ -7,9 +7,9 @@ import 'dart:convert';
 
 enum StoryType {
   taskMilestone, // Completed Day/Weekly task with proof
-  goalProgress,   // Milestone reached on Long Goal
-  quickMoment,    // Photo/Video life snapshot
-  motivation,     // Nova AI daily thought or reflection
+  goalProgress, // Milestone reached on Long Goal
+  quickMoment, // Photo/Video life snapshot
+  motivation, // Nova AI daily thought or reflection
 }
 
 class ActionStoryItem {
@@ -45,7 +45,8 @@ class ActionStoryItem {
     this.isViewed = false,
   });
 
-  Duration get duration => Duration(seconds: durationSeconds > 0 ? durationSeconds : 5);
+  Duration get duration =>
+      Duration(seconds: durationSeconds > 0 ? durationSeconds : 5);
 
   bool get isExpired {
     final nowUtc = DateTime.now().toUtc();
@@ -102,7 +103,9 @@ class ActionStoryItem {
     'cheers_count': cheersCount,
     'metadata': jsonEncode(metadata),
     'created_at': createdAt.toUtc().toIso8601String(),
-    'expires_at': (expiresAt ?? createdAt.add(const Duration(hours: 24))).toUtc().toIso8601String(),
+    'expires_at': (expiresAt ?? createdAt.add(const Duration(hours: 24)))
+        .toUtc()
+        .toIso8601String(),
   };
 
   Map<String, dynamic> toSupabaseMap() => {
@@ -118,7 +121,9 @@ class ActionStoryItem {
     'cheers_count': cheersCount,
     'metadata': metadata,
     'created_at': createdAt.toUtc().toIso8601String(),
-    'expires_at': (expiresAt ?? createdAt.add(const Duration(hours: 24))).toUtc().toIso8601String(),
+    'expires_at': (expiresAt ?? createdAt.add(const Duration(hours: 24)))
+        .toUtc()
+        .toIso8601String(),
   };
 
   factory ActionStoryItem.fromJson(Map<String, dynamic> json) {
@@ -133,7 +138,8 @@ class ActionStoryItem {
     }
 
     final isViewedRaw = json['is_viewed'];
-    final isViewed = isViewedRaw == 1 || isViewedRaw == true || isViewedRaw == 'true';
+    final isViewed =
+        isViewedRaw == 1 || isViewedRaw == true || isViewedRaw == 'true';
 
     // Support both direct media_url and posts table media JSON array
     String mediaUrl = json['media_url']?.toString() ?? '';
@@ -194,10 +200,14 @@ class ActionStoryItem {
       ),
       mediaUrl: mediaUrl,
       caption: json['caption']?.toString(),
-      taskTitle: json['task_title']?.toString() ?? parsedMeta['task_title']?.toString(),
-      completionPercentage: (json['completion_percentage'] as num?)?.toInt() ??
+      taskTitle:
+          json['task_title']?.toString() ??
+          parsedMeta['task_title']?.toString(),
+      completionPercentage:
+          (json['completion_percentage'] as num?)?.toInt() ??
           (parsedMeta['completion_percentage'] as num?)?.toInt(),
-      durationSeconds: (json['duration_seconds'] as num?)?.toInt() ??
+      durationSeconds:
+          (json['duration_seconds'] as num?)?.toInt() ??
           (parsedMeta['duration_seconds'] as num?)?.toInt() ??
           5,
       viewsCount: (json['views_count'] as num?)?.toInt() ?? 0,
@@ -217,20 +227,18 @@ class ActionStoryItem {
     if (RegExp(r'[+-]\d{2}$').hasMatch(str)) {
       str = '$str:00';
     }
-    final parsed = DateTime.tryParse(str) ??
-        DateTime.tryParse(str.replaceAll(' ', 'T'));
+    final parsed =
+        DateTime.tryParse(str) ?? DateTime.tryParse(str.replaceAll(' ', 'T'));
     return parsed?.toUtc() ?? DateTime.now().toUtc();
   }
 
   factory ActionStoryItem.fromPostRow(Map<String, dynamic> row, bool isViewed) {
-    return ActionStoryItem.fromJson({
-      ...row,
-      'is_viewed': isViewed,
-    });
+    return ActionStoryItem.fromJson({...row, 'is_viewed': isViewed});
   }
 
   Map<String, dynamic> toPostRow() {
-    final isVideo = mediaUrl.toLowerCase().endsWith('.mp4') ||
+    final isVideo =
+        mediaUrl.toLowerCase().endsWith('.mp4') ||
         mediaUrl.toLowerCase().endsWith('.mov') ||
         mediaUrl.toLowerCase().endsWith('.avi');
 
@@ -245,7 +253,8 @@ class ActionStoryItem {
       'story_type': type.name,
       'duration_seconds': durationSeconds,
       if (taskTitle != null) 'task_title': taskTitle,
-      if (completionPercentage != null) 'completion_percentage': completionPercentage,
+      if (completionPercentage != null)
+        'completion_percentage': completionPercentage,
       ...metadata,
     };
 

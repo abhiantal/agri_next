@@ -24,8 +24,10 @@ class TimekeeperStorageService {
 
       final List<dynamic> rawList = jsonDecode(jsonString) as List<dynamic>;
       final alarms = rawList
-          .map((item) =>
-              TimekeeperAlarmModel.fromJson(item as Map<String, dynamic>))
+          .map(
+            (item) =>
+                TimekeeperAlarmModel.fromJson(item as Map<String, dynamic>),
+          )
           .toList();
 
       // Sort alarms by hour and minute

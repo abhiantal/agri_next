@@ -23,8 +23,7 @@ class PomodoroTimekeeperHomeScreen extends StatefulWidget {
 }
 
 class _PomodoroTimekeeperHomeScreenState
-    extends State<PomodoroTimekeeperHomeScreen>
-    with SingleTickerProviderStateMixin {
+    extends State<PomodoroTimekeeperHomeScreen> {
   late PageController _pageController;
   late int _currentIndex;
   late PomodoroProvider _pomodoroProvider;
@@ -42,6 +41,8 @@ class _PomodoroTimekeeperHomeScreenState
   @override
   void dispose() {
     _pageController.dispose();
+    _pomodoroProvider.dispose();
+    _timekeeperProvider.dispose();
     super.dispose();
   }
 

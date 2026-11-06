@@ -5,11 +5,7 @@
 
 import 'package:flutter/material.dart';
 
-enum PomodoroMode {
-  deepFocus,
-  shortBreak,
-  longBreak,
-}
+enum PomodoroMode { deepFocus, shortBreak, longBreak }
 
 extension PomodoroModeExtension on PomodoroMode {
   String get label {
@@ -37,23 +33,11 @@ extension PomodoroModeExtension on PomodoroMode {
   List<Color> get gradient {
     switch (this) {
       case PomodoroMode.deepFocus:
-        return const [
-          Color(0xFF00F2FE),
-          Color(0xFF38BDF8),
-          Color(0xFF0284C7),
-        ];
+        return const [Color(0xFF00F2FE), Color(0xFF38BDF8), Color(0xFF0284C7)];
       case PomodoroMode.shortBreak:
-        return const [
-          Color(0xFF10B981),
-          Color(0xFF34D399),
-          Color(0xFF059669),
-        ];
+        return const [Color(0xFF10B981), Color(0xFF34D399), Color(0xFF059669)];
       case PomodoroMode.longBreak:
-        return const [
-          Color(0xFFF59E0B),
-          Color(0xFFFBBF24),
-          Color(0xFFD97706),
-        ];
+        return const [Color(0xFFF59E0B), Color(0xFFFBBF24), Color(0xFFD97706)];
     }
   }
 
@@ -80,13 +64,7 @@ extension PomodoroModeExtension on PomodoroMode {
   }
 }
 
-enum AmbientSoundscape {
-  none,
-  binaural40Hz,
-  cyberRain,
-  deepSpace,
-  lofiBeats,
-}
+enum AmbientSoundscape { none, binaural40Hz, cyberRain, deepSpace, lofiBeats }
 
 extension AmbientSoundscapeExtension on AmbientSoundscape {
   String get title {
@@ -134,4 +112,3 @@ extension AmbientSoundscapeExtension on AmbientSoundscape {
     }
   }
 }
-

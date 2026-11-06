@@ -99,7 +99,9 @@ class TimekeeperRepeatSelector extends StatelessWidget {
                   shape: BoxShape.circle,
                   color: isSelected
                       ? colorScheme.primary
-                      : colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
+                      : colorScheme.surfaceContainerHighest.withValues(
+                          alpha: 0.6,
+                        ),
                   border: Border.all(
                     color: isSelected
                         ? colorScheme.primary

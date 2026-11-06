@@ -333,7 +333,9 @@ class _SavedPostGridState extends State<SavedPostGrid>
           final cType = post.contentType?.toLowerCase() ?? '';
           if (pType == 'poll' || cType == 'poll') {
             customTaskIcon = Icons.poll;
-          } else if (pType == 'article' || cType == 'text' || cType == 'article') {
+          } else if (pType == 'article' ||
+              cType == 'text' ||
+              cType == 'article') {
             customTaskIcon = Icons.article;
           } else if (pType == 'advertisement' || cType == 'advertisement') {
             customTaskIcon = Icons.campaign;

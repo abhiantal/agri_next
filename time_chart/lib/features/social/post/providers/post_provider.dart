@@ -9,6 +9,14 @@ import '../../../../../widgets/app_snackbar.dart';
 
 class PostProvider extends ChangeNotifier {
   final PostRepository _repository;
+  bool _isDisposed = false;
+
+  @override
+  void notifyListeners() {
+    if (!_isDisposed) {
+      super.notifyListeners();
+    }
+  }
 
   PostProvider({PostRepository? repository})
     : _repository = repository ?? PostRepository();
@@ -241,13 +249,14 @@ class PostProvider extends ChangeNotifier {
     bool? isPinned,
   }) async {
     final cached = _postCache[postId];
-    final effectivePostType = postType ??
+    final effectivePostType =
+        postType ??
         (media != null && media.isNotEmpty
             ? (media.any((m) => m.isVideo)
-                ? PostType.video
-                : (media.any((m) => m.type == 'audio')
-                    ? PostType.audio
-                    : PostType.image))
+                  ? PostType.video
+                  : (media.any((m) => m.type == 'audio')
+                        ? PostType.audio
+                        : PostType.image))
             : cached?.postType);
 
     final updated = cached?.copyWith(
@@ -473,13 +482,15 @@ class PostProvider extends ChangeNotifier {
       }
       AppSnackbar.success(
         'Post reported',
-        description: 'Thank you for reporting. Our moderation team will review it.',
+        description:
+            'Thank you for reporting. Our moderation team will review it.',
       );
     } catch (e) {
       logW('Post report fallback: $e');
       AppSnackbar.success(
         'Post reported',
-        description: 'Thank you for reporting. Our moderation team will review it.',
+        description:
+            'Thank you for reporting. Our moderation team will review it.',
       );
     }
   }
@@ -543,29 +554,27 @@ class PostProvider extends ChangeNotifier {
     required String? userReaction,
     required Map<String, dynamic> reactionsCount,
   }) {
-    final totalCount = (reactionsCount['total'] as num?)?.toInt() ??
+    final totalCount =
+        (reactionsCount['total'] as num?)?.toInt() ??
         (reactionsCount['like'] as num?)?.toInt() ??
         0;
-    _updatePostInLists(postId, (p) => p.copyWith(
-      userReaction: userReaction,
-      hasReacted: userReaction != null,
-      likesCount: totalCount,
-      reactionsCountRaw: reactionsCount,
-    ));
+    _updatePostInLists(
+      postId,
+      (p) => p.copyWith(
+        userReaction: userReaction,
+        hasReacted: userReaction != null,
+        likesCount: totalCount,
+        reactionsCountRaw: reactionsCount,
+      ),
+    );
   }
 
   /// Synchronize save updates into all cached and active post lists
-  void syncPostSave({
-    required String postId,
-    required bool hasSaved,
-  }) {
+  void syncPostSave({required String postId, required bool hasSaved}) {
     _updatePostInLists(postId, (p) {
       final delta = hasSaved ? (p.hasSaved ? 0 : 1) : (p.hasSaved ? -1 : 0);
       final newSavesCount = (p.savesCount + delta).clamp(0, 9999999);
-      return p.copyWith(
-        hasSaved: hasSaved,
-        savesCount: newSavesCount,
-      );
+      return p.copyWith(hasSaved: hasSaved, savesCount: newSavesCount);
     });
   }
 
@@ -574,27 +583,27 @@ class PostProvider extends ChangeNotifier {
     required String postId,
     required int commentsCount,
   }) {
-    _updatePostInLists(postId, (p) => p.copyWith(
-      commentsCount: commentsCount.clamp(0, 9999999),
-    ));
+    _updatePostInLists(
+      postId,
+      (p) => p.copyWith(commentsCount: commentsCount.clamp(0, 9999999)),
+    );
   }
 
   /// Optimistically increments post share count and persists in background
   void incrementPostShare({required String postId}) {
-    _updatePostInLists(postId, (p) => p.copyWith(
-      sharesCount: p.sharesCount + 1,
-    ));
+    _updatePostInLists(
+      postId,
+      (p) => p.copyWith(sharesCount: p.sharesCount + 1),
+    );
     _repository.incrementSharesCount(postId);
   }
 
   /// Synchronize share count updates into all cached and active post lists
-  void syncPostShareCount({
-    required String postId,
-    required int sharesCount,
-  }) {
-    _updatePostInLists(postId, (p) => p.copyWith(
-      sharesCount: sharesCount.clamp(0, 9999999),
-    ));
+  void syncPostShareCount({required String postId, required int sharesCount}) {
+    _updatePostInLists(
+      postId,
+      (p) => p.copyWith(sharesCount: sharesCount.clamp(0, 9999999)),
+    );
   }
 
   // ============================================================
@@ -609,17 +618,22 @@ class PostProvider extends ChangeNotifier {
     final previousCount = cached?.repostsCount ?? 0;
     final previousQuote = cached?.repostQuote;
 
-    final bool newHasReposted = (quote != null && quote.isNotEmpty) ? true : !previousHasReposted;
+    final bool newHasReposted = (quote != null && quote.isNotEmpty)
+        ? true
+        : !previousHasReposted;
     final int newCount = newHasReposted
         ? (previousHasReposted ? previousCount : previousCount + 1)
         : (previousCount > 0 ? previousCount - 1 : 0);
 
     // Optimistic update
-    _updatePostInLists(postId, (p) => p.copyWith(
-      hasReposted: newHasReposted,
-      repostsCount: newCount,
-      repostQuote: quote ?? (newHasReposted ? p.repostQuote : null),
-    ));
+    _updatePostInLists(
+      postId,
+      (p) => p.copyWith(
+        hasReposted: newHasReposted,
+        repostsCount: newCount,
+        repostQuote: quote ?? (newHasReposted ? p.repostQuote : null),
+      ),
+    );
 
     try {
       final result = await _repository.toggleRepost(
@@ -627,21 +641,26 @@ class PostProvider extends ChangeNotifier {
         userId: currentUserId,
         quote: quote,
       );
-      final confirmedHasReposted = result['hasReposted'] as bool? ?? newHasReposted;
+      final confirmedHasReposted =
+          result['hasReposted'] as bool? ?? newHasReposted;
       if (confirmedHasReposted != newHasReposted) {
-        _updatePostInLists(postId, (p) => p.copyWith(
-          hasReposted: confirmedHasReposted,
-        ));
+        _updatePostInLists(
+          postId,
+          (p) => p.copyWith(hasReposted: confirmedHasReposted),
+        );
       }
       return confirmedHasReposted;
     } catch (e) {
       logE('Failed to toggle repost: $e');
       // Rollback
-      _updatePostInLists(postId, (p) => p.copyWith(
-        hasReposted: previousHasReposted,
-        repostsCount: previousCount,
-        repostQuote: previousQuote,
-      ));
+      _updatePostInLists(
+        postId,
+        (p) => p.copyWith(
+          hasReposted: previousHasReposted,
+          repostsCount: previousCount,
+          repostQuote: previousQuote,
+        ),
+      );
       return previousHasReposted;
     }
   }
@@ -653,14 +672,20 @@ class PostProvider extends ChangeNotifier {
     required int repostsCount,
     String? repostQuote,
   }) {
-    _updatePostInLists(postId, (p) => p.copyWith(
-      hasReposted: hasReposted,
-      repostsCount: repostsCount,
-      repostQuote: repostQuote,
-    ));
+    _updatePostInLists(
+      postId,
+      (p) => p.copyWith(
+        hasReposted: hasReposted,
+        repostsCount: repostsCount,
+        repostQuote: repostQuote,
+      ),
+    );
   }
 
-  void _updatePostInLists(String postId, PostModel Function(PostModel) updater) {
+  void _updatePostInLists(
+    String postId,
+    PostModel Function(PostModel) updater,
+  ) {
     bool changed = false;
     final cached = _postCache[postId];
     if (cached != null) {
@@ -695,5 +720,15 @@ class PostProvider extends ChangeNotifier {
     if (changed) {
       notifyListeners();
     }
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    _postCache.clear();
+    _feedPosts.clear();
+    _explorePosts.clear();
+    _userPostsMap.clear();
+    super.dispose();
   }
 }

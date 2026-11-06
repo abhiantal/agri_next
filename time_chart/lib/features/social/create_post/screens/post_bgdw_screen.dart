@@ -291,7 +291,8 @@ class _PostBGDWScreenState extends State<PostBGDWScreen> {
     if (_selectedMedia.isEmpty) {
       AppSnackbar.info(
         title: 'Media Studio',
-        message: 'Please select or add photos/videos first to refine in the studio.',
+        message:
+            'Please select or add photos/videos first to refine in the studio.',
       );
       return;
     }
@@ -399,11 +400,12 @@ class _PostBGDWScreenState extends State<PostBGDWScreen> {
         if (localFiles.isNotEmpty) {
           final predictions = await Future.wait(
             localFiles.map((file) async {
-              final storagePath = await UniversalMediaService().predictStoragePath(
-                file: file,
-                bucket: MediaBucket.socialMedia,
-                customPath: '$newPostId/social',
-              );
+              final storagePath = await UniversalMediaService()
+                  .predictStoragePath(
+                    file: file,
+                    bucket: MediaBucket.socialMedia,
+                    customPath: '$newPostId/social',
+                  );
               UniversalMediaService().primeLocalCache(storagePath, file.path);
               return MapEntry(file, storagePath);
             }),
@@ -645,8 +647,8 @@ class _PostBGDWScreenState extends State<PostBGDWScreen> {
                                 horizontal: 12,
                                 vertical: 6,
                               ),
-                              backgroundColor:
-                                  theme.colorScheme.primary.withValues(alpha: 0.1),
+                              backgroundColor: theme.colorScheme.primary
+                                  .withValues(alpha: 0.1),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(20),
                               ),

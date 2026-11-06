@@ -242,7 +242,9 @@ class _SaveButtonState extends State<SaveButton>
               Text(
                 '${widget.count}',
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: isActuallySaved ? FontWeight.bold : FontWeight.w500,
+                  fontWeight: isActuallySaved
+                      ? FontWeight.bold
+                      : FontWeight.w500,
                   color: isActuallySaved ? activeColor : inactiveColor,
                   fontSize: 13,
                 ),

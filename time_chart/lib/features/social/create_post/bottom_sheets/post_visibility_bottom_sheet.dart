@@ -23,9 +23,8 @@ class PostVisibilityBottomSheet extends StatelessWidget {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       useSafeArea: true,
-      builder: (context) => PostVisibilityBottomSheet(
-        selectedVisibility: selectedVisibility,
-      ),
+      builder: (context) =>
+          PostVisibilityBottomSheet(selectedVisibility: selectedVisibility),
     );
   }
 
@@ -103,13 +102,19 @@ class PostVisibilityBottomSheet extends StatelessWidget {
                         margin: const EdgeInsets.only(bottom: 8),
                         decoration: BoxDecoration(
                           color: isSelected
-                              ? colorScheme.primaryContainer.withValues(alpha: 0.35)
-                              : colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                              ? colorScheme.primaryContainer.withValues(
+                                  alpha: 0.35,
+                                )
+                              : colorScheme.surfaceContainerHighest.withValues(
+                                  alpha: 0.5,
+                                ),
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
                             color: isSelected
                                 ? colorScheme.primary
-                                : colorScheme.outlineVariant.withValues(alpha: 0.6),
+                                : colorScheme.outlineVariant.withValues(
+                                    alpha: 0.6,
+                                  ),
                             width: isSelected ? 1.5 : 1,
                           ),
                         ),
@@ -141,7 +146,8 @@ class PostVisibilityBottomSheet extends StatelessWidget {
                                 const SizedBox(width: 14),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         opt.title,

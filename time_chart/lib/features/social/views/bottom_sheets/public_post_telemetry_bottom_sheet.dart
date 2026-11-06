@@ -13,10 +13,7 @@ import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 class PublicPostTelemetryBottomSheet extends StatefulWidget {
   final String postId;
 
-  const PublicPostTelemetryBottomSheet({
-    super.key,
-    required this.postId,
-  });
+  const PublicPostTelemetryBottomSheet({super.key, required this.postId});
 
   /// Static entry helper for showing the bottom sheet.
   static Future<void> show({
@@ -118,15 +115,15 @@ class _PublicPostTelemetryBottomSheetState
                             ),
                           )
                         : _telemetry == null
-                            ? Center(
-                                child: Text(
-                                  'Telemetry unavailable',
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              )
-                            : _buildContent(theme, colorScheme, scrollController),
+                        ? Center(
+                            child: Text(
+                              'Telemetry unavailable',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          )
+                        : _buildContent(theme, colorScheme, scrollController),
                   ),
                 ],
               ),
@@ -210,7 +207,8 @@ class _PublicPostTelemetryBottomSheetState
                       theme: theme,
                       colorScheme: colorScheme,
                       label: 'Avg Completion',
-                      value: '${data.averageCompletionPercent.toStringAsFixed(0)}%',
+                      value:
+                          '${data.averageCompletionPercent.toStringAsFixed(0)}%',
                       icon: Icons.play_circle_outline_rounded,
                       color: colorScheme.tertiary,
                     ),
@@ -227,7 +225,11 @@ class _PublicPostTelemetryBottomSheetState
           padding: const EdgeInsets.only(left: 4, bottom: 8),
           child: Row(
             children: [
-              Icon(Icons.show_chart_rounded, size: 18, color: colorScheme.primary),
+              Icon(
+                Icons.show_chart_rounded,
+                size: 18,
+                color: colorScheme.primary,
+              ),
               const SizedBox(width: 8),
               Text(
                 'Views Velocity Timeline',
@@ -380,7 +382,10 @@ class _PublicPostTelemetryBottomSheetState
               Icon(icon, size: 20, color: color),
               if (deltaPercent != null)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: (deltaPercent >= 0 ? Colors.green : Colors.red)
                         .withValues(alpha: 0.15),

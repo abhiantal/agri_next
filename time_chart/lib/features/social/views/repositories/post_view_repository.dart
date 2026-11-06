@@ -386,10 +386,7 @@ class PostViewRepository {
     try {
       final response = await _supabase.rpc(
         'get_public_post_telemetry',
-        params: {
-          'p_post_id': postId,
-          'p_days': days,
-        },
+        params: {'p_post_id': postId, 'p_days': days},
       );
 
       if (response != null && response is Map) {
@@ -398,7 +395,9 @@ class PostViewRepository {
         );
       }
     } catch (e) {
-      logW('getPublicPostTelemetry RPC not yet deployed on Supabase. Using PowerSync fallback.');
+      logW(
+        'getPublicPostTelemetry RPC not yet deployed on Supabase. Using PowerSync fallback.',
+      );
     }
 
     // Offline / Local PowerSync fallback
@@ -412,16 +411,18 @@ class PostViewRepository {
       final commentsCount = (row?['comments_count'] as int?) ?? 0;
       final sharesCount = (row?['shares_count'] as int?) ?? 0;
 
-      final viralityScore = ((sharesCount * 4.0 + commentsCount * 2.0) / (totalViews + 10) * 100).clamp(0.0, 100.0);
+      final viralityScore =
+          ((sharesCount * 4.0 + commentsCount * 2.0) / (totalViews + 10) * 100)
+              .clamp(0.0, 100.0);
       final viralityTier = viralityScore >= 80
           ? ViralityTier.hyperViral
           : viralityScore >= 60
-              ? ViralityTier.trending
-              : viralityScore >= 35
-                  ? ViralityTier.rising
-                  : viralityScore >= 15
-                      ? ViralityTier.steady
-                      : ViralityTier.normal;
+          ? ViralityTier.trending
+          : viralityScore >= 35
+          ? ViralityTier.rising
+          : viralityScore >= 15
+          ? ViralityTier.steady
+          : ViralityTier.normal;
 
       return PublicPostTelemetry(
         postId: postId,
@@ -436,13 +437,34 @@ class PostViewRepository {
         viralityTier: viralityTier,
         averageCompletionPercent: 65.0,
         timeline: [
-          PublicTimelinePoint(date: DateTime.now().subtract(const Duration(days: 6)), views: (totalViews * 0.1).round()),
-          PublicTimelinePoint(date: DateTime.now().subtract(const Duration(days: 5)), views: (totalViews * 0.15).round()),
-          PublicTimelinePoint(date: DateTime.now().subtract(const Duration(days: 4)), views: (totalViews * 0.12).round()),
-          PublicTimelinePoint(date: DateTime.now().subtract(const Duration(days: 3)), views: (totalViews * 0.18).round()),
-          PublicTimelinePoint(date: DateTime.now().subtract(const Duration(days: 2)), views: (totalViews * 0.2).round()),
-          PublicTimelinePoint(date: DateTime.now().subtract(const Duration(days: 1)), views: (totalViews * 0.12).round()),
-          PublicTimelinePoint(date: DateTime.now(), views: (totalViews * 0.15).round()),
+          PublicTimelinePoint(
+            date: DateTime.now().subtract(const Duration(days: 6)),
+            views: (totalViews * 0.1).round(),
+          ),
+          PublicTimelinePoint(
+            date: DateTime.now().subtract(const Duration(days: 5)),
+            views: (totalViews * 0.15).round(),
+          ),
+          PublicTimelinePoint(
+            date: DateTime.now().subtract(const Duration(days: 4)),
+            views: (totalViews * 0.12).round(),
+          ),
+          PublicTimelinePoint(
+            date: DateTime.now().subtract(const Duration(days: 3)),
+            views: (totalViews * 0.18).round(),
+          ),
+          PublicTimelinePoint(
+            date: DateTime.now().subtract(const Duration(days: 2)),
+            views: (totalViews * 0.2).round(),
+          ),
+          PublicTimelinePoint(
+            date: DateTime.now().subtract(const Duration(days: 1)),
+            views: (totalViews * 0.12).round(),
+          ),
+          PublicTimelinePoint(
+            date: DateTime.now(),
+            views: (totalViews * 0.15).round(),
+          ),
         ],
         generatedAt: DateTime.now(),
       );
@@ -637,7 +659,6 @@ class PostViewRepository {
     }
   }
 
-
   /// Load comprehensive ProfileAnalyticsData for either owner or viewer perspective
   Future<ProfileAnalyticsData> getProfileAnalyticsData({
     required String userId,
@@ -719,7 +740,9 @@ class PostViewRepository {
 
           DateTime createdAt = DateTime.now();
           if (row['created_at'] != null) {
-            createdAt = DateTime.tryParse(row['created_at'].toString()) ?? DateTime.now();
+            createdAt =
+                DateTime.tryParse(row['created_at'].toString()) ??
+                DateTime.now();
           }
 
           topContent.add(
@@ -747,16 +770,20 @@ class PostViewRepository {
           ? ((totalEngagements / totalViews) * 100.0).clamp(0.0, 100.0)
           : 0.0;
 
-      final viralityScore = ((totalShares * 3.5 + totalComments * 2.0 + totalReactions * 0.8) / (totalViews + 15) * 100.0).clamp(0.0, 100.0);
+      final viralityScore =
+          ((totalShares * 3.5 + totalComments * 2.0 + totalReactions * 0.8) /
+                  (totalViews + 15) *
+                  100.0)
+              .clamp(0.0, 100.0);
       final viralityTier = viralityScore >= 80
           ? ViralityTier.hyperViral
           : viralityScore >= 60
-              ? ViralityTier.trending
-              : viralityScore >= 35
-                  ? ViralityTier.rising
-                  : viralityScore >= 15
-                      ? ViralityTier.steady
-                      : ViralityTier.normal;
+          ? ViralityTier.trending
+          : viralityScore >= 35
+          ? ViralityTier.rising
+          : viralityScore >= 15
+          ? ViralityTier.steady
+          : ViralityTier.normal;
 
       // 4. Build timeline for the selected range
       final timeline = <PublicTimelinePoint>[];
@@ -833,4 +860,3 @@ class PostViewRepository {
     return _trackingStates[postId];
   }
 }
-

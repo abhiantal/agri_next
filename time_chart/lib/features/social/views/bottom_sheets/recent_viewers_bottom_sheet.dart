@@ -126,7 +126,9 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
   Future<void> _loadMoreViewers() async {
     if (_isLoading) return;
     try {
-      await context.read<PostViewProvider>().loadMoreStoryViewers(widget.postId);
+      await context.read<PostViewProvider>().loadMoreStoryViewers(
+        widget.postId,
+      );
     } catch (e) {
       logE('Error loading more viewers', error: e);
     }
@@ -196,7 +198,8 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
                 children: [
                   StandardBottomSheetHeader(
                     title: 'Audience Viewers Studio',
-                    subtitle: 'Real-time viewer identities & engagement fidelity',
+                    subtitle:
+                        'Real-time viewer identities & engagement fidelity',
                     icon: Icons.people_alt_rounded,
                     showDragHandle: true,
                     showDivider: true,
@@ -208,71 +211,98 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
                       tooltip: 'Refresh',
                     ),
                   ),
-          // Search & Filter Bar
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            child: TextField(
-              controller: _searchController,
-              decoration: InputDecoration(
-                hintText: 'Search viewers by name or handle...',
-                prefixIcon: const Icon(Icons.search, size: 20),
-                suffixIcon: _searchQuery.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear, size: 18),
-                        onPressed: () => _searchController.clear(),
-                      )
-                    : null,
-                filled: true,
-                fillColor: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.05),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide(
-                    color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.1),
+                  // Search & Filter Bar
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                    child: TextField(
+                      controller: _searchController,
+                      decoration: InputDecoration(
+                        hintText: 'Search viewers by name or handle...',
+                        prefixIcon: const Icon(Icons.search, size: 20),
+                        suffixIcon: _searchQuery.isNotEmpty
+                            ? IconButton(
+                                icon: const Icon(Icons.clear, size: 18),
+                                onPressed: () => _searchController.clear(),
+                              )
+                            : null,
+                        filled: true,
+                        fillColor: (isDark ? Colors.white : Colors.black)
+                            .withValues(alpha: 0.05),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: BorderSide(
+                            color: (isDark ? Colors.white : Colors.black)
+                                .withValues(alpha: 0.1),
+                          ),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: BorderSide(
+                            color: (isDark ? Colors.white : Colors.black)
+                                .withValues(alpha: 0.1),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide(
-                    color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.1),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          // Filter Chips
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Row(
-              children: [
-                _buildFilterChip('All Viewers', 'all', const Color(0xFF00F0FF)),
-                const SizedBox(width: 8),
-                _buildFilterChip('Mutual', 'mutual', const Color(0xFFFF007F)),
-                const SizedBox(width: 8),
-                _buildFilterChip('Followers', 'follower', const Color(0xFF8A2BE2)),
-                const SizedBox(width: 8),
-                _buildFilterChip('Discoveries', 'non_follower', const Color(0xFF00E676)),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          Expanded(
-            child: _isLoading && (viewersList == null || viewersList.viewers.isEmpty)
-                ? const Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
+                  // Filter Chips
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 4,
+                    ),
+                    child: Row(
                       children: [
-                        FuturisticLoadingIndicator(),
-                        SizedBox(height: 12),
-                        Text('Fetching audience list...'),
+                        _buildFilterChip(
+                          'All Viewers',
+                          'all',
+                          const Color(0xFF00F0FF),
+                        ),
+                        const SizedBox(width: 8),
+                        _buildFilterChip(
+                          'Mutual',
+                          'mutual',
+                          const Color(0xFFFF007F),
+                        ),
+                        const SizedBox(width: 8),
+                        _buildFilterChip(
+                          'Followers',
+                          'follower',
+                          const Color(0xFF8A2BE2),
+                        ),
+                        const SizedBox(width: 8),
+                        _buildFilterChip(
+                          'Discoveries',
+                          'non_follower',
+                          const Color(0xFF00E676),
+                        ),
                       ],
                     ),
-                  )
-                : viewersList == null || viewersList.viewers.isEmpty
-                    ? _buildEmptyState(theme)
-                    : _buildViewersList(theme, viewersList, isDark),
-          ),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child:
+                        _isLoading &&
+                            (viewersList == null || viewersList.viewers.isEmpty)
+                        ? const Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                FuturisticLoadingIndicator(),
+                                SizedBox(height: 12),
+                                Text('Fetching audience list...'),
+                              ],
+                            ),
+                          )
+                        : viewersList == null || viewersList.viewers.isEmpty
+                        ? _buildEmptyState(theme)
+                        : _buildViewersList(theme, viewersList, isDark),
+                  ),
                 ],
               ),
             ),
@@ -290,10 +320,14 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: isSelected ? accentColor.withValues(alpha: 0.2) : Colors.transparent,
+          color: isSelected
+              ? accentColor.withValues(alpha: 0.2)
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: isSelected ? accentColor : Colors.white.withValues(alpha: 0.15),
+            color: isSelected
+                ? accentColor
+                : Colors.white.withValues(alpha: 0.15),
             width: isSelected ? 1.5 : 1.0,
           ),
         ),
@@ -302,7 +336,9 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
           style: TextStyle(
             fontSize: 12,
             fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-            color: isSelected ? accentColor : Colors.white.withValues(alpha: 0.7),
+            color: isSelected
+                ? accentColor
+                : Colors.white.withValues(alpha: 0.7),
           ),
         ),
       ),
@@ -359,8 +395,8 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
     final watchColor = watchPercent >= 90
         ? const Color(0xFF00E676)
         : watchPercent >= 50
-            ? const Color(0xFF00F0FF)
-            : const Color(0xFFFFB300);
+        ? const Color(0xFF00F0FF)
+        : const Color(0xFFFFB300);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -423,8 +459,8 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
                           isOwn
                               ? 'You'
                               : (viewer.viewerDisplayName?.isNotEmpty == true
-                                  ? viewer.viewerDisplayName!
-                                  : viewer.viewerUsername),
+                                    ? viewer.viewerDisplayName!
+                                    : viewer.viewerUsername),
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
@@ -437,7 +473,10 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
                       if (viewer.isMutual)
                         _buildStatusBadge('Mutual', const Color(0xFFFF007F))
                       else if (viewer.isFollower)
-                        _buildStatusBadge('Follows you', const Color(0xFF00F0FF)),
+                        _buildStatusBadge(
+                          'Follows you',
+                          const Color(0xFF00F0FF),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 3),
@@ -509,7 +548,8 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
     return Center(
       child: AnalyticsEmptyState(
         title: 'No Viewers Yet',
-        description: 'Views will materialize here with complete engagement telemetry as audiences discover your post.',
+        description:
+            'Views will materialize here with complete engagement telemetry as audiences discover your post.',
         icon: Icons.remove_red_eye_outlined,
       ),
     );

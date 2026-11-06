@@ -6,10 +6,7 @@ import '../models/timekeeper_alarm_model.dart';
 class TimekeeperClockView extends StatefulWidget {
   final TimekeeperAlarmModel? nextAlarm;
 
-  const TimekeeperClockView({
-    super.key,
-    this.nextAlarm,
-  });
+  const TimekeeperClockView({super.key, this.nextAlarm});
 
   @override
   State<TimekeeperClockView> createState() => _TimekeeperClockViewState();
@@ -130,7 +127,9 @@ class _TimekeeperClockViewState extends State<TimekeeperClockView> {
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
-                      color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                      color: colorScheme.onSurfaceVariant.withValues(
+                        alpha: 0.7,
+                      ),
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
@@ -169,16 +168,19 @@ class _TimekeeperClockViewState extends State<TimekeeperClockView> {
                       : colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  next != null
-                      ? 'Upcoming: ${next.formattedTime} (${next.getRemainingTimeText()})'
-                      : 'No upcoming alarms scheduled',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: next != null
-                        ? colorScheme.onPrimaryContainer
-                        : colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                Flexible(
+                  child: Text(
+                    next != null
+                        ? 'Upcoming: ${next.formattedTime} (${next.getRemainingTimeText()})'
+                        : 'No upcoming alarms scheduled',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: next != null
+                          ? colorScheme.onPrimaryContainer
+                          : colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                    ),
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],

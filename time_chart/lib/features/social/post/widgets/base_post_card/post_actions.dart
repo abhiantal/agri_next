@@ -1,4 +1,4 @@
-﻿import 'package:time_chart/features/social/views/bottom_sheets/post_analytics_bottom_sheet.dart';
+import 'package:time_chart/features/social/views/bottom_sheets/post_analytics_bottom_sheet.dart';
 import 'package:time_chart/features/social/views/bottom_sheets/public_post_telemetry_bottom_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -84,7 +84,10 @@ class _PostActionsState extends State<PostActions>
 
         final saveProvider = context.read<SaveProvider>();
         if (!saveProvider.hasButtonState(postId)) {
-          saveProvider.initializePostSaveState(postId, widget.post.post.hasSaved);
+          saveProvider.initializePostSaveState(
+            postId,
+            widget.post.post.hasSaved,
+          );
         }
 
         final commentProvider = context.read<CommentProvider>();
@@ -132,30 +135,44 @@ class _PostActionsState extends State<PostActions>
 
     // Reactively watch live provider state
     final reactionProvider = context.watch<ReactionProvider>();
-    final reactionState = reactionProvider.getReactionState(ReactionTargetType.post, postId);
+    final reactionState = reactionProvider.getReactionState(
+      ReactionTargetType.post,
+      postId,
+    );
 
     // Use provider counts when they are populated (they may be empty if only
     // batch-initialised with user-reaction but no counts yet).
     final hasLiveCounts = reactionState.counts.isNotEmpty;
 
-    final effectiveUserReaction = reactionState.currentReaction?.name
-        ?? (widget.userReaction ?? widget.post.userReaction);
+    final effectiveUserReaction =
+        reactionState.currentReaction?.name ??
+        (widget.userReaction ?? widget.post.userReaction);
     final effectiveLikeCount = hasLiveCounts
-        ? (reactionState.counts['total'] ?? reactionState.counts[ReactionType.like.name] ?? currentPost.likesCount)
+        ? (reactionState.counts['total'] ??
+              reactionState.counts[ReactionType.like.name] ??
+              currentPost.likesCount)
         : currentPost.likesCount;
 
     final commentProvider = context.watch<CommentProvider>();
-    final commentCount = commentProvider.getCommentCount(postId, currentPost.commentsCount);
+    final commentCount = commentProvider.getCommentCount(
+      postId,
+      currentPost.commentsCount,
+    );
 
     final saveProvider = context.watch<SaveProvider>();
     final isSaved = saveProvider.hasButtonState(postId)
         ? saveProvider.isPostSaved(postId)
         : currentPost.hasSaved;
 
-    final currentUserId = Supabase.instance.client.auth.currentUser?.id;
-    final bool isMyPost = currentUserId != null && currentPost.userId == currentUserId;
+    String? currentUserId;
+    try {
+      currentUserId = Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {}
+    final bool isMyPost =
+        currentUserId != null && currentPost.userId == currentUserId;
     final hasReposted = currentPost.hasReposted;
-    final bool canRepost = !isMyPost &&
+    final bool canRepost =
+        !isMyPost &&
         !hasReposted &&
         currentPost.allowReposts &&
         !currentPost.isStory &&
@@ -172,207 +189,233 @@ class _PostActionsState extends State<PostActions>
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            // Instagram Heart / Like Button
-            ReactionButton(
-              key: ValueKey('like_btn_$postId'),
-              targetType: ReactionTargetType.post,
-              targetId: postId,
-              size: 23,
-              style: ReactionButtonStyle.instagram,
-              initialReaction: ReactionType.tryFromString(effectiveUserReaction),
-              initialCount: effectiveLikeCount,
-              showCount: true,
-              activeColor: const Color(0xFFEF4444),
-            ),
-            const SizedBox(width: 8),
-
-            // Comment button & count
-            InkWell(
-              onTap: widget.onCommentPressed,
-              borderRadius: BorderRadius.circular(16),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 4,
-                  vertical: 4,
-                ),
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      commentCount > 0
-                          ? Icons.chat_bubble_rounded
-                          : Icons.chat_bubble_outline_rounded,
-                      size: 22,
-                      color: commentCount > 0
-                          ? theme.colorScheme.primary
-                          : theme.colorScheme.onSurface.withValues(
-                              alpha: 0.65,
+                    // Instagram Heart / Like Button
+                    ReactionButton(
+                      key: ValueKey('like_btn_$postId'),
+                      targetType: ReactionTargetType.post,
+                      targetId: postId,
+                      size: 23,
+                      style: ReactionButtonStyle.instagram,
+                      initialReaction: ReactionType.tryFromString(
+                        effectiveUserReaction,
+                      ),
+                      initialCount: effectiveLikeCount,
+                      showCount: true,
+                      activeColor: const Color(0xFFEF4444),
+                    ),
+                    const SizedBox(width: 8),
+
+                    // Comment button & count
+                    InkWell(
+                      onTap: widget.onCommentPressed,
+                      borderRadius: BorderRadius.circular(16),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 4,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              commentCount > 0
+                                  ? Icons.chat_bubble_rounded
+                                  : Icons.chat_bubble_outline_rounded,
+                              size: 22,
+                              color: commentCount > 0
+                                  ? theme.colorScheme.primary
+                                  : theme.colorScheme.onSurface.withValues(
+                                      alpha: 0.65,
+                                    ),
                             ),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      _formatCount(commentCount),
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: commentCount > 0
-                            ? FontWeight.bold
-                            : FontWeight.w500,
-                        color: theme.colorScheme.onSurface.withValues(
-                          alpha: commentCount > 0 ? 1.0 : 0.65,
-                        ),
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-
-            // Repost Button: only show if user has not posted it and has not already reposted it
-            if (canRepost) ...[
-              InkWell(
-                onTap: () {
-                  HapticFeedback.lightImpact();
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => CreatePostScreen(
-                        currentUserId: currentUserId ?? '',
-                        repostPost: currentPost,
-                      ),
-                    ),
-                  );
-                },
-                borderRadius: BorderRadius.circular(16),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.repeat_rounded,
-                        size: 22,
-                        color: theme.colorScheme.onSurface.withValues(
-                          alpha: 0.65,
-                        ),
-                      ),
-                      if (repostsCount > 0) ...[
-                        const SizedBox(width: 4),
-                        Text(
-                          _formatCount(repostsCount),
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w500,
-                            color: theme.colorScheme.onSurface.withValues(
-                              alpha: 0.65,
+                            const SizedBox(width: 4),
+                            Text(
+                              _formatCount(commentCount),
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: commentCount > 0
+                                    ? FontWeight.bold
+                                    : FontWeight.w500,
+                                color: theme.colorScheme.onSurface.withValues(
+                                  alpha: commentCount > 0 ? 1.0 : 0.65,
+                                ),
+                                fontSize: 13,
+                              ),
                             ),
-                            fontSize: 13,
-                          ),
+                          ],
                         ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-            ],
-
-            // Share button
-            InkWell(
-              onTap: () {
-                HapticFeedback.lightImpact();
-                PostBottomShareSheet.show(context, widget.post.copyWith(post: currentPost));
-              },
-              borderRadius: BorderRadius.circular(16),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.send_rounded,
-                      size: 22,
-                      color: theme.colorScheme.onSurface.withValues(
-                        alpha: 0.65,
                       ),
                     ),
-                    if (sharesCount > 0) ...[
-                      const SizedBox(width: 4),
-                      Text(
-                        _formatCount(sharesCount),
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w500,
-                          color: theme.colorScheme.onSurface.withValues(
-                            alpha: 0.65,
+                    const SizedBox(width: 8),
+
+                    // Repost Button: only show if user has not posted it and has not already reposted it
+                    if (canRepost) ...[
+                      InkWell(
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => CreatePostScreen(
+                                currentUserId: currentUserId ?? '',
+                                repostPost: currentPost,
+                              ),
+                            ),
+                          );
+                        },
+                        borderRadius: BorderRadius.circular(16),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 4,
                           ),
-                          fontSize: 13,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.repeat_rounded,
+                                size: 22,
+                                color: theme.colorScheme.onSurface.withValues(
+                                  alpha: 0.65,
+                                ),
+                              ),
+                              if (repostsCount > 0) ...[
+                                const SizedBox(width: 4),
+                                Text(
+                                  _formatCount(repostsCount),
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w500,
+                                    color: theme.colorScheme.onSurface
+                                        .withValues(alpha: 0.65),
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 8),
                     ],
+
+                    // Share button
+                    InkWell(
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        PostBottomShareSheet.show(
+                          context,
+                          widget.post.copyWith(post: currentPost),
+                        );
+                      },
+                      borderRadius: BorderRadius.circular(16),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 4,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.send_rounded,
+                              size: 22,
+                              color: theme.colorScheme.onSurface.withValues(
+                                alpha: 0.65,
+                              ),
+                            ),
+                            if (sharesCount > 0) ...[
+                              const SizedBox(width: 4),
+                              Text(
+                                _formatCount(sharesCount),
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w500,
+                                  color: theme.colorScheme.onSurface.withValues(
+                                    alpha: 0.65,
+                                  ),
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+
+                    // Views & Telemetry Button
+                    InkWell(
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        if (widget.onViewsPressed != null) {
+                          widget.onViewsPressed!();
+                        } else {
+                          final isOwner =
+                              currentUserId != null &&
+                              currentUserId == currentPost.userId;
+                          if (isOwner) {
+                            PostAnalyticsBottomSheet.show(
+                              context: context,
+                              postId: currentPost.id,
+                              postOwnerId: currentPost.userId,
+                              currentUserId: currentUserId,
+                              post: currentPost,
+                            );
+                          } else {
+                            PublicPostTelemetryBottomSheet.show(
+                              context: context,
+                              postId: currentPost.id,
+                            );
+                          }
+                        }
+                      },
+                      borderRadius: BorderRadius.circular(16),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 4,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.bar_chart_rounded,
+                              size: 22,
+                              color: theme.colorScheme.onSurface.withValues(
+                                alpha: 0.65,
+                              ),
+                            ),
+                            if (currentPost.viewsCount > 0 ||
+                                widget.viewsCount > 0) ...[
+                              const SizedBox(width: 4),
+                              Text(
+                                _formatCount(
+                                  currentPost.viewsCount > 0
+                                      ? currentPost.viewsCount
+                                      : widget.viewsCount,
+                                ),
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w500,
+                                  color: theme.colorScheme.onSurface.withValues(
+                                    alpha: 0.65,
+                                  ),
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
-            const SizedBox(width: 8),
-
-            // Views & Telemetry Button
-            InkWell(
-              onTap: () {
-                HapticFeedback.lightImpact();
-                if (widget.onViewsPressed != null) {
-                  widget.onViewsPressed!();
-                } else {
-                  final isOwner = currentUserId != null && currentUserId == currentPost.userId;
-                  if (isOwner) {
-                    PostAnalyticsBottomSheet.show(
-                      context: context,
-                      postId: currentPost.id,
-                      postOwnerId: currentPost.userId,
-                      currentUserId: currentUserId,
-                      post: currentPost,
-                    );
-                  } else {
-                    PublicPostTelemetryBottomSheet.show(
-                      context: context,
-                      postId: currentPost.id,
-                    );
-                  }
-                }
-              },
-              borderRadius: BorderRadius.circular(16),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.bar_chart_rounded,
-                      size: 22,
-                      color: theme.colorScheme.onSurface.withValues(
-                        alpha: 0.65,
-                      ),
-                    ),
-                    if (currentPost.viewsCount > 0 || widget.viewsCount > 0) ...[
-                      const SizedBox(width: 4),
-                      Text(
-                        _formatCount(
-                          currentPost.viewsCount > 0
-                              ? currentPost.viewsCount
-                              : widget.viewsCount,
-                        ),
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w500,
-                          color: theme.colorScheme.onSurface.withValues(
-                            alpha: 0.65,
-                          ),
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-
-            const Spacer(),
+            const SizedBox(width: 6),
 
             // Source / Detail Screen Button in same row
             if (widget.onSourceDetailTap != null &&

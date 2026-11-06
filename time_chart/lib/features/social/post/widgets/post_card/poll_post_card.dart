@@ -5,7 +5,6 @@ import '../base_post_card.dart';
 import '../helper/post_caption.dart';
 import '../../../../../media_utility/media_display.dart';
 
-
 class PollPostCard extends StatefulWidget {
   final FeedPost post;
   final String currentUserId;
@@ -186,7 +185,10 @@ class _PollPostCardState extends State<PollPostCard>
           if (widget.post.post.articleData?.content != null &&
               widget.post.post.articleData!.content.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 16.0,
+                vertical: 8.0,
+              ),
               child: _buildArticleSection(widget.post.post.articleData!, theme),
             ),
           if (mediaList.isNotEmpty ||
@@ -292,7 +294,10 @@ class _PollPostCardState extends State<PollPostCard>
       mainAxisSize: MainAxisSize.min,
       children: [
         SizedBox(
-          height: (MediaQuery.sizeOf(context).height * 0.52).clamp(320.0, 440.0),
+          height: (MediaQuery.sizeOf(context).height * 0.52).clamp(
+            320.0,
+            440.0,
+          ),
           child: PageView.builder(
             controller: _pageController,
             itemCount: totalItems,

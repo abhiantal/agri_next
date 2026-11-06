@@ -20,10 +20,35 @@ class TimekeeperHomeScreen extends StatefulWidget {
 }
 
 class _TimekeeperHomeScreenState extends State<TimekeeperHomeScreen> {
+  TimekeeperAlarmProvider? _localProvider;
+
+  @override
+  void dispose() {
+    _localProvider?.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider(
-      create: (_) => TimekeeperAlarmProvider(),
+    TimekeeperAlarmProvider? ancestor;
+    if (widget.isEmbedded ?? false) {
+      try {
+        ancestor = Provider.of<TimekeeperAlarmProvider>(context, listen: false);
+      } catch (_) {
+        ancestor = null;
+      }
+    }
+
+    if (ancestor != null) {
+      return ChangeNotifierProvider<TimekeeperAlarmProvider>.value(
+        value: ancestor,
+        child: const _TimekeeperHomeContent(),
+      );
+    }
+
+    _localProvider ??= TimekeeperAlarmProvider();
+    return ChangeNotifierProvider<TimekeeperAlarmProvider>.value(
+      value: _localProvider!,
       child: const _TimekeeperHomeContent(),
     );
   }

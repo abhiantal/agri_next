@@ -186,9 +186,7 @@ class _FeedScreenState extends State<FeedScreen>
 
               // Proof-of-Action Stories Tray (24h life & task milestones)
               SliverToBoxAdapter(
-                child: StoriesTray(
-                  currentUserId: widget.currentUserId,
-                ),
+                child: StoriesTray(currentUserId: widget.currentUserId),
               ),
 
               // Feed content — reels/vlogs are excluded here (they live on ReelsScreen)
@@ -222,7 +220,6 @@ class _FeedScreenState extends State<FeedScreen>
   ) {
     final currentFeedType = _tabs[_tabController.index].type;
 
-
     final List<FeedPost> rawPosts;
     if (currentFeedType == FeedType.trending) {
       rawPosts = postProvider.explorePosts
@@ -240,11 +237,7 @@ class _FeedScreenState extends State<FeedScreen>
     }
 
     final allPosts = rawPosts
-        .where(
-          (f) =>
-              f.post.postType != PostType.story &&
-              !f.post.isStory,
-        )
+        .where((f) => f.post.postType != PostType.story && !f.post.isStory)
         .toList();
 
     final posts = allPosts.where((f) {
@@ -278,11 +271,8 @@ class _FeedScreenState extends State<FeedScreen>
       return SliverList.separated(
         itemCount: 5,
         itemBuilder: (context, index) => const FeedSkeleton(),
-        separatorBuilder: (context, index) => Divider(
-          height: 1,
-          thickness: 1,
-          color: dividerColor,
-        ),
+        separatorBuilder: (context, index) =>
+            Divider(height: 1, thickness: 1, color: dividerColor),
       );
     }
 
@@ -309,11 +299,8 @@ class _FeedScreenState extends State<FeedScreen>
       itemBuilder: (context, index) {
         return _buildPostCard(posts[index], index);
       },
-      separatorBuilder: (context, index) => Divider(
-        height: 1,
-        thickness: 1,
-        color: dividerColor,
-      ),
+      separatorBuilder: (context, index) =>
+          Divider(height: 1, thickness: 1, color: dividerColor),
     );
   }
 

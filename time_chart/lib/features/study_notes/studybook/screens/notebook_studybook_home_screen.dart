@@ -27,8 +27,7 @@ class NotebookStudybookHomeScreen extends StatefulWidget {
 }
 
 class _NotebookStudybookHomeScreenState
-    extends State<NotebookStudybookHomeScreen>
-    with SingleTickerProviderStateMixin {
+    extends State<NotebookStudybookHomeScreen> {
   late PageController _pageController;
   late int _currentIndex;
 

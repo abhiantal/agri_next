@@ -90,7 +90,9 @@ class _HolographicDialState extends State<HolographicDial>
                       boxShadow: [
                         BoxShadow(
                           color: primaryColor.withValues(
-                            alpha: widget.isRunning ? (isDark ? 0.25 : 0.16) : 0.06,
+                            alpha: widget.isRunning
+                                ? (isDark ? 0.25 : 0.16)
+                                : 0.06,
                           ),
                           blurRadius: 36,
                           spreadRadius: widget.isRunning ? 8 : 1,
@@ -124,7 +126,9 @@ class _HolographicDialState extends State<HolographicDial>
                       // Mode Pill
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: primaryColor.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(12),
@@ -136,8 +140,11 @@ class _HolographicDialState extends State<HolographicDial>
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(widget.mode.icon,
-                                color: primaryColor, size: 13),
+                            Icon(
+                              widget.mode.icon,
+                              color: primaryColor,
+                              size: 13,
+                            ),
                             const SizedBox(width: 5),
                             Text(
                               widget.mode.label.toUpperCase(),
@@ -166,7 +173,8 @@ class _HolographicDialState extends State<HolographicDial>
                           shadows: [
                             Shadow(
                               color: primaryColor.withValues(
-                                  alpha: isDark ? 0.6 : 0.25),
+                                alpha: isDark ? 0.6 : 0.25,
+                              ),
                               blurRadius: 18,
                             ),
                           ],
@@ -181,7 +189,9 @@ class _HolographicDialState extends State<HolographicDial>
                         Container(
                           constraints: const BoxConstraints(maxWidth: 190),
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
                           decoration: BoxDecoration(
                             color: isDark
                                 ? Colors.white.withValues(alpha: 0.08)
@@ -190,14 +200,19 @@ class _HolographicDialState extends State<HolographicDial>
                             border: Border.all(
                               color: isDark
                                   ? Colors.white12
-                                  : colorScheme.outlineVariant.withValues(alpha: 0.4),
+                                  : colorScheme.outlineVariant.withValues(
+                                      alpha: 0.4,
+                                    ),
                             ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(Icons.task_alt_rounded,
-                                  color: Color(0xFF10B981), size: 12),
+                              const Icon(
+                                Icons.task_alt_rounded,
+                                color: Color(0xFF10B981),
+                                size: 12,
+                              ),
                               const SizedBox(width: 4),
                               Flexible(
                                 child: Text(
@@ -205,7 +220,9 @@ class _HolographicDialState extends State<HolographicDial>
                                   style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,
-                                    color: isDark ? Colors.white70 : colorScheme.onSurface,
+                                    color: isDark
+                                        ? Colors.white70
+                                        : colorScheme.onSurface,
                                   ),
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -222,7 +239,9 @@ class _HolographicDialState extends State<HolographicDial>
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
                             letterSpacing: 1.5,
-                            color: primaryColor.withValues(alpha: isDark ? 0.8 : 0.95),
+                            color: primaryColor.withValues(
+                              alpha: isDark ? 0.8 : 0.95,
+                            ),
                           ),
                         ),
                     ],
@@ -294,8 +313,9 @@ class _DialPainter extends CustomPainter {
         center.dy + (radius - 16 - tickLength) * math.sin(angle),
       );
 
-      final paintToUse =
-          tickProgress <= progress && isRunning ? activeTickPaint : tickPaint;
+      final paintToUse = tickProgress <= progress && isRunning
+          ? activeTickPaint
+          : tickPaint;
       canvas.drawLine(startOffset, endOffset, paintToUse);
     }
 
@@ -309,16 +329,9 @@ class _DialPainter extends CustomPainter {
       // is 100% continuous, with zero seam at 12 o'clock and zero seam at 3 o'clock.
       final List<Color> ringColors;
       if (gradientColors.length == 2) {
-        ringColors = [
-          gradientColors[0],
-          gradientColors[1],
-          gradientColors[0],
-        ];
+        ringColors = [gradientColors[0], gradientColors[1], gradientColors[0]];
       } else if (gradientColors.length >= 3) {
-        ringColors = [
-          ...gradientColors,
-          ...gradientColors.reversed.skip(1),
-        ];
+        ringColors = [...gradientColors, ...gradientColors.reversed.skip(1)];
       } else if (gradientColors.isNotEmpty) {
         ringColors = [gradientColors[0], gradientColors[0]];
       } else {
@@ -338,13 +351,7 @@ class _DialPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
 
-      canvas.drawArc(
-        rect,
-        -math.pi / 2,
-        sweepAngle,
-        false,
-        glowArcPaint,
-      );
+      canvas.drawArc(rect, -math.pi / 2, sweepAngle, false, glowArcPaint);
 
       // Sharp, vibrant progress laser stroke
       final progressPaint = Paint()
@@ -353,13 +360,7 @@ class _DialPainter extends CustomPainter {
         ..strokeWidth = 11
         ..strokeCap = StrokeCap.round;
 
-      canvas.drawArc(
-        rect,
-        -math.pi / 2,
-        sweepAngle,
-        false,
-        progressPaint,
-      );
+      canvas.drawArc(rect, -math.pi / 2, sweepAngle, false, progressPaint);
 
       // 4. Comet Glowing Head at progress tip
       final tipAngle = -math.pi / 2 + sweepAngle;

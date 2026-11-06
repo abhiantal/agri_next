@@ -49,7 +49,9 @@ class PostRepository {
         'media': jsonEncode(media.map((m) => m.toJson()).toList()),
         'media_count': media.length,
         'visibility': visibility.name,
-        'article_data': articleData != null ? jsonEncode(articleData.toJson()) : null,
+        'article_data': articleData != null
+            ? jsonEncode(articleData.toJson())
+            : null,
         'poll_data': pollData != null ? jsonEncode(pollData.toJson()) : null,
         'published_at': now,
         'created_at': now,
@@ -65,7 +67,9 @@ class PostRepository {
       };
 
       await _powerSync.insert('posts', insertData);
-      SubscriptionNotificationService().checkSocialPostLimitsOffline(userId).ignore();
+      SubscriptionNotificationService()
+          .checkSocialPostLimitsOffline(userId)
+          .ignore();
 
       if (_powerSync.isOnline) {
         try {
@@ -74,13 +78,19 @@ class PostRepository {
             supabaseData['media'] = jsonDecode(supabaseData['media'] as String);
           }
           if (supabaseData['article_data'] is String) {
-            supabaseData['article_data'] = jsonDecode(supabaseData['article_data'] as String);
+            supabaseData['article_data'] = jsonDecode(
+              supabaseData['article_data'] as String,
+            );
           }
           if (supabaseData['poll_data'] is String) {
-            supabaseData['poll_data'] = jsonDecode(supabaseData['poll_data'] as String);
+            supabaseData['poll_data'] = jsonDecode(
+              supabaseData['poll_data'] as String,
+            );
           }
           if (supabaseData['ad_data'] is String) {
-            supabaseData['ad_data'] = jsonDecode(supabaseData['ad_data'] as String);
+            supabaseData['ad_data'] = jsonDecode(
+              supabaseData['ad_data'] as String,
+            );
           }
           supabaseData['is_pinned'] = isPinned;
           supabaseData['is_sponsored'] = adData != null;
@@ -122,7 +132,9 @@ class PostRepository {
         'user_id': userId,
         'post_type': postType,
         'source_type': postType,
-        'source_id': (sourceId != null && sourceId.isNotEmpty) ? sourceId : null,
+        'source_id': (sourceId != null && sourceId.isNotEmpty)
+            ? sourceId
+            : null,
         'caption': actualCaption,
         'visibility': visibility,
         'published_at': now,
@@ -200,7 +212,9 @@ class PostRepository {
             'updated_at': now,
           }, sourceId);
         } catch (updateErr) {
-          logW('Could not update source social_info via powersync update: $updateErr');
+          logW(
+            'Could not update source social_info via powersync update: $updateErr',
+          );
           await _powerSync.db.execute(
             'UPDATE $tableName SET social_info = ?, updated_at = ? WHERE id = ?',
             [socialInfoJson, now, sourceId],
@@ -209,10 +223,10 @@ class PostRepository {
 
         if (_powerSync.isOnline) {
           try {
-            await Supabase.instance.client.from(tableName).update({
-              'social_info': socialInfoMap,
-              'updated_at': now,
-            }).eq('id', sourceId);
+            await Supabase.instance.client
+                .from(tableName)
+                .update({'social_info': socialInfoMap, 'updated_at': now})
+                .eq('id', sourceId);
           } catch (supaUpdateErr) {
             logW('Direct Supabase source update warning: $supaUpdateErr');
           }
@@ -269,21 +283,25 @@ class PostRepository {
   Future<FeedPost?> getFeedPostById(String postId) async {
     try {
       if (!_powerSync.isInitialized) {
-        await _powerSync.waitForReady(timeout: const Duration(milliseconds: 1500));
+        await _powerSync.waitForReady(
+          timeout: const Duration(milliseconds: 1500),
+        );
       }
     } catch (_) {}
 
     try {
       if (_powerSync.isInitialized) {
-        final result = await _powerSync.querySingle(
-          '''
+        final result = await _powerSync
+            .querySingle(
+              '''
           SELECT p.*, ui.username, ui.display_name, ui.profile_url
           FROM posts p
           LEFT JOIN user_profiles ui ON (p.user_id = ui.user_id OR p.user_id = ui.id)
           WHERE p.id = ? OR p.source_id = ?
           ''',
-          parameters: [postId, postId],
-        ).timeout(const Duration(seconds: 2), onTimeout: () => null);
+              parameters: [postId, postId],
+            )
+            .timeout(const Duration(seconds: 2), onTimeout: () => null);
 
         if (result != null) {
           final parsed = _powerSync.parseJsonbFields(result, [
@@ -325,11 +343,12 @@ class PostRepository {
           await _enrichPostsWithUserProfiles([rawMap]);
           final ui = rawMap['user_profiles'] is List
               ? (rawMap['user_profiles'].isNotEmpty
-                  ? rawMap['user_profiles'][0] as Map<String, dynamic>
-                  : null)
+                    ? rawMap['user_profiles'][0] as Map<String, dynamic>
+                    : null)
               : rawMap['user_profiles'] as Map<String, dynamic>?;
           rawMap['username'] = ui?['username'] ?? rawMap['username'];
-          rawMap['display_name'] = ui?['display_name'] ?? rawMap['display_name'];
+          rawMap['display_name'] =
+              ui?['display_name'] ?? rawMap['display_name'];
           rawMap['profile_url'] = ui?['profile_url'] ?? rawMap['profile_url'];
           final post = PostModel.fromJson(rawMap);
           return FeedPost(
@@ -352,12 +371,16 @@ class PostRepository {
 
   /// Enriches raw post records with creator profiles (username, display_name, profile_url)
   /// from local PowerSync SQLite or remote Supabase if join was not performed or returned null.
-  Future<void> _enrichPostsWithUserProfiles(List<Map<String, dynamic>> rawPosts) async {
+  Future<void> _enrichPostsWithUserProfiles(
+    List<Map<String, dynamic>> rawPosts,
+  ) async {
     final missingUserIds = <String>{};
     for (final p in rawPosts) {
       final ui = p['user_profiles'];
-      final hasProfile = (ui is Map && ui.isNotEmpty) || (ui is List && ui.isNotEmpty);
-      if (!hasProfile && (p['username'] == null || p['username'] == 'Unknown User')) {
+      final hasProfile =
+          (ui is Map && ui.isNotEmpty) || (ui is List && ui.isNotEmpty);
+      if (!hasProfile &&
+          (p['username'] == null || p['username'] == 'Unknown User')) {
         final uid = p['user_id']?.toString();
         if (uid != null && uid.isNotEmpty) {
           missingUserIds.add(uid);
@@ -387,7 +410,9 @@ class PostRepository {
     } catch (_) {}
 
     // 2. Query remote Supabase if online and some are still missing
-    final stillMissing = missingUserIds.where((uid) => !profileMap.containsKey(uid)).toList();
+    final stillMissing = missingUserIds
+        .where((uid) => !profileMap.containsKey(uid))
+        .toList();
     if (stillMissing.isNotEmpty && _powerSync.isOnline) {
       try {
         final formattedIds = stillMissing.map((id) => '"$id"').join(',');
@@ -397,8 +422,12 @@ class PostRepository {
             .or('id.in.($formattedIds),user_id.in.($formattedIds)');
 
         for (final row in remoteProfiles) {
-          if (row['id'] != null) profileMap[row['id'].toString()] = row;
-          if (row['user_id'] != null) profileMap[row['user_id'].toString()] = row;
+          if (row['id'] != null) {
+            profileMap[row['id'].toString()] = row;
+          }
+          if (row['user_id'] != null) {
+            profileMap[row['user_id'].toString()] = row;
+          }
         }
       } catch (_) {}
     }
@@ -450,12 +479,16 @@ class PostRepository {
         }
 
         if (response is List) {
-          final rawList = response.map((e) => Map<String, dynamic>.from(e)).toList();
+          final rawList = response
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
           await _enrichPostsWithUserProfiles(rawList);
 
           posts = rawList.map((e) {
             final ui = e['user_profiles'] is List
-                ? (e['user_profiles'].isNotEmpty ? e['user_profiles'][0] as Map<String, dynamic> : null)
+                ? (e['user_profiles'].isNotEmpty
+                      ? e['user_profiles'][0] as Map<String, dynamic>
+                      : null)
                 : e['user_profiles'] as Map<String, dynamic>?;
             e['username'] = ui?['username'] ?? e['username'];
             e['display_name'] = ui?['display_name'] ?? e['display_name'];
@@ -471,7 +504,9 @@ class PostRepository {
           }).toList();
         }
       } catch (e) {
-        logE('❌ Error fetching home feed live from Supabase, falling back to local: $e');
+        logE(
+          '❌ Error fetching home feed live from Supabase, falling back to local: $e',
+        );
       }
     }
 
@@ -548,12 +583,16 @@ class PostRepository {
         }
 
         if (response is List) {
-          final rawList = response.map((e) => Map<String, dynamic>.from(e)).toList();
+          final rawList = response
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
           await _enrichPostsWithUserProfiles(rawList);
 
           return rawList.map((e) {
             final ui = e['user_profiles'] is List
-                ? (e['user_profiles'].isNotEmpty ? e['user_profiles'][0] as Map<String, dynamic> : null)
+                ? (e['user_profiles'].isNotEmpty
+                      ? e['user_profiles'][0] as Map<String, dynamic>
+                      : null)
                 : e['user_profiles'] as Map<String, dynamic>?;
             e['username'] = ui?['username'] ?? e['username'];
             e['display_name'] = ui?['display_name'] ?? e['display_name'];
@@ -598,7 +637,9 @@ class PostRepository {
 
     try {
       if (_powerSync.isOnline) {
-        logI('📡 Fetching user posts live from Supabase for: $profileUserId...');
+        logI(
+          '📡 Fetching user posts live from Supabase for: $profileUserId...',
+        );
         dynamic response;
         try {
           response = await Supabase.instance.client
@@ -621,12 +662,16 @@ class PostRepository {
         }
 
         if (response is List) {
-          final rawList = response.map((e) => Map<String, dynamic>.from(e)).toList();
+          final rawList = response
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
           await _enrichPostsWithUserProfiles(rawList);
 
           return rawList.map((e) {
             final ui = e['user_profiles'] is List
-                ? (e['user_profiles'].isNotEmpty ? e['user_profiles'][0] as Map<String, dynamic> : null)
+                ? (e['user_profiles'].isNotEmpty
+                      ? e['user_profiles'][0] as Map<String, dynamic>
+                      : null)
                 : e['user_profiles'] as Map<String, dynamic>?;
             e['username'] = ui?['username'] ?? e['username'];
             e['display_name'] = ui?['display_name'] ?? e['display_name'];
@@ -635,7 +680,7 @@ class PostRepository {
           }).toList();
         }
       }
-      
+
       logI(
         '🔌 Fetching user posts from local PowerSync SQLite for: $profileUserId...',
       );
@@ -703,7 +748,11 @@ class PostRepository {
       if (media != null) {
         updates['media'] = jsonEncode(media.map((m) => m.toJson()).toList());
         updates['media_count'] = media.length;
-        final resolvedType = _resolvePostType(postType, media, pollData != null);
+        final resolvedType = _resolvePostType(
+          postType,
+          media,
+          pollData != null,
+        );
         updates['post_type'] = resolvedType;
       } else if (postType != null) {
         updates['post_type'] = postType.name;
@@ -772,19 +821,37 @@ class PostRepository {
       if (_powerSync.isOnline) {
         try {
           final supabaseUpdates = <String, dynamic>{'updated_at': now};
-          if (caption != null) supabaseUpdates['caption'] = caption;
-          if (visibility != null) supabaseUpdates['visibility'] = visibility.name;
-          if (updates['media'] != null) supabaseUpdates['media'] = jsonDecode(updates['media'] as String);
-          if (updates['post_type'] != null) supabaseUpdates['post_type'] = updates['post_type'];
-          if (pollData != null) supabaseUpdates['poll_data'] = pollData.toJson();
-          if (articleData != null) supabaseUpdates['article_data'] = articleData.toJson();
+          if (caption != null) {
+            supabaseUpdates['caption'] = caption;
+          }
+          if (visibility != null) {
+            supabaseUpdates['visibility'] = visibility.name;
+          }
+          if (updates['media'] != null) {
+            supabaseUpdates['media'] = jsonDecode(updates['media'] as String);
+          }
+          if (updates['post_type'] != null) {
+            supabaseUpdates['post_type'] = updates['post_type'];
+          }
+          if (pollData != null) {
+            supabaseUpdates['poll_data'] = pollData.toJson();
+          }
+          if (articleData != null) {
+            supabaseUpdates['article_data'] = articleData.toJson();
+          }
           if (adData != null) {
             supabaseUpdates['ad_data'] = adData.toJson();
             supabaseUpdates['is_sponsored'] = true;
           }
-          if (includeCalendar != null) supabaseUpdates['include_calendar'] = includeCalendar;
-          if (includeGallery != null) supabaseUpdates['include_gallery'] = includeGallery;
-          if (isPinned != null) supabaseUpdates['is_pinned'] = isPinned;
+          if (includeCalendar != null) {
+            supabaseUpdates['include_calendar'] = includeCalendar;
+          }
+          if (includeGallery != null) {
+            supabaseUpdates['include_gallery'] = includeGallery;
+          }
+          if (isPinned != null) {
+            supabaseUpdates['is_pinned'] = isPinned;
+          }
 
           await Supabase.instance.client
               .from('posts')
@@ -922,7 +989,9 @@ class PostRepository {
 
       final updatedOptions = poll.options.map((o) {
         if (o.id == optionId) {
-          final optVoters = o.voters.contains(userId) ? o.voters : [...o.voters, userId];
+          final optVoters = o.voters.contains(userId)
+              ? o.voters
+              : [...o.voters, userId];
           return PollOption(
             id: o.id,
             text: o.text,
@@ -933,7 +1002,9 @@ class PostRepository {
         return o;
       }).toList();
 
-      final updatedVoters = poll.voters.contains(userId) ? poll.voters : [...poll.voters, userId];
+      final updatedVoters = poll.voters.contains(userId)
+          ? poll.voters
+          : [...poll.voters, userId];
       final updatedPoll = PollData(
         question: poll.question,
         options: updatedOptions,
@@ -1295,21 +1366,20 @@ class PostRepository {
       if (_powerSync.isOnline) {
         try {
           // Attempt RPC or direct update
-          await Supabase.instance.client.rpc(
-            'increment_post_shares',
-            params: {'p_post_id': postId},
-          ).catchError((_) async {
-            final row = await Supabase.instance.client
-                .from('posts')
-                .select('shares_count')
-                .eq('id', postId)
-                .maybeSingle();
-            final count = (row?['shares_count'] as num?)?.toInt() ?? 0;
-            await Supabase.instance.client
-                .from('posts')
-                .update({'shares_count': count + 1})
-                .eq('id', postId);
-          });
+          await Supabase.instance.client
+              .rpc('increment_post_shares', params: {'p_post_id': postId})
+              .catchError((_) async {
+                final row = await Supabase.instance.client
+                    .from('posts')
+                    .select('shares_count')
+                    .eq('id', postId)
+                    .maybeSingle();
+                final count = (row?['shares_count'] as num?)?.toInt() ?? 0;
+                await Supabase.instance.client
+                    .from('posts')
+                    .update({'shares_count': count + 1})
+                    .eq('id', postId);
+              });
         } catch (e) {
           logW('Online incrementSharesCount warning: $e');
         }
@@ -1319,4 +1389,3 @@ class PostRepository {
     }
   }
 }
-

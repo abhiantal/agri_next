@@ -1050,10 +1050,18 @@ class StoryViewer {
 
   factory StoryViewer.fromJson(Map<String, dynamic> json) {
     return StoryViewer(
-      viewerUserId: json['user_id'] as String? ?? json['viewer_user_id'] as String? ?? '',
-      viewerUsername: json['username'] as String? ?? json['viewer_username'] as String? ?? 'Unknown',
-      viewerDisplayName: json['display_name'] as String? ?? json['viewer_display_name'] as String?,
-      viewerProfileUrl: json['profile_url'] as String? ?? json['viewer_profile_url'] as String?,
+      viewerUserId:
+          json['user_id'] as String? ?? json['viewer_user_id'] as String? ?? '',
+      viewerUsername:
+          json['username'] as String? ??
+          json['viewer_username'] as String? ??
+          'Unknown',
+      viewerDisplayName:
+          json['display_name'] as String? ??
+          json['viewer_display_name'] as String?,
+      viewerProfileUrl:
+          json['profile_url'] as String? ??
+          json['viewer_profile_url'] as String?,
       viewedAt:
           DateTime.tryParse(json['viewed_at'] as String? ?? '') ??
           DateTime.now(),
@@ -1061,7 +1069,8 @@ class StoryViewer {
       isFollower: json['is_follower'] as bool? ?? false,
       isMutual: json['is_mutual'] as bool? ?? false,
       viewPercent: (json['view_percent'] as num?)?.toInt() ?? 100,
-      viewDurationSeconds: (json['view_duration_seconds'] as num?)?.toInt() ?? 0,
+      viewDurationSeconds:
+          (json['view_duration_seconds'] as num?)?.toInt() ?? 0,
       completed: json['completed'] as bool? ?? false,
     );
   }
@@ -1174,7 +1183,6 @@ class ViewTrackingState {
   }
 }
 
-
 /// ════════════════════════════════════════════════════════════
 /// 🚀 FUTURISTIC DUAL-PERSPECTIVE & AI TELEMETRY MODELS
 /// ════════════════════════════════════════════════════════════
@@ -1183,10 +1191,10 @@ typedef PostViewerProfile = StoryViewer;
 
 enum ViralityTier {
   hyperViral('Hyper-Viral', '⚡', '#FF007F'), // Neon magenta
-  trending('Trending', '🔥', '#FF6D00'),   // Neon amber/orange
-  rising('Rising', '🚀', '#00F0FF'),       // Cyberpunk cyan
-  steady('Steady', '📈', '#00E676'),       // Cyberpunk neon green
-  normal('Normal', '👁️', '#90CAF9');       // Muted silver/blue
+  trending('Trending', '🔥', '#FF6D00'), // Neon amber/orange
+  rising('Rising', '🚀', '#00F0FF'), // Cyberpunk cyan
+  steady('Steady', '📈', '#00E676'), // Cyberpunk neon green
+  normal('Normal', '👁️', '#90CAF9'); // Muted silver/blue
 
   final String label;
   final String emoji;
@@ -1240,7 +1248,6 @@ class PublicPostTelemetry {
   final double averageCompletionPercent;
   final List<PublicTimelinePoint> timeline;
   final DateTime generatedAt;
-
 
   const PublicPostTelemetry({
     required this.postId,
@@ -1372,7 +1379,8 @@ class NovaAiPostInsight {
           'Sensational Hook Retention! Your content is triggering high viral algorithmic signals.';
       strength =
           'Remarkable watch-through rate (${completionPercent.toStringAsFixed(1)}%) with exponential share velocity.';
-      dropOff = 'Minimal attrition: 85%+ audience remained through the key climax.';
+      dropOff =
+          'Minimal attrition: 85%+ audience remained through the key climax.';
       recommendations.add(
         'Pin a captivating comment asking followers for their opinion to spike discussion.',
       );
@@ -1563,7 +1571,10 @@ class ProfileAnalyticsData {
 
   double get dayOverDayGrowth {
     if (viewsYesterday == 0) return viewsToday > 0 ? 100.0 : 0.0;
-    return (((viewsToday - viewsYesterday) / viewsYesterday) * 100.0).clamp(-100.0, 999.0);
+    return (((viewsToday - viewsYesterday) / viewsYesterday) * 100.0).clamp(
+      -100.0,
+      999.0,
+    );
   }
 
   static String _formatCompact(int count) {
@@ -1587,18 +1598,17 @@ class NovaProfileAiInsight {
   final List<String> audienceVibeTags;
   final DateTime generatedAt;
 
-
   String get summary => executiveSummary;
   String get keyTakeaway => viralityTrajectory;
   List<String> get strengths => [keyStrength, ...audienceVibeTags];
   List<String> get growthOpportunities => [
     growthGap,
-    if (goldenHourToPost.isNotEmpty) 'Optimal posting window: $goldenHourToPost',
+    if (goldenHourToPost.isNotEmpty)
+      'Optimal posting window: $goldenHourToPost',
   ];
-  String get suggestedNextAction =>
-      actionableHacks.isNotEmpty
-          ? actionableHacks.first
-          : 'Continue publishing during peak audience hours.';
+  String get suggestedNextAction => actionableHacks.isNotEmpty
+      ? actionableHacks.first
+      : 'Continue publishing during peak audience hours.';
 
   const NovaProfileAiInsight({
     required this.creatorHealthScore,

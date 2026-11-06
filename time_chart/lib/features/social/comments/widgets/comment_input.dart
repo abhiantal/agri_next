@@ -147,12 +147,12 @@ class _CommentInputState extends State<CommentInput>
         setState(() {
           for (final f in files) {
             if (_selectedMediaList.length < 3) {
-              final detectedType =
-                  EnhancedMediaCompressor.detectMediaType(f.path);
-              _selectedMediaList.add(CommentMedia(
-                type: detectedType,
-                url: f.path,
-              ));
+              final detectedType = EnhancedMediaCompressor.detectMediaType(
+                f.path,
+              );
+              _selectedMediaList.add(
+                CommentMedia(type: detectedType, url: f.path),
+              );
             }
           }
         });
@@ -168,12 +168,15 @@ class _CommentInputState extends State<CommentInput>
     if (text.isEmpty && _selectedMediaList.isEmpty) return;
 
     // 1. Spam protection: limit URL count
-    final urlMatches =
-        RegExp(r'https?://[^\s]+', caseSensitive: false).allMatches(text);
+    final urlMatches = RegExp(
+      r'https?://[^\s]+',
+      caseSensitive: false,
+    ).allMatches(text);
     if (urlMatches.length > 2) {
       AppSnackbar.warning(
         'Too Many Links',
-        description: 'For spam protection, maximum 2 links are allowed per comment.',
+        description:
+            'For spam protection, maximum 2 links are allowed per comment.',
       );
       return;
     }
@@ -232,7 +235,9 @@ class _CommentInputState extends State<CommentInput>
           HapticFeedback.lightImpact();
 
           try {
-            final commentList = context.read<CommentProvider>().getCommentsList(widget.postId);
+            final commentList = context.read<CommentProvider>().getCommentsList(
+              widget.postId,
+            );
             context.read<PostProvider>().syncPostCommentCount(
               postId: widget.postId,
               commentsCount: commentList.totalCount,
@@ -426,7 +431,7 @@ class _CommentInputState extends State<CommentInput>
                                   color: hasText
                                       ? theme.colorScheme.primary
                                       : theme.colorScheme.onSurfaceVariant
-                                          .withValues(alpha: 0.38),
+                                            .withValues(alpha: 0.38),
                                   size: 22,
                                 ),
                                 onPressed: hasText ? _submitComment : null,
@@ -663,9 +668,7 @@ class _CommentInputState extends State<CommentInput>
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: theme.dividerColor.withValues(alpha: 0.3),
-        ),
+        border: Border.all(color: theme.dividerColor.withValues(alpha: 0.3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -691,7 +694,10 @@ class _CommentInputState extends State<CommentInput>
               InkWell(
                 onTap: () => setState(() => _selectedMediaList.clear()),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 2,
+                  ),
                   child: Text(
                     'Clear All',
                     style: theme.textTheme.labelSmall?.copyWith(
@@ -740,34 +746,39 @@ class _CommentInputState extends State<CommentInput>
                                   ),
                                 )
                               : media.isAudio
-                                  ? Container(
-                                      color: Colors.deepPurple.shade900,
-                                      child: const Center(
+                              ? Container(
+                                  color: Colors.deepPurple.shade900,
+                                  child: const Center(
+                                    child: Icon(
+                                      Icons.mic_rounded,
+                                      color: Colors.white,
+                                      size: 26,
+                                    ),
+                                  ),
+                                )
+                              : Image.file(
+                                  File(media.url),
+                                  width: 74,
+                                  height: 74,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (ctx, err, stack) =>
+                                      const Center(
                                         child: Icon(
-                                          Icons.mic_rounded,
-                                          color: Colors.white,
-                                          size: 26,
+                                          Icons.broken_image_rounded,
+                                          size: 24,
                                         ),
                                       ),
-                                    )
-                                  : Image.file(
-                                      File(media.url),
-                                      width: 74,
-                                      height: 74,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (ctx, err, stack) =>
-                                          const Center(
-                                        child: Icon(Icons.broken_image_rounded,
-                                            size: 24),
-                                      ),
-                                    ),
+                                ),
                         ),
                         // Type badge
                         Positioned(
                           bottom: 3,
                           left: 3,
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 1,
+                            ),
                             decoration: BoxDecoration(
                               color: Colors.black.withValues(alpha: 0.65),
                               borderRadius: BorderRadius.circular(4),
@@ -776,10 +787,10 @@ class _CommentInputState extends State<CommentInput>
                               media.isVideo
                                   ? 'VIDEO'
                                   : media.isAudio
-                                      ? 'AUDIO'
-                                      : media.isGif
-                                          ? 'GIF'
-                                          : 'IMAGE',
+                                  ? 'AUDIO'
+                                  : media.isGif
+                                  ? 'GIF'
+                                  : 'IMAGE',
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 8,
@@ -832,7 +843,9 @@ class _CommentInputState extends State<CommentInput>
                         color: theme.colorScheme.surface,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: theme.colorScheme.primary.withValues(alpha: 0.4),
+                          color: theme.colorScheme.primary.withValues(
+                            alpha: 0.4,
+                          ),
                           style: BorderStyle.solid,
                         ),
                       ),

@@ -17,7 +17,6 @@ class PomodoroProvider extends ChangeNotifier {
     _initDefaults();
   }
 
-
   final TtsService _ttsService = TtsService();
 
   Timer? _ticker;
@@ -49,7 +48,6 @@ class PomodoroProvider extends ChangeNotifier {
   int _totalFocusMinutesToday = 0;
   int _streakDays = 0;
 
-
   // Getters
   PomodoroMode get mode => _mode;
   int get targetMinutes => _targetMinutes;
@@ -67,7 +65,6 @@ class PomodoroProvider extends ChangeNotifier {
   String? get linkedTaskName => _linkedTaskName;
   String? get linkedTaskType => _linkedTaskType;
   AmbientSoundscape get soundscape => _soundscape;
-
 
   String get alarmTonePath => _alarmTonePath;
   String? get customAudioName => _customAudioName;
@@ -116,8 +113,6 @@ class PomodoroProvider extends ChangeNotifier {
       await prefs.setInt('pomodoro_minutes_today', 0);
     }
 
-
-
     _alarmTonePath =
         prefs.getString('pomodoro_alarm_tone') ??
         'assets/sounds/gentle_chime.mp3';
@@ -132,7 +127,6 @@ class PomodoroProvider extends ChangeNotifier {
         prefs.getString('pomodoro_tts_sentence') ??
         'Focus sprint completed! Stellar discipline, take a well-earned break.';
 
-
     final savedSoundscape = prefs.getString('pomodoro_soundscape');
     if (savedSoundscape != null) {
       _soundscape = AmbientSoundscape.values.firstWhere(
@@ -144,7 +138,6 @@ class PomodoroProvider extends ChangeNotifier {
     _remainingSeconds = _targetMinutes * 60;
     notifyListeners();
   }
-
 
   void startTimer() {
     if (_isRunning) return;
@@ -307,7 +300,6 @@ class PomodoroProvider extends ChangeNotifier {
     }
   }
 
-
   Future<void> setTtsSettings({
     required bool enabled,
     required String voiceType,
@@ -343,5 +335,11 @@ class PomodoroProvider extends ChangeNotifier {
 
   void cleanup() {
     _ticker?.cancel();
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
   }
 }

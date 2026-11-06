@@ -165,9 +165,9 @@ class _CollectionPickerBottomSheetState
                             onPressed: _isCreatingNew
                                 ? _createAndSave
                                 : () => Navigator.pop(
-                                      context,
-                                      _selectedCollection,
-                                    ),
+                                    context,
+                                    _selectedCollection,
+                                  ),
                             child: Text(_isCreatingNew ? 'Create' : 'Save'),
                           ),
                         ),
@@ -195,7 +195,9 @@ class _CollectionPickerBottomSheetState
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: colorScheme.primaryContainer.withAlpha((255 * 0.3).toInt()),
+                  color: colorScheme.primaryContainer.withAlpha(
+                    (255 * 0.3).toInt(),
+                  ),
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: Column(
@@ -281,7 +283,9 @@ class _CollectionPickerBottomSheetState
               ),
             ),
             selected: isSelected,
-            selectedTileColor: colorScheme.primary.withAlpha((255 * 0.1).toInt()),
+            selectedTileColor: colorScheme.primary.withAlpha(
+              (255 * 0.1).toInt(),
+            ),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),

@@ -73,7 +73,7 @@ class NoteRepository {
       unawaited(StudyNotePdfService.compileAndUploadPdf(note: model));
       return model;
     } catch (e) {
-      logE('❌ Failed to insert cyber_note', error: e);
+      logE('❌ Failed to insert study_note', error: e);
       return null;
     }
   }
@@ -91,7 +91,7 @@ class NoteRepository {
       unawaited(StudyNotePdfService.compileAndUploadPdf(note: updated));
       return true;
     } catch (e) {
-      logE('❌ Failed to update cyber_note ${note.id}', error: e);
+      logE('❌ Failed to update study_note ${note.id}', error: e);
       return false;
     }
   }
@@ -103,7 +103,7 @@ class NoteRepository {
       logI('🗑️ Deleted note: $id');
       return true;
     } catch (e) {
-      logE('❌ Failed to delete cyber_note $id', error: e);
+      logE('❌ Failed to delete study_note $id', error: e);
       return false;
     }
   }
@@ -118,7 +118,7 @@ class NoteRepository {
       );
       return true;
     } catch (e) {
-      logE('❌ Failed to togglePin for cyber_note $id', error: e);
+      logE('❌ Failed to togglePin for study_note $id', error: e);
       return false;
     }
   }
@@ -159,7 +159,7 @@ class NoteRepository {
       }
       return false;
     } catch (e) {
-      logE('❌ Failed to toggle checklist item in cyber_note $noteId', error: e);
+      logE('❌ Failed to toggle checklist item in study_note $noteId', error: e);
       return false;
     }
   }

@@ -197,22 +197,30 @@ class _ReelPostCardState extends State<ReelPostCard>
 
     // Like the reel if not already liked
     final reactionProvider = context.read<ReactionProvider>();
-    final state = reactionProvider.getReactionState(ReactionTargetType.post, widget.post.post.id);
+    final state = reactionProvider.getReactionState(
+      ReactionTargetType.post,
+      widget.post.post.id,
+    );
     if (state.currentReaction == null) {
-      reactionProvider.toggleReaction(
-        targetType: ReactionTargetType.post,
-        targetId: widget.post.post.id,
-        reactionType: ReactionType.love,
-      ).then((result) {
-        if (mounted && result != null && result.success) {
-          final newState = reactionProvider.getReactionState(ReactionTargetType.post, widget.post.post.id);
-          context.read<PostProvider>().syncPostReaction(
-            postId: widget.post.post.id,
-            userReaction: newState.currentReaction?.name,
-            reactionsCount: newState.counts,
-          );
-        }
-      });
+      reactionProvider
+          .toggleReaction(
+            targetType: ReactionTargetType.post,
+            targetId: widget.post.post.id,
+            reactionType: ReactionType.love,
+          )
+          .then((result) {
+            if (mounted && result != null && result.success) {
+              final newState = reactionProvider.getReactionState(
+                ReactionTargetType.post,
+                widget.post.post.id,
+              );
+              context.read<PostProvider>().syncPostReaction(
+                postId: widget.post.post.id,
+                userReaction: newState.currentReaction?.name,
+                reactionsCount: newState.counts,
+              );
+            }
+          });
     }
   }
 
@@ -390,7 +398,8 @@ class _ReelPostCardState extends State<ReelPostCard>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final postProvider = context.watch<PostProvider>();
-    final post = postProvider.getPostById(widget.post.post.id) ?? widget.post.post;
+    final post =
+        postProvider.getPostById(widget.post.post.id) ?? widget.post.post;
     final isOwnPost = post.userId == widget.currentUserId;
     final hasVideo = _isVideoInitialized && _videoController != null;
 
@@ -523,8 +532,20 @@ class _ReelPostCardState extends State<ReelPostCard>
               child: Center(
                 child: ScaleTransition(
                   scale: TweenSequence<double>([
-                    TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.3).chain(CurveTween(curve: Curves.easeOutBack)), weight: 50),
-                    TweenSequenceItem(tween: Tween(begin: 1.3, end: 0.0).chain(CurveTween(curve: Curves.easeInBack)), weight: 50),
+                    TweenSequenceItem(
+                      tween: Tween(
+                        begin: 0.0,
+                        end: 1.3,
+                      ).chain(CurveTween(curve: Curves.easeOutBack)),
+                      weight: 50,
+                    ),
+                    TweenSequenceItem(
+                      tween: Tween(
+                        begin: 1.3,
+                        end: 0.0,
+                      ).chain(CurveTween(curve: Curves.easeInBack)),
+                      weight: 50,
+                    ),
                   ]).animate(_heartAnimController),
                   child: Container(
                     decoration: BoxDecoration(
@@ -557,7 +578,8 @@ class _ReelPostCardState extends State<ReelPostCard>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (widget.post.post.isSponsored && widget.post.post.adData != null) ...[
+                if (widget.post.post.isSponsored &&
+                    widget.post.post.adData != null) ...[
                   _buildAdActionBar(context, widget.post.post.adData!),
                   const SizedBox(height: 12),
                 ],
@@ -735,7 +757,10 @@ class _ReelPostCardState extends State<ReelPostCard>
                   icon: Icons.send_rounded,
                   label: _formatCount(post.sharesCount),
                   onTap: () {
-                    PostBottomShareSheet.show(context, widget.post.copyWith(post: post));
+                    PostBottomShareSheet.show(
+                      context,
+                      widget.post.copyWith(post: post),
+                    );
                   },
                 ),
                 const SizedBox(height: 12),
@@ -927,11 +952,7 @@ class _ReelPostCardState extends State<ReelPostCard>
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [
-              Colors.black,
-              Colors.grey.shade900,
-              Colors.black,
-            ],
+            colors: [Colors.black, Colors.grey.shade900, Colors.black],
           ),
         ),
       );
@@ -955,7 +976,7 @@ class _ReelPostCardState extends State<ReelPostCard>
       return _buildBlurredImage(
         Image.file(
           File(path),
-                                    fit: BoxFit.cover,
+          fit: BoxFit.cover,
           errorBuilder: (_, _, _) => Container(color: Colors.black),
         ),
       );
@@ -974,11 +995,7 @@ class _ReelPostCardState extends State<ReelPostCard>
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.black,
-                      Colors.grey.shade900,
-                      Colors.black,
-                    ],
+                    colors: [Colors.black, Colors.grey.shade900, Colors.black],
                   ),
                 ),
               );
@@ -1001,7 +1018,7 @@ class _ReelPostCardState extends State<ReelPostCard>
               return _buildBlurredImage(
                 Image.file(
                   File(path),
-                                    fit: BoxFit.cover,
+                  fit: BoxFit.cover,
                   errorBuilder: (_, _, _) => Container(color: Colors.black),
                 ),
               );
@@ -1040,13 +1057,15 @@ class _ReelPostCardState extends State<ReelPostCard>
           .toList();
 
       final firstMedia = mediaFiles.first;
-      final bgUrl = (firstMedia.thumbnailUrl != null &&
+      final bgUrl =
+          (firstMedia.thumbnailUrl != null &&
               firstMedia.thumbnailUrl!.trim().isNotEmpty &&
               !_isVideoPath(firstMedia.thumbnailUrl!))
           ? firstMedia.thumbnailUrl!
-          : (firstMedia.type != MediaFileType.video && !_isVideoPath(firstMedia.url)
-              ? firstMedia.url
-              : '');
+          : (firstMedia.type != MediaFileType.video &&
+                    !_isVideoPath(firstMedia.url)
+                ? firstMedia.url
+                : '');
 
       return Stack(
         fit: StackFit.expand,

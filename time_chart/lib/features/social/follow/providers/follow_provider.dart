@@ -13,6 +13,14 @@ import 'package:time_chart/widgets/app_snackbar.dart';
 
 class FollowProvider extends ChangeNotifier {
   final FollowRepository _repository;
+  bool _isDisposed = false;
+
+  @override
+  void notifyListeners() {
+    if (!_isDisposed) {
+      super.notifyListeners();
+    }
+  }
 
   String? get _currentUserId => Supabase.instance.client.auth.currentUser?.id;
 
@@ -83,8 +91,10 @@ class FollowProvider extends ChangeNotifier {
       final results = await _repository.checkFollowStatusBatch(neededIds);
       for (final entry in results.entries) {
         _statusCache[entry.key] = entry.value;
-        _buttonStates[entry.key] =
-            FollowButtonState.fromStatusCheck(entry.key, entry.value);
+        _buttonStates[entry.key] = FollowButtonState.fromStatusCheck(
+          entry.key,
+          entry.value,
+        );
       }
       notifyListeners();
     } catch (_) {
@@ -480,6 +490,7 @@ class FollowProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _isDisposed = true;
     clearCache();
     super.dispose();
   }

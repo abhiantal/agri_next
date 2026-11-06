@@ -1,9 +1,5 @@
 /// Supported wake-up challenge types
-enum AlarmChallengeType {
-  none,
-  math,
-  shake,
-}
+enum AlarmChallengeType { none, math, shake }
 
 extension AlarmChallengeTypeExt on AlarmChallengeType {
   String get displayName {
@@ -165,7 +161,9 @@ class TimekeeperAlarmModel {
     final parts = <String>[];
     if (days > 0) parts.add('$days day${days > 1 ? 's' : ''}');
     if (hours > 0) parts.add('$hours hr${hours > 1 ? 's' : ''}');
-    if (minutes > 0 || parts.isEmpty) parts.add('$minutes min${minutes > 1 ? 's' : ''}');
+    if (minutes > 0 || parts.isEmpty) {
+      parts.add('$minutes min${minutes > 1 ? 's' : ''}');
+    }
 
     return 'in ${parts.join(', ')}';
   }
@@ -246,22 +244,21 @@ class TimekeeperAlarmModel {
       repeatDays: ((map['repeatDays'] as List<dynamic>?) ?? [])
           .map((e) => (e as num).toInt())
           .toSet(),
-      soundPath: (map['soundPath'] as String?) ??
-          'assets/sounds/alarm_default.mp3',
+      soundPath:
+          (map['soundPath'] as String?) ?? 'assets/sounds/alarm_default.mp3',
       soundTitle: (map['soundTitle'] as String?) ?? 'Default Alarm',
       volume: ((map['volume'] as num?) ?? 1.0).toDouble(),
       gradualRampSeconds: ((map['gradualRampSeconds'] as num?) ?? 0).toInt(),
       vibrate: (map['vibrate'] as bool?) ?? true,
-      vibrationPattern:
-          (map['vibrationPattern'] as String?) ?? 'standard',
-      snoozeDurationMinutes:
-          ((map['snoozeDurationMinutes'] as num?) ?? 10).toInt(),
+      vibrationPattern: (map['vibrationPattern'] as String?) ?? 'standard',
+      snoozeDurationMinutes: ((map['snoozeDurationMinutes'] as num?) ?? 10)
+          .toInt(),
       maxSnoozeCount: ((map['maxSnoozeCount'] as num?) ?? 3).toInt(),
       snoozeCount: ((map['snoozeCount'] as num?) ?? 0).toInt(),
-      challengeType:
-          AlarmChallengeTypeExt.fromKey(map['challengeType'] as String?),
-      challengeDifficulty:
-          (map['challengeDifficulty'] as String?) ?? 'easy',
+      challengeType: AlarmChallengeTypeExt.fromKey(
+        map['challengeType'] as String?,
+      ),
+      challengeDifficulty: (map['challengeDifficulty'] as String?) ?? 'easy',
       createdAt: map['createdAt'] != null
           ? DateTime.tryParse(map['createdAt'] as String) ?? DateTime.now()
           : DateTime.now(),

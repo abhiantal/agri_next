@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // 📁 providers/post_view_provider.dart
 // Post View Provider - State management for views & analytics
 // ============================================================
@@ -13,6 +13,14 @@ import 'package:time_chart/widgets/logger.dart';
 
 class PostViewProvider extends ChangeNotifier {
   final PostViewRepository _repository;
+  bool _isDisposed = false;
+
+  @override
+  void notifyListeners() {
+    if (!_isDisposed) {
+      super.notifyListeners();
+    }
+  }
 
   // Analytics Cache
   final Map<String, PostAnalytics> _analyticsCache = {};
@@ -292,4 +300,10 @@ class PostViewProvider extends ChangeNotifier {
     }
   }
 
+  @override
+  void dispose() {
+    _isDisposed = true;
+    reset();
+    super.dispose();
+  }
 }

@@ -12,6 +12,14 @@ import 'package:time_chart/widgets/app_snackbar.dart';
 
 class SaveProvider extends ChangeNotifier {
   final SaveRepository _repository;
+  bool _isDisposed = false;
+
+  @override
+  void notifyListeners() {
+    if (!_isDisposed) {
+      super.notifyListeners();
+    }
+  }
 
   // State
   final Map<String, SaveButtonState> _buttonStates = {};
@@ -568,6 +576,7 @@ class SaveProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _isDisposed = true;
     clearCache();
     super.dispose();
   }

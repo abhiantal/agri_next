@@ -16,6 +16,14 @@ import 'package:time_chart/media_utility/universal_media_service.dart';
 
 class CommentProvider extends ChangeNotifier {
   final CommentRepository _repository;
+  bool _isDisposed = false;
+
+  @override
+  void notifyListeners() {
+    if (!_isDisposed) {
+      super.notifyListeners();
+    }
+  }
 
   // ============================================================
   // STATE - COMMENTS LISTS
@@ -132,8 +140,9 @@ class CommentProvider extends ChangeNotifier {
           );
           if (incoming.isEmpty) return existingRoot;
 
-          final existingReplyIds =
-              existingRoot.replies.map((r) => r.id).toSet();
+          final existingReplyIds = existingRoot.replies
+              .map((r) => r.id)
+              .toSet();
           final newReplies = incoming.replies
               .where((r) => !existingReplyIds.contains(r.id))
               .toList();
@@ -220,8 +229,9 @@ class CommentProvider extends ChangeNotifier {
 
         if (targetRoot != null) {
           final existingIds = targetRoot.replies.map((r) => r.id).toSet();
-          final newReplies =
-              replies.where((r) => !existingIds.contains(r.id)).toList();
+          final newReplies = replies
+              .where((r) => !existingIds.contains(r.id))
+              .toList();
 
           final updatedRoot = targetRoot.copyWith(
             replies: [...targetRoot.replies, ...newReplies],
@@ -230,10 +240,7 @@ class CommentProvider extends ChangeNotifier {
           final finalizedRoot = _updateInTree(
             updatedRoot,
             commentId,
-            (c) => c.copyWith(
-              isRepliesLoaded: true,
-              isExpanded: true,
-            ),
+            (c) => c.copyWith(isRepliesLoaded: true, isExpanded: true),
           );
 
           _commentsLists[postId] = currentList.copyWith(
@@ -284,8 +291,9 @@ class CommentProvider extends ChangeNotifier {
       final updatedComments = currentList.comments.map((c) {
         if (c.id == commentId) {
           final existingIds = c.replies.map((r) => r.id).toSet();
-          final newReplies =
-              moreReplies.where((r) => !existingIds.contains(r.id)).toList();
+          final newReplies = moreReplies
+              .where((r) => !existingIds.contains(r.id))
+              .toList();
           return c.copyWith(replies: [...c.replies, ...newReplies]);
         }
         return c;
@@ -310,10 +318,18 @@ class CommentProvider extends ChangeNotifier {
 
     if (isCurrentlyExpanded) {
       _expandedComments[commentId] = false;
-      _updateCommentInList(postId, commentId, (c) => c.copyWith(isExpanded: false));
+      _updateCommentInList(
+        postId,
+        commentId,
+        (c) => c.copyWith(isExpanded: false),
+      );
     } else {
       _expandedComments[commentId] = true;
-      _updateCommentInList(postId, commentId, (c) => c.copyWith(isExpanded: true));
+      _updateCommentInList(
+        postId,
+        commentId,
+        (c) => c.copyWith(isExpanded: true),
+      );
 
       if (comment != null && !comment.isRepliesLoaded && comment.hasReplies) {
         loadReplies(postId: postId, commentId: commentId);
@@ -425,7 +441,8 @@ class CommentProvider extends ChangeNotifier {
       );
 
       if (comment != null) {
-        final currentList = _commentsLists[postId] ?? CommentsList(postId: postId);
+        final currentList =
+            _commentsLists[postId] ?? CommentsList(postId: postId);
         if (parentCommentId != null) {
           // Find the root comment ID if parentCommentId is a reply
           String targetRootId = parentCommentId;
@@ -443,11 +460,14 @@ class CommentProvider extends ChangeNotifier {
           // Add as reply (deduplicated)
           final updatedComments = currentList.comments.map((c) {
             if (c.id == targetRootId) {
-              final existingReplies =
-                  c.replies.where((r) => r.id != comment.id).toList();
+              final existingReplies = c.replies
+                  .where((r) => r.id != comment.id)
+                  .toList();
               final newReplies = [...existingReplies, comment];
-              final newRepliesCount =
-                  math.max(c.repliesCount + 1, newReplies.length);
+              final newRepliesCount = math.max(
+                c.repliesCount + 1,
+                newReplies.length,
+              );
               return c.copyWith(
                 replies: newReplies,
                 repliesCount: newRepliesCount,
@@ -555,8 +575,9 @@ class CommentProvider extends ChangeNotifier {
               continue; // remove root comment
             }
             if (c.replies.isNotEmpty) {
-              final filteredReplies =
-                  c.replies.where((r) => r.id != commentId).toList();
+              final filteredReplies = c.replies
+                  .where((r) => r.id != commentId)
+                  .toList();
               final replyRemoved = filteredReplies.length < c.replies.length;
               updatedComments.add(
                 c.copyWith(
@@ -889,7 +910,6 @@ class CommentProvider extends ChangeNotifier {
     }
   }
 
-
   List<String> _extractUsernames(String content) {
     final regex = RegExp(r'@(\w+)');
     return regex.allMatches(content).map((m) => m.group(1)!).toList();
@@ -926,6 +946,7 @@ class CommentProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _isDisposed = true;
     clearCache();
     super.dispose();
   }

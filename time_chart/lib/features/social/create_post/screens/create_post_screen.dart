@@ -77,8 +77,6 @@ class _CreatePostScreenState extends State<CreatePostScreen>
   String? _selectedBoostPackageId;
   DateTime? _boostExpiresAt;
 
-
-
   @override
   void initState() {
     super.initState();
@@ -232,10 +230,7 @@ class _CreatePostScreenState extends State<CreatePostScreen>
           final detectedType = EnhancedMediaFile.detectMediaType(x.path);
           if (_selectedMedia.length < maxAllowed) {
             _selectedMedia.add(
-              EnhancedMediaFile.fromFile(
-                file: file,
-                type: detectedType,
-              ),
+              EnhancedMediaFile.fromFile(file: file, type: detectedType),
             );
           }
         }
@@ -280,7 +275,8 @@ class _CreatePostScreenState extends State<CreatePostScreen>
 
   Future<void> _toggleAdvertisement() async {
     HapticFeedback.selectionClick();
-    if (_selectedType == CreatePostType.advertisement || _selectedBoostPackageId != null) {
+    if (_selectedType == CreatePostType.advertisement ||
+        _selectedBoostPackageId != null) {
       setState(() {
         _selectedType = CreatePostType.media;
         _selectedBoostPackageId = null;
@@ -457,7 +453,9 @@ class _CreatePostScreenState extends State<CreatePostScreen>
         return;
       }
       if (caption.isEmpty) {
-        AppSnackbar.error('Please write a headline/caption for the advertisement');
+        AppSnackbar.error(
+          'Please write a headline/caption for the advertisement',
+        );
         return;
       }
     }
@@ -583,7 +581,7 @@ class _CreatePostScreenState extends State<CreatePostScreen>
       }).toList();
 
       // Auto-determine post type matching DB check constraint:
-      // ('day_task', 'weekly_task', 'long_goal', 'bucket_model', 'diary_entry', 
+      // ('day_task', 'weekly_task', 'long_goal', 'bucket_model', 'diary_entry',
       //  'advertisement', 'article', 'video', 'image', 'poll', 'audio', 'reel', 'story')
       PostType finalPostType;
       if (_formatMode == SocialFormatMode.story) {
@@ -624,7 +622,8 @@ class _CreatePostScreenState extends State<CreatePostScreen>
             )
           : null;
 
-      final articleDataPayload = _isArticle && _articleBodyController.text.trim().isNotEmpty
+      final articleDataPayload =
+          _isArticle && _articleBodyController.text.trim().isNotEmpty
           ? ArticleData(content: _articleBodyController.text.trim())
           : null;
 
@@ -784,10 +783,10 @@ class _CreatePostScreenState extends State<CreatePostScreen>
             widget.repostPost != null
                 ? 'Repost'
                 : (widget.editPost != null
-                    ? 'Edit Post'
-                    : (_formatMode == SocialFormatMode.story
-                        ? 'New Story'
-                        : 'New Post')),
+                      ? 'Edit Post'
+                      : (_formatMode == SocialFormatMode.story
+                            ? 'New Story'
+                            : 'New Post')),
             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 19),
           ),
         ),
@@ -813,14 +812,18 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                       hint: _formatMode == SocialFormatMode.repost
                           ? 'Add your thoughts to this repost...'
                           : (_formatMode == SocialFormatMode.story
-                              ? 'Write a story caption...'
-                              : 'Write a caption...'),
+                                ? 'Write a story caption...'
+                                : 'Write a caption...'),
                       showBorder: false,
                     ),
 
                     // Embedded Original Post Data Preview when Reposting
                     if (widget.repostPost != null)
-                      _buildRepostPostPreview(widget.repostPost!, theme, isDark),
+                      _buildRepostPostPreview(
+                        widget.repostPost!,
+                        theme,
+                        isDark,
+                      ),
 
                     const SizedBox(height: 12),
 
@@ -911,12 +914,17 @@ class _CreatePostScreenState extends State<CreatePostScreen>
     );
   }
 
-  Widget _buildRepostPostPreview(PostModel originalPost, ThemeData theme, bool isDark) {
+  Widget _buildRepostPostPreview(
+    PostModel originalPost,
+    ThemeData theme,
+    bool isDark,
+  ) {
     final mediaList = originalPost.media.items;
     final visualMedia = mediaList.where((m) => !m.isAudio).toList();
     final audioMedia = mediaList.where((m) => m.isAudio).toList();
     final articleData = originalPost.articleData;
-    final hasArticle = articleData != null && articleData.content.trim().isNotEmpty;
+    final hasArticle =
+        articleData != null && articleData.content.trim().isNotEmpty;
     final pollData = originalPost.pollData;
     final hasPoll = pollData != null;
 
@@ -982,7 +990,10 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                 ),
                 const Spacer(),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: isDark ? Colors.black38 : Colors.white60,
                     borderRadius: BorderRadius.circular(10),
@@ -1010,7 +1021,10 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                   children: [
                     UserAvatarCached(
                       imageUrl: originalPost.profileUrl,
-                      name: originalPost.displayName ?? originalPost.username ?? 'U',
+                      name:
+                          originalPost.displayName ??
+                          originalPost.username ??
+                          'U',
                       size: 36,
                     ),
                     const SizedBox(width: 10),
@@ -1054,7 +1068,9 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                     style: theme.textTheme.bodyMedium?.copyWith(
                       height: 1.45,
                       fontSize: 13.5,
-                      color: isDark ? Colors.white.withValues(alpha: 0.9) : const Color(0xFF1E293B),
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.9)
+                          : const Color(0xFF1E293B),
                     ),
                   ),
                 ],
@@ -1065,7 +1081,9 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: isDark ? Colors.white.withValues(alpha: 0.04) : Colors.black.withValues(alpha: 0.03),
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.04)
+                          : Colors.black.withValues(alpha: 0.03),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
                         color: isDark ? Colors.white12 : Colors.black12,
@@ -1076,7 +1094,11 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                       children: [
                         Row(
                           children: [
-                            Icon(Icons.article_outlined, size: 14, color: AppTheme.blueAccent),
+                            Icon(
+                              Icons.article_outlined,
+                              size: 14,
+                              color: AppTheme.blueAccent,
+                            ),
                             const SizedBox(width: 6),
                             Text(
                               'ARTICLE',
@@ -1109,7 +1131,9 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: isDark ? Colors.white.withValues(alpha: 0.04) : Colors.black.withValues(alpha: 0.03),
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.04)
+                          : Colors.black.withValues(alpha: 0.03),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
                         color: isDark ? Colors.white12 : Colors.black12,
@@ -1120,7 +1144,11 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                       children: [
                         Row(
                           children: [
-                            Icon(Icons.poll_outlined, size: 14, color: AppTheme.goldAccent),
+                            Icon(
+                              Icons.poll_outlined,
+                              size: 14,
+                              color: AppTheme.goldAccent,
+                            ),
                             const SizedBox(width: 6),
                             Text(
                               'POLL: ${pollData.question}',
@@ -1138,12 +1166,18 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                             padding: const EdgeInsets.only(bottom: 4),
                             child: Row(
                               children: [
-                                Icon(Icons.circle_outlined, size: 12, color: theme.colorScheme.primary),
+                                Icon(
+                                  Icons.circle_outlined,
+                                  size: 12,
+                                  color: theme.colorScheme.primary,
+                                ),
                                 const SizedBox(width: 6),
                                 Expanded(
                                   child: Text(
                                     opt.text,
-                                    style: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      fontSize: 12,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -1159,7 +1193,10 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                 if (audioMedia.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
                       color: AppTheme.brandPrimary.withValues(alpha: 0.08),
                       borderRadius: BorderRadius.circular(8),
@@ -1167,7 +1204,11 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.graphic_eq_rounded, size: 16, color: AppTheme.brandPrimary),
+                        Icon(
+                          Icons.graphic_eq_rounded,
+                          size: 16,
+                          color: AppTheme.brandPrimary,
+                        ),
                         const SizedBox(width: 6),
                         Text(
                           'Audio attachment included',
@@ -1210,7 +1251,9 @@ class _CreatePostScreenState extends State<CreatePostScreen>
   Widget _buildBottomActionBar(ThemeData theme, bool isDark) {
     final hasAudio = _selectedMedia.any((m) => m.type == MediaFileType.audio);
     final hasMedia = _selectedMedia.isNotEmpty;
-    final isAd = _selectedType == CreatePostType.advertisement || _selectedBoostPackageId != null;
+    final isAd =
+        _selectedType == CreatePostType.advertisement ||
+        _selectedBoostPackageId != null;
 
     return SafeArea(
       top: false,
@@ -1220,9 +1263,7 @@ class _CreatePostScreenState extends State<CreatePostScreen>
         decoration: BoxDecoration(
           color: theme.scaffoldBackgroundColor,
           border: Border(
-            top: BorderSide(
-              color: isDark ? Colors.white10 : Colors.black12,
-            ),
+            top: BorderSide(color: isDark ? Colors.white10 : Colors.black12),
           ),
         ),
         child: Row(
@@ -1312,10 +1353,11 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                                 widget.repostPost != null
                                     ? 'Repost Now'
                                     : (widget.editPost != null
-                                        ? 'Update Post'
-                                        : (_formatMode == SocialFormatMode.story
-                                            ? 'Share Story'
-                                            : 'Post')),
+                                          ? 'Update Post'
+                                          : (_formatMode ==
+                                                    SocialFormatMode.story
+                                                ? 'Share Story'
+                                                : 'Post')),
                                 style: GoogleFonts.poppins(
                                   fontWeight: FontWeight.w700,
                                   color: Colors.white,
@@ -1357,10 +1399,14 @@ class _CreatePostScreenState extends State<CreatePostScreen>
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.all(9),
           decoration: BoxDecoration(
-            color: isActive ? color.withValues(alpha: 0.16) : Colors.transparent,
+            color: isActive
+                ? color.withValues(alpha: 0.16)
+                : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: isActive ? color.withValues(alpha: 0.5) : Colors.transparent,
+              color: isActive
+                  ? color.withValues(alpha: 0.5)
+                  : Colors.transparent,
               width: 1.2,
             ),
           ),
@@ -1414,8 +1460,6 @@ class _CreatePostScreenState extends State<CreatePostScreen>
       ),
     );
   }
-
-
 
   Widget _buildQuotaChip(ThemeData theme) {
     if (widget.editPost != null) return const SizedBox.shrink();
@@ -1556,7 +1600,6 @@ class _CreatePostScreenState extends State<CreatePostScreen>
     );
   }
 
-
   Widget _buildPollInput(ThemeData theme) {
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
@@ -1589,7 +1632,9 @@ class _CreatePostScreenState extends State<CreatePostScreen>
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
               color: emeraldColor.withValues(alpha: 0.08),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(17)),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(17),
+              ),
             ),
             child: Row(
               children: [
@@ -1622,7 +1667,10 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                           ),
                           const SizedBox(width: 6),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1.5,
+                            ),
                             decoration: BoxDecoration(
                               color: emeraldColor.withValues(alpha: 0.2),
                               borderRadius: BorderRadius.circular(6),
@@ -1706,7 +1754,9 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                       'Min 2 required',
                       style: GoogleFonts.poppins(
                         fontSize: 11,
-                        color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                        color: colorScheme.onSurfaceVariant.withValues(
+                          alpha: 0.7,
+                        ),
                       ),
                     ),
                   ],
@@ -1739,7 +1789,9 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                           child: CustomTextField(
                             controller: entry.value,
                             hint: 'Option ${entry.key + 1}',
-                            fillColor: isDark ? const Color(0xFF1E1E28) : Colors.white,
+                            fillColor: isDark
+                                ? const Color(0xFF1E1E28)
+                                : Colors.white,
                             borderColor: theme.colorScheme.outlineVariant,
                             focusedBorderColor: emeraldColor,
                             borderRadius: BorderRadius.circular(12),
@@ -1766,11 +1818,15 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                     padding: const EdgeInsets.only(top: 4),
                     child: InkWell(
                       onTap: () => setState(
-                        () => _pollOptionControllers.add(TextEditingController()),
+                        () =>
+                            _pollOptionControllers.add(TextEditingController()),
                       ),
                       borderRadius: BorderRadius.circular(12),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 10,
+                          horizontal: 14,
+                        ),
                         decoration: BoxDecoration(
                           color: emeraldColor.withValues(alpha: 0.08),
                           borderRadius: BorderRadius.circular(12),
@@ -1782,7 +1838,11 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            const Icon(Icons.add_rounded, size: 18, color: emeraldColor),
+                            const Icon(
+                              Icons.add_rounded,
+                              size: 18,
+                              color: emeraldColor,
+                            ),
                             const SizedBox(width: 6),
                             Text(
                               'Add Another Option',
@@ -1837,7 +1897,9 @@ class _CreatePostScreenState extends State<CreatePostScreen>
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
               color: indigoColor.withValues(alpha: 0.08),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(17)),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(17),
+              ),
             ),
             child: Row(
               children: [
@@ -1870,7 +1932,10 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                           ),
                           const SizedBox(width: 6),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1.5,
+                            ),
                             decoration: BoxDecoration(
                               color: indigoColor.withValues(alpha: 0.2),
                               borderRadius: BorderRadius.circular(6),
@@ -1920,7 +1985,8 @@ class _CreatePostScreenState extends State<CreatePostScreen>
               children: [
                 CustomTextField(
                   controller: _articleBodyController,
-                  hint: 'Write your story, tutorial, guide, or thoughts here...',
+                  hint:
+                      'Write your story, tutorial, guide, or thoughts here...',
                   maxLines: 8,
                   keyboardType: TextInputType.multiline,
                   fillColor: isDark ? const Color(0xFF1E1E28) : Colors.white,

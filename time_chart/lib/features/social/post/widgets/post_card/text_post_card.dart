@@ -4,7 +4,6 @@ import '../base_post_card.dart';
 import '../helper/post_caption.dart';
 import '../../../../../media_utility/media_display.dart';
 
-
 class TextPostCard extends StatefulWidget {
   final FeedPost post;
   final String currentUserId;
@@ -144,7 +143,10 @@ class _TextPostCardState extends State<TextPostCard> {
       mainAxisSize: MainAxisSize.min,
       children: [
         SizedBox(
-          height: (MediaQuery.sizeOf(context).height * 0.48).clamp(300.0, 420.0),
+          height: (MediaQuery.sizeOf(context).height * 0.48).clamp(
+            300.0,
+            420.0,
+          ),
           child: PageView.builder(
             controller: _pageController,
             itemCount: totalItems,

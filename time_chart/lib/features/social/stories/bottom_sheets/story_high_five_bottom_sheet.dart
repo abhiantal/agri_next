@@ -168,8 +168,9 @@ class _StoryHighFiveBottomSheetState extends State<StoryHighFiveBottomSheet> {
                                     .withValues(alpha: 0.5),
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
-                                  color: colorScheme.outlineVariant
-                                      .withValues(alpha: 0.6),
+                                  color: colorScheme.outlineVariant.withValues(
+                                    alpha: 0.6,
+                                  ),
                                   width: 1,
                                 ),
                               ),
@@ -190,17 +191,17 @@ class _StoryHighFiveBottomSheetState extends State<StoryHighFiveBottomSheet> {
                                           widget.group.displayName,
                                           style: theme.textTheme.bodyMedium
                                               ?.copyWith(
-                                            fontWeight: FontWeight.bold,
-                                          ),
+                                                fontWeight: FontWeight.bold,
+                                              ),
                                         ),
                                         Text(
                                           '@${widget.group.username}',
                                           style: theme.textTheme.bodySmall
                                               ?.copyWith(
-                                            color: colorScheme.primary,
-                                            fontWeight: FontWeight.w600,
-                                            fontSize: 11,
-                                          ),
+                                                color: colorScheme.primary,
+                                                fontWeight: FontWeight.w600,
+                                                fontSize: 11,
+                                              ),
                                         ),
                                       ],
                                     ),
@@ -268,10 +269,11 @@ class _StoryHighFiveBottomSheetState extends State<StoryHighFiveBottomSheet> {
                                   borderRadius: BorderRadius.circular(16),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: (_highFiveCount == 0
-                                              ? colorScheme.primary
-                                              : const Color(0xFFEC4899))
-                                          .withValues(alpha: 0.35),
+                                      color:
+                                          (_highFiveCount == 0
+                                                  ? colorScheme.primary
+                                                  : const Color(0xFFEC4899))
+                                              .withValues(alpha: 0.35),
                                       blurRadius: 16,
                                       spreadRadius: 1,
                                     ),
@@ -280,8 +282,10 @@ class _StoryHighFiveBottomSheetState extends State<StoryHighFiveBottomSheet> {
                                 child: Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    const Text('🖐️',
-                                        style: TextStyle(fontSize: 26)),
+                                    const Text(
+                                      '🖐️',
+                                      style: TextStyle(fontSize: 26),
+                                    ),
                                     const SizedBox(width: 12),
                                     Column(
                                       crossAxisAlignment:
@@ -303,8 +307,9 @@ class _StoryHighFiveBottomSheetState extends State<StoryHighFiveBottomSheet> {
                                               ? 'Multi-tap to charge energy resonance'
                                               : 'Overcharging quantum vibes!',
                                           style: TextStyle(
-                                            color: Colors.white
-                                                .withValues(alpha: 0.85),
+                                            color: Colors.white.withValues(
+                                              alpha: 0.85,
+                                            ),
                                             fontSize: 11,
                                             fontWeight: FontWeight.w500,
                                           ),
@@ -339,8 +344,7 @@ class _StoryHighFiveBottomSheetState extends State<StoryHighFiveBottomSheet> {
                                         color: colorScheme
                                             .surfaceContainerHighest
                                             .withValues(alpha: 0.6),
-                                        borderRadius:
-                                            BorderRadius.circular(18),
+                                        borderRadius: BorderRadius.circular(18),
                                         border: Border.all(
                                           color: colorScheme.outlineVariant
                                               .withValues(alpha: 0.6),
@@ -374,8 +378,9 @@ class _StoryHighFiveBottomSheetState extends State<StoryHighFiveBottomSheet> {
                                     .withValues(alpha: 0.5),
                                 borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
-                                  color: colorScheme.outlineVariant
-                                      .withValues(alpha: 0.6),
+                                  color: colorScheme.outlineVariant.withValues(
+                                    alpha: 0.6,
+                                  ),
                                   width: 1,
                                 ),
                               ),
@@ -410,8 +415,8 @@ class _StoryHighFiveBottomSheetState extends State<StoryHighFiveBottomSheet> {
                                         filled: false,
                                         contentPadding:
                                             const EdgeInsets.symmetric(
-                                          vertical: 14,
-                                        ),
+                                              vertical: 14,
+                                            ),
                                       ),
                                       onSubmitted: _sendComment,
                                     ),

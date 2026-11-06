@@ -1,6 +1,15 @@
 import 'package:flutter/material.dart';
 
 class PostUIProvider extends ChangeNotifier {
+  bool _isDisposed = false;
+
+  @override
+  void notifyListeners() {
+    if (!_isDisposed) {
+      super.notifyListeners();
+    }
+  }
+
   // Active media index per post
   final Map<String, int> _activeMediaIndex = {};
 
@@ -79,5 +88,12 @@ class PostUIProvider extends ChangeNotifier {
     _activeReplyPostId = null;
     _activeReplyCommentId = null;
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    clearAll();
+    super.dispose();
   }
 }

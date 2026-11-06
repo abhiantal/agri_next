@@ -45,7 +45,8 @@ class _VideoPostCardState extends State<VideoPostCard> {
     NovaMediaSummarySheet.show(
       context,
       mediaTitle: widget.post.post.caption ?? 'Video Session',
-      authorName: widget.post.post.displayName ??
+      authorName:
+          widget.post.post.displayName ??
           widget.post.post.username ??
           'Creator',
       caption: widget.post.post.caption,
@@ -70,7 +71,8 @@ class _VideoPostCardState extends State<VideoPostCard> {
         .toList();
 
     final primaryUrl = mediaFiles.isNotEmpty ? mediaFiles.first.url : '';
-    final isVideo = widget.post.post.postType == PostType.video ||
+    final isVideo =
+        widget.post.post.postType == PostType.video ||
         mediaFiles.any((m) => m.type == MediaFileType.video);
 
     return BasePostCard(
@@ -124,7 +126,9 @@ class _VideoPostCardState extends State<VideoPostCard> {
                       onTap: () => _openNovaMediaIntel(primaryUrl),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 6),
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             colors: [
@@ -144,8 +148,11 @@ class _VideoPostCardState extends State<VideoPostCard> {
                         child: const Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.auto_awesome,
-                                size: 13, color: Colors.black),
+                            Icon(
+                              Icons.auto_awesome,
+                              size: 13,
+                              color: Colors.black,
+                            ),
                             SizedBox(width: 4),
                             Text(
                               'Nova Intel',
@@ -168,14 +175,13 @@ class _VideoPostCardState extends State<VideoPostCard> {
                   left: 12,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 8, vertical: 4),
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.black.withValues(alpha: 0.65),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: Colors.white24,
-                        width: 0.8,
-                      ),
+                      border: Border.all(color: Colors.white24, width: 0.8),
                     ),
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,

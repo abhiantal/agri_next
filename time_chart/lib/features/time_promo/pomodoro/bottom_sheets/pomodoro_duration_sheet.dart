@@ -125,13 +125,12 @@ class _PomodoroDurationSheetState extends State<PomodoroDurationSheet> {
                               padding: const EdgeInsets.all(4),
                               decoration: BoxDecoration(
                                 color: colorScheme.surfaceContainerHighest
-                                    .withValues(
-                                  alpha: isDark ? 0.4 : 0.6,
-                                ),
+                                    .withValues(alpha: isDark ? 0.4 : 0.6),
                                 borderRadius: BorderRadius.circular(24),
                                 border: Border.all(
-                                  color: colorScheme.outlineVariant
-                                      .withValues(alpha: 0.3),
+                                  color: colorScheme.outlineVariant.withValues(
+                                    alpha: 0.3,
+                                  ),
                                 ),
                               ),
                               child: Row(
@@ -149,25 +148,26 @@ class _PomodoroDurationSheetState extends State<PomodoroDurationSheet> {
                                         });
                                       },
                                       child: AnimatedContainer(
-                                        duration:
-                                            const Duration(milliseconds: 200),
+                                        duration: const Duration(
+                                          milliseconds: 200,
+                                        ),
                                         padding: const EdgeInsets.symmetric(
                                           vertical: 8,
                                         ),
                                         decoration: BoxDecoration(
                                           gradient: isSelected
                                               ? LinearGradient(
-                                                  colors: mode.gradient)
+                                                  colors: mode.gradient,
+                                                )
                                               : null,
-                                          borderRadius:
-                                              BorderRadius.circular(20),
+                                          borderRadius: BorderRadius.circular(
+                                            20,
+                                          ),
                                           boxShadow: isSelected
                                               ? [
                                                   BoxShadow(
                                                     color: mode.gradient.first
-                                                        .withValues(
-                                                      alpha: 0.3,
-                                                    ),
+                                                        .withValues(alpha: 0.3),
                                                     blurRadius: 8,
                                                     offset: const Offset(0, 2),
                                                   ),
@@ -184,7 +184,7 @@ class _PomodoroDurationSheetState extends State<PomodoroDurationSheet> {
                                               color: isSelected
                                                   ? Colors.black
                                                   : colorScheme
-                                                      .onSurfaceVariant,
+                                                        .onSurfaceVariant,
                                             ),
                                             const SizedBox(width: 6),
                                             Text(
@@ -197,7 +197,7 @@ class _PomodoroDurationSheetState extends State<PomodoroDurationSheet> {
                                                 color: isSelected
                                                     ? Colors.black
                                                     : colorScheme
-                                                        .onSurfaceVariant,
+                                                          .onSurfaceVariant,
                                               ),
                                             ),
                                           ],
@@ -273,8 +273,9 @@ class _PomodoroDurationSheetState extends State<PomodoroDurationSheet> {
                                                 .withValues(
                                                   alpha: isDark ? 0.35 : 0.5,
                                                 ),
-                                            borderRadius:
-                                                BorderRadius.circular(12),
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
                                           ),
                                           child: TextField(
                                             controller: _customController,
@@ -295,8 +296,7 @@ class _PomodoroDurationSheetState extends State<PomodoroDurationSheet> {
                                             decoration: const InputDecoration(
                                               border: InputBorder.none,
                                               isDense: true,
-                                              contentPadding:
-                                                  EdgeInsets.zero,
+                                              contentPadding: EdgeInsets.zero,
                                               suffixText: 'min ',
                                               suffixStyle: TextStyle(
                                                 fontSize: 12,
@@ -343,28 +343,27 @@ class _PomodoroDurationSheetState extends State<PomodoroDurationSheet> {
                                       final text = d > 0 ? '+$d' : '$d';
                                       return InkWell(
                                         onTap: () => _adjustMinutes(d),
-                                        borderRadius:
-                                            BorderRadius.circular(8),
+                                        borderRadius: BorderRadius.circular(8),
                                         child: Container(
-                                          padding:
-                                              const EdgeInsets.symmetric(
-                                                horizontal: 12,
-                                                vertical: 4,
-                                              ),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 4,
+                                          ),
                                           decoration: BoxDecoration(
                                             color: colorScheme
                                                 .surfaceContainerHighest
                                                 .withValues(alpha: 0.5),
-                                            borderRadius:
-                                                BorderRadius.circular(8),
+                                            borderRadius: BorderRadius.circular(
+                                              8,
+                                            ),
                                           ),
                                           child: Text(
                                             '$text m',
                                             style: TextStyle(
                                               fontSize: 11,
                                               fontWeight: FontWeight.w700,
-                                              color: colorScheme
-                                                  .onSurfaceVariant,
+                                              color:
+                                                  colorScheme.onSurfaceVariant,
                                             ),
                                           ),
                                         ),
@@ -399,8 +398,9 @@ class _PomodoroDurationSheetState extends State<PomodoroDurationSheet> {
                                           vertical: 12,
                                         ),
                                         shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(14),
+                                          borderRadius: BorderRadius.circular(
+                                            14,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -413,7 +413,10 @@ class _PomodoroDurationSheetState extends State<PomodoroDurationSheet> {
 
                             // Presets Section Header
                             Padding(
-                              padding: const EdgeInsets.only(left: 4, bottom: 10),
+                              padding: const EdgeInsets.only(
+                                left: 4,
+                                bottom: 10,
+                              ),
                               child: Text(
                                 'QUICK PRESETS',
                                 style: TextStyle(
@@ -436,35 +439,36 @@ class _PomodoroDurationSheetState extends State<PomodoroDurationSheet> {
                                     mainAxisSpacing: 10,
                                     childAspectRatio: 1.55,
                                   ),
-                              itemCount:
-                                  _getPresetsForMode(pomodoro.mode).length,
+                              itemCount: _getPresetsForMode(
+                                pomodoro.mode,
+                              ).length,
                               itemBuilder: (context, index) {
-                                final min =
-                                    _getPresetsForMode(pomodoro.mode)[index];
+                                final min = _getPresetsForMode(
+                                  pomodoro.mode,
+                                )[index];
                                 final isSelected =
                                     pomodoro.targetMinutes == min;
 
-                                    return Material(
-                                      color: Colors.transparent,
-                                      child: InkWell(
-                                        onTap: () {
-                                          HapticFeedback.selectionClick();
-                                          pomodoro.setPresetMinutes(min);
-                                          AppSnackbar.success(
-                                            'Sprint duration set',
-                                            description:
-                                                '$min minutes (${pomodoro.mode.label})',
-                                          );
-                                          Navigator.pop(context);
-                                        },
+                                return Material(
+                                  color: Colors.transparent,
+                                  child: InkWell(
+                                    onTap: () {
+                                      HapticFeedback.selectionClick();
+                                      pomodoro.setPresetMinutes(min);
+                                      AppSnackbar.success(
+                                        'Sprint duration set',
+                                        description:
+                                            '$min minutes (${pomodoro.mode.label})',
+                                      );
+                                      Navigator.pop(context);
+                                    },
                                     borderRadius: BorderRadius.circular(16),
                                     child: Container(
                                       decoration: BoxDecoration(
                                         color: isDark
                                             ? colorScheme.surfaceContainer
                                             : colorScheme.surface,
-                                        borderRadius:
-                                            BorderRadius.circular(16),
+                                        borderRadius: BorderRadius.circular(16),
                                         border: Border.all(
                                           color: isSelected
                                               ? colorScheme.primary
@@ -517,7 +521,9 @@ class _PomodoroDurationSheetState extends State<PomodoroDurationSheet> {
                       color: isDark ? colorScheme.surface : theme.cardColor,
                       border: Border(
                         top: BorderSide(
-                          color: colorScheme.outlineVariant.withValues(alpha: 0.2),
+                          color: colorScheme.outlineVariant.withValues(
+                            alpha: 0.2,
+                          ),
                           width: 1,
                         ),
                       ),
@@ -535,7 +541,9 @@ class _PomodoroDurationSheetState extends State<PomodoroDurationSheet> {
                             height: 50,
                             child: OutlinedButton(
                               style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
+                                ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(14),
                                 ),
@@ -561,12 +569,16 @@ class _PomodoroDurationSheetState extends State<PomodoroDurationSheet> {
                                 backgroundColor: colorScheme.primary,
                                 foregroundColor: Colors.black,
                                 elevation: 0,
-                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
+                                ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(14),
                                 ),
                               ),
-                              onPressed: () => _applyCustom(context.read<PomodoroProvider>()),
+                              onPressed: () => _applyCustom(
+                                context.read<PomodoroProvider>(),
+                              ),
                               child: const Text(
                                 'Save Duration',
                                 style: TextStyle(

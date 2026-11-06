@@ -75,7 +75,9 @@ class _TimekeeperMathChallengeWidgetState
         color: colorScheme.surface.withValues(alpha: 0.95),
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: _isError ? colorScheme.error : colorScheme.primary.withValues(alpha: 0.4),
+          color: _isError
+              ? colorScheme.error
+              : colorScheme.primary.withValues(alpha: 0.4),
           width: 2,
         ),
         boxShadow: [
@@ -92,7 +94,11 @@ class _TimekeeperMathChallengeWidgetState
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.psychology_rounded, color: colorScheme.primary, size: 24),
+              Icon(
+                Icons.psychology_rounded,
+                color: colorScheme.primary,
+                size: 24,
+              ),
               const SizedBox(width: 8),
               Text(
                 'Solve to Wake Up!',
@@ -131,15 +137,17 @@ class _TimekeeperMathChallengeWidgetState
             height: 48,
             alignment: Alignment.center,
             child: Text(
-              _isError ? 'Wrong answer, try again!' : (_input.isEmpty ? 'Your answer...' : _input),
+              _isError
+                  ? 'Wrong answer, try again!'
+                  : (_input.isEmpty ? 'Your answer...' : _input),
               style: TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.bold,
                 color: _isError
                     ? colorScheme.error
                     : (_input.isEmpty
-                        ? colorScheme.onSurfaceVariant.withValues(alpha: 0.5)
-                        : colorScheme.primary),
+                          ? colorScheme.onSurfaceVariant.withValues(alpha: 0.5)
+                          : colorScheme.primary),
               ),
             ),
           ),
@@ -165,16 +173,23 @@ class _TimekeeperMathChallengeWidgetState
                   ),
                   const SizedBox(width: 8),
                   _buildButton(
-                    child: const Text('0',
-                        style: TextStyle(
-                            fontSize: 20, fontWeight: FontWeight.bold)),
+                    child: const Text(
+                      '0',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                     onTap: () => _onKeyPress('0'),
                     colorScheme: colorScheme,
                   ),
                   const SizedBox(width: 8),
                   _buildButton(
-                    child: Icon(Icons.check_rounded,
-                        color: colorScheme.onPrimary, size: 24),
+                    child: Icon(
+                      Icons.check_rounded,
+                      color: colorScheme.onPrimary,
+                      size: 24,
+                    ),
                     onTap: _onSubmit,
                     colorScheme: colorScheme,
                     isAction: true,
@@ -256,8 +271,9 @@ class _TimekeeperShakeChallengeWidgetState
   @override
   void initState() {
     super.initState();
-    _targetShakes =
-        ShakeChallengeConfig.fromDifficulty(widget.difficulty).targetShakes;
+    _targetShakes = ShakeChallengeConfig.fromDifficulty(
+      widget.difficulty,
+    ).targetShakes;
   }
 
   void _registerShake() {

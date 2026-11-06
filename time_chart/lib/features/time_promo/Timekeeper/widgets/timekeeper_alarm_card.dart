@@ -66,33 +66,39 @@ class TimekeeperAlarmCard extends StatelessWidget {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
-                        children: [
-                          Text(
-                            alarm.formattedHourMinute,
-                            style: TextStyle(
-                              fontSize: 38,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1.0,
-                              color: colorScheme.onSurface,
-                            ),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              Text(
+                                alarm.formattedHourMinute,
+                                style: TextStyle(
+                                  fontSize: 38,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.0,
+                                  color: colorScheme.onSurface,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                alarm.period,
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  color: isEnabled
+                                      ? colorScheme.primary
+                                      : colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 6),
-                          Text(
-                            alarm.period,
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: isEnabled
-                                  ? colorScheme.primary
-                                  : colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 12),
 
                       // Active Switch
                       Switch.adaptive(
@@ -126,72 +132,88 @@ class TimekeeperAlarmCard extends StatelessWidget {
                   // Row 3: Repeat Days & Badges & Options
                   Row(
                     children: [
-                      // Repeat pill
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: isEnabled
-                              ? colorScheme.primaryContainer.withValues(alpha: 0.6)
-                              : colorScheme.surfaceContainerHighest
-                                  .withValues(alpha: 0.6),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          alarm.repeatSummary,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: isEnabled
-                                ? colorScheme.onPrimaryContainer
-                                : colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-
-                      // Challenge indicator if active
-                      if (alarm.challengeType != AlarmChallengeType.none) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: colorScheme.tertiaryContainer
-                                .withValues(alpha: 0.6),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                alarm.challengeType == AlarmChallengeType.math
-                                    ? Icons.psychology_rounded
-                                    : Icons.vibration_rounded,
-                                size: 14,
-                                color: colorScheme.onTertiaryContainer,
+                      Expanded(
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            // Repeat pill
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
                               ),
-                              const SizedBox(width: 4),
-                              Text(
-                                alarm.challengeType.displayName,
+                              decoration: BoxDecoration(
+                                color: isEnabled
+                                    ? colorScheme.primaryContainer.withValues(
+                                        alpha: 0.6,
+                                      )
+                                    : colorScheme.surfaceContainerHighest.withValues(
+                                        alpha: 0.6,
+                                      ),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                alarm.repeatSummary,
                                 style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: colorScheme.onTertiaryContainer,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: isEnabled
+                                      ? colorScheme.onPrimaryContainer
+                                      : colorScheme.onSurfaceVariant,
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
-                      ],
+                            ),
 
-                      const Spacer(),
+                            // Challenge indicator if active
+                            if (alarm.challengeType != AlarmChallengeType.none)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: colorScheme.tertiaryContainer.withValues(
+                                    alpha: 0.6,
+                                  ),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      alarm.challengeType == AlarmChallengeType.math
+                                          ? Icons.psychology_rounded
+                                          : Icons.vibration_rounded,
+                                      size: 14,
+                                      color: colorScheme.onTertiaryContainer,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      alarm.challengeType.displayName,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        color: colorScheme.onTertiaryContainer,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
 
                       // Quick action menu
                       PopupMenuButton<String>(
                         icon: Icon(
                           Icons.more_vert_rounded,
                           size: 20,
-                          color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                          color: colorScheme.onSurfaceVariant.withValues(
+                            alpha: 0.7,
+                          ),
                         ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
@@ -226,12 +248,16 @@ class TimekeeperAlarmCard extends StatelessWidget {
                             value: 'delete',
                             child: Row(
                               children: [
-                                Icon(Icons.delete_outline_rounded,
-                                    size: 18, color: colorScheme.error),
+                                Icon(
+                                  Icons.delete_outline_rounded,
+                                  size: 18,
+                                  color: colorScheme.error,
+                                ),
                                 const SizedBox(width: 10),
-                                Text('Delete',
-                                    style:
-                                        TextStyle(color: colorScheme.error)),
+                                Text(
+                                  'Delete',
+                                  style: TextStyle(color: colorScheme.error),
+                                ),
                               ],
                             ),
                           ),

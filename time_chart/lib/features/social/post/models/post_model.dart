@@ -13,7 +13,6 @@ class PostModel {
   final String? caption;
   final PostMediaList media;
 
-
   /// Resolves the storage bucket based on media path or postType/sourceType
   MediaBucket get mediaBucket {
     // If the post has media items with explicit bucket indicators in their URL, prioritize that
@@ -233,14 +232,12 @@ class PostModel {
     final reactions = reactionsRaw is Map<String, dynamic>
         ? reactionsRaw
         : (reactionsRaw is Map
-            ? Map<String, dynamic>.from(reactionsRaw)
-            : <String, dynamic>{});
+              ? Map<String, dynamic>.from(reactionsRaw)
+              : <String, dynamic>{});
 
     final pollMap = json['poll_data'] is Map<String, dynamic>
         ? json['poll_data'] as Map<String, dynamic>
-        : (json['poll_data'] is String
-              ? jsonDecode(json['poll_data'])
-              : null);
+        : (json['poll_data'] is String ? jsonDecode(json['poll_data']) : null);
 
     final articleMap = json['article_data'] is Map<String, dynamic>
         ? json['article_data'] as Map<String, dynamic>
@@ -279,7 +276,9 @@ class PostModel {
       userReaction: json['user_reaction'],
       hasSaved: _asBool(json['has_saved']),
       hasReposted: _asBool(json['has_reposted']),
-      allowReposts: json['allow_reposts'] != null ? _asBool(json['allow_reposts']) : true,
+      allowReposts: json['allow_reposts'] != null
+          ? _asBool(json['allow_reposts'])
+          : true,
       repostedByUsername: json['reposted_by_username'] as String?,
       repostQuote: json['repost_quote'] as String?,
       sourceId: json['source_id'],
@@ -346,8 +345,12 @@ class PostModel {
 
   bool get hasMedia => media.isNotEmpty;
   bool get hasVideo => media.any((m) => m.isVideo);
-  bool get isReel => postType == PostType.reel || (media.isNotEmpty && media.first.type == 'reel');
-  bool get isStory => postType == PostType.story || (media.isNotEmpty && media.first.type == 'story');
+  bool get isReel =>
+      postType == PostType.reel ||
+      (media.isNotEmpty && media.first.type == 'reel');
+  bool get isStory =>
+      postType == PostType.story ||
+      (media.isNotEmpty && media.first.type == 'story');
   bool get isShared => [
     PostType.day_task,
     PostType.weekly_task,
@@ -688,8 +691,7 @@ class AdData {
   });
 
   /// True when the boost duration has elapsed
-  bool get isExpired =>
-      expiresAt != null && DateTime.now().isAfter(expiresAt!);
+  bool get isExpired => expiresAt != null && DateTime.now().isAfter(expiresAt!);
 
   factory AdData.fromJson(Map<String, dynamic> json) => AdData(
     id: json['id'] ?? '',
@@ -843,10 +845,12 @@ class FeedPost {
 
   FeedPost({
     required this.post,
-    this.username,
-    this.displayName,
-    this.profileUrl,
-  });
+    String? username,
+    String? displayName,
+    String? profileUrl,
+  }) : username = username ?? post.username,
+       displayName = displayName ?? post.displayName,
+       profileUrl = profileUrl ?? post.profileUrl;
 
   FeedPost copyWith({
     PostModel? post,

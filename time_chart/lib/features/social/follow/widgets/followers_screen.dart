@@ -248,7 +248,10 @@ class _FollowersScreenState extends State<FollowersScreen>
         ),
         clipBehavior: Clip.antiAlias,
         child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 8,
+          ),
           leading: GestureDetector(
             onTap: () => _navigateToProfile(user.userId),
             child: Container(
@@ -424,7 +427,10 @@ class _FollowersScreenState extends State<FollowersScreen>
         ),
         clipBehavior: Clip.antiAlias,
         child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 8,
+          ),
           leading: GestureDetector(
             onTap: () => _navigateToProfile(request.userId),
             child: CircleAvatar(
@@ -432,7 +438,9 @@ class _FollowersScreenState extends State<FollowersScreen>
               backgroundColor: theme.colorScheme.primaryContainer,
               backgroundImage: _avatarCache[request.userId] != null
                   ? (_avatarCache[request.userId]!.startsWith('http') ||
-                                _avatarCache[request.userId]!.startsWith('https')
+                                _avatarCache[request.userId]!.startsWith(
+                                  'https',
+                                )
                             ? NetworkImage(_avatarCache[request.userId]!)
                             : FileImage(File(_avatarCache[request.userId]!)))
                         as ImageProvider
@@ -479,7 +487,10 @@ class _FollowersScreenState extends State<FollowersScreen>
             mainAxisSize: MainAxisSize.min,
             children: [
               IconButton(
-                icon: Icon(Icons.check_circle, color: theme.colorScheme.primary),
+                icon: Icon(
+                  Icons.check_circle,
+                  color: theme.colorScheme.primary,
+                ),
                 onPressed: () => _handleRequest(request.userId, accept: true),
               ),
               IconButton(

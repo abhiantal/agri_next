@@ -101,8 +101,8 @@ class _CommentTileState extends State<CommentTile>
 
   String get effectivePostId =>
       (widget.postId != null && widget.postId!.isNotEmpty)
-          ? widget.postId!
-          : widget.comment.postId;
+      ? widget.postId!
+      : widget.comment.postId;
 
   @override
   Widget build(BuildContext context) {
@@ -122,9 +122,7 @@ class _CommentTileState extends State<CommentTile>
           horizontal: widget.isReply ? 4 : 0,
           vertical: 4,
         ),
-        decoration: const BoxDecoration(
-          color: Colors.transparent,
-        ),
+        decoration: const BoxDecoration(color: Colors.transparent),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -726,10 +724,7 @@ class _CommentTileState extends State<CommentTile>
 
     switch (action) {
       case 'edit':
-        provider.startEditing(
-          widget.comment.postId,
-          widget.comment,
-        );
+        provider.startEditing(widget.comment.postId, widget.comment);
         break;
 
       case 'delete':
@@ -742,7 +737,9 @@ class _CommentTileState extends State<CommentTile>
           );
           if (deleted) {
             try {
-              final newCount = provider.getCommentsList(widget.comment.postId).totalCount;
+              final newCount = provider
+                  .getCommentsList(widget.comment.postId)
+                  .totalCount;
               postProvider.syncPostCommentCount(
                 postId: widget.comment.postId,
                 commentsCount: newCount,

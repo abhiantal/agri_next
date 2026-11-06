@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:file_picker/file_picker.dart';
 
@@ -23,6 +24,7 @@ class TimekeeperAudioService {
 
   final AudioPlayer _player = AudioPlayer();
   String? _currentlyPreviewingPath;
+  StreamSubscription? _playerCompleteSub;
 
   /// Default pre-bundled sound library
   static const List<BuiltInAlarmSound> defaultSounds = [
@@ -77,7 +79,8 @@ class TimekeeperAudioService {
         await _player.play(DeviceFileSource(path));
       }
 
-      _player.onPlayerComplete.listen((_) {
+      await _playerCompleteSub?.cancel();
+      _playerCompleteSub = _player.onPlayerComplete.listen((_) {
         _currentlyPreviewingPath = null;
       });
     } catch (_) {
@@ -88,6 +91,8 @@ class TimekeeperAudioService {
   /// Stop any active audio preview
   Future<void> stopPreview() async {
     try {
+      await _playerCompleteSub?.cancel();
+      _playerCompleteSub = null;
       await _player.stop();
     } catch (_) {}
     _currentlyPreviewingPath = null;
@@ -149,6 +154,7 @@ class TimekeeperAudioService {
   }
 
   void dispose() {
+    _playerCompleteSub?.cancel();
     _player.dispose();
     _alarmFallbackPlayer.dispose();
   }

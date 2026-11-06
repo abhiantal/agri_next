@@ -75,74 +75,80 @@ class _AddSyllabusUnitSheetState extends State<AddSyllabusUnitSheet> {
     _topicFocusNode.requestFocus();
   }
 
-  void _showPasteTopicsDialog() {
+  Future<void> _showPasteTopicsDialog() async {
     final pasteController = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Row(
-          children: [
-            Icon(
-              Icons.content_paste_rounded,
-              color: Color(0xFF3B82F6),
-              size: 22,
+    try {
+      await showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: const Row(
+            children: [
+              Icon(
+                Icons.content_paste_rounded,
+                color: Color(0xFF3B82F6),
+                size: 22,
+              ),
+              SizedBox(width: 10),
+              Text(
+                'Paste Multiple Topics',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Paste your syllabus topics separated by new lines or commas. Bullets and numbers will be automatically formatted into points.',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: pasteController,
+                maxLines: 6,
+                autofocus: true,
+                decoration: InputDecoration(
+                  hintText:
+                      '• Point 1: Cellular Injury\n• Point 2: Free Radicals\n• Point 3: Apoptosis',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
             ),
-            SizedBox(width: 10),
-            Text(
-              'Paste Multiple Topics',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Paste your syllabus topics separated by new lines or commas. Bullets and numbers will be automatically formatted into points.',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: pasteController,
-              maxLines: 6,
-              autofocus: true,
-              decoration: InputDecoration(
-                hintText:
-                    '• Point 1: Cellular Injury\n• Point 2: Free Radicals\n• Point 3: Apoptosis',
-                border: OutlineInputBorder(
+            ElevatedButton(
+              onPressed: () {
+                final raw = pasteController.text.trim();
+                if (raw.isNotEmpty) {
+                  _addTopicPoint(raw);
+                }
+                Navigator.pop(ctx);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF3B82F6),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
+              child: const Text('Convert to Points'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final raw = pasteController.text.trim();
-              if (raw.isNotEmpty) {
-                _addTopicPoint(raw);
-              }
-              Navigator.pop(ctx);
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF3B82F6),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            child: const Text('Convert to Points'),
-          ),
-        ],
-      ),
-    );
+      );
+    } finally {
+      pasteController.dispose();
+    }
   }
 
   Future<void> _handleSave() async {

@@ -273,9 +273,14 @@ class SaveRepository {
         limit: limit,
       );
     } catch (e, stack) {
-      ErrorHandler.handleError(e, stack, 'getSavedPosts (trying PowerSync fallback)');
+      ErrorHandler.handleError(
+        e,
+        stack,
+        'getSavedPosts (trying PowerSync fallback)',
+      );
       try {
-        final query = '''
+        final query =
+            '''
           SELECT s.id as save_id, s.post_id, s.collection_name, s.note, 
                  s.created_at as saved_at, p.user_id as post_user_id,
                  p.caption, p.media, p.post_type, p.content_type,
@@ -679,4 +684,3 @@ class SaveRepository {
     return collections.collectionNames;
   }
 }
-

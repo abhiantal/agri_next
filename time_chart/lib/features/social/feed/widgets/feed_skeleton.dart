@@ -63,7 +63,10 @@ class FeedSkeleton extends StatelessWidget {
           // Media skeleton
           Container(
             width: double.infinity,
-            height: (MediaQuery.sizeOf(context).width * 0.75).clamp(180.0, 320.0),
+            height: (MediaQuery.sizeOf(context).width * 0.75).clamp(
+              180.0,
+              320.0,
+            ),
             decoration: BoxDecoration(
               color: shimmerColor,
               borderRadius: BorderRadius.circular(12),

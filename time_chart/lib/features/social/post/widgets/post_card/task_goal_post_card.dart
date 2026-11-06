@@ -180,7 +180,9 @@ class _TaskGoalPostCardState extends State<TaskGoalPostCard> {
                     children: [
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           gradient: LinearGradient(colors: gradient),
                           borderRadius: BorderRadius.circular(8),
@@ -188,8 +190,11 @@ class _TaskGoalPostCardState extends State<TaskGoalPostCard> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(_getTypeIcon(postType),
-                                size: 12, color: Colors.white),
+                            Icon(
+                              _getTypeIcon(postType),
+                              size: 12,
+                              color: Colors.white,
+                            ),
                             const SizedBox(width: 4),
                             Text(
                               _getTypeLabel(postType),
@@ -210,7 +215,9 @@ class _TaskGoalPostCardState extends State<TaskGoalPostCard> {
                         borderRadius: BorderRadius.circular(8),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 4),
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
                           decoration: BoxDecoration(
                             color: _isCloned
                                 ? const Color(0xFF10B981).withValues(alpha: 0.2)

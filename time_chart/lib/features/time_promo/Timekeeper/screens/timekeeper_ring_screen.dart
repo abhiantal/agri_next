@@ -54,10 +54,7 @@ class _TimekeeperRingScreenState extends State<TimekeeperRingScreen>
     )..repeat(reverse: true);
 
     _bellRotationAnimation = Tween<double>(begin: -0.15, end: 0.15).animate(
-      CurvedAnimation(
-        parent: _bellWiggleController,
-        curve: Curves.easeInOut,
-      ),
+      CurvedAnimation(parent: _bellWiggleController, curve: Curves.easeInOut),
     );
 
     // Live clock ticker every second
@@ -65,8 +62,7 @@ class _TimekeeperRingScreenState extends State<TimekeeperRingScreen>
       if (mounted) setState(() => _currentTime = DateTime.now());
     });
 
-    _isChallengeActive =
-        widget.alarm.challengeType != AlarmChallengeType.none;
+    _isChallengeActive = widget.alarm.challengeType != AlarmChallengeType.none;
 
     // Start physical device vibration loops
     _startVibrationLoop();
@@ -137,8 +133,9 @@ class _TimekeeperRingScreenState extends State<TimekeeperRingScreen>
   /// Check if hardware alarm audio is playing; if not, initiate resilient audio fallback
   Future<void> _ensureAudioPlaying() async {
     try {
-      final hardwareId =
-          TimekeeperAlarmService.instance.getHardwareId(widget.alarm.id);
+      final hardwareId = TimekeeperAlarmService.instance.getHardwareId(
+        widget.alarm.id,
+      );
       final isRinging = await Alarm.isRinging(hardwareId);
 
       // If native alarm didn't start audio, play fallback via TimekeeperAudioService
@@ -190,7 +187,8 @@ class _TimekeeperRingScreenState extends State<TimekeeperRingScreen>
         systemNavigationBarIconBrightness: Brightness.light,
       ),
       child: PopScope(
-        canPop: false, // Prevent accidental back button dismissal while waking up
+        canPop:
+            false, // Prevent accidental back button dismissal while waking up
         child: Scaffold(
           backgroundColor: const Color(0xFF070B18), // Deep nocturnal obsidian
           body: Stack(
@@ -217,7 +215,9 @@ class _TimekeeperRingScreenState extends State<TimekeeperRingScreen>
                 child: AnimatedBuilder(
                   animation: _pulseController,
                   builder: (context, _) {
-                    final t1 = Curves.easeOutSine.transform(_pulseController.value);
+                    final t1 = Curves.easeOutSine.transform(
+                      _pulseController.value,
+                    );
                     final t2 = Curves.easeOutSine.transform(
                       (_pulseController.value + 0.5) % 1.0,
                     );
@@ -235,7 +235,10 @@ class _TimekeeperRingScreenState extends State<TimekeeperRingScreen>
               // 3. Main Screen Content
               SafeArea(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 16,
+                  ),
                   child: Column(
                     children: [
                       const SizedBox(height: 12),
@@ -334,11 +337,16 @@ class _TimekeeperRingScreenState extends State<TimekeeperRingScreen>
               if (isSnoozed) ...[
                 const SizedBox(width: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.amber.withValues(alpha: 0.3),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.amber.withValues(alpha: 0.6)),
+                    border: Border.all(
+                      color: Colors.amber.withValues(alpha: 0.6),
+                    ),
                   ),
                   child: Text(
                     'Snooze #${widget.alarm.snoozeCount}',
@@ -374,10 +382,7 @@ class _TimekeeperRingScreenState extends State<TimekeeperRingScreen>
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [
-              accent,
-              accent.withValues(alpha: 0.7),
-            ],
+            colors: [accent, accent.withValues(alpha: 0.7)],
           ),
           boxShadow: [
             BoxShadow(
@@ -464,8 +469,11 @@ class _TimekeeperRingScreenState extends State<TimekeeperRingScreen>
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.calendar_today_rounded,
-                size: 14, color: Colors.white.withValues(alpha: 0.7)),
+            Icon(
+              Icons.calendar_today_rounded,
+              size: 14,
+              color: Colors.white.withValues(alpha: 0.7),
+            ),
             const SizedBox(width: 6),
             Text(
               dateFormat.format(_currentTime),
@@ -545,7 +553,8 @@ class _TimekeeperRingScreenState extends State<TimekeeperRingScreen>
   }
 
   Widget _buildSnoozeButton(Color accent) {
-    final hasRemaining = widget.alarm.maxSnoozeCount <= 0 ||
+    final hasRemaining =
+        widget.alarm.maxSnoozeCount <= 0 ||
         widget.alarm.snoozeCount < widget.alarm.maxSnoozeCount;
 
     if (!hasRemaining) {
@@ -572,9 +581,7 @@ class _TimekeeperRingScreenState extends State<TimekeeperRingScreen>
           color: Colors.white.withValues(alpha: 0.25),
           width: 1.5,
         ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
       icon: const Icon(Icons.snooze_rounded, size: 22),
       label: Text(
@@ -621,7 +628,8 @@ class _RadarWavesPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _RadarWavesPainter oldDelegate) {
-    return oldDelegate.progress1 != progress1 || oldDelegate.progress2 != progress2;
+    return oldDelegate.progress1 != progress1 ||
+        oldDelegate.progress2 != progress2;
   }
 }
 
@@ -704,8 +712,10 @@ class _SlideToDismissWidgetState extends State<_SlideToDismissWidget> {
                   onHorizontalDragUpdate: (details) {
                     if (_isUnlocked) return;
                     setState(() {
-                      _dragPosition =
-                          (_dragPosition + details.delta.dx).clamp(0.0, maxDrag);
+                      _dragPosition = (_dragPosition + details.delta.dx).clamp(
+                        0.0,
+                        maxDrag,
+                      );
                     });
                   },
                   onHorizontalDragEnd: (details) {

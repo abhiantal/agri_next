@@ -248,7 +248,11 @@ class _SavedPostsScreenState extends State<SavedPostsScreen>
         crossAxisCount: 2,
         crossAxisSpacing: 12,
         mainAxisSpacing: 12,
-        childAspectRatio: context.responsive(standard: 0.9, compact: 0.82, tablet: 1.05),
+        childAspectRatio: context.responsive(
+          standard: 0.9,
+          compact: 0.82,
+          tablet: 1.05,
+        ),
       ),
       itemCount: collections.length,
       itemBuilder: (context, index) {
@@ -284,7 +288,8 @@ class _SavedPostsScreenState extends State<SavedPostsScreen>
                 child: Container(
                   width: double.infinity,
                   color: theme.colorScheme.surfaceContainerHighest,
-                  child: collection.hasThumbnail &&
+                  child:
+                      collection.hasThumbnail &&
                           collection.thumbnailUrl!.trim().isNotEmpty
                       ? EnhancedMediaDisplay(
                           mediaFiles: [

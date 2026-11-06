@@ -55,7 +55,10 @@ class SavedPostOptionsBottomSheet extends StatelessWidget {
                 showDivider: true,
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
                 child: Column(
                   children: [
                     ListTile(

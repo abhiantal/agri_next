@@ -1,4 +1,4 @@
-﻿import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:time_chart/features/social/views/bottom_sheets/post_analytics_bottom_sheet.dart';
 import 'package:time_chart/features/social/views/bottom_sheets/public_post_telemetry_bottom_sheet.dart';
 import 'package:flutter/material.dart';
@@ -175,14 +175,19 @@ class _BasePostCardState extends State<BasePostCard> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.primary.withValues(alpha: 0.12),
+                        color: theme.colorScheme.primary.withValues(
+                          alpha: 0.12,
+                        ),
                         borderRadius: BorderRadius.circular(6),
                         border: Border.all(
-                          color:
-                              theme.colorScheme.primary.withValues(alpha: 0.3),
+                          color: theme.colorScheme.primary.withValues(
+                            alpha: 0.3,
+                          ),
                           width: 0.8,
                         ),
                       ),
@@ -210,7 +215,8 @@ class _BasePostCardState extends State<BasePostCard> {
                   ],
                 ),
               ),
-            if (post.repostedByUsername != null && post.repostedByUsername!.isNotEmpty)
+            if (post.repostedByUsername != null &&
+                post.repostedByUsername!.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(left: 16, top: 10, right: 16),
                 child: Row(
@@ -237,7 +243,10 @@ class _BasePostCardState extends State<BasePostCard> {
                 padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
                 child: Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xFF06B6D4).withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(10),
@@ -325,23 +334,28 @@ class _BasePostCardState extends State<BasePostCard> {
                 savesCount: post.hasSaved ? 1 : 0,
                 viewsCount: post.viewsCount,
                 onViewsPressed: () {
-  final currentUserId = Supabase.instance.client.auth.currentUser?.id;
-  final isOwner = currentUserId != null && currentUserId == post.userId;
-  if (isOwner) {
-    PostAnalyticsBottomSheet.show(
-      context: context,
-      postId: post.id,
-      postOwnerId: post.userId,
-      currentUserId: currentUserId,
-      post: post,
-    );
-  } else {
-    PublicPostTelemetryBottomSheet.show(
-      context: context,
-      postId: post.id,
-    );
-  }
-},
+                  String? currentUserId;
+                  try {
+                    currentUserId =
+                        Supabase.instance.client.auth.currentUser?.id;
+                  } catch (_) {}
+                  final isOwner =
+                      currentUserId != null && currentUserId == post.userId;
+                  if (isOwner) {
+                    PostAnalyticsBottomSheet.show(
+                      context: context,
+                      postId: post.id,
+                      postOwnerId: post.userId,
+                      currentUserId: currentUserId,
+                      post: post,
+                    );
+                  } else {
+                    PublicPostTelemetryBottomSheet.show(
+                      context: context,
+                      postId: post.id,
+                    );
+                  }
+                },
                 onSourceDetailTap: (post.isShared && post.sourceId != null)
                     ? () => PostSourceHelper.navigateToSourceDetail(
                         context,

@@ -137,7 +137,9 @@ class _ReactionPickerState extends State<ReactionPicker>
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: theme.colorScheme.primary.withValues(alpha: 0.15),
+                        color: theme.colorScheme.primary.withValues(
+                          alpha: 0.15,
+                        ),
                         blurRadius: 24,
                         spreadRadius: -2,
                       ),
@@ -196,7 +198,9 @@ class _ReactionPickerState extends State<ReactionPicker>
                                 },
                                 onHover: (hovered) {
                                   setState(() {
-                                    _hoveredReaction = hovered ? reaction : null;
+                                    _hoveredReaction = hovered
+                                        ? reaction
+                                        : null;
                                   });
                                 },
                               );

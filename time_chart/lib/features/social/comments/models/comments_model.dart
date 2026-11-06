@@ -78,8 +78,9 @@ class CommentsList {
 
     // Case A: Querying replies specifically for a parent comment
     if (parentCommentId != null) {
-      final replies =
-          allComments.where((c) => c.id != parentCommentId).toList();
+      final replies = allComments
+          .where((c) => c.id != parentCommentId)
+          .toList();
       replies.sort(
         (a, b) => (a.threadPath ?? '').compareTo(b.threadPath ?? ''),
       );
@@ -130,28 +131,32 @@ class CommentsList {
 
     // Attach replies to pinned comment if any
     if (pinned != null) {
-      final pinnedReplies =
-          replies.where((r) => replyBelongsToRoot(r, pinned!)).toList();
+      final pinnedReplies = replies
+          .where((r) => replyBelongsToRoot(r, pinned!))
+          .toList();
       if (pinnedReplies.isNotEmpty) {
         pinned = pinned.copyWith(
           replies: pinnedReplies,
           isRepliesLoaded: true,
-          repliesCount:
-              pinned.repliesCount > 0 ? pinned.repliesCount : pinnedReplies.length,
+          repliesCount: pinned.repliesCount > 0
+              ? pinned.repliesCount
+              : pinnedReplies.length,
         );
       }
     }
 
     // Attach replies to each root comment
     final assembledRoots = rootComments.map((root) {
-      final rootReplies =
-          replies.where((r) => replyBelongsToRoot(r, root)).toList();
+      final rootReplies = replies
+          .where((r) => replyBelongsToRoot(r, root))
+          .toList();
       if (rootReplies.isNotEmpty) {
         return root.copyWith(
           replies: rootReplies,
           isRepliesLoaded: true,
-          repliesCount:
-              root.repliesCount > 0 ? root.repliesCount : rootReplies.length,
+          repliesCount: root.repliesCount > 0
+              ? root.repliesCount
+              : rootReplies.length,
         );
       }
       return root;
@@ -437,7 +442,8 @@ class CommentMedia {
   }
 
   @override
-  String toString() => 'CommentMedia(type: $type, url: $url, items: ${items?.length})';
+  String toString() =>
+      'CommentMedia(type: $type, url: $url, items: ${items?.length})';
 }
 
 /// ════════════════════════════════════════════════════════════

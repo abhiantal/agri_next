@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:timeago/timeago.dart' as timeago;
 import 'package:time_chart/features/social/post/models/post_model.dart';
@@ -89,12 +89,14 @@ class _PostHeaderState extends State<PostHeader> {
   }
 
   Future<void> _checkAndResolveProfile() async {
-    final needsUsername = _resolvedUsername == null ||
+    final needsUsername =
+        _resolvedUsername == null ||
         _resolvedUsername!.isEmpty ||
         _resolvedUsername == 'Unknown User';
     final needsDisplayName =
         _resolvedDisplayName == null || _resolvedDisplayName!.isEmpty;
-    final needsAvatar = _resolvedAvatarUrl == null &&
+    final needsAvatar =
+        _resolvedAvatarUrl == null &&
         (widget.profileUrl == null || widget.profileUrl!.isEmpty);
 
     if ((needsUsername || needsDisplayName || needsAvatar) &&
@@ -221,44 +223,50 @@ class _PostHeaderState extends State<PostHeader> {
                     onTap: widget.onUsernameTap,
                     child: Row(
                       children: [
-                        Flexible(
+                        Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Flexible(
-                                    child: Text(
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
                                       _resolvedDisplayName?.isNotEmpty == true
                                           ? _resolvedDisplayName!
-                                          : (_resolvedUsername?.isNotEmpty == true
-                                              ? _resolvedUsername!
-                                              : 'User'),
+                                          : (_resolvedUsername?.isNotEmpty ==
+                                                    true
+                                                ? _resolvedUsername!
+                                                : 'User'),
                                       overflow: TextOverflow.ellipsis,
                                       maxLines: 1,
-                                      style: theme.textTheme.titleSmall?.copyWith(
-                                        fontWeight: FontWeight.w700,
-                                      ),
+                                      style: theme.textTheme.titleSmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  const Icon(
-                                    Icons.verified_rounded,
-                                    size: 15,
-                                    color: Color(0xFF38BDF8),
-                                  ),
-                                ],
+                                    const SizedBox(width: 4),
+                                    const Icon(
+                                      Icons.verified_rounded,
+                                      size: 15,
+                                      color: Color(0xFF38BDF8),
+                                    ),
+                                  ],
+                                ),
                               ),
                               const SizedBox(height: 2),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  _buildVisibilityIcon(context),
-                                  const SizedBox(width: 5),
-                                  Flexible(
-                                    child: widget.onPostTypeTap != null &&
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _buildVisibilityIcon(context),
+                                    const SizedBox(width: 5),
+                                    widget.onPostTypeTap != null &&
                                             _isSpecialType(widget.contentType)
                                         ? GestureDetector(
                                             onTap: widget.onPostTypeTap,
@@ -266,8 +274,8 @@ class _PostHeaderState extends State<PostHeader> {
                                             child: _buildSubtitleWidget(theme),
                                           )
                                         : _buildSubtitleWidget(theme),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ],
                           ),
@@ -289,8 +297,8 @@ class _PostHeaderState extends State<PostHeader> {
 
             // Metadata (Timestamp and Edited state)
             const SizedBox(width: 6),
-            Flexible(
-              flex: 0,
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 70),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Row(
@@ -301,7 +309,9 @@ class _PostHeaderState extends State<PostHeader> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+                        color: theme.colorScheme.onSurfaceVariant.withValues(
+                          alpha: 0.8,
+                        ),
                         fontSize: 10,
                       ),
                     ),
@@ -311,7 +321,9 @@ class _PostHeaderState extends State<PostHeader> {
                         '• edited',
                         maxLines: 1,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+                          color: theme.colorScheme.onSurfaceVariant.withValues(
+                            alpha: 0.8,
+                          ),
                           fontSize: 10,
                         ),
                       ),
@@ -347,9 +359,9 @@ class _PostHeaderState extends State<PostHeader> {
         (_resolvedDisplayName?.isNotEmpty == true
                 ? _resolvedDisplayName![0]
                 : (_resolvedUsername?.isNotEmpty == true &&
-                        _resolvedUsername != 'Unknown User'
-                    ? _resolvedUsername![0]
-                    : 'U'))
+                          _resolvedUsername != 'Unknown User'
+                      ? _resolvedUsername![0]
+                      : 'U'))
             .toUpperCase(),
         style: TextStyle(
           color: theme.colorScheme.onPrimaryContainer,
@@ -460,9 +472,7 @@ class _PostHeaderState extends State<PostHeader> {
         final formatted = type.replaceAll('_', ' ');
         return formatted
             .split(' ')
-            .map(
-              (w) => w.isNotEmpty ? w[0].toUpperCase() + w.substring(1) : '',
-            )
+            .map((w) => w.isNotEmpty ? w[0].toUpperCase() + w.substring(1) : '')
             .join(' ');
     }
   }

@@ -1,4 +1,4 @@
-﻿import 'package:time_chart/features/social/views/bottom_sheets/public_post_telemetry_bottom_sheet.dart';
+import 'package:time_chart/features/social/views/bottom_sheets/public_post_telemetry_bottom_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:time_chart/features/social/views/bottom_sheets/post_analytics_bottom_sheet.dart';
 import 'package:time_chart/features/social/views/bottom_sheets/recent_viewers_bottom_sheet.dart';
@@ -65,7 +65,8 @@ class PostBottomShareSheet {
                               iconColor: colorScheme.primary,
                               iconBgColor: colorScheme.primaryContainer,
                               title: 'Post Insights & Analytics',
-                              subtitle: 'Creator Studio: Virality, retention waterfall & Nova AI',
+                              subtitle:
+                                  'Creator Studio: Virality, retention waterfall & Nova AI',
                               onTap: () {
                                 Navigator.pop(sheetContext);
                                 _navigateToAnalytics(context, post.post);
@@ -79,7 +80,8 @@ class PostBottomShareSheet {
                               iconColor: colorScheme.secondary,
                               iconBgColor: colorScheme.secondaryContainer,
                               title: 'Audience Viewers',
-                              subtitle: 'See members who recently viewed your post',
+                              subtitle:
+                                  'See members who recently viewed your post',
                               onTap: () {
                                 Navigator.pop(sheetContext);
                                 _navigateToRecentViewers(context, post.post);
@@ -91,9 +93,12 @@ class PostBottomShareSheet {
                               context: sheetContext,
                               icon: Icons.electric_bolt_rounded,
                               iconColor: const Color(0xFF00F0FF),
-                              iconBgColor: const Color(0xFF00F0FF).withValues(alpha: 0.15),
+                              iconBgColor: const Color(
+                                0xFF00F0FF,
+                              ).withValues(alpha: 0.15),
                               title: 'Post Pulse & Virality Telemetry',
-                              subtitle: 'View velocity timeline, virality score & audience metrics',
+                              subtitle:
+                                  'View velocity timeline, virality score & audience metrics',
                               badge: 'PULSE',
                               onTap: () {
                                 Navigator.pop(sheetContext);
@@ -112,7 +117,8 @@ class PostBottomShareSheet {
                             iconColor: colorScheme.primary,
                             iconBgColor: colorScheme.primaryContainer,
                             title: 'Send via Direct Message',
-                            subtitle: 'Share privately with individuals or group chats',
+                            subtitle:
+                                'Share privately with individuals or group chats',
                             badge: 'CHAT',
                             onTap: () {
                               Navigator.pop(sheetContext);
@@ -141,7 +147,8 @@ class PostBottomShareSheet {
                             iconColor: colorScheme.tertiary,
                             iconBgColor: colorScheme.tertiaryContainer,
                             title: 'Share to Other Apps',
-                            subtitle: 'Send to WhatsApp, Instagram, Telegram or system share',
+                            subtitle:
+                                'Send to WhatsApp, Instagram, Telegram or system share',
                             onTap: () {
                               Navigator.pop(sheetContext);
                               _shareToExternal(context, post);
@@ -310,9 +317,7 @@ class PostBottomShareSheet {
   }
 
   static void _copyPostLink(BuildContext context, String postId) async {
-    await Clipboard.setData(
-      ClipboardData(text: AppLinks.postUrl(postId)),
-    );
+    await Clipboard.setData(ClipboardData(text: AppLinks.postUrl(postId)));
     if (context.mounted) {
       try {
         context.read<PostProvider>().incrementPostShare(postId: postId);

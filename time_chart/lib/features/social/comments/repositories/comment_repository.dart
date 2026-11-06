@@ -116,7 +116,10 @@ class CommentRepository {
 
       final actualPostId = post['id'] as String;
 
-      final bool allowsComments = _parseBool(post['allow_comments'], defaultValue: true);
+      final bool allowsComments = _parseBool(
+        post['allow_comments'],
+        defaultValue: true,
+      );
       if (!allowsComments) {
         AppSnackbar.error('Comments are disabled on this post');
         return null;
@@ -255,7 +258,9 @@ class CommentRepository {
           commentId = res['id'] as String;
           createdOnlineRow = Map<String, dynamic>.from(res);
         } catch (e) {
-          logW('Direct Supabase comment insert failed, inserting via PowerSync: $e');
+          logW(
+            'Direct Supabase comment insert failed, inserting via PowerSync: $e',
+          );
           commentId = await _powerSync.insert('comments', data);
         }
       } else {
@@ -604,11 +609,14 @@ class CommentRepository {
 
       if (_powerSync.isOnline) {
         try {
-          await _supabase.from('comments').update({
-            'content': newContent,
-            'is_edited': true,
-            'edited_at': nowIso,
-          }).eq('id', commentId);
+          await _supabase
+              .from('comments')
+              .update({
+                'content': newContent,
+                'is_edited': true,
+                'edited_at': nowIso,
+              })
+              .eq('id', commentId);
         } catch (e) {
           logW('Supabase online edit comment error: $e');
         }
@@ -1014,8 +1022,9 @@ class CommentRepository {
 
       final likedSet = _parseUserIdsSet(commentRow?['liked_by_users']);
       final dislikedSet = _parseUserIdsSet(commentRow?['disliked_by_users']);
-      final reactionsMap =
-          _parseReactionsCountMap(commentRow?['reactions_count']);
+      final reactionsMap = _parseReactionsCountMap(
+        commentRow?['reactions_count'],
+      );
 
       final wasLiked = likedSet.contains(userId);
       if (wasLiked) {
@@ -1080,7 +1089,9 @@ class CommentRepository {
         );
         rpcSuccess = true;
       } catch (e) {
-        logW('dislikeComment RPC failed ($e), executing local and table fallback');
+        logW(
+          'dislikeComment RPC failed ($e), executing local and table fallback',
+        );
       }
     }
 
@@ -1106,8 +1117,9 @@ class CommentRepository {
 
       final likedSet = _parseUserIdsSet(commentRow?['liked_by_users']);
       final dislikedSet = _parseUserIdsSet(commentRow?['disliked_by_users']);
-      final reactionsMap =
-          _parseReactionsCountMap(commentRow?['reactions_count']);
+      final reactionsMap = _parseReactionsCountMap(
+        commentRow?['reactions_count'],
+      );
 
       final wasDisliked = dislikedSet.contains(userId);
       if (wasDisliked) {
@@ -1354,7 +1366,9 @@ class CommentRepository {
         );
       }
     } catch (error) {
-      logW('fetchPostCommentsFromServer online error, falling back to local: $error');
+      logW(
+        'fetchPostCommentsFromServer online error, falling back to local: $error',
+      );
     }
 
     // Fallback to local SQLite PowerSync

@@ -313,12 +313,18 @@ class SavedPost {
     List<Map<String, dynamic>>? parsedMedia;
     final rawMedia = json['media'];
     if (rawMedia is List) {
-      parsedMedia = rawMedia.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      parsedMedia = rawMedia
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
     } else if (rawMedia is String && rawMedia.trim().isNotEmpty) {
       try {
         final decoded = jsonDecode(rawMedia);
         if (decoded is List) {
-          parsedMedia = decoded.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+          parsedMedia = decoded
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
         }
       } catch (_) {}
     }
@@ -343,9 +349,12 @@ class SavedPost {
           json['collection_name'] as String? ?? kDefaultCollectionName,
       note: json['note'] as String?,
       savedAt:
-          DateTime.tryParse(json['saved_at'] as String? ?? json['created_at'] as String? ?? '') ??
+          DateTime.tryParse(
+            json['saved_at'] as String? ?? json['created_at'] as String? ?? '',
+          ) ??
           DateTime.now(),
-      postUserId: json['post_user_id'] as String? ?? json['user_id'] as String? ?? '',
+      postUserId:
+          json['post_user_id'] as String? ?? json['user_id'] as String? ?? '',
       postUsername: json['post_username'] as String? ?? '',
       postDisplayName: json['post_display_name'] as String?,
       postProfileUrl: json['post_profile_url'] as String?,
@@ -354,7 +363,9 @@ class SavedPost {
       caption: json['caption'] as String? ?? json['content_text'] as String?,
       media: parsedMedia,
       reactionsCount: parsedReactions,
-      commentsCount: (json['comments_count'] is num) ? (json['comments_count'] as num).toInt() : 0,
+      commentsCount: (json['comments_count'] is num)
+          ? (json['comments_count'] as num).toInt()
+          : 0,
       publishedAt: json['published_at'] != null
           ? DateTime.tryParse(json['published_at'] as String)
           : null,
@@ -516,7 +527,9 @@ class SaveCollection {
 
     return SaveCollection(
       name: json['collection_name'] as String? ?? kDefaultCollectionName,
-      postCount: (json['post_count'] is num) ? (json['post_count'] as num).toInt() : 0,
+      postCount: (json['post_count'] is num)
+          ? (json['post_count'] as num).toInt()
+          : 0,
       latestSavedAt: json['latest_saved_at'] != null
           ? DateTime.tryParse(json['latest_saved_at'] as String)
           : null,
@@ -546,7 +559,8 @@ class SaveCollection {
   /// Thumbnail URL from latest post
   String? get thumbnailUrl {
     if (latestPostThumbnail == null) return null;
-    final url = latestPostThumbnail!['thumbnail_url'] as String? ??
+    final url =
+        latestPostThumbnail!['thumbnail_url'] as String? ??
         latestPostThumbnail!['url'] as String?;
     if (url == null || url.trim().isEmpty) return null;
     return url.trim();

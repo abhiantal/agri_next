@@ -86,10 +86,7 @@ class _CommentSectionState extends State<CommentSection>
             showDragHandle: widget.sheetController != null,
             onClose: widget.onClose,
           ),
-          Divider(
-            height: 1,
-            color: theme.colorScheme.outlineVariant,
-          ),
+          Divider(height: 1, color: theme.colorScheme.outlineVariant),
           Expanded(
             child: CustomScrollView(
               controller: widget.sheetController ?? _scrollController,
@@ -211,9 +208,7 @@ class _CommentSectionState extends State<CommentSection>
           .where((c) => c.isRoot && seenIds.add(c.id))
           .toList();
     } else {
-      listToRender = displayComments
-          .where((c) => seenIds.add(c.id))
-          .toList();
+      listToRender = displayComments.where((c) => seenIds.add(c.id)).toList();
     }
 
     return SliverPadding(

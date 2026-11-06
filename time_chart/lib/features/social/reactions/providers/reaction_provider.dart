@@ -16,6 +16,14 @@ import 'package:time_chart/widgets/app_snackbar.dart';
 
 class ReactionProvider extends ChangeNotifier {
   final ReactionRepository _repository;
+  bool _isDisposed = false;
+
+  @override
+  void notifyListeners() {
+    if (!_isDisposed) {
+      super.notifyListeners();
+    }
+  }
 
   String? get _currentUserId => Supabase.instance.client.auth.currentUser?.id;
   String? get currentUserId => _currentUserId;
@@ -27,7 +35,12 @@ class ReactionProvider extends ChangeNotifier {
   String? get error => _error;
 
   /// Optional listener for live sync across providers (e.g., PostProvider)
-  void Function(String postId, String? userReaction, Map<String, dynamic> reactionsCount)? onPostReactionChanged;
+  void Function(
+    String postId,
+    String? userReaction,
+    Map<String, dynamic> reactionsCount,
+  )?
+  onPostReactionChanged;
 
   // ============================================================
   // STATE
@@ -129,7 +142,9 @@ class ReactionProvider extends ChangeNotifier {
     final existing = _reactionStates[key];
     if (existing != null) {
       // Only backfill counts if they are empty (batch init skips counts).
-      if (existing.counts.isEmpty && reactionsCount != null && reactionsCount.isNotEmpty) {
+      if (existing.counts.isEmpty &&
+          reactionsCount != null &&
+          reactionsCount.isNotEmpty) {
         final filled = ReactionState.fromPost(
           postId,
           reactionsCountJson: reactionsCount,
@@ -159,7 +174,9 @@ class ReactionProvider extends ChangeNotifier {
 
     final existing = _reactionStates[key];
     if (existing != null) {
-      if (existing.counts.isEmpty && reactionsCount != null && reactionsCount.isNotEmpty) {
+      if (existing.counts.isEmpty &&
+          reactionsCount != null &&
+          reactionsCount.isNotEmpty) {
         final filled = ReactionState.fromComment(
           commentId,
           reactionsCountJson: reactionsCount,
@@ -654,7 +671,11 @@ class ReactionProvider extends ChangeNotifier {
     _reactionStates[key] = currentState.applyToggleResult(optimisticResult);
     if (targetType == ReactionTargetType.post) {
       final updated = _reactionStates[key]!;
-      onPostReactionChanged?.call(targetId, updated.currentReaction?.name, updated.counts);
+      onPostReactionChanged?.call(
+        targetId,
+        updated.currentReaction?.name,
+        updated.counts,
+      );
     }
     notifyListeners();
   }
@@ -678,7 +699,11 @@ class ReactionProvider extends ChangeNotifier {
     );
 
     if (targetType == ReactionTargetType.post) {
-      onPostReactionChanged?.call(targetId, previousReaction?.name, previousCounts);
+      onPostReactionChanged?.call(
+        targetId,
+        previousReaction?.name,
+        previousCounts,
+      );
     }
 
     notifyListeners();
@@ -852,6 +877,7 @@ class ReactionProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _isDisposed = true;
     clearCache();
     super.dispose();
   }

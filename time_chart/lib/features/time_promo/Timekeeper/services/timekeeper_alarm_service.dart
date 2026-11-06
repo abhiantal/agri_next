@@ -11,7 +11,8 @@ import 'timekeeper_audio_service.dart';
 import 'timekeeper_storage_service.dart';
 
 /// Callback signature when a Timekeeper alarm rings
-typedef TimekeeperAlarmCallback = void Function(TimekeeperAlarmModel alarm, bool isSnoozed);
+typedef TimekeeperAlarmCallback =
+    void Function(TimekeeperAlarmModel alarm, bool isSnoozed);
 
 class TimekeeperAlarmService {
   static TimekeeperAlarmService? _instance;
@@ -82,7 +83,9 @@ class TimekeeperAlarmService {
               (a.payload?.contains('"module": "$_moduleTag"') ?? false);
 
           if (isTimekeeper) {
-            logI('⏰ TimekeeperAlarmService: Found active ringing alarm ${a.id} on startup');
+            logI(
+              '⏰ TimekeeperAlarmService: Found active ringing alarm ${a.id} on startup',
+            );
             await presentRingingAlarmFromSettings(a);
             break;
           }
@@ -92,10 +95,13 @@ class TimekeeperAlarmService {
   }
 
   /// Present ringing alarm screen globally across the entire app
-  Future<void> presentRingingAlarmFromSettings(AlarmSettings alarmSettings) async {
+  Future<void> presentRingingAlarmFromSettings(
+    AlarmSettings alarmSettings,
+  ) async {
     // STRICT FILTER: Only handle alarms created by Timekeeper
     final bool isTimekeeper =
-        (alarmSettings.id >= _baseHardwareIdOffset && alarmSettings.id < 900000) ||
+        (alarmSettings.id >= _baseHardwareIdOffset &&
+            alarmSettings.id < 900000) ||
         (alarmSettings.payload?.contains('"module":"$_moduleTag"') ?? false) ||
         (alarmSettings.payload?.contains('"module": "$_moduleTag"') ?? false);
 
@@ -121,7 +127,8 @@ class TimekeeperAlarmService {
         hour: alarmSettings.dateTime.hour,
         minute: alarmSettings.dateTime.minute,
         label: alarmSettings.notificationSettings.body,
-        soundPath: alarmSettings.assetAudioPath ?? 'assets/sounds/alarm_default.mp3',
+        soundPath:
+            alarmSettings.assetAudioPath ?? 'assets/sounds/alarm_default.mp3',
         vibrate: alarmSettings.vibrate,
         createdAt: DateTime.now(),
       ),
@@ -147,7 +154,8 @@ class TimekeeperAlarmService {
     void tryPush(int attemptsLeft) {
       if (_currentlyRingingAlarm == null) return;
 
-      final context = AppRoutes.router.routerDelegate.navigatorKey.currentContext;
+      final context =
+          AppRoutes.router.routerDelegate.navigatorKey.currentContext;
       if (context != null && context.mounted) {
         _isShowingRingScreen = true;
         bringAppToForeground().ignore();
@@ -294,8 +302,9 @@ class TimekeeperAlarmService {
     _isShowingRingScreen = false;
 
     final nextSnoozeCount = alarm.snoozeCount + 1;
-    final snoozeDateTime =
-        DateTime.now().add(Duration(minutes: alarm.snoozeDurationMinutes));
+    final snoozeDateTime = DateTime.now().add(
+      Duration(minutes: alarm.snoozeDurationMinutes),
+    );
 
     final payload = jsonEncode({
       'module': _moduleTag,
@@ -337,7 +346,9 @@ class TimekeeperAlarmService {
     final allAlarms = await TimekeeperStorageService.instance.loadAlarms();
     final index = allAlarms.indexWhere((a) => a.id == alarm.id);
     if (index != -1) {
-      allAlarms[index] = allAlarms[index].copyWith(snoozeCount: nextSnoozeCount);
+      allAlarms[index] = allAlarms[index].copyWith(
+        snoozeCount: nextSnoozeCount,
+      );
       await TimekeeperStorageService.instance.saveAlarms(allAlarms);
     }
 

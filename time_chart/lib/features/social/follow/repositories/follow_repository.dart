@@ -772,4 +772,3 @@ class FollowRepository {
     return result.users;
   }
 }
-

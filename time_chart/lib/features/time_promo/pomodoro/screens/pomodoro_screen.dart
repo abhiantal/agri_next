@@ -15,23 +15,25 @@ import '../widgets/holographic_dial.dart';
 class PomodoroScreen extends StatefulWidget {
   final bool? isEmbedded;
 
-  const PomodoroScreen({
-    super.key,
-    this.isEmbedded = true,
-  });
+  const PomodoroScreen({super.key, this.isEmbedded = true});
 
   @override
   State<PomodoroScreen> createState() => _PomodoroScreenState();
 }
 
-class _PomodoroScreenState extends State<PomodoroScreen>
-    with TickerProviderStateMixin {
+class _PomodoroScreenState extends State<PomodoroScreen> {
   late PomodoroProvider _pomodoroProvider;
 
   @override
   void initState() {
     super.initState();
     _pomodoroProvider = PomodoroProvider();
+  }
+
+  @override
+  void dispose() {
+    _pomodoroProvider.dispose();
+    super.dispose();
   }
 
   void _openTaskSelectorSheet() {

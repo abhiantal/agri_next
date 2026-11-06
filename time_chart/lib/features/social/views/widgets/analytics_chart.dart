@@ -194,7 +194,11 @@ class AnalyticsMetricGrid extends StatelessWidget {
         crossAxisCount: crossAxisCount,
         mainAxisSpacing: spacing,
         crossAxisSpacing: spacing,
-        childAspectRatio: context.responsive(standard: 0.95, compact: 0.88, tablet: 1.1),
+        childAspectRatio: context.responsive(
+          standard: 0.95,
+          compact: 0.88,
+          tablet: 1.1,
+        ),
       ),
       itemCount: metrics.length,
       itemBuilder: (context, index) {
@@ -833,7 +837,6 @@ class ComparisonCard extends StatelessWidget {
   }
 }
 
-
 // ============================================================
 // 🚀 FUTURISTIC CYBERPUNK CHARTS & TELEMETRY WIDGETS
 // ============================================================
@@ -856,7 +859,8 @@ class FuturisticSparklineChart extends StatefulWidget {
   });
 
   @override
-  State<FuturisticSparklineChart> createState() => _FuturisticSparklineChartState();
+  State<FuturisticSparklineChart> createState() =>
+      _FuturisticSparklineChartState();
 }
 
 class _FuturisticSparklineChartState extends State<FuturisticSparklineChart> {
@@ -924,7 +928,11 @@ class _FuturisticSparklineChartState extends State<FuturisticSparklineChart> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.touch_app_outlined, size: 12, color: widget.primaryColor),
+                  Icon(
+                    Icons.touch_app_outlined,
+                    size: 12,
+                    color: widget.primaryColor,
+                  ),
                   const SizedBox(width: 4),
                   Text(
                     'Touch to scrub',
@@ -992,7 +1000,20 @@ class _FuturisticSparklineChartState extends State<FuturisticSparklineChart> {
   }
 
   String _formatDate(DateTime d) {
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
     return '${months[d.month - 1]} ${d.day}, ${d.year}';
   }
 }
@@ -1095,7 +1116,11 @@ class _SparklinePainter extends CustomPainter {
       final scrubLinePaint = Paint()
         ..color = primaryColor.withValues(alpha: 0.6)
         ..strokeWidth = 1.5;
-      canvas.drawLine(Offset(target.dx, 0), Offset(target.dx, size.height), scrubLinePaint);
+      canvas.drawLine(
+        Offset(target.dx, 0),
+        Offset(target.dx, size.height),
+        scrubLinePaint,
+      );
 
       // Outer glow pulse circle
       final pulsePaint = Paint()
@@ -1169,7 +1194,11 @@ class FuturisticRetentionWaterfallChart extends StatelessWidget {
                         color: const Color(0xFF00E676).withValues(alpha: 0.15),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.waterfall_chart, size: 18, color: Color(0xFF00E676)),
+                      child: const Icon(
+                        Icons.waterfall_chart,
+                        size: 18,
+                        color: Color(0xFF00E676),
+                      ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -1187,7 +1216,10 @@ class FuturisticRetentionWaterfallChart extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: completionRate >= 60
                       ? Colors.green.withValues(alpha: 0.15)
@@ -1225,10 +1257,26 @@ class FuturisticRetentionWaterfallChart extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('0s (Start)', style: theme.textTheme.labelSmall?.copyWith(fontSize: 10)),
-              Text('3s (Hook)', style: theme.textTheme.labelSmall?.copyWith(fontSize: 10, fontWeight: FontWeight.bold, color: const Color(0xFF00E676))),
-              Text('50% Watch', style: theme.textTheme.labelSmall?.copyWith(fontSize: 10)),
-              Text('100% Finish', style: theme.textTheme.labelSmall?.copyWith(fontSize: 10)),
+              Text(
+                '0s (Start)',
+                style: theme.textTheme.labelSmall?.copyWith(fontSize: 10),
+              ),
+              Text(
+                '3s (Hook)',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                  color: const Color(0xFF00E676),
+                ),
+              ),
+              Text(
+                '50% Watch',
+                style: theme.textTheme.labelSmall?.copyWith(fontSize: 10),
+              ),
+              Text(
+                '100% Finish',
+                style: theme.textTheme.labelSmall?.copyWith(fontSize: 10),
+              ),
             ],
           ),
         ],
@@ -1349,10 +1397,7 @@ class ViralityHologramGauge extends StatelessWidget {
           Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                tier.emoji,
-                style: const TextStyle(fontSize: 28),
-              ),
+              Text(tier.emoji, style: const TextStyle(fontSize: 28)),
               const SizedBox(height: 2),
               Text(
                 viralityScore.toStringAsFixed(1),
@@ -1480,8 +1525,8 @@ class NovaAiInsightCard extends StatelessWidget {
     final hookColor = insight.hookRetentionScore >= 75
         ? const Color(0xFF00E676)
         : insight.hookRetentionScore >= 50
-            ? const Color(0xFFFFB300)
-            : const Color(0xFFFF5252);
+        ? const Color(0xFFFFB300)
+        : const Color(0xFFFF5252);
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -1522,7 +1567,11 @@ class NovaAiInsightCard extends StatelessWidget {
                       color: const Color(0xFF8A2BE2).withValues(alpha: 0.3),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(Icons.auto_awesome, color: Color(0xFF00F0FF), size: 18),
+                    child: const Icon(
+                      Icons.auto_awesome,
+                      color: Color(0xFF00F0FF),
+                      size: 18,
+                    ),
                   ),
                   const SizedBox(width: 10),
                   Text(
@@ -1567,7 +1616,9 @@ class NovaAiInsightCard extends StatelessWidget {
             style: theme.textTheme.bodyMedium?.copyWith(
               fontWeight: FontWeight.w600,
               height: 1.4,
-              color: isDark ? Colors.white.withValues(alpha: 0.95) : Colors.black87,
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.95)
+                  : Colors.black87,
             ),
           ),
           const SizedBox(height: 14),
@@ -1576,7 +1627,9 @@ class NovaAiInsightCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: (isDark ? Colors.black : Colors.white).withValues(alpha: 0.35),
+              color: (isDark ? Colors.black : Colors.white).withValues(
+                alpha: 0.35,
+              ),
               borderRadius: BorderRadius.circular(14),
             ),
             child: Column(
@@ -1584,12 +1637,18 @@ class NovaAiInsightCard extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.check_circle_outline, color: Color(0xFF00E676), size: 16),
+                    const Icon(
+                      Icons.check_circle_outline,
+                      color: Color(0xFF00E676),
+                      size: 16,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         insight.keyStrength,
-                        style: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontSize: 12,
+                        ),
                       ),
                     ),
                   ],
@@ -1598,12 +1657,18 @@ class NovaAiInsightCard extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.info_outline, color: Color(0xFFFFB300), size: 16),
+                    const Icon(
+                      Icons.info_outline,
+                      color: Color(0xFFFFB300),
+                      size: 16,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         insight.dropOffPointDescription,
-                        style: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontSize: 12,
+                        ),
                       ),
                     ),
                   ],
@@ -1628,7 +1693,10 @@ class NovaAiInsightCard extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('✦ ', style: TextStyle(color: Color(0xFF00F0FF), fontSize: 13)),
+                  const Text(
+                    '✦ ',
+                    style: TextStyle(color: Color(0xFF00F0FF), fontSize: 13),
+                  ),
                   Expanded(
                     child: Text(
                       rec,

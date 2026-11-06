@@ -38,8 +38,8 @@ class PostBottomSheet {
     final isOwnPost = userId == currentUserId;
     final isAd = post?.postType == PostType.advertisement;
     final settings = context.read<SettingsProvider>();
-    final isMuted = settings.isAccountMuted(username) ||
-        settings.isAccountMuted(userId);
+    final isMuted =
+        settings.isAccountMuted(username) || settings.isAccountMuted(userId);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
@@ -95,22 +95,24 @@ class PostBottomSheet {
                                 Navigator.pop(sheetContext);
                                 final boostId =
                                     await PostAdvertisementBottomSheet.show(
-                                  context,
-                                  targetId: postId,
-                                  targetTitle:
-                                      post?.caption ?? 'Post Advertisement',
-                                );
+                                      context,
+                                      targetId: postId,
+                                      targetTitle:
+                                          post?.caption ?? 'Post Advertisement',
+                                    );
                                 if (boostId != null && context.mounted) {
                                   final pkg = BoostPackage.values.firstWhere(
                                     (b) => b.id == boostId,
                                     orElse: () => BoostPackage.weeklyBoost7d,
                                   );
-                                  final newExpiry =
-                                      DateTime.now().add(pkg.duration);
+                                  final newExpiry = DateTime.now().add(
+                                    pkg.duration,
+                                  );
                                   final updatedAd = AdData(
                                     id: post?.adData?.id ?? const Uuid().v4(),
                                     title: post?.caption ?? '',
-                                    advertiserName: post?.adData?.advertiserName,
+                                    advertiserName:
+                                        post?.adData?.advertiserName,
                                     ctaText: post?.adData?.ctaText,
                                     ctaUrl: post?.adData?.ctaUrl,
                                     expiresAt: newExpiry,
@@ -140,18 +142,19 @@ class PostBottomSheet {
                                 Navigator.pop(sheetContext);
                                 final boostId =
                                     await PostAdvertisementBottomSheet.show(
-                                  context,
-                                  targetId: postId,
-                                  targetTitle:
-                                      post?.caption ?? 'Post Advertisement',
-                                );
+                                      context,
+                                      targetId: postId,
+                                      targetTitle:
+                                          post?.caption ?? 'Post Advertisement',
+                                    );
                                 if (boostId != null && context.mounted) {
                                   final pkg = BoostPackage.values.firstWhere(
                                     (b) => b.id == boostId,
                                     orElse: () => BoostPackage.weeklyBoost7d,
                                   );
-                                  final newExpiry =
-                                      DateTime.now().add(pkg.duration);
+                                  final newExpiry = DateTime.now().add(
+                                    pkg.duration,
+                                  );
                                   final updatedAd = AdData(
                                     id: const Uuid().v4(),
                                     title: post?.caption ?? '',
@@ -187,11 +190,11 @@ class PostBottomSheet {
                                 : 'Keep post featured at the very top',
                             onTap: () async {
                               Navigator.pop(sheetContext);
-                              final isCurrentlyPinned =
-                                  post?.isPinned ?? false;
+                              final isCurrentlyPinned = post?.isPinned ?? false;
                               if (!isCurrentlyPinned) {
                                 if (!EntitlementGuard.canPinSocialPost(
-                                    context: context)) {
+                                  context: context,
+                                )) {
                                   return;
                                 }
                               }
@@ -269,12 +272,12 @@ class PostBottomSheet {
                             onTap: () async {
                               final confirmed =
                                   await ErrorHandler.showConfirmationDialog(
-                                context,
-                                title: 'Delete Post',
-                                message:
-                                    'Are you sure you want to delete this post? This action cannot be undone.',
-                                isDangerous: true,
-                              );
+                                    context,
+                                    title: 'Delete Post',
+                                    message:
+                                        'Are you sure you want to delete this post? This action cannot be undone.',
+                                    isDangerous: true,
+                                  );
                               if (confirmed && context.mounted) {
                                 Navigator.pop(sheetContext);
                                 onDelete?.call();
@@ -294,18 +297,19 @@ class PostBottomSheet {
                             iconBgColor: colorScheme.secondaryContainer,
                             title: isMuted
                                 ? (username.isNotEmpty
-                                    ? 'Unmute @$username'
-                                    : 'Unmute User')
+                                      ? 'Unmute @$username'
+                                      : 'Unmute User')
                                 : (username.isNotEmpty
-                                    ? 'Mute @$username'
-                                    : 'Mute User'),
+                                      ? 'Mute @$username'
+                                      : 'Mute User'),
                             subtitle: isMuted
                                 ? 'Resume seeing posts from this creator'
                                 : 'Hide posts from this creator in your feed',
                             onTap: () async {
                               Navigator.pop(sheetContext);
-                              final accToMute =
-                                  username.isNotEmpty ? username : userId;
+                              final accToMute = username.isNotEmpty
+                                  ? username
+                                  : userId;
                               if (isMuted) {
                                 await settings.unmuteAccount(accToMute);
                                 AppSnackbar.success('Unmuted @$accToMute');
@@ -374,7 +378,8 @@ class PostBottomSheet {
                             iconColor: colorScheme.error,
                             iconBgColor: colorScheme.errorContainer,
                             title: 'Report Post',
-                            subtitle: 'Flag inappropriate, spam, or abusive content',
+                            subtitle:
+                                'Flag inappropriate, spam, or abusive content',
                             isDestructive: true,
                             onTap: () {
                               Navigator.pop(sheetContext);
@@ -403,17 +408,18 @@ class PostBottomSheet {
                             iconColor: colorScheme.error,
                             iconBgColor: colorScheme.errorContainer,
                             title: 'Block User',
-                            subtitle: 'Prevent @$username from interacting with you',
+                            subtitle:
+                                'Prevent @$username from interacting with you',
                             isDestructive: true,
                             onTap: () async {
                               final confirmed =
                                   await ErrorHandler.showConfirmationDialog(
-                                context,
-                                title: 'Block User',
-                                message:
-                                    'Block @$username? They won\'t be able to interact with you.',
-                                isDangerous: true,
-                              );
+                                    context,
+                                    title: 'Block User',
+                                    message:
+                                        'Block @$username? They won\'t be able to interact with you.',
+                                    isDangerous: true,
+                                  );
                               if (confirmed && context.mounted) {
                                 Navigator.pop(sheetContext);
                                 if (onBlock != null) {
@@ -598,14 +604,19 @@ class PostBottomSheet {
                     if (val != null) setState(() => reason = val);
                   },
                   child: Column(
-                    children: reasons.map(
-                      (r) => RadioListTile<String>(
-                        title: Text(r, style: const TextStyle(fontSize: 14)),
-                        value: r,
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                      ),
-                    ).toList(),
+                    children: reasons
+                        .map(
+                          (r) => RadioListTile<String>(
+                            title: Text(
+                              r,
+                              style: const TextStyle(fontSize: 14),
+                            ),
+                            value: r,
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                          ),
+                        )
+                        .toList(),
                   ),
                 ),
               ],
@@ -733,10 +744,10 @@ class PostBottomSheet {
     }
 
     if (context.mounted) {
-      context.push('/create-post', extra: {
-        'post': post.post,
-        'currentUserId': post.post.userId,
-      });
+      context.push(
+        '/create-post',
+        extra: {'post': post.post, 'currentUserId': post.post.userId},
+      );
     }
   }
 }

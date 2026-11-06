@@ -157,7 +157,8 @@ class _PostAnalyticsBottomSheetState extends State<PostAnalyticsBottomSheet>
                 children: [
                   StandardBottomSheetHeader(
                     title: 'Creator Studio Analytics',
-                    subtitle: 'Deep telemetry, audience retention & Nova AI audit',
+                    subtitle:
+                        'Deep telemetry, audience retention & Nova AI audit',
                     icon: Icons.auto_graph_rounded,
                     showDragHandle: true,
                     showDivider: true,
@@ -169,66 +170,76 @@ class _PostAnalyticsBottomSheetState extends State<PostAnalyticsBottomSheet>
                       tooltip: 'Refresh',
                     ),
                   ),
-          // Futuristic Neon TabBar
-          Container(
-            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            decoration: BoxDecoration(
-              color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: TabBar(
-              controller: _tabController,
-              indicatorSize: TabBarIndicatorSize.tab,
-              indicator: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF00F0FF), Color(0xFF8A2BE2)],
-                ),
-              ),
-              labelColor: Colors.white,
-              unselectedLabelColor: isDark ? Colors.white60 : Colors.black54,
-              labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-              tabs: const [
-                Tab(text: 'Overview'),
-                Tab(text: 'Viewers'),
-                Tab(text: 'Retention'),
-                Tab(text: 'Nova AI ✨'),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          Expanded(
-            child: _isLoading
-                ? const Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        FuturisticLoadingIndicator(),
-                        SizedBox(height: 12),
-                        Text('Synthesizing creator metrics...'),
+                  // Futuristic Neon TabBar
+                  Container(
+                    margin: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: (isDark ? Colors.white : Colors.black).withValues(
+                        alpha: 0.05,
+                      ),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: TabBar(
+                      controller: _tabController,
+                      indicatorSize: TabBarIndicatorSize.tab,
+                      indicator: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF00F0FF), Color(0xFF8A2BE2)],
+                        ),
+                      ),
+                      labelColor: Colors.white,
+                      unselectedLabelColor: isDark
+                          ? Colors.white60
+                          : Colors.black54,
+                      labelStyle: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                      tabs: const [
+                        Tab(text: 'Overview'),
+                        Tab(text: 'Viewers'),
+                        Tab(text: 'Retention'),
+                        Tab(text: 'Nova AI ✨'),
                       ],
                     ),
-                  )
-                : _error != null
-                    ? Center(
-                        child: AnalyticsEmptyState(
-                          title: 'Telemetry Unavailable',
-                          description: _error,
-                          icon: Icons.error_outline,
-                          onRetry: _loadAnalytics,
-                          isError: true,
-                        ),
-                      )
-                    : TabBarView(
-                        controller: _tabController,
-                        children: [
-                          _buildOverviewTab(theme, isDark),
-                          _buildViewersTab(theme, isDark),
-                          _buildRetentionTab(theme, isDark),
-                          _buildNovaAiTab(theme, isDark),
-                        ],
-                      ),
-          ),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: _isLoading
+                        ? const Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                FuturisticLoadingIndicator(),
+                                SizedBox(height: 12),
+                                Text('Synthesizing creator metrics...'),
+                              ],
+                            ),
+                          )
+                        : _error != null
+                        ? Center(
+                            child: AnalyticsEmptyState(
+                              title: 'Telemetry Unavailable',
+                              description: _error,
+                              icon: Icons.error_outline,
+                              onRetry: _loadAnalytics,
+                              isError: true,
+                            ),
+                          )
+                        : TabBarView(
+                            controller: _tabController,
+                            children: [
+                              _buildOverviewTab(theme, isDark),
+                              _buildViewersTab(theme, isDark),
+                              _buildRetentionTab(theme, isDark),
+                              _buildNovaAiTab(theme, isDark),
+                            ],
+                          ),
+                  ),
                 ],
               ),
             ),
@@ -373,7 +384,9 @@ class _PostAnalyticsBottomSheetState extends State<PostAnalyticsBottomSheet>
                   label: item.source.label,
                   value: '${item.count}',
                   percentage: '${item.percentage.toStringAsFixed(1)}%',
-                  color: Color(int.parse(item.source.colorHex.replaceFirst('#', '0xFF'))),
+                  color: Color(
+                    int.parse(item.source.colorHex.replaceFirst('#', '0xFF')),
+                  ),
                   emoji: item.source.emoji,
                 );
               }).toList(),
@@ -405,7 +418,9 @@ class _PostAnalyticsBottomSheetState extends State<PostAnalyticsBottomSheet>
                   label: item.device.label,
                   value: '${item.count}',
                   percentage: '${item.percentage.toStringAsFixed(1)}%',
-                  color: Color(int.parse(item.device.colorHex.replaceFirst('#', '0xFF'))),
+                  color: Color(
+                    int.parse(item.device.colorHex.replaceFirst('#', '0xFF')),
+                  ),
                   emoji: item.device.emoji,
                 );
               }).toList(),
@@ -464,7 +479,9 @@ class _PostAnalyticsBottomSheetState extends State<PostAnalyticsBottomSheet>
               child: _buildMetricTile(
                 title: 'Watch-Through %',
                 value: '${completion.toStringAsFixed(1)}%',
-                subtitle: completion >= 60 ? 'Viral Benchmark Met' : 'Target: >60%',
+                subtitle: completion >= 60
+                    ? 'Viral Benchmark Met'
+                    : 'Target: >60%',
                 icon: Icons.task_alt,
                 color: const Color(0xFF00E676),
               ),
@@ -488,7 +505,11 @@ class _PostAnalyticsBottomSheetState extends State<PostAnalyticsBottomSheet>
             children: [
               const Row(
                 children: [
-                  Icon(Icons.psychology_outlined, color: Color(0xFF00E676), size: 20),
+                  Icon(
+                    Icons.psychology_outlined,
+                    color: Color(0xFF00E676),
+                    size: 20,
+                  ),
                   SizedBox(width: 8),
                   Text(
                     'RETENTION DIAGNOSTICS',
@@ -572,12 +593,19 @@ class _PostAnalyticsBottomSheetState extends State<PostAnalyticsBottomSheet>
           const SizedBox(height: 2),
           Text(
             title,
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: color),
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 11,
+              color: color,
+            ),
           ),
           const SizedBox(height: 2),
           Text(
             subtitle,
-            style: TextStyle(fontSize: 9, color: Colors.white.withValues(alpha: 0.5)),
+            style: TextStyle(
+              fontSize: 9,
+              color: Colors.white.withValues(alpha: 0.5),
+            ),
           ),
         ],
       ),

@@ -57,8 +57,7 @@ class _PomodoroTaskSelectorSheetState extends State<PomodoroTaskSelectorSheet> {
                   // Standard Header
                   StandardBottomSheetHeader(
                     title: 'Link Focus Target',
-                    subtitle:
-                        'Select a Day Task, Weekly Task, or Goal',
+                    subtitle: 'Select a Day Task, Weekly Task, or Goal',
                     icon: Icons.link_rounded,
                     showDragHandle: true,
                     showDivider: true,
@@ -86,9 +85,12 @@ class _PomodoroTaskSelectorSheetState extends State<PomodoroTaskSelectorSheet> {
                   Expanded(
                     child: Consumer<PomodoroProvider>(
                       builder: (context, pomodoro, _) {
-                        final dayTaskProvider = context.watch<DayTaskProvider>();
-                        final weekTaskProvider = context.watch<WeekTaskProvider>();
-                        final goalsProvider = context.watch<LongGoalsProvider>();
+                        final dayTaskProvider = context
+                            .watch<DayTaskProvider>();
+                        final weekTaskProvider = context
+                            .watch<WeekTaskProvider>();
+                        final goalsProvider = context
+                            .watch<LongGoalsProvider>();
 
                         final todayTasks = dayTaskProvider.todayTasks;
                         final weeklyTasks = weekTaskProvider.tasks;
@@ -120,7 +122,8 @@ class _PomodoroTaskSelectorSheetState extends State<PomodoroTaskSelectorSheet> {
                             const SizedBox(height: 8),
 
                             // Day Tasks
-                            if (_selectedFilter == 0 || _selectedFilter == 1) ...[
+                            if (_selectedFilter == 0 ||
+                                _selectedFilter == 1) ...[
                               if (todayTasks.isNotEmpty) ...[
                                 ...todayTasks.map((task) {
                                   final isSelected =
@@ -158,7 +161,8 @@ class _PomodoroTaskSelectorSheetState extends State<PomodoroTaskSelectorSheet> {
                             ],
 
                             // Weekly Tasks
-                            if (_selectedFilter == 0 || _selectedFilter == 2) ...[
+                            if (_selectedFilter == 0 ||
+                                _selectedFilter == 2) ...[
                               if (weeklyTasks.isNotEmpty) ...[
                                 ...weeklyTasks.asMap().entries.map((entry) {
                                   final index = entry.key;
@@ -166,7 +170,8 @@ class _PomodoroTaskSelectorSheetState extends State<PomodoroTaskSelectorSheet> {
                                   final taskId = task.id ?? 'week_$index';
                                   final taskName =
                                       task.aboutTask?.taskName ?? 'Weekly Task';
-                                  final start = task.timeline?.startDate ?? 'Start';
+                                  final start =
+                                      task.timeline?.startDate ?? 'Start';
                                   final end = task.timeline?.endDate ?? 'End';
                                   final isSelected =
                                       pomodoro.linkedTaskId == taskId;
@@ -199,7 +204,8 @@ class _PomodoroTaskSelectorSheetState extends State<PomodoroTaskSelectorSheet> {
                             ],
 
                             // Goals
-                            if (_selectedFilter == 0 || _selectedFilter == 3) ...[
+                            if (_selectedFilter == 0 ||
+                                _selectedFilter == 3) ...[
                               if (goals.isNotEmpty) ...[
                                 ...goals.asMap().entries.map((entry) {
                                   final index = entry.key;

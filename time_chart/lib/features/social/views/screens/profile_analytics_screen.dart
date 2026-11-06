@@ -50,7 +50,8 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
   bool get _isEffectiveOwner {
     if (_previewAsViewer) return false;
     if (widget.isOwner != null) return widget.isOwner!;
-    final current = widget.currentUserId ?? Supabase.instance.client.auth.currentUser?.id;
+    final current =
+        widget.currentUserId ?? Supabase.instance.client.auth.currentUser?.id;
     return current != null && current == widget.userId;
   }
 
@@ -94,12 +95,18 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
     }
   }
 
-  Future<void> _loadAiInsights(ProfileAnalyticsData data, {bool forceRefresh = false}) async {
+  Future<void> _loadAiInsights(
+    ProfileAnalyticsData data, {
+    bool forceRefresh = false,
+  }) async {
     if (_isLoadingAi) return;
     setState(() => _isLoadingAi = true);
 
     try {
-      final currentId = widget.currentUserId ?? Supabase.instance.client.auth.currentUser?.id ?? data.userId;
+      final currentId =
+          widget.currentUserId ??
+          Supabase.instance.client.auth.currentUser?.id ??
+          data.userId;
       final insight = _isEffectiveOwner
           ? await _aiService.generateCreatorStudioAudit(
               data: data,
@@ -138,62 +145,66 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
       body: _isLoading
           ? _buildLoadingSkeleton(theme)
           : _error != null
-              ? _buildErrorView(theme)
-              : RefreshIndicator(
-                  onRefresh: () => _loadProfileData(forceRefresh: true),
-                  color: theme.colorScheme.primary,
-                  child: CustomScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(
-                      parent: BouncingScrollPhysics(),
-                    ),
-                    slivers: [
-                      SliverPadding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        sliver: SliverList(
-                          delegate: SliverChildListDelegate([
-                            if (isOwner) ...[
-                              _buildCreatorStudioHeader(theme, isDark),
-                              const SizedBox(height: 16),
-                              _buildTimeRangeSelector(theme),
-                              const SizedBox(height: 16),
-                              _buildCreatorKeyMetrics(theme),
-                              const SizedBox(height: 20),
-                              _buildFormatVelocityBreakdown(theme, isDark),
-                              const SizedBox(height: 20),
-                              _buildVelocityTimelineCard(theme, isDark),
-                              const SizedBox(height: 20),
-                              _buildTrafficSourceMatrix(theme, isDark),
-                              const SizedBox(height: 20),
-                              _buildNovaAiAuditCard(theme, isDark, isOwner: true),
-                              const SizedBox(height: 20),
-                              _buildTopContentSection(theme, isDark),
-                            ] else ...[
-                              _buildPublicPulseHeader(theme, isDark),
-                              const SizedBox(height: 16),
-                              _buildViralityGaugeSection(theme, isDark),
-                              const SizedBox(height: 20),
-                              _buildPublicImpactMetrics(theme),
-                              const SizedBox(height: 20),
-                              _buildPublicFormatReach(theme, isDark),
-                              const SizedBox(height: 20),
-                              _buildNovaAiAuditCard(theme, isDark, isOwner: false),
-                              const SizedBox(height: 20),
-                              _buildPublicTopPosts(theme, isDark),
-                              const SizedBox(height: 24),
-                              _buildPrivacyGuaranteeBanner(theme),
-                            ],
-                            const SizedBox(height: 32),
-                          ]),
-                        ),
-                      ),
-                    ],
-                  ),
+          ? _buildErrorView(theme)
+          : RefreshIndicator(
+              onRefresh: () => _loadProfileData(forceRefresh: true),
+              color: theme.colorScheme.primary,
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: BouncingScrollPhysics(),
                 ),
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    sliver: SliverList(
+                      delegate: SliverChildListDelegate([
+                        if (isOwner) ...[
+                          _buildCreatorStudioHeader(theme, isDark),
+                          const SizedBox(height: 16),
+                          _buildTimeRangeSelector(theme),
+                          const SizedBox(height: 16),
+                          _buildCreatorKeyMetrics(theme),
+                          const SizedBox(height: 20),
+                          _buildFormatVelocityBreakdown(theme, isDark),
+                          const SizedBox(height: 20),
+                          _buildVelocityTimelineCard(theme, isDark),
+                          const SizedBox(height: 20),
+                          _buildTrafficSourceMatrix(theme, isDark),
+                          const SizedBox(height: 20),
+                          _buildNovaAiAuditCard(theme, isDark, isOwner: true),
+                          const SizedBox(height: 20),
+                          _buildTopContentSection(theme, isDark),
+                        ] else ...[
+                          _buildPublicPulseHeader(theme, isDark),
+                          const SizedBox(height: 16),
+                          _buildViralityGaugeSection(theme, isDark),
+                          const SizedBox(height: 20),
+                          _buildPublicImpactMetrics(theme),
+                          const SizedBox(height: 20),
+                          _buildPublicFormatReach(theme, isDark),
+                          const SizedBox(height: 20),
+                          _buildNovaAiAuditCard(theme, isDark, isOwner: false),
+                          const SizedBox(height: 20),
+                          _buildPublicTopPosts(theme, isDark),
+                          const SizedBox(height: 24),
+                          _buildPrivacyGuaranteeBanner(theme),
+                        ],
+                        const SizedBox(height: 32),
+                      ]),
+                    ),
+                  ),
+                ],
+              ),
+            ),
     );
   }
 
   PreferredSizeWidget _buildAppBar(ThemeData theme, bool isOwner) {
-    final canTogglePreview = (widget.isOwner == true) ||
+    final canTogglePreview =
+        (widget.isOwner == true) ||
         (widget.currentUserId == widget.userId) ||
         (Supabase.instance.client.auth.currentUser?.id == widget.userId);
 
@@ -234,8 +245,11 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
               ),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: (isOwner ? theme.colorScheme.primary : const Color(0xFF00F0FF))
-                    .withValues(alpha: 0.35),
+                color:
+                    (isOwner
+                            ? theme.colorScheme.primary
+                            : const Color(0xFF00F0FF))
+                        .withValues(alpha: 0.35),
                 width: 1,
               ),
             ),
@@ -245,7 +259,9 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
                 fontSize: 10,
                 fontWeight: FontWeight.w800,
                 letterSpacing: 0.8,
-                color: isOwner ? theme.colorScheme.primary : const Color(0xFF00F0FF),
+                color: isOwner
+                    ? theme.colorScheme.primary
+                    : const Color(0xFF00F0FF),
               ),
             ),
           ),
@@ -254,10 +270,16 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
       actions: [
         if (canTogglePreview)
           IconButton(
-            tooltip: _previewAsViewer ? 'Switch to Creator Studio' : 'Preview Public View',
+            tooltip: _previewAsViewer
+                ? 'Switch to Creator Studio'
+                : 'Preview Public View',
             icon: Icon(
-              _previewAsViewer ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-              color: _previewAsViewer ? theme.colorScheme.secondary : theme.colorScheme.onSurfaceVariant,
+              _previewAsViewer
+                  ? Icons.visibility_off_outlined
+                  : Icons.visibility_outlined,
+              color: _previewAsViewer
+                  ? theme.colorScheme.secondary
+                  : theme.colorScheme.onSurfaceVariant,
             ),
             onPressed: () {
               setState(() {
@@ -284,7 +306,9 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
 
   Widget _buildCreatorStudioHeader(ThemeData theme, bool isDark) {
     final d = _data;
-    final userName = d?.userName.isNotEmpty == true ? d!.userName : (widget.userName ?? 'Creator');
+    final userName = d?.userName.isNotEmpty == true
+        ? d!.userName
+        : (widget.userName ?? 'Creator');
     final growthPct = d?.growthPercentage ?? 0.0;
     final isPositive = growthPct >= 0;
 
@@ -301,7 +325,9 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
         ),
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
-          color: theme.colorScheme.primary.withValues(alpha: isDark ? 0.25 : 0.15),
+          color: theme.colorScheme.primary.withValues(
+            alpha: isDark ? 0.25 : 0.15,
+          ),
           width: 1.2,
         ),
       ),
@@ -312,9 +338,13 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
             children: [
               CircleAvatar(
                 radius: 24,
-                backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.2),
+                backgroundColor: theme.colorScheme.primary.withValues(
+                  alpha: 0.2,
+                ),
                 child: Text(
-                  userName.substring(0, userName.isNotEmpty ? 1 : 0).toUpperCase(),
+                  userName
+                      .substring(0, userName.isNotEmpty ? 1 : 0)
+                      .toUpperCase(),
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.bold,
                     color: theme.colorScheme.primary,
@@ -338,7 +368,11 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
                           ),
                         ),
                         const SizedBox(width: 6),
-                        Icon(Icons.verified, size: 16, color: theme.colorScheme.primary),
+                        Icon(
+                          Icons.verified,
+                          size: 16,
+                          color: theme.colorScheme.primary,
+                        ),
                       ],
                     ),
                     const SizedBox(height: 2),
@@ -353,23 +387,36 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
                 decoration: BoxDecoration(
-                  color: (isPositive ? const Color(0xFF00E676) : const Color(0xFFFF5252))
-                      .withValues(alpha: 0.12),
+                  color:
+                      (isPositive
+                              ? const Color(0xFF00E676)
+                              : const Color(0xFFFF5252))
+                          .withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: (isPositive ? const Color(0xFF00E676) : const Color(0xFFFF5252))
-                        .withValues(alpha: 0.3),
+                    color:
+                        (isPositive
+                                ? const Color(0xFF00E676)
+                                : const Color(0xFFFF5252))
+                            .withValues(alpha: 0.3),
                   ),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      isPositive ? Icons.trending_up_rounded : Icons.trending_down_rounded,
+                      isPositive
+                          ? Icons.trending_up_rounded
+                          : Icons.trending_down_rounded,
                       size: 14,
-                      color: isPositive ? const Color(0xFF00E676) : const Color(0xFFFF5252),
+                      color: isPositive
+                          ? const Color(0xFF00E676)
+                          : const Color(0xFFFF5252),
                     ),
                     const SizedBox(width: 4),
                     Text(
@@ -377,7 +424,9 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
-                        color: isPositive ? const Color(0xFF00E676) : const Color(0xFFFF5252),
+                        color: isPositive
+                            ? const Color(0xFF00E676)
+                            : const Color(0xFFFF5252),
                       ),
                     ),
                   ],
@@ -440,10 +489,7 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
             const SizedBox(height: 2),
             Text(
               value,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-              ),
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
               overflow: TextOverflow.ellipsis,
             ),
           ],
@@ -474,15 +520,19 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
                 duration: const Duration(milliseconds: 200),
                 padding: const EdgeInsets.symmetric(vertical: 9),
                 decoration: BoxDecoration(
-                  color: isSelected ? theme.colorScheme.primary : Colors.transparent,
+                  color: isSelected
+                      ? theme.colorScheme.primary
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(10),
                   boxShadow: isSelected
                       ? [
                           BoxShadow(
-                            color: theme.colorScheme.primary.withValues(alpha: 0.3),
+                            color: theme.colorScheme.primary.withValues(
+                              alpha: 0.3,
+                            ),
                             blurRadius: 8,
                             offset: const Offset(0, 2),
-                          )
+                          ),
                         ]
                       : null,
                 ),
@@ -508,7 +558,8 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
   Widget _buildCreatorKeyMetrics(ThemeData theme) {
     final d = _data;
     final totalViews = d?.totalViews ?? 0;
-    final totalEngagements = (d?.totalReactions ?? 0) +
+    final totalEngagements =
+        (d?.totalReactions ?? 0) +
         (d?.totalComments ?? 0) +
         (d?.totalShares ?? 0) +
         (d?.totalSaves ?? 0);
@@ -601,7 +652,9 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
                     ),
                   if (reelsViews == 0 && postsViews == 0 && storiesViews == 0)
                     Expanded(
-                      child: Container(color: theme.colorScheme.outline.withValues(alpha: 0.2)),
+                      child: Container(
+                        color: theme.colorScheme.outline.withValues(alpha: 0.2),
+                      ),
                     ),
                 ],
               ),
@@ -655,10 +708,7 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
             Container(
               width: 10,
               height: 10,
-              decoration: BoxDecoration(
-                color: color,
-                shape: BoxShape.circle,
-              ),
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
             ),
             const SizedBox(width: 6),
             Text(
@@ -731,7 +781,8 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
       child: sources.isEmpty || total == 0
           ? const AnalyticsEmptyState(
               title: 'No Traffic Source Data',
-              description: 'Telemetry channels will show feed and explore discovery here',
+              description:
+                  'Telemetry channels will show feed and explore discovery here',
               icon: Icons.radar_outlined,
             )
           : Column(
@@ -741,7 +792,10 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
                   label: entry.key.label,
                   value: '${entry.value} views',
                   percentage: '${pct.toStringAsFixed(1)}%',
-                  color: Color(int.parse(entry.key.colorHex.substring(1), radix: 16) + 0xFF000000),
+                  color: Color(
+                    int.parse(entry.key.colorHex.substring(1), radix: 16) +
+                        0xFF000000,
+                  ),
                   emoji: entry.key.emoji,
                 );
               }).toList(),
@@ -749,7 +803,11 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
     );
   }
 
-  Widget _buildNovaAiAuditCard(ThemeData theme, bool isDark, {required bool isOwner}) {
+  Widget _buildNovaAiAuditCard(
+    ThemeData theme,
+    bool isDark, {
+    required bool isOwner,
+  }) {
     final ai = _aiInsight;
 
     return Container(
@@ -765,7 +823,9 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
         ),
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: const Color(0xFF8A2BE2).withValues(alpha: isDark ? 0.35 : 0.25),
+          color: const Color(
+            0xFF8A2BE2,
+          ).withValues(alpha: isDark ? 0.35 : 0.25),
           width: 1.5,
         ),
         boxShadow: [
@@ -799,7 +859,9 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      isOwner ? 'Nova Creator Studio Audit' : 'Nova Community Spotlight',
+                      isOwner
+                          ? 'Nova Creator Studio Audit'
+                          : 'Nova Community Spotlight',
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.bold,
                         letterSpacing: -0.2,
@@ -853,7 +915,11 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.psychology, size: 16, color: Color(0xFF00E5FF)),
+                      const Icon(
+                        Icons.psychology,
+                        size: 16,
+                        color: Color(0xFF00E5FF),
+                      ),
                       const SizedBox(width: 6),
                       Text(
                         'Key Takeaway',
@@ -895,22 +961,30 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
                 ),
               ),
               const SizedBox(height: 6),
-              ...ai.strengths.map((s) => Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(Icons.check_circle_rounded, size: 15, color: Color(0xFF00E676)),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            s,
-                            style: theme.textTheme.bodySmall?.copyWith(height: 1.35),
+              ...ai.strengths.map(
+                (s) => Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.check_circle_rounded,
+                        size: 15,
+                        color: Color(0xFF00E676),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          s,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            height: 1.35,
                           ),
                         ),
-                      ],
-                    ),
-                  )),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
             if (isOwner && ai.growthOpportunities.isNotEmpty) ...[
               const SizedBox(height: 10),
@@ -923,27 +997,38 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
                 ),
               ),
               const SizedBox(height: 6),
-              ...ai.growthOpportunities.map((o) => Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(Icons.rocket_launch_rounded, size: 15, color: Color(0xFFFF9100)),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            o,
-                            style: theme.textTheme.bodySmall?.copyWith(height: 1.35),
+              ...ai.growthOpportunities.map(
+                (o) => Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.rocket_launch_rounded,
+                        size: 15,
+                        color: Color(0xFFFF9100),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          o,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            height: 1.35,
                           ),
                         ),
-                      ],
-                    ),
-                  )),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
             if (ai.suggestedNextAction.isNotEmpty) ...[
               const SizedBox(height: 14),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: [
@@ -959,7 +1044,9 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
                 child: Row(
                   children: [
                     Icon(
-                      isOwner ? Icons.tips_and_updates_rounded : Icons.star_rounded,
+                      isOwner
+                          ? Icons.tips_and_updates_rounded
+                          : Icons.star_rounded,
                       size: 18,
                       color: theme.colorScheme.primary,
                     ),
@@ -994,7 +1081,8 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
       child: topContent.isEmpty
           ? const AnalyticsEmptyState(
               title: 'No Content Recorded',
-              description: 'Create posts and reels to see top ranking analytics here',
+              description:
+                  'Create posts and reels to see top ranking analytics here',
               icon: Icons.post_add_rounded,
             )
           : Column(
@@ -1007,7 +1095,12 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
     );
   }
 
-  Widget _buildTopContentTile(ThemeData theme, bool isDark, int rank, TopPostSummary item) {
+  Widget _buildTopContentTile(
+    ThemeData theme,
+    bool isDark,
+    int rank,
+    TopPostSummary item,
+  ) {
     final isReel = item.postType == 'reel';
 
     return Container(
@@ -1030,10 +1123,10 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
               color: rank == 1
                   ? const Color(0xFFFFD700).withValues(alpha: 0.2)
                   : rank == 2
-                      ? const Color(0xFFC0C0C0).withValues(alpha: 0.2)
-                      : rank == 3
-                          ? const Color(0xFFCD7F32).withValues(alpha: 0.2)
-                          : theme.colorScheme.surfaceContainerHighest,
+                  ? const Color(0xFFC0C0C0).withValues(alpha: 0.2)
+                  : rank == 3
+                  ? const Color(0xFFCD7F32).withValues(alpha: 0.2)
+                  : theme.colorScheme.surfaceContainerHighest,
             ),
             alignment: Alignment.center,
             child: Text(
@@ -1044,10 +1137,10 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
                 color: rank == 1
                     ? const Color(0xFFFFD700)
                     : rank == 2
-                        ? const Color(0xFFB0BEC5)
-                        : rank == 3
-                            ? const Color(0xFFFFB74D)
-                            : theme.colorScheme.onSurfaceVariant,
+                    ? const Color(0xFFB0BEC5)
+                    : rank == 3
+                    ? const Color(0xFFFFB74D)
+                    : theme.colorScheme.onSurfaceVariant,
               ),
             ),
           ),
@@ -1055,8 +1148,9 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
             decoration: BoxDecoration(
-              color: (isReel ? const Color(0xFF00F0FF) : const Color(0xFF7000FF))
-                  .withValues(alpha: 0.15),
+              color:
+                  (isReel ? const Color(0xFF00F0FF) : const Color(0xFF7000FF))
+                      .withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(6),
             ),
             child: Text(
@@ -1065,7 +1159,9 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
                 fontSize: 9,
                 fontWeight: FontWeight.bold,
                 letterSpacing: 0.6,
-                color: isReel ? const Color(0xFF00E5FF) : const Color(0xFF9C27B0),
+                color: isReel
+                    ? const Color(0xFF00E5FF)
+                    : const Color(0xFF9C27B0),
               ),
             ),
           ),
@@ -1075,25 +1171,60 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  item.caption.isNotEmpty ? item.caption : 'Untitled ${item.postType}',
-                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                  item.caption.isNotEmpty
+                      ? item.caption
+                      : 'Untitled ${item.postType}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 3),
                 Row(
                   children: [
-                    Icon(Icons.visibility, size: 12, color: theme.colorScheme.onSurfaceVariant),
+                    Icon(
+                      Icons.visibility,
+                      size: 12,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                     const SizedBox(width: 3),
-                    Text('${item.viewsCount}', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
+                    Text(
+                      '${item.viewsCount}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
                     const SizedBox(width: 10),
-                    Icon(Icons.favorite, size: 12, color: theme.colorScheme.onSurfaceVariant),
+                    Icon(
+                      Icons.favorite,
+                      size: 12,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                     const SizedBox(width: 3),
-                    Text('${item.reactionsCount}', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
+                    Text(
+                      '${item.reactionsCount}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
                     const SizedBox(width: 10),
-                    Icon(Icons.chat_bubble, size: 12, color: theme.colorScheme.onSurfaceVariant),
+                    Icon(
+                      Icons.chat_bubble,
+                      size: 12,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                     const SizedBox(width: 3),
-                    Text('${item.commentsCount}', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
+                    Text(
+                      '${item.commentsCount}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
                   ],
                 ),
               ],
@@ -1110,7 +1241,9 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
 
   Widget _buildPublicPulseHeader(ThemeData theme, bool isDark) {
     final d = _data;
-    final userName = d?.userName.isNotEmpty == true ? d!.userName : (widget.userName ?? 'Creator');
+    final userName = d?.userName.isNotEmpty == true
+        ? d!.userName
+        : (widget.userName ?? 'Creator');
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -1160,7 +1293,11 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
                       ),
                     ),
                     const SizedBox(width: 6),
-                    const Icon(Icons.verified, size: 16, color: Color(0xFF00F0FF)),
+                    const Icon(
+                      Icons.verified,
+                      size: 16,
+                      color: Color(0xFF00F0FF),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 3),
@@ -1274,10 +1411,7 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: color.withValues(alpha: 0.25),
-          width: 1.2,
-        ),
+        border: Border.all(color: color.withValues(alpha: 0.25), width: 1.2),
         boxShadow: [
           BoxShadow(
             color: color.withValues(alpha: 0.06),
@@ -1292,10 +1426,7 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
           const SizedBox(height: 8),
           Text(
             value,
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 2),
           Text(
@@ -1337,11 +1468,17 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
               child: Row(
                 children: [
                   Expanded(
-                    flex: ((reelsViews / totalViews) * 100).toInt().clamp(1, 100),
+                    flex: ((reelsViews / totalViews) * 100).toInt().clamp(
+                      1,
+                      100,
+                    ),
                     child: Container(color: const Color(0xFF00F0FF)),
                   ),
                   Expanded(
-                    flex: ((postsViews / totalViews) * 100).toInt().clamp(1, 100),
+                    flex: ((postsViews / totalViews) * 100).toInt().clamp(
+                      1,
+                      100,
+                    ),
                     child: Container(color: const Color(0xFF7000FF)),
                   ),
                 ],
@@ -1352,10 +1489,20 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Reels Reach: ${((reelsViews / totalViews) * 100).toStringAsFixed(0)}%',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-              Text('Posts Reach: ${((postsViews / totalViews) * 100).toStringAsFixed(0)}%',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+              Text(
+                'Reels Reach: ${((reelsViews / totalViews) * 100).toStringAsFixed(0)}%',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                'Posts Reach: ${((postsViews / totalViews) * 100).toStringAsFixed(0)}%',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ],
           ),
         ],
@@ -1373,12 +1520,18 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
       child: topContent.isEmpty
           ? const AnalyticsEmptyState(
               title: 'No Trending Posts Yet',
-              description: 'Public posts will appear here when telemetry records views',
+              description:
+                  'Public posts will appear here when telemetry records views',
               icon: Icons.trending_up_rounded,
             )
           : Column(
               children: topContent.asMap().entries.map((entry) {
-                return _buildTopContentTile(theme, isDark, entry.key + 1, entry.value);
+                return _buildTopContentTile(
+                  theme,
+                  isDark,
+                  entry.key + 1,
+                  entry.value,
+                );
               }).toList(),
             ),
     );
@@ -1397,7 +1550,11 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.lock_outline_rounded, size: 18, color: theme.colorScheme.primary),
+          Icon(
+            Icons.lock_outline_rounded,
+            size: 18,
+            color: theme.colorScheme.primary,
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -1445,8 +1602,15 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
             crossAxisCount: 2,
             mainAxisSpacing: 14,
             crossAxisSpacing: 14,
-            childAspectRatio: context.responsive(standard: 0.95, compact: 0.88, tablet: 1.1),
-            children: List.generate(4, (_) => const AnalyticsSkeleton(height: 140)),
+            childAspectRatio: context.responsive(
+              standard: 0.95,
+              compact: 0.88,
+              tablet: 1.1,
+            ),
+            children: List.generate(
+              4,
+              (_) => const AnalyticsSkeleton(height: 140),
+            ),
           ),
           const SizedBox(height: 20),
           const AnalyticsSkeleton(height: 180),
@@ -1460,7 +1624,8 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
   Widget _buildErrorView(ThemeData theme) {
     return AnalyticsEmptyState(
       title: 'Telemetry Synchronization Error',
-      description: _error ?? 'Unable to establish connection to analytics stream',
+      description:
+          _error ?? 'Unable to establish connection to analytics stream',
       icon: Icons.sync_problem_rounded,
       onRetry: () => _loadProfileData(forceRefresh: true),
       isError: true,
