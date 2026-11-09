@@ -418,6 +418,33 @@ class NotificationTtsMessages {
     'mention': (t, b, e, a) =>
         NotificationTtsMessages._messages['social_post_mention']!(t, b, e, a),
 
+    // ── Stories ───────────────────────────────────────────────────
+    'story_new_from_following': (t, b, e, a) {
+      final actor = _extractActor(t, e);
+      return NotificationMessageStrings(
+        b.isNotEmpty ? b : "$actor shared a new story. View it before it disappears!",
+        "$actor has posted a new 24-hour story. Catch up with their day.",
+      );
+    },
+    'story_reaction': (t, b, e, a) {
+      final actor = _extractActor(t, e);
+      return NotificationMessageStrings(
+        b.isNotEmpty ? b : "$actor reacted to your story! ❤️",
+        "$actor reacted to your story.",
+      );
+    },
+    'story_view_milestone': (t, b, e, a) {
+      final count = e['count'] ?? e['views_count'];
+      return NotificationMessageStrings(
+        b.isNotEmpty
+            ? b
+            : (count != null ? "Your story reached $count views! 🔥" : "Your story reached a new view milestone! 🔥"),
+        count != null
+            ? "Your story has been viewed by $count people. Excellent reach!"
+            : "Your story reached an exciting view milestone on Nova.",
+      );
+    },
+
     // ── System ───────────────────────────────────────────────────
     'system_update': (t, b, e, a) => NotificationMessageStrings(
       b.isNotEmpty

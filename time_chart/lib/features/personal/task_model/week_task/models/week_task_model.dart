@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:time_chart/core/theme/card_color_helper.dart';
 import '../../../shared_widgets/location/task_location_model.dart';
+import '../../../shared_widgets/helper_widgets/section_view_data.dart';
 
 dynamic _parseJsonb(dynamic value) {
   if (value == null) return <String, dynamic>{};
@@ -1948,6 +1949,7 @@ class WeeklyTaskSocialInfo {
   final int? sharesCount;
   final String? postedAt;
   final PostInsights? postInsights;
+  final SectionVisibilitySettings? visibilitySettings;
 
   const WeeklyTaskSocialInfo({
     this.isPosted,
@@ -1958,6 +1960,7 @@ class WeeklyTaskSocialInfo {
     this.sharesCount,
     this.postedAt,
     this.postInsights,
+    this.visibilitySettings,
   });
 
   factory WeeklyTaskSocialInfo.fromJson(Map<String, dynamic> json) =>
@@ -1972,6 +1975,11 @@ class WeeklyTaskSocialInfo {
         postInsights: json['post_insights'] != null
             ? PostInsights.fromJson(json['post_insights'])
             : null,
+        visibilitySettings: json['visibility_settings'] != null
+            ? SectionVisibilitySettings.fromJson(
+                Map<String, dynamic>.from(json['visibility_settings']),
+              )
+            : null,
       );
 
   Map<String, dynamic> toJson() => {
@@ -1983,6 +1991,8 @@ class WeeklyTaskSocialInfo {
     'shares_count': sharesCount,
     'posted_at': postedAt,
     'post_insights': postInsights?.toJson(),
+    if (visibilitySettings != null)
+      'visibility_settings': visibilitySettings!.toJson(),
   };
 
   WeeklyTaskSocialInfo copyWith({
@@ -1994,6 +2004,7 @@ class WeeklyTaskSocialInfo {
     int? sharesCount,
     String? postedAt,
     PostInsights? postInsights,
+    SectionVisibilitySettings? visibilitySettings,
   }) => WeeklyTaskSocialInfo(
     isPosted: isPosted ?? this.isPosted,
     visibility: visibility ?? this.visibility,
@@ -2003,6 +2014,7 @@ class WeeklyTaskSocialInfo {
     sharesCount: sharesCount ?? this.sharesCount,
     postedAt: postedAt ?? this.postedAt,
     postInsights: postInsights ?? this.postInsights,
+    visibilitySettings: visibilitySettings ?? this.visibilitySettings,
   );
 }
 

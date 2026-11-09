@@ -142,21 +142,34 @@ class AiMarkdownCleaner {
               cells.length >= 2) {
             final first = _cleanCellText(cells[0]);
             final buffer = StringBuffer();
-            buffer.writeln('• $first');
+            if (first.isNotEmpty) {
+              buffer.writeln('• $first');
+            }
             for (int c = 1; c < cells.length; c++) {
               final headerName = tableHeaders[c];
               final cellVal = _cleanCellMultiline(cells[c]);
-              buffer.writeln('  - $headerName: $cellVal');
+              if (cellVal.isNotEmpty) {
+                buffer.writeln('  - $headerName: $cellVal');
+              }
             }
-            resultLines.add(buffer.toString().trimRight());
+            final out = buffer.toString().trimRight();
+            if (out.isNotEmpty) {
+              resultLines.add(out);
+            }
           } else {
             // Fallback row without matching header count
             final cleanedCells = cells.map((c) => _cleanCellText(c)).toList();
             if (cleanedCells.length >= 2) {
               final first = cleanedCells[0];
-              final rest = cleanedCells.sublist(1).join(' — ');
-              resultLines.add('• $first: $rest');
-            } else {
+              final rest = cleanedCells.sublist(1).where((s) => s.isNotEmpty).join(' — ');
+              if (first.isNotEmpty && rest.isNotEmpty) {
+                resultLines.add('• $first: $rest');
+              } else if (first.isNotEmpty) {
+                resultLines.add('• $first');
+              } else if (rest.isNotEmpty) {
+                resultLines.add('  - $rest');
+              }
+            } else if (cleanedCells.isNotEmpty && cleanedCells[0].isNotEmpty) {
               resultLines.add('• ${cleanedCells[0]}');
             }
           }

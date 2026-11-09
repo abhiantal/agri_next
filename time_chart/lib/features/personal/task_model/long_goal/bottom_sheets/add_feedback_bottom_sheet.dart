@@ -16,6 +16,7 @@ import 'package:time_chart/media_utility/universal_media_service.dart';
 import 'package:time_chart/widgets/custom_text_field.dart';
 import 'package:time_chart/widgets/error_handler.dart';
 import 'package:time_chart/widgets/logger.dart';
+import 'package:time_chart/widgets/app_snackbar.dart';
 import 'package:time_chart/widgets/standard_bottom_sheet_header.dart';
 import 'package:time_chart/features/study_notes/notebook/models/note_model.dart';
 import 'package:time_chart/features/study_notes/studybook/bottom_sheets/study_note_picker_bottom_sheet.dart';
@@ -48,6 +49,18 @@ class LongGoalFeedbackAddDialog extends StatefulWidget {
     required String weeklyGoal,
     DailyFeedbackEntry? existingFeedback,
   }) {
+    final currentUid = Supabase.instance.client.auth.currentUser?.id;
+    try {
+      final goal = context.read<LongGoalsProvider>().getGoalById(goalId);
+      if (goal != null &&
+          goal.userId != null &&
+          goal.userId!.isNotEmpty &&
+          currentUid != null &&
+          goal.userId != currentUid) {
+        AppSnackbar.error('Only the owner can add feedback to this goal');
+        return Future.value(false);
+      }
+    } catch (_) {}
     return showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,

@@ -104,22 +104,35 @@ BEGIN
           AND NOT (COALESCE(metadata, '{}'::jsonb) ? 'started_notified')
     LOOP
         IF v_task.start_t IS NOT NULL AND v_task.start_t <= v_now AND v_task.start_t > v_now - INTERVAL '10 minutes' THEN
-            INSERT INTO public.notification_queue (user_id, type, data, expires_at)
-            VALUES (
-                v_task.user_id,
-                'day_task_started',
-                jsonb_build_object(
-                    'task_id', v_task.id,
-                    'screen', 'dayTask',
-                    'target_id', v_task.id,
-                    'title', v_task.name,
-                    'item_name', v_task.name,
-                    'task_name', v_task.name
-                ),
-                v_task.start_t + INTERVAL '30 minutes'
-            );
+            -- Idempotency check: ensure not already in queue or inbox
+            IF NOT EXISTS (
+                SELECT 1 FROM public.notification_queue nq
+                WHERE nq.type = 'day_task_started'
+                  AND (nq.data->>'task_id' = v_task.id::text OR nq.data->>'target_id' = v_task.id::text)
+                  AND nq.created_at >= NOW() - INTERVAL '1 day'
+            ) AND NOT EXISTS (
+                SELECT 1 FROM public.notifications n
+                WHERE n.type = 'day_task_started'
+                  AND (n.notification_info->'data'->>'task_id' = v_task.id::text OR n.notification_info->'data'->>'target_id' = v_task.id::text)
+                  AND n.created_at >= NOW() - INTERVAL '1 day'
+            ) THEN
+                INSERT INTO public.notification_queue (user_id, type, data, expires_at)
+                VALUES (
+                    v_task.user_id,
+                    'day_task_started',
+                    jsonb_build_object(
+                        'task_id', v_task.id,
+                        'screen', 'dayTask',
+                        'target_id', v_task.id,
+                        'title', v_task.name,
+                        'item_name', v_task.name,
+                        'task_name', v_task.name
+                    ),
+                    v_task.start_t + INTERVAL '30 minutes'
+                );
+                v_count := v_count + 1;
+            END IF;
             UPDATE public.day_tasks SET metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('started_notified', true) WHERE id = v_task.id;
-            v_count := v_count + 1;
         END IF;
     END LOOP;
 
@@ -133,23 +146,36 @@ BEGIN
           AND NOT (COALESCE(metadata, '{}'::jsonb) ? 'reminder_10m_notified')
     LOOP
         IF v_task.start_t IS NOT NULL AND v_task.start_t - INTERVAL '10 minutes' <= v_now AND v_task.start_t - INTERVAL '10 minutes' > v_now - INTERVAL '10 minutes' THEN
-            INSERT INTO public.notification_queue (user_id, type, data, expires_at)
-            VALUES (
-                v_task.user_id,
-                'day_task_reminder',
-                jsonb_build_object(
-                    'task_id', v_task.id,
-                    'reminder_type', '10m',
-                    'screen', 'dayTask',
-                    'target_id', v_task.id,
-                    'title', v_task.name,
-                    'item_name', v_task.name,
-                    'task_name', v_task.name
-                ),
-                v_task.start_t
-            );
+            -- Idempotency check: ensure not already in queue or inbox
+            IF NOT EXISTS (
+                SELECT 1 FROM public.notification_queue nq
+                WHERE nq.type = 'day_task_reminder'
+                  AND (nq.data->>'task_id' = v_task.id::text OR nq.data->>'target_id' = v_task.id::text)
+                  AND nq.created_at >= NOW() - INTERVAL '1 day'
+            ) AND NOT EXISTS (
+                SELECT 1 FROM public.notifications n
+                WHERE n.type = 'day_task_reminder'
+                  AND (n.notification_info->'data'->>'task_id' = v_task.id::text OR n.notification_info->'data'->>'target_id' = v_task.id::text)
+                  AND n.created_at >= NOW() - INTERVAL '1 day'
+            ) THEN
+                INSERT INTO public.notification_queue (user_id, type, data, expires_at)
+                VALUES (
+                    v_task.user_id,
+                    'day_task_reminder',
+                    jsonb_build_object(
+                        'task_id', v_task.id,
+                        'reminder_type', '10m',
+                        'screen', 'dayTask',
+                        'target_id', v_task.id,
+                        'title', v_task.name,
+                        'item_name', v_task.name,
+                        'task_name', v_task.name
+                    ),
+                    v_task.start_t
+                );
+                v_count := v_count + 1;
+            END IF;
             UPDATE public.day_tasks SET metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('reminder_10m_notified', true) WHERE id = v_task.id;
-            v_count := v_count + 1;
         END IF;
     END LOOP;
 
@@ -301,24 +327,36 @@ BEGIN
         WHERE NOT (COALESCE(metadata, '{}'::jsonb) ? 'status_notified')
           AND COALESCE(indicators->>'status', '') NOT IN ('cancelled', 'skipped')
     LOOP
-        IF v_task.end_t IS NOT NULL AND v_now >= v_task.end_t AND v_now < v_task.end_t + INTERVAL '1 minute' THEN
-            INSERT INTO public.notification_queue (user_id, type, data, expires_at)
-            VALUES (
-                v_task.user_id,
-                'day_task_status',
-                jsonb_build_object(
-                    'task_id', v_task.id,
-                    'status', CASE WHEN v_task.is_comp THEN 'completed' ELSE 'missed' END,
-                    'screen', 'dayTask',
-                    'target_id', v_task.id,
-                    'title', v_task.name,
-                    'item_name', v_task.name,
-                    'task_name', v_task.name
-                ),
-                v_task.end_t + INTERVAL '2 hours'
-            );
+        IF v_task.end_t IS NOT NULL AND v_now >= v_task.end_t AND v_now < v_task.end_t + INTERVAL '10 minutes' THEN
+            IF NOT EXISTS (
+                SELECT 1 FROM public.notification_queue nq
+                WHERE nq.type = 'day_task_status'
+                  AND (nq.data->>'task_id' = v_task.id::text OR nq.data->>'target_id' = v_task.id::text)
+                  AND nq.created_at >= NOW() - INTERVAL '1 day'
+            ) AND NOT EXISTS (
+                SELECT 1 FROM public.notifications n
+                WHERE n.type = 'day_task_status'
+                  AND (n.notification_info->'data'->>'task_id' = v_task.id::text OR n.notification_info->'data'->>'target_id' = v_task.id::text)
+                  AND n.created_at >= NOW() - INTERVAL '1 day'
+            ) THEN
+                INSERT INTO public.notification_queue (user_id, type, data, expires_at)
+                VALUES (
+                    v_task.user_id,
+                    'day_task_status',
+                    jsonb_build_object(
+                        'task_id', v_task.id,
+                        'status', CASE WHEN v_task.is_comp THEN 'completed' ELSE 'missed' END,
+                        'screen', 'dayTask',
+                        'target_id', v_task.id,
+                        'title', v_task.name,
+                        'item_name', v_task.name,
+                        'task_name', v_task.name
+                    ),
+                    v_task.end_t + INTERVAL '2 hours'
+                );
+                v_count := v_count + 1;
+            END IF;
             UPDATE public.day_tasks SET metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('status_notified', true) WHERE id = v_task.id;
-            v_count := v_count + 1;
         END IF;
     END LOOP;
     RETURN jsonb_build_object('status_notified', v_count);

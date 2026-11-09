@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import 'package:time_chart/features/nova_chat_bot/models/ai_chat_message_model.dart';
-import 'package:time_chart/features/study_notes/studybook/services/study_ai_history_service.dart';
+import 'package:time_chart/ai_services/features/studybook/study_ai_history_service.dart';
 import 'package:time_chart/widgets/app_snackbar.dart';
 import 'package:time_chart/widgets/standard_bottom_sheet_header.dart';
 

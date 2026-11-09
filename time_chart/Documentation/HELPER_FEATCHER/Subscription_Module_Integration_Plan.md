@@ -345,3 +345,65 @@
 * **Short & Clear Points:**
   * Displays the verified tier badge inline next to user names on both `_MyRankCard` and global ranking `_RowCard` list items via `ProfileBadgeWidget.fromTier(tier: entry.subscriptionTier)`.
 
+---
+
+## 14. StudyNotes & Academic Knowledge Module (4 Files)
+
+### [`lib/features/study_notes/studybook/screens/notebook_studybook_home_screen.dart`](file:///c:/StudioProjects/time_chart/lib/features/study_notes/studybook/screens/notebook_studybook_home_screen.dart)
+* **Why:** Unified navigation hub for Everyday Notebook & Academic StudyBook.
+* **Short & Clear Points:**
+  * Checks `EntitlementGuard.canCreateEverydayNote` before opening `NoteEditorScreen`.
+  * Checks `EntitlementGuard.canCreateSubject` on `+ Add Subject` tap before opening `AddEditSubjectSheet`.
+  * Enforces quotas: Free (1 subject, 15 notes), Pro (5 subjects, unlimited notes), Ultimate/VIP (unlimited).
+
+### [`lib/features/study_notes/notebook/screens/notes_screen.dart`](file:///c:/StudioProjects/time_chart/lib/features/study_notes/notebook/screens/notes_screen.dart)
+* **Why:** Main screen for everyday quick notes, checklists, and sketches.
+* **Short & Clear Points:**
+  * Checks `EntitlementGuard.canCreateEverydayNote` on FAB and empty-state "+ Add Note" taps.
+  * Allows free and unrestricted editing for all existing notes without billing checks.
+
+### [`lib/features/study_notes/studybook/widgets/academic_canvas_tool_dock.dart`](file:///c:/StudioProjects/time_chart/lib/features/study_notes/studybook/widgets/academic_canvas_tool_dock.dart)
+* **Why:** Floating digital canvas toolbar for handwritten lecture notes and styluses.
+* **Short & Clear Points:**
+  * Checks `EntitlementGuard.canAccessCanvasTemplate` when selecting paper styles.
+  * Free tier: Blank and College Ruled lines unlocked.
+  * Pro+: Engineering Grid, Dot Journal, Cornell Cue Layout, and Dark Slate unlocked.
+
+### [`package/helpers_functions/subscription_helpers_sql/personal/study_notes_billing.sql`](file:///c:/StudioProjects/time_chart/package/helpers_functions/subscription_helpers_sql/personal/study_notes_billing.sql)
+* **Why:** Authoritative PostgreSQL triggers enforcing subject and everyday note limits.
+* **Short & Clear Points:**
+  * `fn_guard_study_subjects_billing()`: `BEFORE INSERT ON public.study_subjects` enforces Free (1 subject) and Pro (5 subjects).
+  * `fn_guard_study_notes_billing()`: `BEFORE INSERT ON public.study_notes` enforces Free limit (15 notes).
+
+---
+
+## 15. TimePromo: Pomodoro & Timekeeper Module (4 Files)
+
+### [`lib/features/time_promo/Timekeeper/screens/pomodoro_timekeeper_home_screen.dart`](file:///c:/StudioProjects/time_chart/lib/features/time_promo/Timekeeper/screens/pomodoro_timekeeper_home_screen.dart)
+* **Why:** Combined dual-tab home screen for Pomodoro Focus & Timekeeper Smart Alarms.
+* **Short & Clear Points:**
+  * Checks `EntitlementGuard.canCreateAlarm` on `+ New Alarm` button tap.
+  * Free: max 2 active alarms; Pro: 10 alarms; Ultimate/VIP: Unlimited.
+
+### [`lib/features/time_promo/Timekeeper/screens/timekeeper_home_screen.dart`](file:///c:/StudioProjects/time_chart/lib/features/time_promo/Timekeeper/screens/timekeeper_home_screen.dart)
+* **Why:** Dedicated alarm management list with digital flip clock view.
+* **Short & Clear Points:**
+  * Checks `EntitlementGuard.canCreateAlarm` in `_openEditor` when creating fresh alarms.
+  * Modifying and toggling existing alarms is 100% free and unrestricted.
+
+### [`lib/features/time_promo/Timekeeper/bottom_sheets/timekeeper_alarm_editor_sheet.dart`](file:///c:/StudioProjects/time_chart/lib/features/time_promo/Timekeeper/bottom_sheets/timekeeper_alarm_editor_sheet.dart)
+* **Why:** Configuration sheet for alarm timing, snoozes, audio, and wake-up challenges.
+* **Short & Clear Points:**
+  * Checks `EntitlementGuard.canSelectAlarmChallenge` on challenge selection.
+  * Free: Simple Math challenges.
+  * Pro: Shake Phone wake-up challenge & Multi-step math.
+  * Ultimate: QR/Barcode scan & Step counter guaranteed wake-up challenges.
+
+### [`lib/features/time_promo/pomodoro/bottom_sheets/pomodoro_soundscape_sheet.dart`](file:///c:/StudioProjects/time_chart/lib/features/time_promo/pomodoro/bottom_sheets/pomodoro_soundscape_sheet.dart)
+* **Why:** Audio center for focus timers, custom tones, TTS voice coach, and ambient background audio.
+* **Short & Clear Points:**
+  * Checks `EntitlementGuard.canAccessSoundscape` before activating ambient focus tracks.
+  * Free: Silent Void.
+  * Pro+: Binaural Gamma Waves 40Hz, Cyber Rainfall, Deep Space Resonance, and Midnight Lo-Fi.
+
+

@@ -91,10 +91,40 @@ class _CreatePostScreenState extends State<CreatePostScreen>
       _isArticle = widget.initialType == CreatePostType.article;
     }
     if (widget.repostPost != null) {
+      final repost = widget.repostPost!;
       _formatMode = SocialFormatMode.repost;
-      if (widget.repostPost!.repostQuote != null &&
-          widget.repostPost!.repostQuote!.isNotEmpty) {
-        _captionController.text = widget.repostPost!.repostQuote!;
+      // Pre-fill caption with original caption or previous repost quote
+      final initialCaption = (repost.repostQuote != null && repost.repostQuote!.isNotEmpty)
+          ? repost.repostQuote!
+          : (repost.caption ?? '');
+      if (initialCaption.isNotEmpty) {
+        _captionController.text = initialCaption;
+      }
+
+      // Pre-fill media files from original post
+      if (repost.hasMedia && _selectedMedia.isEmpty) {
+        _selectedMedia = repost.media.items.map((media) {
+          final MediaFileType fileType;
+          if (media.isVideo) {
+            fileType = MediaFileType.video;
+          } else if (media.isAudio) {
+            fileType = MediaFileType.audio;
+          } else {
+            fileType = MediaFileType.image;
+          }
+          return EnhancedMediaFile.fromUrl(
+            id: media.id.isNotEmpty ? media.id : const Uuid().v4(),
+            url: media.url,
+            thumbnailUrl: media.thumbnail,
+            type: fileType,
+          );
+        }).toList();
+      }
+
+      // Pre-fill article if present
+      if (repost.isArticle && repost.articleData != null) {
+        _isArticle = true;
+        _articleBodyController.text = repost.articleData!.content;
       }
     } else if (widget.initialFormatMode != SocialFormatMode.post) {
       _formatMode = widget.initialFormatMode;
@@ -322,6 +352,14 @@ class _CreatePostScreenState extends State<CreatePostScreen>
     if (result != null && mounted) {
       setState(() {
         _selectedMedia = result.mediaFiles.take(10).toList();
+        if (result.voiceoverFile != null && result.voiceoverFile!.existsSync()) {
+          _selectedMedia.add(
+            EnhancedMediaFile.fromFile(
+              file: result.voiceoverFile!,
+              type: MediaFileType.audio,
+            ),
+          );
+        }
       });
       AppSnackbar.success(
         'Studio Updates Applied',
@@ -377,7 +415,9 @@ class _CreatePostScreenState extends State<CreatePostScreen>
     }
 
     // 1. Entitlement check: Daily Social Post quota (for new posts)
-    if (widget.editPost == null) {
+    // NOTE: Stories (_formatMode == SocialFormatMode.story) are 24-hour ephemeral updates
+    // and are completely exempt from post quotas.
+    if (widget.editPost == null && _formatMode != SocialFormatMode.story) {
       final postProvider = context.read<PostProvider>();
       final uid =
           Supabase.instance.client.auth.currentUser?.id ?? widget.currentUserId;
@@ -517,6 +557,29 @@ class _CreatePostScreenState extends State<CreatePostScreen>
           return;
         }
 
+        // 🛡️ CRITICAL FIX: Upload media files FIRST before saving story rows to the DB.
+        // This eliminates the race condition where users open the story before media finishes uploading,
+        // which previously caused 404s and "Failed to load" errors!
+        if (uploadPairs.isNotEmpty) {
+          try {
+            await Future.wait(
+              uploadPairs.map(
+                (pair) => UniversalMediaService().uploadSingle(
+                  file: pair.key,
+                  bucket: MediaBucket.socialMedia,
+                  exactStoragePath: pair.value,
+                ),
+              ),
+            );
+          } catch (uploadErr) {
+            logE('Story upload failure: $uploadErr');
+            AppSnackbar.error(
+              'Failed to upload story media. Please check your internet connection.',
+            );
+            return;
+          }
+        }
+
         for (int i = 0; i < mediaUrls.length; i++) {
           final mediaUrl = mediaUrls[i];
           final isVideo = _getMediaTypeFromUrl(mediaUrl) == 'video';
@@ -531,18 +594,6 @@ class _CreatePostScreenState extends State<CreatePostScreen>
             expiresAt: DateTime.now().toUtc().add(const Duration(hours: 24)),
           );
           await storyRepo.createStory(storyItem);
-        }
-
-        if (uploadPairs.isNotEmpty) {
-          for (final pair in uploadPairs) {
-            unawaited(
-              UniversalMediaService().uploadSingle(
-                file: pair.key,
-                bucket: MediaBucket.socialMedia,
-                exactStoragePath: pair.value,
-              ),
-            );
-          }
         }
 
         if (mounted) {
@@ -919,330 +970,120 @@ class _CreatePostScreenState extends State<CreatePostScreen>
     ThemeData theme,
     bool isDark,
   ) {
-    final mediaList = originalPost.media.items;
-    final visualMedia = mediaList.where((m) => !m.isAudio).toList();
-    final audioMedia = mediaList.where((m) => m.isAudio).toList();
-    final articleData = originalPost.articleData;
-    final hasArticle =
-        articleData != null && articleData.content.trim().isNotEmpty;
-    final pollData = originalPost.pollData;
-    final hasPoll = pollData != null;
-
-    final List<EnhancedMediaFile> visualMediaFiles = visualMedia
-        .map(
-          (m) => EnhancedMediaFile.fromUrl(
-            id: m.id.isNotEmpty ? m.id : const Uuid().v4(),
-            url: m.url,
-            thumbnailUrl: m.thumbnail,
-            type: m.isVideo ? MediaFileType.video : MediaFileType.image,
-          ),
-        )
-        .toList();
-
     return Container(
-      margin: const EdgeInsets.only(top: 12),
+      margin: const EdgeInsets.only(top: 8, bottom: 4),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF131720) : const Color(0xFFF8FAFC),
+        color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: const Color(0xFF10B981).withValues(alpha: 0.35),
-          width: 1.5,
+          width: 1.2,
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF10B981).withValues(alpha: 0.06),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
+            color: const Color(0xFF10B981).withValues(alpha: 0.08),
+            blurRadius: 12,
+            offset: const Offset(0, 3),
           ),
         ],
       ),
-      clipBehavior: Clip.antiAlias,
+      padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Repost Header Banner
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              color: const Color(0xFF10B981).withValues(alpha: 0.12),
-              border: Border(
-                bottom: BorderSide(
-                  color: const Color(0xFF10B981).withValues(alpha: 0.2),
-                ),
-              ),
-            ),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.repeat_rounded,
-                  size: 16,
-                  color: Color(0xFF10B981),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  'ORIGINAL POST',
-                  style: GoogleFonts.poppins(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.8,
-                    color: const Color(0xFF10B981),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF059669), Color(0xFF10B981)],
                   ),
+                  borderRadius: BorderRadius.circular(20),
                 ),
-                const Spacer(),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.black38 : Colors.white60,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    originalPost.postType.name.toUpperCase(),
-                    style: GoogleFonts.poppins(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white70 : Colors.black87,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Original Post Author Row
-                Row(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    UserAvatarCached(
-                      imageUrl: originalPost.profileUrl,
-                      name:
-                          originalPost.displayName ??
-                          originalPost.username ??
-                          'U',
-                      size: 36,
+                    const Icon(
+                      Icons.repeat_rounded,
+                      size: 13,
+                      color: Colors.white,
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            originalPost.displayName ??
-                                originalPost.username ??
-                                'Anonymous',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13.5,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if (originalPost.username != null)
-                            Text(
-                              '@${originalPost.username} • ${originalPost.timeAgo}',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: isDark ? Colors.white54 : Colors.black45,
-                                fontSize: 11.5,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                        ],
+                    const SizedBox(width: 4),
+                    Text(
+                      'REPOST WITH WATERMARK',
+                      style: GoogleFonts.poppins(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.8,
+                        color: Colors.white,
                       ),
                     ),
                   ],
                 ),
-
-                // Original Caption
-                if (originalPost.caption != null &&
-                    originalPost.caption!.trim().isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    originalPost.caption!.trim(),
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      height: 1.45,
-                      fontSize: 13.5,
-                      color: isDark
-                          ? Colors.white.withValues(alpha: 0.9)
-                          : const Color(0xFF1E293B),
-                    ),
-                  ),
-                ],
-
-                // Original Article preview if present
-                if (hasArticle) ...[
-                  const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? Colors.white.withValues(alpha: 0.04)
-                          : Colors.black.withValues(alpha: 0.03),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: isDark ? Colors.white12 : Colors.black12,
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.article_outlined,
-                              size: 14,
-                              color: AppTheme.blueAccent,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'ARTICLE',
-                              style: GoogleFonts.poppins(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: AppTheme.blueAccent,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          articleData.content.trim(),
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontSize: 12,
-                            height: 1.4,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-
-                // Original Poll preview if present
-                if (hasPoll) ...[
-                  const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? Colors.white.withValues(alpha: 0.04)
-                          : Colors.black.withValues(alpha: 0.03),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: isDark ? Colors.white12 : Colors.black12,
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.poll_outlined,
-                              size: 14,
-                              color: AppTheme.goldAccent,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'POLL: ${pollData.question}',
-                              style: GoogleFonts.poppins(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: isDark ? Colors.white : Colors.black87,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        ...pollData.options.map(
-                          (opt) => Padding(
-                            padding: const EdgeInsets.only(bottom: 4),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.circle_outlined,
-                                  size: 12,
-                                  color: theme.colorScheme.primary,
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    opt.text,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-
-                // Original Audio snippet if present
-                if (audioMedia.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppTheme.brandPrimary.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.graphic_eq_rounded,
-                          size: 16,
-                          color: AppTheme.brandPrimary,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Audio attachment included',
-                          style: GoogleFonts.poppins(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.brandPrimary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-
-          // Original Media Display (Images / Videos)
-          if (visualMediaFiles.isNotEmpty)
-            EnhancedMediaDisplay(
-              mediaFiles: visualMediaFiles,
-              config: MediaDisplayConfig(
-                layoutMode: visualMediaFiles.length == 1
-                    ? MediaLayoutMode.single
-                    : MediaLayoutMode.grid,
-                mediaBucket: originalPost.mediaBucket,
-                allowDelete: false,
-                showDate: false,
-                gridColumns: 2,
-                borderRadius: 0,
-                spacing: 2,
-                maxHeight: 260,
               ),
-            ),
+              const Spacer(),
+              Text(
+                'Original Creator Attribution',
+                style: GoogleFonts.poppins(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: const Color(0xFF10B981),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              UserAvatarCached(
+                imageUrl: originalPost.profileUrl,
+                name: originalPost.displayName ?? originalPost.username ?? 'U',
+                size: 34,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            originalPost.displayName ??
+                                originalPost.username ??
+                                'Original Creator',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (originalPost.isVerified) ...[
+                          const SizedBox(width: 4),
+                          const Icon(
+                            Icons.verified_rounded,
+                            size: 14,
+                            color: Color(0xFF38BDF8),
+                          ),
+                        ],
+                      ],
+                    ),
+                    if (originalPost.username != null)
+                      Text(
+                        '@${originalPost.username}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: isDark ? Colors.white60 : Colors.black54,
+                          fontSize: 11,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -1462,7 +1303,9 @@ class _CreatePostScreenState extends State<CreatePostScreen>
   }
 
   Widget _buildQuotaChip(ThemeData theme) {
-    if (widget.editPost != null) return const SizedBox.shrink();
+    if (widget.editPost != null || _formatMode == SocialFormatMode.story) {
+      return const SizedBox.shrink();
+    }
     final uid =
         Supabase.instance.client.auth.currentUser?.id ?? widget.currentUserId;
     final postsToday = context
@@ -1528,7 +1371,9 @@ class _CreatePostScreenState extends State<CreatePostScreen>
   }
 
   Widget _buildDailyQuotaNotice(ThemeData theme) {
-    if (widget.editPost != null) return const SizedBox.shrink();
+    if (widget.editPost != null || _formatMode == SocialFormatMode.story) {
+      return const SizedBox.shrink();
+    }
     final uid =
         Supabase.instance.client.auth.currentUser?.id ?? widget.currentUserId;
     final postsToday = context

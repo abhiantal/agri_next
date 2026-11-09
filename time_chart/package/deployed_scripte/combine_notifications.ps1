@@ -30,7 +30,7 @@ $filesInOrder = @(
     "analytics\mentorship_notifications.sql",
     "social_chats\chat_notifications.sql",
     "social_chats\social_notifications.sql",
-    "system\ai_notifications.sql",
+    "social_chats\story_notifications.sql",
     "system\system_notifications.sql",
     "system\subscription_notifications.sql",
     "system\notification_orchestrator.sql",

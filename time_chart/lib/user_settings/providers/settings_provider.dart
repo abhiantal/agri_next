@@ -21,6 +21,15 @@ import '../../notifiations_alarm/alarm_manager_service.dart';
 import '../../notifications/notification_setup.dart';
 
 class SettingsProvider extends ChangeNotifier {
+  bool _isDisposed = false;
+
+  @override
+  void notifyListeners() {
+    if (!_isDisposed) {
+      super.notifyListeners();
+    }
+  }
+
   // ============================================================
   // SINGLETON INSTANCE
   // ============================================================
@@ -1883,9 +1892,12 @@ class SettingsProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _isDisposed = true;
     _settingsSubscription?.cancel();
     _quietHoursTimer?.cancel();
-    _repository.dispose();
+    try {
+      _repository.dispose();
+    } catch (_) {}
     logI('Settings provider disposed');
     super.dispose();
   }

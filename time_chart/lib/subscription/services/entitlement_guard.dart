@@ -857,10 +857,175 @@ class EntitlementGuard {
       context,
       featureName: 'Deep Reasoning & Vision Audits',
       description:
-          'Deep reasoning audits and photo/video vision verification are powered by Ultimate Elite (150,000 tokens/day). Upgrade for ₹99/mo.',
+          'Deep reasoning audits and photo/video vision verification are powered by Ultimate Elite. Upgrade for ₹99/mo.',
       currentTier: ent.tier.dbValue,
       onPlanSelected: onPlanSelected,
     );
     return false;
+  }
+
+  // ============================================================
+  // 13. STUDYBOOK & ACADEMIC NOTES
+  // ============================================================
+  static bool canCreateSubject({
+    required BuildContext context,
+    required int currentSubjectCount,
+    UserEntitlements? entitlements,
+    ValueChanged<String>? onPlanSelected,
+  }) {
+    final ent = entitlements ?? getEntitlements(context);
+    if (currentSubjectCount < ent.maxStudySubjects) {
+      return true;
+    }
+
+    PaywallBottomSheet.show(
+      context,
+      featureName: 'More StudyBook Subjects',
+      description:
+          'Your ${ent.tier.displayName} plan allows up to ${ent.maxStudySubjects} active subject(s). Upgrade to Pro (₹49/mo) for 5 subjects or Ultimate (₹99/mo) for unlimited academic curricula.',
+      currentTier: ent.tier.dbValue,
+      onPlanSelected: onPlanSelected,
+    );
+    return false;
+  }
+
+  static bool canCreateEverydayNote({
+    required BuildContext context,
+    required int currentNoteCount,
+    UserEntitlements? entitlements,
+    ValueChanged<String>? onPlanSelected,
+  }) {
+    final ent = entitlements ?? getEntitlements(context);
+    if (currentNoteCount < ent.maxEverydayNotes) {
+      return true;
+    }
+
+    PaywallBottomSheet.show(
+      context,
+      featureName: 'Everyday Notes Quota',
+      description:
+          'Your ${ent.tier.displayName} plan allows up to ${ent.maxEverydayNotes} saved notes. Upgrade to Pro Achiever (₹49/mo) for unlimited quick notes, sketches, and checklists.',
+      currentTier: ent.tier.dbValue,
+      onPlanSelected: onPlanSelected,
+    );
+    return false;
+  }
+
+  static bool canAccessCanvasTemplate({
+    required BuildContext context,
+    required String templateName,
+    UserEntitlements? entitlements,
+    ValueChanged<String>? onPlanSelected,
+  }) {
+    final ent = entitlements ?? getEntitlements(context);
+    if (ent.canUsePremiumCanvasTemplates ||
+        templateName == 'blank' ||
+        templateName == 'ruled') {
+      return true;
+    }
+
+    PaywallBottomSheet.show(
+      context,
+      featureName: 'Academic Canvas Templates',
+      description:
+          'Engineering Grid, Dot Journal, Cornell Cue Layout, and Dark Lab templates are unlocked with Pro Achiever. Upgrade for ₹49/mo.',
+      currentTier: ent.tier.dbValue,
+      onPlanSelected: onPlanSelected,
+    );
+    return false;
+  }
+
+  // ============================================================
+  // 14. TIME PROMO: POMODORO & TIMEKEEPER
+  // ============================================================
+  static bool canCreateAlarm({
+    required BuildContext context,
+    required int currentAlarmCount,
+    UserEntitlements? entitlements,
+    ValueChanged<String>? onPlanSelected,
+  }) {
+    final ent = entitlements ?? getEntitlements(context);
+    if (currentAlarmCount < ent.maxActiveAlarms) {
+      return true;
+    }
+
+    PaywallBottomSheet.show(
+      context,
+      featureName: 'Smart Alarms Quota',
+      description:
+          'Your ${ent.tier.displayName} plan allows up to ${ent.maxActiveAlarms} active alarms. Upgrade to Pro (₹49/mo) for 10 alarms or Ultimate (₹99/mo) for unlimited smart alarms.',
+      currentTier: ent.tier.dbValue,
+      onPlanSelected: onPlanSelected,
+    );
+    return false;
+  }
+
+  static bool canAccessSoundscape({
+    required BuildContext context,
+    required String soundscapeId,
+    UserEntitlements? entitlements,
+    ValueChanged<String>? onPlanSelected,
+  }) {
+    final ent = entitlements ?? getEntitlements(context);
+    if (ent.canUseCustomSoundscapes ||
+        soundscapeId == 'none' ||
+        soundscapeId == 'bell') {
+      return true;
+    }
+
+    PaywallBottomSheet.show(
+      context,
+      featureName: 'Ambient Focus Soundscapes',
+      description:
+          'Binaural Beats 40Hz, Rain in Kyoto, White Noise, and Lo-Fi Study Lounge soundscapes are unlocked with Pro. Upgrade for ₹49/mo.',
+      currentTier: ent.tier.dbValue,
+      onPlanSelected: onPlanSelected,
+    );
+    return false;
+  }
+
+  static bool canSelectAlarmChallenge({
+    required BuildContext context,
+    required String challengeType,
+    UserEntitlements? entitlements,
+    ValueChanged<String>? onPlanSelected,
+  }) {
+    final ent = entitlements ?? getEntitlements(context);
+    final lower = challengeType.toLowerCase();
+
+    if (lower == 'none' || lower == 'math_simple') {
+      return true;
+    }
+
+    if (lower.contains('shake') || lower.contains('math_advanced')) {
+      if (ent.canUseShakeChallenge) return true;
+      PaywallBottomSheet.show(
+        context,
+        featureName: 'Shake & Advanced Alarm Challenges',
+        description:
+            'Shake phone wake-up challenges and multi-step math challenges are unlocked with Pro (₹49/mo).',
+        currentTier: ent.tier.dbValue,
+        onPlanSelected: onPlanSelected,
+      );
+      return false;
+    }
+
+    if (lower.contains('qr') ||
+        lower.contains('barcode') ||
+        lower.contains('step') ||
+        lower.contains('typing')) {
+      if (ent.canUseQrAndStepChallenges) return true;
+      PaywallBottomSheet.show(
+        context,
+        featureName: 'QR Scan & Step Counter Wakeup',
+        description:
+            'Guaranteed wake-up challenges (QR/Barcode scanning and Step Counter) are powered by Ultimate Elite (₹99/mo).',
+        currentTier: ent.tier.dbValue,
+        onPlanSelected: onPlanSelected,
+      );
+      return false;
+    }
+
+    return true;
   }
 }

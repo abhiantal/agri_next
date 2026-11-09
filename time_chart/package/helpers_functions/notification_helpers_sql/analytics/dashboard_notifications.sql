@@ -461,32 +461,40 @@ BEGIN
 
         -- 7:00 AM local window (07:00 - 11:59) on user's monthly anniversary
         IF v_local_hour >= 7 AND v_local_hour < 12 THEN
-            -- Check if today's day of month matches signup anniversary day
-            IF EXTRACT(DAY FROM v_local_now)::INT = EXTRACT(DAY FROM (v_user.created_at AT TIME ZONE v_tz))::INT THEN
-                -- Check if not already sent in the last 25 days
-                IF NOT EXISTS (
-                    SELECT 1 FROM public.notification_queue
-                    WHERE user_id = v_user.user_id
-                      AND type = 'dashboard_monthly_report'
-                      AND created_at >= NOW() - INTERVAL '25 days'
-                ) THEN
-                    v_expires_at := (v_local_now::DATE + INTERVAL '2 days')::TIMESTAMP AT TIME ZONE v_tz;
+            -- User must have been registered for AT LEAST 28 days (never notify on signup day)
+            IF v_user.created_at <= NOW() - INTERVAL '28 days' THEN
+                -- Check if today's day of month matches signup anniversary day
+                IF EXTRACT(DAY FROM v_local_now)::INT = EXTRACT(DAY FROM (v_user.created_at AT TIME ZONE v_tz))::INT THEN
+                    -- Check if not already sent in the last 25 days
+                    IF NOT EXISTS (
+                        SELECT 1 FROM public.notification_queue
+                        WHERE user_id = v_user.user_id
+                          AND type = 'dashboard_monthly_report'
+                          AND created_at >= NOW() - INTERVAL '25 days'
+                    ) AND NOT EXISTS (
+                        SELECT 1 FROM public.notifications
+                        WHERE user_id = v_user.user_id
+                          AND type = 'dashboard_monthly_report'
+                          AND created_at >= NOW() - INTERVAL '25 days'
+                    ) THEN
+                        v_expires_at := (v_local_now::DATE + INTERVAL '2 days')::TIMESTAMP AT TIME ZONE v_tz;
 
-                    INSERT INTO public.notification_queue (
-                        user_id,
-                        type,
-                        data,
-                        expires_at
-                    ) VALUES (
-                        v_user.user_id,
-                        'dashboard_monthly_report',
-                        jsonb_build_object(
-                            'screen', '/modulesSettingsScreen',
-                            'target_id', v_user.user_id
-                        ),
-                        v_expires_at
-                    );
-                    v_count := v_count + 1;
+                        INSERT INTO public.notification_queue (
+                            user_id,
+                            type,
+                            data,
+                            expires_at
+                        ) VALUES (
+                            v_user.user_id,
+                            'dashboard_monthly_report',
+                            jsonb_build_object(
+                                'screen', 'dashboardScreen',
+                                'target_id', v_user.user_id
+                            ),
+                            v_expires_at
+                        );
+                        v_count := v_count + 1;
+                    END IF;
                 END IF;
             END IF;
         END IF;

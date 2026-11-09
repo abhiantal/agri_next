@@ -21,7 +21,6 @@ import '../providers/day_task_provider.dart';
 import '../../../../../subscription/services/entitlement_guard.dart';
 import 'package:time_chart/core/utils/time_picker_helper.dart';
 import '../../../shared_widgets/location/task_location_model.dart';
-import '../../../shared_widgets/location/location_picker_sheet.dart';
 import '../../../shared_widgets/location/task_location_selector_card.dart';
 
 class AddEditDayTaskScreen extends StatefulWidget {
@@ -689,10 +688,6 @@ class _AddEditDayTaskScreenState extends State<AddEditDayTaskScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 14),
-
-              // 4. Venue & Geofenced Location (5m to 50m)
-              _buildLocationCard(context),
               const SizedBox(height: 24),
               TaskPrimaryButton(
                 label: _isEditMode ? 'Save changes' : 'Create task',
@@ -754,142 +749,6 @@ class _AddEditDayTaskScreenState extends State<AddEditDayTaskScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildLocationCard(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return TaskFormCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          TaskSectionHeader(
-            icon: Icons.location_on_rounded,
-            title: 'Venue & Geofence',
-            trailing: _selectedLocation != null
-                ? TextButton.icon(
-                    onPressed: () async {
-                      final picked = await LocationPickerSheet.show(
-                        context,
-                        initialLocation: _selectedLocation,
-                      );
-                      if (picked != null) {
-                        setState(() => _selectedLocation = picked);
-                      }
-                    },
-                    icon: const Icon(Icons.edit_location_alt_rounded, size: 16),
-                    label: const Text('Change'),
-                  )
-                : null,
-          ),
-          const SizedBox(height: 12),
-          if (_selectedLocation == null)
-            OutlinedButton.icon(
-              onPressed: () async {
-                final picked = await LocationPickerSheet.show(context);
-                if (picked != null) {
-                  setState(() => _selectedLocation = picked);
-                }
-              },
-              icon: const Icon(Icons.add_location_alt_rounded),
-              label: const Text('Add Venue / Location (5m–50m Geofence)'),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(double.infinity, 48),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            )
-          else
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest.withValues(
-                  alpha: 0.35,
-                ),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: colorScheme.primary.withValues(alpha: 0.25),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: colorScheme.primary.withValues(alpha: 0.12),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.pin_drop_rounded,
-                      color: colorScheme.primary,
-                      size: 20,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _selectedLocation!.name,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                          ),
-                        ),
-                        if (_selectedLocation!.address != null) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            _selectedLocation!.address!,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                        const SizedBox(height: 4),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colorScheme.primary.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            '🎯 ${_selectedLocation!.radiusMeters.toInt()}m Geofence Radius',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: colorScheme.primary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    icon: Icon(
-                      Icons.close_rounded,
-                      size: 18,
-                      color: colorScheme.error,
-                    ),
-                    tooltip: 'Remove Location',
-                    onPressed: () {
-                      setState(() => _selectedLocation = null);
-                    },
-                  ),
-                ],
-              ),
-            ),
-        ],
       ),
     );
   }

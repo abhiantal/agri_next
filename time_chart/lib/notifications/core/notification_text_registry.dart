@@ -452,6 +452,29 @@ class NotificationTextRegistry {
       typeValue: 'mention',
     ),
 
+    // ── Stories ───────────────────────────────────────────────────
+    NotificationType.storyNewFromFollowing: _entry(
+      emoji: '⚡',
+      colorHex: '#00F2FE',
+      module: 'Stories',
+      typeLabel: 'New Story',
+      typeValue: 'story_new_from_following',
+    ),
+    NotificationType.storyReaction: _entry(
+      emoji: '❤️',
+      colorHex: '#EF4444',
+      module: 'Stories',
+      typeLabel: 'Story Reaction',
+      typeValue: 'story_reaction',
+    ),
+    NotificationType.storyViewMilestone: _entry(
+      emoji: '🔥',
+      colorHex: '#F97316',
+      module: 'Stories',
+      typeLabel: 'Story Milestone',
+      typeValue: 'story_view_milestone',
+    ),
+
     // ── System ───────────────────────────────────────────────────
     NotificationType.systemUpdate: _entry(
       emoji: '✨',

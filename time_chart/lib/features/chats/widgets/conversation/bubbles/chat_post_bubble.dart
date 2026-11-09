@@ -688,15 +688,6 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
                               color: Colors.amber.withValues(alpha: 0.9),
                             ),
                           ),
-                        if (widget.message.isStarred)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 4),
-                            child: Icon(
-                              Icons.star_rounded,
-                              size: 11,
-                              color: Colors.amber.withValues(alpha: 0.9),
-                            ),
-                          ),
                         if (widget.message.isEdited)
                           Padding(
                             padding: const EdgeInsets.only(right: 3),
@@ -1309,15 +1300,6 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
                                 child: Icon(
                                   Icons.push_pin_rounded,
                                   size: 10,
-                                  color: Colors.amber.withValues(alpha: 0.9),
-                                ),
-                              ),
-                            if (widget.message.isStarred)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 4),
-                                child: Icon(
-                                  Icons.star_rounded,
-                                  size: 11,
                                   color: Colors.amber.withValues(alpha: 0.9),
                                 ),
                               ),

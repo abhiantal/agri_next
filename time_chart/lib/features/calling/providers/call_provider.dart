@@ -82,10 +82,18 @@ class CallProvider extends ChangeNotifier {
           logI(
             '📞 CallProvider: Incoming call $callId was cancelled by caller',
           );
+          final call = _incomingCall!;
           _incomingCall = null;
           _incomingSdpOffer = null;
           _ringtoneService.stop();
           notifyListeners();
+
+          // Record missed call bubble in recipient's conversation screen
+          _recordCallMessage(
+            call: call,
+            status: CallStatus.missed,
+            durationSeconds: 0,
+          );
         }
       },
     );
@@ -111,12 +119,39 @@ class CallProvider extends ChangeNotifier {
               }
             }
           } else if (_incomingCall != null && _activeCall == null) {
-            _incomingCall = null;
-            _incomingSdpOffer = null;
-            _ringtoneService.stop();
-            notifyListeners();
+            // Do NOT prematurely kill the incoming call or ringtone during PowerSync sync debounce!
+            // Only dismiss if the call has exceeded the 45-second timeout window.
+            final startedAt = _incomingCall!.startedAt ?? DateTime.now();
+            final elapsed = DateTime.now().difference(startedAt).inSeconds;
+            if (elapsed >= 45) {
+              final call = _incomingCall!;
+              _incomingCall = null;
+              _incomingSdpOffer = null;
+              _ringtoneService.stop();
+              notifyListeners();
+
+              // Record missed call bubble in recipient's conversation screen
+              _recordCallMessage(
+                call: call,
+                status: CallStatus.missed,
+                durationSeconds: 0,
+              );
+            }
           }
         });
+  }
+
+  /// Handle incoming call triggered directly by FCM notification banner tap or payload
+  void handleIncomingCallFromNotification(CallModel call) {
+    if (_activeCall != null) return;
+    if (_incomingCall?.callId == call.callId) return;
+
+    _incomingCall = call;
+    _ringtoneService.playIncomingRingtone();
+    notifyListeners();
+    logI(
+      '🔔 CallProvider: Incoming call activated from notification banner from ${call.callerName}',
+    );
   }
 
   /// Start an outgoing call
@@ -212,6 +247,9 @@ class CallProvider extends ChangeNotifier {
     }
   }
 
+  /// Alias for acceptIncomingCall
+  Future<void> answerCall() => acceptIncomingCall();
+
   /// Reject incoming call immediately
   Future<void> rejectIncomingCall() async {
     if (_incomingCall == null) return;
@@ -230,7 +268,11 @@ class CallProvider extends ChangeNotifier {
       durationSeconds: 0,
     );
 
-    _callSessionRepo.updateCallStatus(call.callId, CallStatus.rejected);
+    _callSessionRepo.updateCallStatus(
+      call.callId,
+      CallStatus.rejected,
+      receiverId: call.receiverId,
+    );
     unawaited(
       _webrtcService.rejectCall(call: call, reason: 'Declined by user'),
     );
@@ -275,7 +317,11 @@ class CallProvider extends ChangeNotifier {
       status: CallStatus.rejected,
       durationSeconds: 0,
     );
-    _callSessionRepo.updateCallStatus(call.callId, CallStatus.rejected);
+    _callSessionRepo.updateCallStatus(
+      call.callId,
+      CallStatus.rejected,
+      receiverId: call.receiverId,
+    );
     logI('⚠️ CallProvider: Call rejected: $reason');
 
     // Auto-dismiss screen after brief moment so caller sees rejection status
@@ -380,6 +426,7 @@ class CallProvider extends ChangeNotifier {
       CallStatus.ended,
       endedAt: now,
       durationSeconds: finalDuration,
+      receiverId: active.receiverId,
     );
 
     // 3. Immediately reset state so UI dismisses without freezing
@@ -404,7 +451,31 @@ class CallProvider extends ChangeNotifier {
     required CallStatus status,
     required int durationSeconds,
   }) async {
-    if (call.chatId.isEmpty) return;
+    String resolvedChatId = call.chatId;
+    if (resolvedChatId.isEmpty) {
+      try {
+        final rows = await PowerSyncService().db.getAll(
+          '''
+          SELECT c.id FROM chats c
+          JOIN chat_members m1 ON m1.chat_id = c.id AND m1.user_id = ?
+          JOIN chat_members m2 ON m2.chat_id = c.id AND m2.user_id = ?
+          WHERE c.type = 'direct'
+          LIMIT 1
+          ''',
+          [call.callerId, call.receiverId],
+        );
+        if (rows.isNotEmpty) {
+          resolvedChatId = rows.first['id'].toString();
+        }
+      } catch (e) {
+        logW('⚠️ CallProvider: Failed to query direct chatId for call: $e');
+      }
+    }
+    if (resolvedChatId.isEmpty) {
+      logW('⚠️ CallProvider: No chatId found for call ${call.callId}, skipping message bubble');
+      return;
+    }
+
     try {
       final messageId = const Uuid().v4();
       final now = DateTime.now().toUtc();
@@ -440,28 +511,44 @@ class CallProvider extends ChangeNotifier {
         'receiver_name': call.receiverName,
         'is_video': isVideo,
         'call_status': status.name,
+        'status': status.name,
         'duration_seconds': durationSeconds,
       };
 
-      final messageRow = {
-        'id': messageId,
-        'chat_id': call.chatId,
-        'sender_id': call.callerId,
-        'type': 'call',
-        'text_content': textDescription,
-        'metadata': jsonEncode(meta),
-        'status': 'sent',
-        'is_edited': 0,
-        'is_deleted': 0,
-        'is_pinned': 0,
-        'created_at': now.toIso8601String(),
-        'sent_at': now.toIso8601String(),
-        'updated_at': now.toIso8601String(),
-      };
+      await PowerSyncService().db.writeTransaction((tx) async {
+        await tx.execute(
+          '''
+          INSERT INTO chat_messages (
+            id, chat_id, sender_id, type, text_content, metadata,
+            status, is_edited, is_deleted, is_pinned,
+            created_at, sent_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ''',
+          [
+            messageId,
+            resolvedChatId,
+            call.callerId,
+            'call',
+            textDescription,
+            jsonEncode(meta),
+            'sent',
+            0,
+            0,
+            0,
+            now.toIso8601String(),
+            now.toIso8601String(),
+            now.toIso8601String(),
+          ],
+        );
 
-      await PowerSyncService().insert('chat_messages', messageRow);
+        await tx.execute(
+          'UPDATE chats SET last_message_at = ?, updated_at = ? WHERE id = ?',
+          [now.toIso8601String(), now.toIso8601String(), resolvedChatId],
+        );
+      });
+
       logI(
-        '📞 Recorded call message bubble in chat ${call.chatId} ($textDescription)',
+        '📞 Recorded call message bubble in chat $resolvedChatId ($textDescription)',
       );
     } catch (e) {
       logW('⚠️ CallProvider: Could not insert call message bubble: $e');

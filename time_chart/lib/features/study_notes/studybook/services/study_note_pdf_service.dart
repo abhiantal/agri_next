@@ -26,13 +26,27 @@ import 'package:time_chart/widgets/logger.dart';
 class StudyNotePdfService {
   StudyNotePdfService._();
 
+  /// Sanitizes text to remove emojis or characters unsupported by PDF standard fonts
+  static String _cleanText(String input) {
+    if (input.isEmpty) return '';
+    // Strip emojis and high surrogates that standard PDF fonts cannot render
+    return input.replaceAll(
+      RegExp(
+        r'[\u{1F600}-\u{1F64F}|\u{1F300}-\u{1F5FF}|\u{1F680}-\u{1F6FF}|\u{1F700}-\u{1F77F}|\u{1F780}-\u{1F7FF}|\u{1F800}-\u{1F8FF}|\u{1F900}-\u{1F9FF}|\u{1FA00}-\u{1FA6F}|\u{1FA70}-\u{1FAFF}|\u{2600}-\u{26FF}|\u{2700}-\u{27BF}|\u{FE00}-\u{FE0F}]',
+        unicode: true,
+      ),
+      '',
+    );
+  }
+
   /// Generate high-quality A4 PDF Document bytes from a NoteModel
   static Future<Uint8List> generateNotePdf({
     required NoteModel note,
     String? subjectName,
   }) async {
+    final cleanTitle = _cleanText(note.title.isNotEmpty ? note.title : 'Study Note');
     final pdf = pw.Document(
-      title: note.title.isNotEmpty ? note.title : 'Study Note',
+      title: cleanTitle,
       author: 'TimeChart StudyBook',
     );
 
@@ -225,10 +239,11 @@ class StudyNotePdfService {
 
     // Cornell Notes metadata
     final cornellCues =
-        note.academicMeta['cornell_cues_text']?.toString() ?? '';
+        _cleanText(note.academicMeta['cornell_cues_text']?.toString() ?? '');
     final cornellSummary =
-        note.academicMeta['cornell_summary']?.toString() ?? '';
+        _cleanText(note.academicMeta['cornell_summary']?.toString() ?? '');
     final hasCornell = cornellCues.isNotEmpty || cornellSummary.isNotEmpty;
+    final cleanContent = _cleanText(note.content.trim());
 
     pdf.addPage(
       pw.MultiPage(
@@ -344,7 +359,7 @@ class StudyNotePdfService {
                       ),
                     if (note.noteType == 'canvas')
                       _buildPill(
-                        text: '🎨 LECTURE CANVAS',
+                        text: 'ACADEMIC CANVAS',
                         bgColor: PdfColor.fromHex('#FAF5FF'),
                         textColor: PdfColor.fromHex('#7E22CE'),
                         borderColor: PdfColor.fromHex('#E9D5FF'),
@@ -355,7 +370,7 @@ class StudyNotePdfService {
 
             // NOTE TITLE
             pw.Text(
-              note.title.isNotEmpty ? note.title : 'Untitled Note',
+              cleanTitle,
               style: pw.TextStyle(
                 color: darkTextColor,
                 fontSize: 22,
@@ -476,11 +491,11 @@ class StudyNotePdfService {
             ],
 
             // NOTE BODY CONTENT (TYPED NOTES)
-            if (note.content.trim().isNotEmpty) ...[
+            if (cleanContent.isNotEmpty) ...[
               pw.Container(
                 margin: const pw.EdgeInsets.only(bottom: 14),
                 child: pw.Text(
-                  note.content.trim(),
+                  cleanContent,
                   style: pw.TextStyle(
                     color: bodyTextColor,
                     fontSize: 10.5,
@@ -721,7 +736,24 @@ class StudyNotePdfService {
                 ),
                 child: pw.Row(
                   children: [
-                    pw.Text('🎙️', style: const pw.TextStyle(fontSize: 12)),
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: const pw.BoxDecoration(
+                        color: PdfColors.deepPurple100,
+                        borderRadius: pw.BorderRadius.all(pw.Radius.circular(4)),
+                      ),
+                      child: pw.Text(
+                        'AUDIO',
+                        style: pw.TextStyle(
+                          color: PdfColor.fromHex('#6D28D9'),
+                          fontSize: 8,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
+                      ),
+                    ),
                     pw.SizedBox(width: 8),
                     pw.Expanded(
                       child: pw.Text(
@@ -752,7 +784,24 @@ class StudyNotePdfService {
                 ),
                 child: pw.Row(
                   children: [
-                    pw.Text('📄', style: const pw.TextStyle(fontSize: 12)),
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: const pw.BoxDecoration(
+                        color: PdfColors.amber100,
+                        borderRadius: pw.BorderRadius.all(pw.Radius.circular(4)),
+                      ),
+                      child: pw.Text(
+                        'DOC',
+                        style: const pw.TextStyle(
+                          color: PdfColors.amber900,
+                          fontSize: 8,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
+                      ),
+                    ),
                     pw.SizedBox(width: 8),
                     pw.Expanded(
                       child: pw.Text(
@@ -832,33 +881,36 @@ class StudyNotePdfService {
       final safeTitle = note.title.isNotEmpty ? note.title : 'Study_Note';
       final fileName = '${safeTitle.replaceAll(RegExp(r'[^\w\s-]'), '_')}.pdf';
 
-      Directory? dir;
-      if (Platform.isAndroid) {
-        dir = Directory('/storage/emulated/0/Download');
-        if (!dir.existsSync()) {
-          dir = await getExternalStorageDirectory();
+      String? savedPath;
+      try {
+        Directory dir;
+        if (Platform.isAndroid) {
+          dir = (await getExternalStorageDirectory()) ?? (await getApplicationDocumentsDirectory());
+        } else {
+          dir = (await getDownloadsDirectory()) ?? (await getApplicationDocumentsDirectory());
         }
-      } else {
-        dir =
-            await getDownloadsDirectory() ??
-            await getApplicationDocumentsDirectory();
+        await dir.create(recursive: true);
+        final saveFile = File('${dir.path}/$fileName');
+        await saveFile.writeAsBytes(bytes, flush: true);
+        savedPath = saveFile.path;
+        logI('📥 Generated note PDF at: $savedPath');
+      } catch (fileErr) {
+        logW('⚠️ Note PDF local direct write fallback: $fileErr');
       }
 
-      dir ??= await getApplicationDocumentsDirectory();
+      // Always present the system share/save dialog so the user can save to Downloads, Drive, etc.
+      try {
+        await Printing.sharePdf(bytes: bytes, filename: fileName);
+      } catch (shareErr) {
+        logW('Share PDF dialog notice: $shareErr');
+      }
 
-      final saveFile = File('${dir.path}/$fileName');
-      await saveFile.writeAsBytes(bytes, flush: true);
-
-      logI('📥 Downloaded note PDF to: ${saveFile.path}');
-      AppSnackbar.success('PDF saved to: ${saveFile.path}');
-
-      await Printing.sharePdf(bytes: bytes, filename: fileName);
-
-      return saveFile.path;
-    } catch (e) {
-      logE('❌ Failed to download PDF to device', error: e);
+      AppSnackbar.success('PDF ready: $fileName');
+      return savedPath;
+    } catch (e, stack) {
+      logE('❌ Failed to download PDF to device', error: e, stackTrace: stack);
       AppSnackbar.error(
-        'Failed to download PDF. Please check permissions and try again.',
+        'Failed to generate PDF: ${e.toString().split('\n').first}',
       );
       return null;
     }

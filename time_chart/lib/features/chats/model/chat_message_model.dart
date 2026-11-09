@@ -315,7 +315,6 @@ class ChatMessageModel {
   final DateTime? expiresAt;
   final DateTime createdAt;
   final DateTime updatedAt;
-  final DateTime? starredAt;
 
   final List<ChatMessageAttachmentModel> attachments;
 
@@ -352,7 +351,6 @@ class ChatMessageModel {
     this.expiresAt,
     required this.createdAt,
     required this.updatedAt,
-    this.starredAt,
     this.senderName,
     this.senderAvatar,
     this.isMine = false,
@@ -369,7 +367,6 @@ class ChatMessageModel {
     DateTime? sentAt,
     DateTime? createdAt,
     DateTime? updatedAt,
-    DateTime? starredAt,
   }) {
     final now = DateTime.now();
     return ChatMessageModel(
@@ -383,7 +380,6 @@ class ChatMessageModel {
       sentAt: sentAt ?? now,
       createdAt: createdAt ?? now,
       updatedAt: updatedAt ?? now,
-      starredAt: starredAt,
     );
   }
 
@@ -513,8 +509,6 @@ class ChatMessageModel {
     }
   }
 
-  bool get isStarred => starredAt != null;
-
   /// Returns true if this message was deleted "for me" by the given user
   bool isDeletedForUser(String? userId) {
     if (userId == null) return false;
@@ -602,33 +596,6 @@ class ChatMessageModel {
 
     final parsedMetadata = parseJsonMap(json['metadata']);
 
-    // Per-user starred status from metadata or direct column
-    DateTime? parsedStarredAt;
-    if (json['starred_at'] != null) {
-      parsedStarredAt = DateTime.tryParse(
-        json['starred_at'].toString(),
-      )?.toLocal();
-    } else if (currentUserId != null) {
-      final starredUsers = parsedMetadata['starred_users'];
-      if (starredUsers is Map && starredUsers[currentUserId] != null) {
-        parsedStarredAt = DateTime.tryParse(
-          starredUsers[currentUserId].toString(),
-        )?.toLocal();
-      } else if (parsedMetadata['starred_by'] is List &&
-          (parsedMetadata['starred_by'] as List).contains(currentUserId)) {
-        parsedStarredAt = DateTime.now();
-      }
-    }
-
-    // Clean up empty or redundant metadata entries
-    if (parsedMetadata['starred_users'] is Map &&
-        (parsedMetadata['starred_users'] as Map).isEmpty) {
-      parsedMetadata.remove('starred_users');
-    }
-    if (parsedMetadata['starred_by'] is List &&
-        (parsedMetadata['starred_by'] as List).isEmpty) {
-      parsedMetadata.remove('starred_by');
-    }
     final messageType = ChatMessageType.fromString(
       json['type'] as String? ?? 'text',
     );
@@ -685,7 +652,6 @@ class ChatMessageModel {
       updatedAt:
           DateTime.tryParse(json['updated_at'].toString())?.toLocal() ??
           DateTime.now(),
-      starredAt: parsedStarredAt,
 
       // Hydration
       senderName: json['sender_name'] as String?,
@@ -731,7 +697,6 @@ class ChatMessageModel {
       'expires_at': expiresAt?.toUtc().toIso8601String(),
       'created_at': createdAt.toUtc().toIso8601String(),
       'updated_at': updatedAt.toUtc().toIso8601String(),
-      'starred_at': starredAt?.toUtc().toIso8601String(),
       'attachments': {'items': attachments.map((e) => e.toJson()).toList()},
     };
   }
@@ -763,7 +728,6 @@ class ChatMessageModel {
     DateTime? expiresAt,
     DateTime? createdAt,
     DateTime? updatedAt,
-    DateTime? starredAt,
     String? senderName,
     String? senderAvatar,
     bool? isMine,
@@ -796,7 +760,6 @@ class ChatMessageModel {
       expiresAt: expiresAt ?? this.expiresAt,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
-      starredAt: starredAt ?? this.starredAt,
       senderName: senderName ?? this.senderName,
       senderAvatar: senderAvatar ?? this.senderAvatar,
       isMine: isMine ?? this.isMine,

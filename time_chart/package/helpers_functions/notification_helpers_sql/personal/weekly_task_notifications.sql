@@ -136,41 +136,65 @@ BEGIN
         IF v_start_t IS NULL THEN CONTINUE; END IF;
 
         IF v_start_t <= v_now + INTERVAL '10 minutes' AND v_start_t > v_now + INTERVAL '2 minutes' AND NOT (COALESCE(v_task.metadata, '{}'::jsonb) ? ('remind_10m' || v_date_suffix)) THEN
-            INSERT INTO public.notification_queue (user_id, type, data, expires_at)
-            VALUES (
-                v_task.user_id,
-                'weekly_task_reminder',
-                jsonb_build_object(
-                    'task_id', v_task.id,
-                    'reminder_type', '10m',
-                    'screen', 'weeklyTasks',
-                    'target_id', v_task.id,
-                    'title', v_task.name,
-                    'item_name', v_task.name,
-                    'task_name', v_task.name
-                ),
-                v_start_t
-            );
+            IF NOT EXISTS (
+                SELECT 1 FROM public.notification_queue nq
+                WHERE nq.type = 'weekly_task_reminder'
+                  AND (nq.data->>'task_id' = v_task.id::text OR nq.data->>'target_id' = v_task.id::text)
+                  AND nq.created_at >= NOW() - INTERVAL '1 day'
+            ) AND NOT EXISTS (
+                SELECT 1 FROM public.notifications n
+                WHERE n.type = 'weekly_task_reminder'
+                  AND (n.notification_info->'data'->>'task_id' = v_task.id::text OR n.notification_info->'data'->>'target_id' = v_task.id::text)
+                  AND n.created_at >= NOW() - INTERVAL '1 day'
+            ) THEN
+                INSERT INTO public.notification_queue (user_id, type, data, expires_at)
+                VALUES (
+                    v_task.user_id,
+                    'weekly_task_reminder',
+                    jsonb_build_object(
+                        'task_id', v_task.id,
+                        'reminder_type', '10m',
+                        'screen', 'weeklyTasks',
+                        'target_id', v_task.id,
+                        'title', v_task.name,
+                        'item_name', v_task.name,
+                        'task_name', v_task.name
+                    ),
+                    v_start_t
+                );
+                v_count := v_count + 1;
+            END IF;
             UPDATE public.weekly_tasks SET metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('remind_10m' || v_date_suffix, true) WHERE id = v_task.id;
-            v_count := v_count + 1;
 
         ELSIF v_start_t <= v_now AND v_start_t > v_now - INTERVAL '10 minutes' AND NOT (COALESCE(v_task.metadata, '{}'::jsonb) ? ('started_notified' || v_date_suffix)) THEN
-            INSERT INTO public.notification_queue (user_id, type, data, expires_at)
-            VALUES (
-                v_task.user_id,
-                'weekly_task_started',
-                jsonb_build_object(
-                    'task_id', v_task.id,
-                    'screen', 'weeklyTasks',
-                    'target_id', v_task.id,
-                    'title', v_task.name,
-                    'item_name', v_task.name,
-                    'task_name', v_task.name
-                ),
-                v_start_t + INTERVAL '30 minutes'
-            );
+            IF NOT EXISTS (
+                SELECT 1 FROM public.notification_queue nq
+                WHERE nq.type = 'weekly_task_started'
+                  AND (nq.data->>'task_id' = v_task.id::text OR nq.data->>'target_id' = v_task.id::text)
+                  AND nq.created_at >= NOW() - INTERVAL '1 day'
+            ) AND NOT EXISTS (
+                SELECT 1 FROM public.notifications n
+                WHERE n.type = 'weekly_task_started'
+                  AND (n.notification_info->'data'->>'task_id' = v_task.id::text OR n.notification_info->'data'->>'target_id' = v_task.id::text)
+                  AND n.created_at >= NOW() - INTERVAL '1 day'
+            ) THEN
+                INSERT INTO public.notification_queue (user_id, type, data, expires_at)
+                VALUES (
+                    v_task.user_id,
+                    'weekly_task_started',
+                    jsonb_build_object(
+                        'task_id', v_task.id,
+                        'screen', 'weeklyTasks',
+                        'target_id', v_task.id,
+                        'title', v_task.name,
+                        'item_name', v_task.name,
+                        'task_name', v_task.name
+                    ),
+                    v_start_t + INTERVAL '30 minutes'
+                );
+                v_count := v_count + 1;
+            END IF;
             UPDATE public.weekly_tasks SET metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('started_notified' || v_date_suffix, true) WHERE id = v_task.id;
-            v_count := v_count + 1;
         END IF;
     END LOOP;
     RETURN jsonb_build_object('reminders_processed', v_count);

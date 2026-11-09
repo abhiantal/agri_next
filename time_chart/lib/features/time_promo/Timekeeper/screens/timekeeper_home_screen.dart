@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../../../subscription/services/entitlement_guard.dart';
 import '../../../../widgets/app_snackbar.dart';
 import '../bottom_sheets/timekeeper_alarm_editor_sheet.dart';
 import '../models/timekeeper_alarm_model.dart';
@@ -60,6 +61,15 @@ class _TimekeeperHomeContent extends StatelessWidget {
   void _openEditor(BuildContext context, [TimekeeperAlarmModel? alarm]) {
     HapticFeedback.lightImpact();
     final provider = context.read<TimekeeperAlarmProvider>();
+
+    if (alarm == null) {
+      if (!EntitlementGuard.canCreateAlarm(
+        context: context,
+        currentAlarmCount: provider.alarms.length,
+      )) {
+        return;
+      }
+    }
 
     TimekeeperAlarmEditorSheet.show(
       context,

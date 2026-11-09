@@ -3,10 +3,15 @@
 // All notification types and channel definitions
 // ============================================================
 
+import 'dart:typed_data';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 /// Notification types enum
 enum NotificationType {
+  // Calling Module
+  incomingCall('incoming_call', 'calls'),
+  missedCall('missed_call', 'calls'),
+
   // Personal Module - Bucket List
   bucketMorningReminder('bucket_morning_reminder', 'bucket_list'),
   bucketDeadline('bucket_deadline', 'bucket_list'),
@@ -68,6 +73,11 @@ enum NotificationType {
   socialFollowerNewPost('social_follower_new_post', 'social'),
   socialFollowSuggestion('social_follow_suggestion', 'follows'),
   mention('mention', 'mentions'),
+
+  // 24-Hour Social Stories
+  storyNewFromFollowing('story_new_from_following', 'stories'),
+  storyReaction('story_reaction', 'stories'),
+  storyViewMilestone('story_view_milestone', 'stories'),
 
   // System
   systemUpdate('system_update', 'system'),
@@ -196,8 +206,19 @@ enum NotificationType {
 
 /// Notification channel definitions
 class NotificationChannels {
-  static const List<AndroidNotificationChannel> channels = [
+  static final List<AndroidNotificationChannel> channels = [
     AndroidNotificationChannel(
+      'calls',
+      'Phone & Video Calls',
+      description: 'Incoming voice and video call alerts and banners',
+      importance: Importance.max,
+      playSound: true,
+      enableVibration: true,
+      vibrationPattern: Int64List.fromList([0, 1000, 800, 1000, 800, 1000]),
+      showBadge: true,
+      audioAttributesUsage: AudioAttributesUsage.notificationRingtone,
+    ),
+    const AndroidNotificationChannel(
       'default',
       'Default Notifications',
       description: 'General app notifications',
@@ -282,6 +303,15 @@ class NotificationChannels {
       'mentions',
       'Mentions',
       description: 'Someone mentioned you',
+      importance: Importance.max,
+      playSound: true,
+      enableVibration: true,
+      showBadge: true,
+    ),
+    AndroidNotificationChannel(
+      'stories',
+      'Stories',
+      description: '24-hour action story updates, cheers, and milestones',
       importance: Importance.max,
       playSound: true,
       enableVibration: true,
@@ -446,6 +476,10 @@ extension NotificationTypeCategory on NotificationType {
       case NotificationType.chatMemberPromoted:
         return 'Chat';
 
+      case NotificationType.incomingCall:
+      case NotificationType.missedCall:
+        return 'Call';
+
       case NotificationType.socialNewReaction:
       case NotificationType.socialNewComment:
       case NotificationType.socialNewReply:
@@ -458,6 +492,11 @@ extension NotificationTypeCategory on NotificationType {
       case NotificationType.socialFollowSuggestion:
       case NotificationType.mention:
         return 'Social';
+
+      case NotificationType.storyNewFromFollowing:
+      case NotificationType.storyReaction:
+      case NotificationType.storyViewMilestone:
+        return 'Stories';
 
       case NotificationType.systemUpdate:
       case NotificationType.systemAlert:

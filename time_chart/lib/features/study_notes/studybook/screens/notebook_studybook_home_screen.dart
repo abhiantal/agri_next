@@ -14,7 +14,8 @@ import 'package:time_chart/features/study_notes/notebook/screens/notes_screen.da
 import 'package:time_chart/features/study_notes/notebook/screens/note_editor_screen.dart';
 import 'package:time_chart/features/study_notes/studybook/screens/studybook_main_screen.dart';
 import 'package:time_chart/features/study_notes/studybook/bottom_sheets/add_edit_subject_sheet.dart';
-import 'package:time_chart/features/study_notes/studybook/screens/academic_note_editor_screen.dart';
+import 'package:time_chart/features/study_notes/studybook/providers/study_library_provider.dart';
+import 'package:time_chart/subscription/services/entitlement_guard.dart';
 
 class NotebookStudybookHomeScreen extends StatefulWidget {
   final int initialIndex;
@@ -147,84 +148,47 @@ class _NotebookStudybookHomeScreenState
                       ),
                       onPressed: noteProvider.toggleViewMode,
                     ),
-                  ] else ...[
-                    // Quick Creation Menu for StudyBook
-                    PopupMenuButton<String>(
+                    const SizedBox(width: 6),
+                    // Add Note
+                    IconButton(
                       icon: const Icon(Icons.add_rounded, size: 22),
-                      tooltip: 'Create Academic Item',
+                      tooltip: 'New Note',
                       style: IconButton.styleFrom(
                         backgroundColor: colorScheme.primary.withValues(
                           alpha: 0.1,
                         ),
                         foregroundColor: colorScheme.primary,
                       ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      onSelected: (val) {
-                        if (val == 'canvas_note') {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const AcademicNoteEditorScreen(),
-                            ),
-                          );
-                        }
-                        if (val == 'standard_note') {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  const NoteEditorScreen(isStudyBook: true),
-                            ),
-                          );
-                        }
-                        if (val == 'subject') AddEditSubjectSheet.show(context);
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const NoteEditorScreen(),
+                          ),
+                        );
                       },
-                      itemBuilder: (ctx) => [
-                        PopupMenuItem(
-                          value: 'canvas_note',
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.palette_rounded,
-                                color: colorScheme.secondary,
-                                size: 20,
-                              ),
-                              const SizedBox(width: 10),
-                              const Text('Academic Canvas (Notability Style)'),
-                            ],
-                          ),
+                    ),
+                  ] else ...[
+                    // Add Subject for StudyBook
+                    IconButton(
+                      icon: const Icon(Icons.add_rounded, size: 22),
+                      tooltip: 'New Subject',
+                      style: IconButton.styleFrom(
+                        backgroundColor: colorScheme.secondary.withValues(
+                          alpha: 0.1,
                         ),
-                        PopupMenuItem(
-                          value: 'standard_note',
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.note_alt_rounded,
-                                color: colorScheme.primary,
-                                size: 20,
-                              ),
-                              const SizedBox(width: 10),
-                              const Text('Standard Note (Curriculum Linked)'),
-                            ],
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'subject',
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.school_rounded,
-                                color: colorScheme.tertiary,
-                                size: 20,
-                              ),
-                              const SizedBox(width: 10),
-                              const Text('New Subject'),
-                            ],
-                          ),
-                        ),
-                      ],
+                        foregroundColor: colorScheme.secondary,
+                      ),
+                      onPressed: () {
+                        final subjects =
+                            context.read<StudyLibraryProvider>().subjects;
+                        if (EntitlementGuard.canCreateSubject(
+                          context: context,
+                          currentSubjectCount: subjects.length,
+                        )) {
+                          AddEditSubjectSheet.show(context);
+                        }
+                      },
                     ),
                   ],
                   const SizedBox(width: 8),

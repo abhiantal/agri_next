@@ -60,6 +60,10 @@ Future<void> showTaskOptionsMenu(
 
   if (!context.mounted) return;
 
+  final authUserId = Supabase.instance.client.auth.currentUser?.id;
+  final isOwner =
+      task.userId.isEmpty || task.userId == authUserId;
+
   final updatedTask = task.copyWith(
     socialInfo: task.socialInfo.copyWith(isPosted: isPostedRaw),
   );
@@ -109,21 +113,24 @@ Future<void> showTaskOptionsMenu(
         'View Analysis',
         theme.colorScheme.primary,
       ),
-      if (_canAddFeedback(updatedTask))
+      if (isOwner && _canAddFeedback(updatedTask))
         _popupItem(
           'feedback',
           Icons.rate_review_outlined,
           'Add Feedback',
           theme.colorScheme.secondary,
         ),
-      if (!updatedTask.metadata.isComplete && updatedTask.feedbackCount > 0)
+      if (isOwner &&
+          !updatedTask.metadata.isComplete &&
+          updatedTask.feedbackCount > 0)
         _popupItem(
           'complete',
           Icons.check_circle_outline_rounded,
           'Complete Task',
           Colors.green,
         ),
-      if (!updatedTask.metadata.isComplete &&
+      if (isOwner &&
+          !updatedTask.metadata.isComplete &&
           updatedTask.indicators.status.toLowerCase() != 'skipped')
         _popupItem(
           'skip',
@@ -132,26 +139,30 @@ Future<void> showTaskOptionsMenu(
           Colors.blueGrey,
         ),
       const PopupMenuDivider(height: 8),
-      if (!isPostedRaw)
-        _popupItem('post', Icons.public_outlined, 'Post to Feed', Colors.blue)
-      else ...[
-        _popupItem(
-          'view_post',
-          Icons.visibility_outlined,
-          'View Post',
-          Colors.cyan,
-        ),
-        _popupItem(
-          'delete_post',
-          Icons.delete_sweep_outlined,
-          'Remove Post',
-          Colors.orange,
-        ),
+      if (isOwner) ...[
+        if (!isPostedRaw)
+          _popupItem('post', Icons.public_outlined, 'Post to Feed', Colors.blue)
+        else ...[
+          _popupItem(
+            'view_post',
+            Icons.visibility_outlined,
+            'View Post',
+            Colors.cyan,
+          ),
+          _popupItem(
+            'delete_post',
+            Icons.delete_sweep_outlined,
+            'Remove Post',
+            Colors.orange,
+          ),
+        ],
       ],
       _popupItem('share', Icons.share_outlined, 'Share via Chat', Colors.teal),
-      const PopupMenuDivider(height: 8),
-      _popupItem('edit', Icons.edit_outlined, 'Edit Task', Colors.amber),
-      _popupItem('delete', Icons.delete_outline, 'Delete Task', Colors.red),
+      if (isOwner) ...[
+        const PopupMenuDivider(height: 8),
+        _popupItem('edit', Icons.edit_outlined, 'Edit Task', Colors.amber),
+        _popupItem('delete', Icons.delete_outline, 'Delete Task', Colors.red),
+      ],
       const PopupMenuDivider(height: 8),
       _popupItem(
         'how_it_works',

@@ -12,6 +12,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:time_chart/notifiations_alarm/tts_service.dart';
 import 'package:time_chart/widgets/standard_bottom_sheet_header.dart';
+import '../../../../subscription/services/entitlement_guard.dart';
+import '../models/pomodoro_session_model.dart';
 import '../providers/pomodoro_provider.dart';
 
 class PomodoroSoundscapeSheet extends StatefulWidget {
@@ -284,9 +286,10 @@ class _PomodoroSoundscapeSheetState extends State<PomodoroSoundscapeSheet> {
                     ),
                     child: Row(
                       children: [
-                        _buildFilterButton('Default Tones', 0),
-                        _buildFilterButton('Custom Songs', 1),
-                        _buildFilterButton('TTS Coach', 2),
+                        _buildFilterButton('Tones', 0),
+                        _buildFilterButton('Songs', 1),
+                        _buildFilterButton('TTS', 2),
+                        _buildFilterButton('Soundscapes', 3),
                       ],
                     ),
                   ),
@@ -318,6 +321,13 @@ class _PomodoroSoundscapeSheetState extends State<PomodoroSoundscapeSheet> {
                               ),
                             if (_selectedTab == 2)
                               _buildTtsCoachTab(
+                                pomodoro,
+                                theme,
+                                colorScheme,
+                                isDark,
+                              ),
+                            if (_selectedTab == 3)
+                              _buildSoundscapesTab(
                                 pomodoro,
                                 theme,
                                 colorScheme,
@@ -1074,6 +1084,153 @@ class _PomodoroSoundscapeSheetState extends State<PomodoroSoundscapeSheet> {
                         tooltip: isThisVoicePlaying ? 'Stop' : 'Preview Voice',
                       ),
                       const SizedBox(width: 4),
+                      if (isSelected)
+                        Icon(
+                          Icons.check_circle_rounded,
+                          color: colorScheme.primary,
+                          size: 20,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
+  /// Tab 3: Ambient Soundscapes (Entitlement-Gated)
+  Widget _buildSoundscapesTab(
+    PomodoroProvider pomodoro,
+    ThemeData theme,
+    ColorScheme colorScheme,
+    bool isDark,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 8),
+          child: Text(
+            'AMBIENT FOCUS SOUNDSCAPES',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.8,
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        ...AmbientSoundscape.values.map((s) {
+          final isSelected = pomodoro.soundscape == s;
+          final isFreeTierOption = s == AmbientSoundscape.none;
+
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  if (!isFreeTierOption &&
+                      !EntitlementGuard.canAccessSoundscape(
+                        context: context,
+                        soundscapeId: s.name,
+                      )) {
+                    return;
+                  }
+                  pomodoro.setSoundscape(s);
+                },
+                borderRadius: BorderRadius.circular(16),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? colorScheme.surfaceContainer
+                        : colorScheme.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: isSelected
+                          ? colorScheme.primary
+                          : colorScheme.outlineVariant.withValues(alpha: 0.25),
+                      width: isSelected ? 1.5 : 1.0,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: (isSelected
+                                  ? colorScheme.primary
+                                  : colorScheme.surfaceContainerHighest)
+                              .withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          s.icon,
+                          color: isSelected
+                              ? colorScheme.primary
+                              : colorScheme.onSurfaceVariant,
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Text(
+                                  s.title,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: isSelected
+                                        ? colorScheme.primary
+                                        : colorScheme.onSurface,
+                                  ),
+                                ),
+                                if (!isFreeTierOption) ...[
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.amber.withValues(alpha: 0.2),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: const Text(
+                                      'PRO',
+                                      style: TextStyle(
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w900,
+                                        color: Colors.amber,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              s.description,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       if (isSelected)
                         Icon(
                           Icons.check_circle_rounded,

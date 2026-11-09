@@ -41,6 +41,13 @@ class ChecklistFeedbackAddDialog extends StatefulWidget {
     ChecklistItem item,
     int itemIndex,
   ) {
+    final currentUid = Supabase.instance.client.auth.currentUser?.id;
+    if (bucket.userId.isNotEmpty &&
+        currentUid != null &&
+        bucket.userId != currentUid) {
+      AppSnackbar.error('Only the owner can add feedback to this bucket item');
+      return Future.value(false);
+    }
     return showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,

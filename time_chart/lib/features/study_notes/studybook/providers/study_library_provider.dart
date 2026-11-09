@@ -296,6 +296,39 @@ class StudyLibraryProvider extends BaseProvider {
     return await _repository.updateSubject(updatedSubject);
   }
 
+  /// Update an entire syllabus unit (title, chapter, weightage, topics) in a subject's tree
+  Future<bool> updateUnit({
+    required String subjectId,
+    required SyllabusUnit unit,
+  }) async {
+    final idx = _subjects.indexWhere((s) => s.id == subjectId);
+    if (idx == -1) return false;
+
+    final subject = _subjects[idx];
+    final updatedTree = subject.syllabusTree.map((u) {
+      if (u.unitId == unit.unitId) {
+        return unit;
+      }
+      return u;
+    }).toList();
+
+    int totalTopics = 0;
+    int completedTopics = 0;
+    for (final u in updatedTree) {
+      totalTopics += u.totalTopicsCount;
+      completedTopics += u.completedTopicsCount;
+    }
+
+    final updatedSubject = subject.copyWith(
+      syllabusTree: updatedTree,
+      completedTopicsCount: completedTopics,
+      totalTopicsCount: totalTopics,
+      updatedAt: DateTime.now(),
+    );
+
+    return await _repository.updateSubject(updatedSubject);
+  }
+
   /// Update unit title in a subject's syllabus tree
   Future<bool> updateUnitTitle({
     required String subjectId,

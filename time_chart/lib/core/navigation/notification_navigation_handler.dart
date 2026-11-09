@@ -27,6 +27,9 @@ import '../../features/personal/task_model/week_task/bottom_sheets/add_feedback_
 import '../../features/personal/task_model/long_goal/models/long_goal_model.dart';
 import '../../features/personal/task_model/long_goal/providers/long_goals_provider.dart';
 import '../../features/personal/task_model/long_goal/widgets/long_goals_options_menu.dart';
+import '../../notifications/presentation/repository/notification_repository.dart';
+import '../../features/calling/models/call_model.dart';
+import '../../features/calling/providers/call_provider.dart';
 
 class NotificationNavigationHandler {
   static final NotificationNavigationHandler _instance =
@@ -45,6 +48,16 @@ class NotificationNavigationHandler {
 
     logI('🚀 Navigating for notification: ${type.value} (Target: $targetId)');
 
+    // Proactively auto-delete this notification so it is cleared from UI and backend
+    final notifId = payload['notification_id'] ??
+        payload['id'] ??
+        payload['notificationId'] ??
+        data.data['notification_id'] ??
+        data.data['id'];
+    if (notifId != null && notifId.toString().isNotEmpty) {
+      NotificationRepository().deleteNotification(notifId.toString());
+    }
+
     try {
       final explicitScreen = (payload['screen'] ?? payload['route'])?.toString();
       if (explicitScreen != null && explicitScreen.isNotEmpty) {
@@ -55,8 +68,12 @@ class NotificationNavigationHandler {
           context.pushNamed('settingsScreen');
           return;
         } else if (explicitScreen == '/modulesSettingsScreen' || explicitScreen == 'modulesSettingsScreen') {
-          // dashboard_monthly_report routes here (monthly analytics summary lives in module settings)
-          context.pushNamed('settingsScreen');
+          // dashboard_monthly_report and analytics summaries route to the dashboard screen
+          if (type == NotificationType.dashboardMonthlyReport) {
+            context.pushNamed('dashboardScreen');
+          } else {
+            context.pushNamed('settingsScreen');
+          }
           return;
         } else if (explicitScreen == 'allPlans' || explicitScreen == 'allPlansScreen') {
           context.pushNamed('allPlansScreen');
@@ -223,7 +240,7 @@ class NotificationNavigationHandler {
           break;
 
         case NotificationType.dashboardMonthlyReport:
-          context.pushNamed('settingsScreen');
+          context.pushNamed('dashboardScreen');
           break;
 
         // ─────────────────────────────────────────────────────────────────────
@@ -365,6 +382,15 @@ class NotificationNavigationHandler {
           break;
 
         // ─────────────────────────────────────────────────────────────────────
+        // STORIES
+        // ─────────────────────────────────────────────────────────────────────
+        case NotificationType.storyNewFromFollowing:
+        case NotificationType.storyReaction:
+        case NotificationType.storyViewMilestone:
+          context.pushNamed('allSocialFeed');
+          break;
+
+        // ─────────────────────────────────────────────────────────────────────
         // SYSTEM
         // ─────────────────────────────────────────────────────────────────────
         case NotificationType.systemUpdate:
@@ -414,6 +440,25 @@ class NotificationNavigationHandler {
         case NotificationType.subscriptionPostBoostActivated:
         case NotificationType.subscriptionPostBoostExpired:
           context.pushNamed('allSocialFeed');
+          break;
+
+        case NotificationType.incomingCall:
+          try {
+            final cp = context.read<CallProvider>();
+            final call = CallModel.fromJson(payload);
+            cp.handleIncomingCallFromNotification(call);
+            context.pushNamed('callScreen');
+          } catch (e) {
+            logE('Error navigating to callScreen for incoming_call: $e');
+            context.pushNamed('callScreen');
+          }
+          break;
+
+        case NotificationType.missedCall:
+          final chatId = payload['chat_id'] ?? payload['chatId'];
+          if (chatId != null && chatId.toString().isNotEmpty) {
+            context.pushNamed('chatDetail', pathParameters: {'chatId': chatId.toString()});
+          }
           break;
 
         default:

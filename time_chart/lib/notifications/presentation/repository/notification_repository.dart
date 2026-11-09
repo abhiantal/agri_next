@@ -61,7 +61,12 @@ class NotificationRepository {
       final appVersionData = appVersion ?? await _getAppVersion();
       final platform = _getPlatform();
 
-      // 1. Deactivate this token if it belonged to another user previously
+      // 1. Deactivate this token if it belonged to another user previously (via SECURITY DEFINER RPC to bypass RLS)
+      try {
+        await _supabase.rpc('claim_fcm_token', params: {'p_token': token});
+      } catch (e) {
+        logW('⚠️ Non-critical claim_fcm_token RPC: $e');
+      }
       try {
         await _supabase
             .from(_tokenTable)

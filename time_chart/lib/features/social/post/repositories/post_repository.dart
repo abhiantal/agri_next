@@ -640,9 +640,9 @@ class PostRepository {
         logI(
           '📡 Fetching user posts live from Supabase for: $profileUserId...',
         );
-        dynamic response;
+        List<Map<String, dynamic>> rawList = [];
         try {
-          response = await Supabase.instance.client
+          final response = await Supabase.instance.client
               .from('posts')
               .select('*, user_profiles(username, display_name, profile_url)')
               .eq('user_id', profileUserId)
@@ -650,24 +650,97 @@ class PostRepository {
               .neq('post_type', 'story')
               .order('is_pinned', ascending: false)
               .order('published_at', ascending: false);
+          rawList = response.map((e) => Map<String, dynamic>.from(e)).toList();
         } catch (_) {
-          response = await Supabase.instance.client
-              .from('posts')
-              .select('*')
-              .eq('user_id', profileUserId)
-              .not('published_at', 'is', null)
-              .neq('post_type', 'story')
-              .order('is_pinned', ascending: false)
-              .order('published_at', ascending: false);
+          try {
+            final response = await Supabase.instance.client
+                .from('posts')
+                .select('*')
+                .eq('user_id', profileUserId)
+                .not('published_at', 'is', null)
+                .neq('post_type', 'story')
+                .order('is_pinned', ascending: false)
+                .order('published_at', ascending: false);
+            rawList = response.map((e) => Map<String, dynamic>.from(e)).toList();
+          } catch (_) {}
         }
 
-        if (response is List) {
-          final rawList = response
-              .map((e) => Map<String, dynamic>.from(e))
-              .toList();
+        // Fetch Reposts made by this profile user from Supabase
+        try {
+          final repostResponse = await Supabase.instance.client
+              .from('post_reposts')
+              .select('id, quote, created_at, post_id')
+              .eq('user_id', profileUserId)
+              .order('created_at', ascending: false);
+
+          if (repostResponse.isNotEmpty) {
+            final postIds = repostResponse
+                .map((r) => r['post_id']?.toString())
+                .where((id) => id != null && id.isNotEmpty)
+                .toSet()
+                .toList();
+
+            if (postIds.isNotEmpty) {
+              // Fetch the profile user's username for the reposter banner
+              String reposterName = 'User';
+              try {
+                final reposterProfile = await Supabase.instance.client
+                    .from('user_profiles')
+                    .select('username, display_name')
+                    .eq('id', profileUserId)
+                    .maybeSingle();
+                reposterName = reposterProfile?['username'] ??
+                    reposterProfile?['display_name'] ??
+                    'User';
+              } catch (_) {}
+
+              dynamic originalPostsResponse;
+              try {
+                originalPostsResponse = await Supabase.instance.client
+                    .from('posts')
+                    .select('*, user_profiles(username, display_name, profile_url)')
+                    .inFilter('id', postIds)
+                    .not('published_at', 'is', null)
+                    .neq('post_type', 'story');
+              } catch (_) {
+                originalPostsResponse = await Supabase.instance.client
+                    .from('posts')
+                    .select('*')
+                    .inFilter('id', postIds)
+                    .not('published_at', 'is', null)
+                    .neq('post_type', 'story');
+              }
+
+              if (originalPostsResponse is List) {
+                final originalPostsMap = {
+                  for (final p in originalPostsResponse)
+                    p['id']?.toString(): Map<String, dynamic>.from(p)
+                };
+
+                for (final rep in repostResponse) {
+                  final pid = rep['post_id']?.toString();
+                  if (pid != null && originalPostsMap.containsKey(pid)) {
+                    final postCopy = Map<String, dynamic>.from(originalPostsMap[pid]!);
+                    postCopy['reposted_by_username'] = reposterName;
+                    postCopy['repost_quote'] = rep['quote'];
+                    postCopy['has_reposted'] = true;
+                    if (rep['created_at'] != null) {
+                      postCopy['reposted_at'] = rep['created_at'];
+                    }
+                    rawList.add(postCopy);
+                  }
+                }
+              }
+            }
+          }
+        } catch (repostErr) {
+          logW('Error fetching user reposts from Supabase: $repostErr');
+        }
+
+        if (rawList.isNotEmpty) {
           await _enrichPostsWithUserProfiles(rawList);
 
-          return rawList.map((e) {
+          final postModels = rawList.map((e) {
             final ui = e['user_profiles'] is List
                 ? (e['user_profiles'].isNotEmpty
                       ? e['user_profiles'][0] as Map<String, dynamic>
@@ -678,6 +751,14 @@ class PostRepository {
             e['profile_url'] = ui?['profile_url'] ?? e['profile_url'];
             return PostModel.fromJson(e);
           }).toList();
+
+          postModels.sort((a, b) {
+            if (a.isPinned && !b.isPinned) return -1;
+            if (!a.isPinned && b.isPinned) return 1;
+            return b.publishedAt.compareTo(a.publishedAt);
+          });
+
+          return postModels;
         }
       }
 
@@ -691,15 +772,48 @@ class PostRepository {
         [profileUserId, profileUserId, profileUserId],
       );
 
-      return results.map((e) {
+      List<Map<String, dynamic>> repostResults = [];
+      try {
+        repostResults = await _powerSync.db.getAll(
+          '''
+          SELECT p.*, ui.username, ui.display_name, ui.profile_url,
+                 reposter.username as reposted_by_username,
+                 pr.quote as repost_quote,
+                 pr.created_at as reposted_at
+          FROM post_reposts pr
+          JOIN posts p ON pr.post_id = p.id
+          LEFT JOIN user_profiles ui ON (p.user_id = ui.user_id OR p.user_id = ui.id)
+          LEFT JOIN user_profiles reposter ON (pr.user_id = reposter.user_id OR pr.user_id = reposter.id)
+          WHERE pr.user_id = ? AND p.published_at IS NOT NULL AND (p.post_type IS NULL OR p.post_type != 'story')
+          ORDER BY pr.created_at DESC
+          ''',
+          [profileUserId],
+        );
+      } catch (e) {
+        logW('Local SQLite post_reposts query error: $e');
+      }
+
+      final combined = [...results, ...repostResults];
+      final parsedList = combined.map((e) {
         final parsed = _powerSync.parseJsonbFields(e, [
           'media',
           'reactions_count',
           'poll_data',
           'article_data',
         ]);
+        if (e['reposted_by_username'] != null) {
+          parsed['has_reposted'] = 1;
+        }
         return PostModel.fromJson(parsed);
       }).toList();
+
+      parsedList.sort((a, b) {
+        if (a.isPinned && !b.isPinned) return -1;
+        if (!a.isPinned && b.isPinned) return 1;
+        return b.publishedAt.compareTo(a.publishedAt);
+      });
+
+      return parsedList;
     } catch (e) {
       logE('❌ Error fetching user posts (attempting fallback): $e');
       try {
@@ -1106,7 +1220,16 @@ class PostRepository {
           'SELECT COUNT(*) as count FROM posts p WHERE p.user_id = ? AND p.published_at IS NOT NULL AND $whereClause',
           parameters: [userId],
         );
-        final localCount = result?['count'] as int? ?? 0;
+        int localCount = result?['count'] as int? ?? 0;
+
+        // Also add reposts count
+        try {
+          final repostCountRes = await _powerSync.querySingle(
+            'SELECT COUNT(*) as count FROM post_reposts WHERE user_id = ?',
+            parameters: [userId],
+          );
+          localCount += (repostCountRes?['count'] as int? ?? 0);
+        } catch (_) {}
 
         // Return whichever is higher to account for potentially delayed sync or local additions
         return localCount > cachedCount ? localCount : cachedCount;
@@ -1157,7 +1280,14 @@ class PostRepository {
               'SELECT COUNT(*) as count FROM posts p WHERE p.user_id = ? AND p.published_at IS NOT NULL AND $whereClause',
               [userId],
             );
-            final localCount = result?['count'] as int? ?? 0;
+            int localCount = result?['count'] as int? ?? 0;
+            try {
+              final repostRes = await _powerSync.db.getOptional(
+                'SELECT COUNT(*) as count FROM post_reposts WHERE user_id = ?',
+                [userId],
+              );
+              localCount += (repostRes?['count'] as int? ?? 0);
+            } catch (_) {}
             return localCount > cachedCount ? localCount : cachedCount;
           }
 

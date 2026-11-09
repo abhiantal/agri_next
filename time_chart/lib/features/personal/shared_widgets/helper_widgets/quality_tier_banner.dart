@@ -1,4 +1,4 @@
-﻿// FILE: lib/features/personal/shared_widgets/quality_tier_banner.dart
+// FILE: lib/features/personal/shared_widgets/quality_tier_banner.dart
 import 'package:flutter/material.dart';
 
 class QualityTierBanner extends StatelessWidget {

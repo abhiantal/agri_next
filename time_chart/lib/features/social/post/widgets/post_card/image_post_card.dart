@@ -15,6 +15,7 @@ import '../../../../../media_utility/media_display.dart';
 import '../../models/post_model.dart';
 import '../base_post_card.dart';
 import '../helper/post_caption.dart';
+import '../helper/original_owner_watermark.dart';
 import '../../../reactions/providers/reaction_provider.dart';
 
 class ImagePostCard extends StatefulWidget {
@@ -205,6 +206,9 @@ class _ImagePostCardState extends State<ImagePostCard>
                         ),
                       ),
                     ),
+
+                  // Real Owner Watermark for Reposts
+                  OriginalOwnerWatermark.fromFeedPost(post: widget.post),
 
                   // Double Tap Heart Animation
                   if (_showHeartAnimation)

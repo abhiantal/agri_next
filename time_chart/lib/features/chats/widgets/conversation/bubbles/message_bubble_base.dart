@@ -108,7 +108,6 @@ class MessageBubbleBase extends StatelessWidget {
       minBubbleWidth = isMe ? 84 : 70;
       if (message.isEdited) minBubbleWidth += 35;
       if (message.isPinned) minBubbleWidth += 18;
-      if (message.isStarred) minBubbleWidth += 18;
     }
 
     // Bubble content wrapper
@@ -211,15 +210,6 @@ class MessageBubbleBase extends StatelessWidget {
                             color: isMedia
                                 ? Colors.amber
                                 : (isMe ? metaSentColor : Colors.amber),
-                          ),
-                        ),
-                      if (message.isStarred)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 4),
-                          child: Icon(
-                            Icons.star_rounded,
-                            size: 12,
-                            color: Colors.amber.withValues(alpha: 0.9),
                           ),
                         ),
                       if (message.isEdited)

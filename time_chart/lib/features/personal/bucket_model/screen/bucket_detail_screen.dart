@@ -299,7 +299,7 @@ class _BucketDetailScreenState extends State<BucketDetailScreen>
     final grad = b.getCardGradient(isDarkMode: isDark);
     final authUserId = Supabase.instance.client.auth.currentUser?.id;
     final isOwner = b.userId == authUserId;
-    final v = const SectionVisibilitySettings();
+    final v = b.socialInfo.visibilitySettings ?? const SectionVisibilitySettings();
 
     return SafeArea(
       top: false,
@@ -345,8 +345,20 @@ class _BucketDetailScreenState extends State<BucketDetailScreen>
           body: TabBarView(
             controller: _tab,
             children: [
-              _Tab1Details(b: b, accent: _accent),
-              _Tab2Timeline(b: b, accent: _accent),
+              (!isOwner && !v.showOverview)
+                  ? LockedSectionPlaceholder(
+                      sectionName: 'Details',
+                      icon: Icons.info_outline_rounded,
+                      accent: _accent,
+                    )
+                  : _Tab1Details(b: b, accent: _accent),
+              (!isOwner && !v.showWeeklyInfo)
+                  ? LockedSectionPlaceholder(
+                      sectionName: 'Timeline',
+                      icon: Icons.timeline_rounded,
+                      accent: _accent,
+                    )
+                  : _Tab2Timeline(b: b, accent: _accent),
               (!isOwner && !v.showFeedback)
                   ? LockedSectionPlaceholder(
                       sectionName: 'Checklist',
@@ -361,7 +373,13 @@ class _BucketDetailScreenState extends State<BucketDetailScreen>
                       accent: _accent,
                     )
                   : _Tab4Analysis(b: b, accent: _accent),
-              _Tab5Social(b: b, isOwner: isOwner),
+              (!isOwner && !v.showSocialInfo)
+                  ? LockedSectionPlaceholder(
+                      sectionName: 'Social Info',
+                      icon: Icons.public_rounded,
+                      accent: _accent,
+                    )
+                  : _Tab5Social(b: b, isOwner: isOwner),
             ],
           ),
         ),
@@ -2285,7 +2303,16 @@ class _Tab5SocialState extends State<_Tab5Social> {
                         : '@creator',
                     sourceItem: widget.b,
                     postType: 'bucket_model',
-                    onVisibilityChanged: (newSettings) {},
+                    visibilitySettings: si.visibilitySettings ??
+                        const SectionVisibilitySettings(),
+                    onVisibilityChanged: (newSettings) async {
+                      final updated = widget.b.copyWith(
+                        socialInfo: widget.b.socialInfo.copyWith(
+                          visibilitySettings: newSettings,
+                        ),
+                      );
+                      await context.read<BucketProvider>().updateBucket(updated);
+                    },
                     socialInfo: SharedSocialInfo(
                       isPosted: si.isPosted,
                       visibility: si.visibility,
@@ -2317,7 +2344,8 @@ class _Tab5SocialState extends State<_Tab5Social> {
                                   .toList(),
                             )
                           : null,
-                      visibilitySettings: null,
+                      visibilitySettings: si.visibilitySettings ??
+                          const SectionVisibilitySettings(),
                     ),
                   ),
                   const SizedBox(height: 16),

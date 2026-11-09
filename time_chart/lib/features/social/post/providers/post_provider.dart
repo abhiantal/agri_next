@@ -33,13 +33,16 @@ class PostProvider extends ChangeNotifier {
       .expand((element) => element)
       .toList(); // Overall fallback
 
-  /// Returns the number of posts created today by the current user
+  /// Returns the number of subscription-quota posts created today by the current user.
+  /// NOTE: BGDW posts (day_task, weekly_task, long_goal, bucket_model, diary_entry)
+  /// and 24-hour stories are completely exempt from post quotas and are NOT counted.
   int getMyPostsCreatedTodayCount(String userId) {
     if (userId.isEmpty) return 0;
     final now = DateTime.now();
     final todayStart = DateTime(now.year, now.month, now.day);
     final userList = _userPostsMap[userId] ?? [];
     return userList.where((p) {
+      if (!p.isCountedInDailyQuota) return false;
       final pub = p.publishedAt.toLocal();
       return pub.isAfter(todayStart);
     }).length;

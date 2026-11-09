@@ -23,6 +23,21 @@ import 'package:time_chart/user_settings/providers/settings_provider.dart';
 import 'package:time_chart/widgets/logger.dart';
 
 class NoteAIService extends ChangeNotifier {
+  bool _isDisposed = false;
+
+  @override
+  void notifyListeners() {
+    if (!_isDisposed) {
+      super.notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
+  }
+
   static final NoteAIService _instance = NoteAIService._internal();
   factory NoteAIService() => _instance;
   NoteAIService._internal();
@@ -95,7 +110,8 @@ class NoteAIService extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final prompt = '''
+      final prompt =
+          '''
 Structure and polish the following note with high-clarity markdown headers, bullet hierarchy, and refined syntax without losing information:
 ${noteTitle != null && noteTitle.isNotEmpty ? 'Title: "$noteTitle"\n' : ''}
 Content:
@@ -112,7 +128,10 @@ Return ONLY the polished markdown content.
           prompt: prompt,
           systemPrompt: systemPrompt,
         );
-        final canUse = await _tokenManager.canUseTokens(userId, estimatedTokens);
+        final canUse = await _tokenManager.canUseTokens(
+          userId,
+          estimatedTokens,
+        );
         if (!canUse) {
           _lastError = 'Token limit reached. Please check your daily AI quota.';
           return null;
@@ -132,11 +151,7 @@ Return ONLY the polished markdown content.
 
       if (response.isSuccess && response.response.trim().isNotEmpty) {
         final polished = _cleanAiResponse(response.response);
-        NovaCacheEngine().put(
-          key: cacheKey,
-          response: polished,
-          tokens: 180,
-        );
+        NovaCacheEngine().put(key: cacheKey, response: polished, tokens: 180);
         return polished;
       } else {
         _lastError = response.error;
@@ -155,9 +170,7 @@ Return ONLY the polished markdown content.
   // ---------------------------------------------------------------------------
   // 2. EXTRACT ACTIONABLE CHECKLIST ITEMS
   // ---------------------------------------------------------------------------
-  Future<List<String>> extractChecklist({
-    required String content,
-  }) async {
+  Future<List<String>> extractChecklist({required String content}) async {
     final cleanContent = content.trim();
     if (cleanContent.isEmpty) return [];
 
@@ -171,7 +184,10 @@ Return ONLY the polished markdown content.
       try {
         final list = jsonDecode(cached.response) as List? ?? [];
         logI('⚡ NoteAIService.extractChecklist: Cache hit (0 tokens used)');
-        return list.map((item) => item.toString().trim()).where((s) => s.isNotEmpty).toList();
+        return list
+            .map((item) => item.toString().trim())
+            .where((s) => s.isNotEmpty)
+            .toList();
       } catch (_) {}
     }
 
@@ -180,7 +196,8 @@ Return ONLY the polished markdown content.
     notifyListeners();
 
     try {
-      final prompt = '''
+      final prompt =
+          '''
 Extract 3 to 6 actionable checklist items from this note content:
 "$truncatedContent"
 
@@ -195,7 +212,10 @@ Return ONLY a valid JSON array of strings: ["Item 1", "Item 2"]
           prompt: prompt,
           systemPrompt: systemPrompt,
         );
-        final canUse = await _tokenManager.canUseTokens(userId, estimatedTokens);
+        final canUse = await _tokenManager.canUseTokens(
+          userId,
+          estimatedTokens,
+        );
         if (!canUse) {
           _lastError = 'Token limit reached.';
           return [];
@@ -214,13 +234,15 @@ Return ONLY a valid JSON array of strings: ["Item 1", "Item 2"]
       );
 
       if (response.isSuccess && response.response.trim().isNotEmpty) {
-        final raw = _cleanAiResponse(response.response)
-            .replaceAll('```json', '')
-            .replaceAll('```', '')
-            .trim();
+        final raw = _cleanAiResponse(
+          response.response,
+        ).replaceAll('```json', '').replaceAll('```', '').trim();
         final list = jsonDecode(raw) as List? ?? [];
-        final parsed = list.map((item) => item.toString().trim()).where((s) => s.isNotEmpty).toList();
-        
+        final parsed = list
+            .map((item) => item.toString().trim())
+            .where((s) => s.isNotEmpty)
+            .toList();
+
         NovaCacheEngine().put(
           key: cacheKey,
           response: jsonEncode(parsed),
@@ -257,7 +279,9 @@ Return ONLY a valid JSON array of strings: ["Item 1", "Item 2"]
         'note_summary_${truncatedContent.hashCode}_${noteTitle?.hashCode ?? 0}';
     final cached = NovaCacheEngine().get(cacheKey);
     if (cached != null) {
-      logI('⚡ NoteAIService.generateExecutiveSummary: Cache hit (0 tokens used)');
+      logI(
+        '⚡ NoteAIService.generateExecutiveSummary: Cache hit (0 tokens used)',
+      );
       return cached.response;
     }
 
@@ -266,7 +290,8 @@ Return ONLY a valid JSON array of strings: ["Item 1", "Item 2"]
     notifyListeners();
 
     try {
-      final prompt = '''
+      final prompt =
+          '''
 Create a crisp 2-3 bullet Executive Summary / TL;DR of this note:
 ${noteTitle != null && noteTitle.isNotEmpty ? 'Title: "$noteTitle"\n' : ''}
 Content:
@@ -283,7 +308,10 @@ Return ONLY concise summary bullets.
           prompt: prompt,
           systemPrompt: systemPrompt,
         );
-        final canUse = await _tokenManager.canUseTokens(userId, estimatedTokens);
+        final canUse = await _tokenManager.canUseTokens(
+          userId,
+          estimatedTokens,
+        );
         if (!canUse) {
           _lastError = 'Token limit reached.';
           return null;
@@ -303,11 +331,7 @@ Return ONLY concise summary bullets.
 
       if (response.isSuccess && response.response.trim().isNotEmpty) {
         final summary = _cleanAiResponse(response.response);
-        NovaCacheEngine().put(
-          key: cacheKey,
-          response: summary,
-          tokens: 80,
-        );
+        NovaCacheEngine().put(key: cacheKey, response: summary, tokens: 80);
         return summary;
       }
       return null;
@@ -346,7 +370,8 @@ Return ONLY concise summary bullets.
     notifyListeners();
 
     try {
-      final prompt = '''
+      final prompt =
+          '''
 Note Title: "$noteTitle"
 Content: "$truncatedContent"
 
@@ -362,7 +387,10 @@ Brainstorm 3 strategic next steps or extensions. Format as concise bullet points
           prompt: prompt,
           systemPrompt: systemPrompt,
         );
-        final canUse = await _tokenManager.canUseTokens(userId, estimatedTokens);
+        final canUse = await _tokenManager.canUseTokens(
+          userId,
+          estimatedTokens,
+        );
         if (!canUse) {
           _lastError = 'Token limit reached.';
           return null;
@@ -382,11 +410,7 @@ Brainstorm 3 strategic next steps or extensions. Format as concise bullet points
 
       if (response.isSuccess && response.response.trim().isNotEmpty) {
         final brainstorm = _cleanAiResponse(response.response);
-        NovaCacheEngine().put(
-          key: cacheKey,
-          response: brainstorm,
-          tokens: 120,
-        );
+        NovaCacheEngine().put(key: cacheKey, response: brainstorm, tokens: 120);
         return brainstorm;
       }
       return null;
@@ -419,11 +443,15 @@ Brainstorm 3 strategic next steps or extensions. Format as concise bullet points
       if (cached != null) {
         try {
           final list = jsonDecode(cached.response) as List? ?? [];
-          return list.map((item) => item.toString().trim()).where((s) => s.isNotEmpty).toList();
+          return list
+              .map((item) => item.toString().trim())
+              .where((s) => s.isNotEmpty)
+              .toList();
         } catch (_) {}
       }
 
-      final prompt = '''
+      final prompt =
+          '''
 Suggest 3 to 5 categorization tags for:
 Title: "$title"
 Content: "$truncatedContent"
@@ -439,7 +467,11 @@ Return ONLY a valid JSON array of tags with #: ["#Idea", "#Task"]
           prompt: prompt,
           systemPrompt: systemPrompt,
         );
-        final canUse = await _tokenManager.canUseTokens(userId, estimatedTokens, showSnackbar: false);
+        final canUse = await _tokenManager.canUseTokens(
+          userId,
+          estimatedTokens,
+          showSnackbar: false,
+        );
         if (!canUse) return [];
       }
 
@@ -455,13 +487,15 @@ Return ONLY a valid JSON array of tags with #: ["#Idea", "#Task"]
       );
 
       if (response.isSuccess && response.response.trim().isNotEmpty) {
-        final raw = _cleanAiResponse(response.response)
-            .replaceAll('```json', '')
-            .replaceAll('```', '')
-            .trim();
+        final raw = _cleanAiResponse(
+          response.response,
+        ).replaceAll('```json', '').replaceAll('```', '').trim();
         final list = jsonDecode(raw) as List? ?? [];
-        final tags = list.map((item) => item.toString().trim()).where((s) => s.isNotEmpty).toList();
-        
+        final tags = list
+            .map((item) => item.toString().trim())
+            .where((s) => s.isNotEmpty)
+            .toList();
+
         NovaCacheEngine().put(
           key: cacheKey,
           response: jsonEncode(tags),

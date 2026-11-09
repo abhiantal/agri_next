@@ -694,20 +694,6 @@ class ChatMessageProvider extends ChangeNotifier {
     await _messageRepo.pinMessage(messageId, pinned);
   }
 
-  Future<void> toggleStarMessage(String messageId, bool star) async {
-    final idx = _messages.indexWhere((m) => m.id == messageId);
-    if (idx != -1) {
-      _messages[idx] = _messages[idx].copyWith(
-        starredAt: star ? DateTime.now() : null,
-      );
-      notifyListeners();
-    }
-    await _messageRepo.toggleStarMessage(messageId, star);
-  }
-
-  Stream<List<ChatMessageModel>> watchStarredMessages() {
-    return _messageRepo.watchStarredMessages(userId: _currentUserId);
-  }
 
   Future<ChatResult<String>> toggleReaction(
     String messageId,

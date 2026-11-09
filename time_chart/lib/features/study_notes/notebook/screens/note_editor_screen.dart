@@ -152,6 +152,17 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     final now = DateTime.now();
 
     if (widget.note == null) {
+      final isAcademicNote = _isStudyBook ||
+          (_selectedSubjectId != null && _selectedSubjectId!.isNotEmpty) ||
+          _chapterTitle.isNotEmpty ||
+          _topicTitle.isNotEmpty;
+      final targetSubjectId = isAcademicNote ? _selectedSubjectId : null;
+      final targetChapter = isAcademicNote ? _chapterTitle : '';
+      final targetTopic = isAcademicNote ? _topicTitle : '';
+      final targetType = isAcademicNote
+          ? 'academic'
+          : (widget.note?.noteType ?? 'general');
+
       final newNote = NoteModel(
         id: const Uuid().v4(),
         title: title.isEmpty ? 'Untitled Note' : title,
@@ -162,12 +173,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
         checklist: _checklist,
         mediaUrls: _mediaUrls,
         audioUrl: _audioUrl,
-        subjectId: _isStudyBook ? _selectedSubjectId : null,
-        chapterTitle: _isStudyBook ? _chapterTitle : '',
-        topicTitle: _isStudyBook ? _topicTitle : '',
-        noteType: _isStudyBook
-            ? 'academic'
-            : (widget.note?.noteType ?? 'general'),
+        subjectId: targetSubjectId,
+        chapterTitle: targetChapter,
+        topicTitle: targetTopic,
+        noteType: targetType,
         createdAt: now,
         updatedAt: now,
       );
@@ -179,6 +188,17 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
             : '"$title" saved successfully',
       );
     } else {
+      final isAcademicNote = _isStudyBook ||
+          (_selectedSubjectId != null && _selectedSubjectId!.isNotEmpty) ||
+          _chapterTitle.isNotEmpty ||
+          _topicTitle.isNotEmpty;
+      final targetSubjectId = isAcademicNote ? _selectedSubjectId : null;
+      final targetChapter = isAcademicNote ? _chapterTitle : '';
+      final targetTopic = isAcademicNote ? _topicTitle : '';
+      final targetType = isAcademicNote
+          ? 'academic'
+          : (widget.note?.noteType ?? 'general');
+
       final updated = widget.note!.copyWith(
         title: title.isEmpty ? 'Untitled Note' : title,
         content: content,
@@ -188,12 +208,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
         checklist: _checklist,
         mediaUrls: _mediaUrls,
         audioUrl: _audioUrl,
-        subjectId: _isStudyBook ? _selectedSubjectId : null,
-        chapterTitle: _isStudyBook ? _chapterTitle : '',
-        topicTitle: _isStudyBook ? _topicTitle : '',
-        noteType: _isStudyBook
-            ? 'academic'
-            : (widget.note?.noteType ?? 'general'),
+        subjectId: targetSubjectId,
+        chapterTitle: targetChapter,
+        topicTitle: targetTopic,
+        noteType: targetType,
         updatedAt: now,
       );
       await provider.updateNote(updated);

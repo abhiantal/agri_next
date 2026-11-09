@@ -1,4 +1,4 @@
-﻿// FILE: lib/features/personal/shared_widgets/helper_widgets/section_visibility_toggle.dart
+// FILE: lib/features/personal/shared_widgets/helper_widgets/section_visibility_toggle.dart
 
 import 'package:flutter/material.dart';
 import 'section_view_data.dart';
@@ -28,6 +28,7 @@ class SectionVisibilityBar extends StatefulWidget {
 
 class _SectionVisibilityBarState extends State<SectionVisibilityBar> {
   late SectionVisibilitySettings _currentSettings;
+  int _activeTabIndex = 0; // 0: Content Visibility, 1: Viewer Permissions
 
   @override
   void initState() {
@@ -48,11 +49,52 @@ class _SectionVisibilityBarState extends State<SectionVisibilityBar> {
     widget.onChanged(newSettings);
   }
 
+  void _toggleAllContent(bool visible) {
+    final updated = _currentSettings.copyWith(
+      showOverview: visible,
+      showWeeklyInfo: visible,
+      showFeedback: visible,
+      showMetadata: visible,
+      showRewards: visible,
+      showAiInsights: visible,
+      showMediaProof: visible,
+      showSocialInfo: visible,
+    );
+    _handleSettingsChanged(updated);
+  }
+
+  void _toggleAllPermissions(bool allowed) {
+    final updated = _currentSettings.copyWith(
+      allowReactions: allowed,
+      allowComments: allowed,
+      allowSharing: allowed,
+      allowForking: allowed,
+    );
+    _handleSettingsChanged(updated);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!widget.isOwner) return const SizedBox.shrink();
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final visibleContentCount = [
+      _currentSettings.showOverview,
+      _currentSettings.showWeeklyInfo,
+      _currentSettings.showFeedback,
+      _currentSettings.showMetadata,
+      _currentSettings.showRewards,
+      _currentSettings.showAiInsights,
+      _currentSettings.showMediaProof,
+      _currentSettings.showSocialInfo,
+    ].where((b) => b).length;
+
+    final allowedPermissionsCount = [
+      _currentSettings.allowReactions,
+      _currentSettings.allowComments,
+      _currentSettings.allowSharing,
+      _currentSettings.allowForking,
+    ].where((b) => b).length;
 
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 8),
@@ -74,6 +116,7 @@ class _SectionVisibilityBarState extends State<SectionVisibilityBar> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // ── Header ───────────────────────────────────────────────
           Row(
             children: [
               Container(
@@ -84,7 +127,7 @@ class _SectionVisibilityBarState extends State<SectionVisibilityBar> {
                 ),
                 child: Icon(
                   Icons.admin_panel_settings_rounded,
-                  size: 18,
+                  size: 20,
                   color: widget.accent,
                 ),
               ),
@@ -103,7 +146,7 @@ class _SectionVisibilityBarState extends State<SectionVisibilityBar> {
                       ),
                     ),
                     Text(
-                      'Configure what viewers can see and do on this post',
+                      'Manage what public viewers can see and do on this post',
                       style: TextStyle(
                         fontSize: 11,
                         color: isDark
@@ -118,57 +161,299 @@ class _SectionVisibilityBarState extends State<SectionVisibilityBar> {
           ),
           const SizedBox(height: 14),
 
-          // Viewer Permissions Matrix (What Viewers DO)
-          Column(
+          // ── Tab Switcher: Content Visibility vs Viewer Permissions ──
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _TabButton(
+                    title: 'What Viewers See ($visibleContentCount/8)',
+                    icon: Icons.visibility_rounded,
+                    isSelected: _activeTabIndex == 0,
+                    accent: widget.accent,
+                    onTap: () => setState(() => _activeTabIndex = 0),
+                  ),
+                ),
+                Expanded(
+                  child: _TabButton(
+                    title: 'What Viewers Do ($allowedPermissionsCount/4)',
+                    icon: Icons.touch_app_rounded,
+                    isSelected: _activeTabIndex == 1,
+                    accent: widget.accent,
+                    onTap: () => setState(() => _activeTabIndex = 1),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // ── Quick Action Strip ────────────────────────────────────
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _PermissionRow(
-                title: 'Allow Emoji Reactions',
-                subtitle: 'Let viewers react with Love, Fire, Clapping & more',
-                icon: Icons.favorite_rounded,
-                value: _currentSettings.allowReactions,
-                accent: widget.accent,
-                onChanged: (v) => _handleSettingsChanged(
-                  _currentSettings.copyWith(allowReactions: v),
+              Text(
+                _activeTabIndex == 0
+                    ? 'CONTENT SECTIONS'
+                    : 'INTERACTION PERMISSIONS',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.6,
+                  color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
                 ),
               ),
-              const SizedBox(height: 8),
-              _PermissionRow(
-                title: 'Allow Comments & Replies',
-                subtitle: 'Let the widgets discuss and encourage your journey',
-                icon: Icons.forum_rounded,
-                value: _currentSettings.allowComments,
-                accent: widget.accent,
-                onChanged: (v) => _handleSettingsChanged(
-                  _currentSettings.copyWith(allowComments: v),
-                ),
-              ),
-              const SizedBox(height: 8),
-              _PermissionRow(
-                title: 'Allow Sharing & Resharing',
-                subtitle:
-                    'Allow viewers to copy direct links and share externally',
-                icon: Icons.share_rounded,
-                value: _currentSettings.allowSharing,
-                accent: widget.accent,
-                onChanged: (v) => _handleSettingsChanged(
-                  _currentSettings.copyWith(allowSharing: v),
-                ),
-              ),
-              const SizedBox(height: 8),
-              _PermissionRow(
-                title: 'Allow Template Forking',
-                subtitle:
-                    'Let viewers clone this goal/task template into their schedule',
-                icon: Icons.content_copy_rounded,
-                value: _currentSettings.allowForking,
-                accent: widget.accent,
-                onChanged: (v) => _handleSettingsChanged(
-                  _currentSettings.copyWith(allowForking: v),
-                ),
+              Row(
+                children: [
+                  GestureDetector(
+                    onTap: () => _activeTabIndex == 0
+                        ? _toggleAllContent(true)
+                        : _toggleAllPermissions(true),
+                    child: Text(
+                      _activeTabIndex == 0 ? 'Show All' : 'Allow All',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: widget.accent,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  GestureDetector(
+                    onTap: () => _activeTabIndex == 0
+                        ? _toggleAllContent(false)
+                        : _toggleAllPermissions(false),
+                    child: Text(
+                      _activeTabIndex == 0 ? 'Hide All' : 'Restrict All',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
+          const SizedBox(height: 10),
+
+          // ── Tab 0: Content Visibility Matrix ──────────────────────
+          if (_activeTabIndex == 0) ...[
+            _PermissionRow(
+              title: 'Overview & Details',
+              subtitle: 'Show title, description, category, tags and primary targets',
+              icon: Icons.info_outline_rounded,
+              value: _currentSettings.showOverview,
+              accent: widget.accent,
+              onChanged: (v) => _handleSettingsChanged(
+                _currentSettings.copyWith(showOverview: v),
+              ),
+            ),
+            const SizedBox(height: 8),
+            _PermissionRow(
+              title: 'Timeline & Schedule',
+              subtitle: 'Show duration dates, weekly days, daily time slot and calendar',
+              icon: Icons.calendar_month_rounded,
+              value: _currentSettings.showWeeklyInfo,
+              accent: widget.accent,
+              onChanged: (v) => _handleSettingsChanged(
+                _currentSettings.copyWith(showWeeklyInfo: v),
+              ),
+            ),
+            const SizedBox(height: 8),
+            _PermissionRow(
+              title: 'Feedback & Check-in Journal',
+              subtitle: 'Show personal notes, session logs and completed check-ins',
+              icon: Icons.rate_review_rounded,
+              value: _currentSettings.showFeedback,
+              accent: widget.accent,
+              onChanged: (v) => _handleSettingsChanged(
+                _currentSettings.copyWith(showFeedback: v),
+              ),
+            ),
+            const SizedBox(height: 8),
+            _PermissionRow(
+              title: 'Indicators & Metrics',
+              subtitle: 'Show progress percentage, priority and tracking metrics',
+              icon: Icons.insights_rounded,
+              value: _currentSettings.showMetadata,
+              accent: widget.accent,
+              onChanged: (v) => _handleSettingsChanged(
+                _currentSettings.copyWith(showMetadata: v),
+              ),
+            ),
+            const SizedBox(height: 8),
+            _PermissionRow(
+              title: 'Rewards & Gamification',
+              subtitle: 'Show earned score points, trophies and scratch cards',
+              icon: Icons.military_tech_rounded,
+              value: _currentSettings.showRewards,
+              accent: widget.accent,
+              onChanged: (v) => _handleSettingsChanged(
+                _currentSettings.copyWith(showRewards: v),
+              ),
+            ),
+            const SizedBox(height: 8),
+            _PermissionRow(
+              title: 'AI Insights & Verification',
+              subtitle: 'Show automated AI quality analysis and recommendations',
+              icon: Icons.auto_awesome_rounded,
+              value: _currentSettings.showAiInsights,
+              accent: widget.accent,
+              onChanged: (v) => _handleSettingsChanged(
+                _currentSettings.copyWith(showAiInsights: v),
+              ),
+            ),
+            const SizedBox(height: 8),
+            _PermissionRow(
+              title: 'Media Proof & Attachments',
+              subtitle: 'Show uploaded verification photos, videos and attachments',
+              icon: Icons.photo_library_rounded,
+              value: _currentSettings.showMediaProof,
+              accent: widget.accent,
+              onChanged: (v) => _handleSettingsChanged(
+                _currentSettings.copyWith(showMediaProof: v),
+              ),
+            ),
+            const SizedBox(height: 8),
+            _PermissionRow(
+              title: 'Community & Social Info',
+              subtitle: 'Show community reactions, discussion thread and stats card',
+              icon: Icons.public_rounded,
+              value: _currentSettings.showSocialInfo,
+              accent: widget.accent,
+              onChanged: (v) => _handleSettingsChanged(
+                _currentSettings.copyWith(showSocialInfo: v),
+              ),
+            ),
+          ],
+
+          // ── Tab 1: Viewer Permissions Matrix ──────────────────────
+          if (_activeTabIndex == 1) ...[
+            _PermissionRow(
+              title: 'Allow Emoji Reactions',
+              subtitle: 'Let viewers react with Love, Fire, Clapping & more',
+              icon: Icons.favorite_rounded,
+              value: _currentSettings.allowReactions,
+              accent: widget.accent,
+              onChanged: (v) => _handleSettingsChanged(
+                _currentSettings.copyWith(allowReactions: v),
+              ),
+            ),
+            const SizedBox(height: 8),
+            _PermissionRow(
+              title: 'Allow Comments & Discussion',
+              subtitle: 'Let the community leave comments and words of encouragement',
+              icon: Icons.forum_rounded,
+              value: _currentSettings.allowComments,
+              accent: widget.accent,
+              onChanged: (v) => _handleSettingsChanged(
+                _currentSettings.copyWith(allowComments: v),
+              ),
+            ),
+            const SizedBox(height: 8),
+            _PermissionRow(
+              title: 'Allow External Sharing',
+              subtitle: 'Allow viewers to copy links and share this item outside',
+              icon: Icons.share_rounded,
+              value: _currentSettings.allowSharing,
+              accent: widget.accent,
+              onChanged: (v) => _handleSettingsChanged(
+                _currentSettings.copyWith(allowSharing: v),
+              ),
+            ),
+            const SizedBox(height: 8),
+            _PermissionRow(
+              title: 'Allow Template Forking',
+              subtitle: 'Let viewers clone this goal/task template into their schedule',
+              icon: Icons.content_copy_rounded,
+              value: _currentSettings.allowForking,
+              accent: widget.accent,
+              onChanged: (v) => _handleSettingsChanged(
+                _currentSettings.copyWith(allowForking: v),
+              ),
+            ),
+          ],
         ],
+      ),
+    );
+  }
+}
+
+class _TabButton extends StatelessWidget {
+  final String title;
+  final IconData icon;
+  final bool isSelected;
+  final Color accent;
+  final VoidCallback onTap;
+
+  const _TabButton({
+    required this.title,
+    required this.icon,
+    required this.isSelected,
+    required this.accent,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? (isDark ? const Color(0xFF1E293B) : Colors.white)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+          boxShadow: isSelected
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.05),
+                    blurRadius: 4,
+                    offset: const Offset(0, 1),
+                  ),
+                ]
+              : null,
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 14,
+              color: isSelected
+                  ? accent
+                  : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  color: isSelected
+                      ? (isDark ? Colors.white : const Color(0xFF0F172A))
+                      : (isDark
+                          ? const Color(0xFF94A3B8)
+                          : const Color(0xFF64748B)),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -267,8 +552,7 @@ class LockedSectionPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Center(
       child: Padding(

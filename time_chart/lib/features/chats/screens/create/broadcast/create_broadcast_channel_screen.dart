@@ -13,8 +13,18 @@ import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import '../../../../../widgets/custom_text_field.dart';
 import '../../../providers/chat_provider.dart';
 import '../../../model/chat_model.dart';
+import '../../../widgets/common/user_avatar_cached.dart';
+import '../../../bottom_sheets/member_picker_bottom_sheet.dart';
 
-/// Screen allowing creators, leaders, and educators to launch a 1-to-many Broadcast Channel.
+/// Category metadata for broadcast channels
+class BroadcastCategoryItem {
+  final String name;
+  final IconData icon;
+
+  const BroadcastCategoryItem({required this.name, required this.icon});
+}
+
+/// Screen allowing creators, leaders, and educators to launch a modern 1-to-many Broadcast Channel.
 class CreateBroadcastChannelScreen extends StatefulWidget {
   const CreateBroadcastChannelScreen({super.key});
 
@@ -29,32 +39,54 @@ class _CreateBroadcastChannelScreenState
   final TextEditingController _handleController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
 
-  final List<String> _categories = [
-    'Announcements',
-    'Study Squad',
-    'Creator Hub',
-    'Tech & AI',
-    'Podcasts',
-    'Fitness',
-    'Productivity',
+  final List<BroadcastCategoryItem> _categories = const [
+    BroadcastCategoryItem(name: 'Announcements', icon: Icons.campaign_outlined),
+    BroadcastCategoryItem(name: 'Study Squad', icon: Icons.school_outlined),
+    BroadcastCategoryItem(name: 'Tech & AI', icon: Icons.smart_toy_outlined),
+    BroadcastCategoryItem(name: 'Creator Hub', icon: Icons.auto_awesome_outlined),
+    BroadcastCategoryItem(name: 'Podcasts', icon: Icons.mic_none_outlined),
+    BroadcastCategoryItem(name: 'Productivity', icon: Icons.bolt_outlined),
+    BroadcastCategoryItem(name: 'Fitness', icon: Icons.fitness_center_outlined),
+    BroadcastCategoryItem(name: 'Career & Biz', icon: Icons.work_outline_rounded),
   ];
-  late String _selectedCategory;
+  late BroadcastCategoryItem _selectedCategory;
 
+  ChatVisibility _visibility = ChatVisibility.public;
+  bool _allowReactions = true;
+  bool _allowComments = false;
   bool _isCreating = false;
+  bool _hasManuallyEditedHandle = false;
+
   File? _avatarFile;
+  final List<ContactItem> _selectedMembers = [];
 
   @override
   void initState() {
     super.initState();
     _selectedCategory = _categories.first;
+    _nameController.addListener(_onNameChanged);
   }
 
   @override
   void dispose() {
+    _nameController.removeListener(_onNameChanged);
     _nameController.dispose();
     _handleController.dispose();
     _descriptionController.dispose();
     super.dispose();
+  }
+
+  void _onNameChanged() {
+    if (!_hasManuallyEditedHandle) {
+      final slug = _nameController.text
+          .trim()
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9_]'), '_')
+          .replaceAll(RegExp(r'_+'), '_');
+      if (slug.isNotEmpty) {
+        _handleController.text = slug;
+      }
+    }
   }
 
   Future<void> _pickAvatar() async {
@@ -73,6 +105,7 @@ class _CreateBroadcastChannelScreenState
       if (result != null && result.isNotEmpty) {
         final file = result.first.file;
         if (mounted) {
+          HapticFeedback.mediumImpact();
           setState(() {
             _avatarFile = file;
           });
@@ -84,9 +117,23 @@ class _CreateBroadcastChannelScreenState
     }
   }
 
+  Future<void> _openMemberPicker() async {
+    final result = await MemberPickerSheet.show(
+      context,
+      initialSelectedIds: _selectedMembers.map((m) => m.id).toList(),
+    );
+    if (result != null && mounted) {
+      HapticFeedback.lightImpact();
+      setState(() {
+        _selectedMembers.clear();
+        _selectedMembers.addAll(result);
+      });
+    }
+  }
+
   Future<void> _createChannel() async {
     final name = _nameController.text.trim();
-    final handle = _handleController.text.trim();
+    String handle = _handleController.text.trim();
 
     if (name.isEmpty) {
       AppSnackbar.warning('Please enter a channel name');
@@ -97,25 +144,29 @@ class _CreateBroadcastChannelScreenState
       return;
     }
 
+    if (!handle.startsWith('@')) {
+      handle = '@$handle';
+    }
+
     setState(() => _isCreating = true);
 
     try {
       final provider = context.read<ChatProvider>();
       String? uploadedAvatarUrl;
 
-      // Create channel in database
+      // 1. Create channel in database
       final result = await provider.createBroadcastChannel(
         name: name,
         handle: handle,
         description: _descriptionController.text.trim(),
-        category: _selectedCategory,
-        visibility: ChatVisibility.public,
+        category: _selectedCategory.name,
+        visibility: _visibility,
       );
 
       if (result.success && result.data != null) {
         final chatId = result.data!;
 
-        // Upload avatar if chosen
+        // 2. Upload avatar if selected
         if (_avatarFile != null) {
           uploadedAvatarUrl = await UniversalMediaService().uploadAvatar(
             _avatarFile!,
@@ -129,8 +180,16 @@ class _CreateBroadcastChannelScreenState
           }
         }
 
-        HapticFeedback.mediumImpact();
-        AppSnackbar.success('Broadcast channel created!');
+        // 3. Add initial subscribers if any were selected
+        if (_selectedMembers.isNotEmpty) {
+          await provider.addMembers(
+            chatId,
+            _selectedMembers.map((m) => m.id).toList(),
+          );
+        }
+
+        HapticFeedback.heavyImpact();
+        AppSnackbar.success('Broadcast channel launched successfully! 🎉');
         if (mounted) {
           context.pop();
         }
@@ -142,7 +201,7 @@ class _CreateBroadcastChannelScreenState
     } catch (e, s) {
       logE('Failed to create broadcast channel', error: e, stackTrace: s);
       AppSnackbar.error(
-        'An unexpected error occurred while creating the channel.',
+        'An unexpected error occurred while launching the channel.',
       );
     } finally {
       if (mounted) setState(() => _isCreating = false);
@@ -155,246 +214,622 @@ class _CreateBroadcastChannelScreenState
     final colorScheme = theme.colorScheme;
 
     return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text('New Broadcast Channel'),
-        centerTitle: false,
-        actions: [
-          TextButton(
+        title: const Text(
+          'New Broadcast Channel',
+          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 18),
+        ),
+        centerTitle: true,
+        backgroundColor: colorScheme.surface,
+        elevation: 0,
+        scrolledUnderElevation: 1,
+      ),
+      body: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildHeader(context),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Notice info banner
+                      _buildNoticeBanner(context),
+                      const SizedBox(height: 20),
+
+                      // Section 1: Channel Details
+                      _buildSectionTitle('Channel Details'),
+                      const SizedBox(height: 12),
+                      _buildTextField(
+                        controller: _nameController,
+                        label: 'Channel Name',
+                        hint: 'e.g. Daily Tech Radar, Stanford Squad Hub',
+                        icon: Icons.campaign_rounded,
+                      ),
+                      const SizedBox(height: 12),
+                      _buildTextField(
+                        controller: _handleController,
+                        label: 'Channel Handle',
+                        hint: 'e.g. daily_tech_radar',
+                        icon: Icons.alternate_email_rounded,
+                        onChanged: (_) => _hasManuallyEditedHandle = true,
+                      ),
+                      const SizedBox(height: 12),
+                      _buildTextField(
+                        controller: _descriptionController,
+                        label: 'Description (Optional)',
+                        hint: 'What kind of updates and podcasts will subscribers get?',
+                        icon: Icons.description_outlined,
+                        maxLines: 3,
+                      ),
+                      const SizedBox(height: 22),
+
+                      // Section 2: Category Selector
+                      _buildSectionTitle('Channel Category'),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: _categories.map((cat) {
+                          final isSelected = _selectedCategory.name == cat.name;
+                          return ChoiceChip(
+                            avatar: Icon(
+                              cat.icon,
+                              size: 16,
+                              color: isSelected
+                                  ? colorScheme.primary
+                                  : colorScheme.onSurfaceVariant,
+                            ),
+                            label: Text(cat.name),
+                            selected: isSelected,
+                            selectedColor: colorScheme.primary.withValues(alpha: 0.18),
+                            backgroundColor: colorScheme.surfaceContainerLow,
+                            side: BorderSide(
+                              color: isSelected
+                                  ? colorScheme.primary
+                                  : colorScheme.outlineVariant,
+                            ),
+                            labelStyle: TextStyle(
+                              color: isSelected
+                                  ? colorScheme.primary
+                                  : colorScheme.onSurfaceVariant,
+                              fontWeight: isSelected
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                              fontSize: 13,
+                            ),
+                            onSelected: (selected) {
+                              if (selected) {
+                                HapticFeedback.selectionClick();
+                                setState(() => _selectedCategory = cat);
+                              }
+                            },
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 24),
+
+                      // Section 3: Settings & Privacy
+                      _buildSectionTitle('Settings & Privacy'),
+                      const SizedBox(height: 12),
+                      _buildCard(
+                        child: Column(
+                          children: [
+                            // Visibility Tile
+                            _buildTile(
+                              icon: _visibility == ChatVisibility.public
+                                  ? Icons.public_rounded
+                                  : Icons.lock_outline_rounded,
+                              title: _visibility == ChatVisibility.public
+                                  ? 'Public Channel'
+                                  : 'Private Broadcast',
+                              subtitle: _visibility == ChatVisibility.public
+                                  ? 'Anyone can search, discover, and join'
+                                  : 'Only invited users or members with link can join',
+                              trailing: Switch.adaptive(
+                                value: _visibility == ChatVisibility.public,
+                                onChanged: (isPub) {
+                                  setState(() {
+                                    _visibility = isPub
+                                        ? ChatVisibility.public
+                                        : ChatVisibility.private;
+                                  });
+                                },
+                              ),
+                              onTap: () {
+                                setState(() {
+                                  _visibility = _visibility == ChatVisibility.public
+                                      ? ChatVisibility.private
+                                      : ChatVisibility.public;
+                                });
+                              },
+                            ),
+                            const Divider(height: 1, indent: 56),
+
+                            // Emoji Reactions Toggle
+                            _buildTile(
+                              icon: Icons.add_reaction_outlined,
+                              title: 'Subscriber Reactions',
+                              subtitle: 'Allow audience to react to posts with emojis',
+                              trailing: Switch.adaptive(
+                                value: _allowReactions,
+                                onChanged: (val) =>
+                                    setState(() => _allowReactions = val),
+                              ),
+                              onTap: () =>
+                                  setState(() => _allowReactions = !_allowReactions),
+                            ),
+                            const Divider(height: 1, indent: 56),
+
+                            // Audience Comments Toggle
+                            _buildTile(
+                              icon: Icons.forum_outlined,
+                              title: 'Discussion Comments',
+                              subtitle: 'Allow thread replies & questions from subscribers',
+                              trailing: Switch.adaptive(
+                                value: _allowComments,
+                                onChanged: (val) =>
+                                    setState(() => _allowComments = val),
+                              ),
+                              onTap: () =>
+                                  setState(() => _allowComments = !_allowComments),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+
+                      // Section 4: Initial Audience / Subscribers
+                      _buildSectionTitle('Initial Subscribers (Optional)'),
+                      const SizedBox(height: 12),
+                      _buildCard(
+                        child: _buildTile(
+                          icon: Icons.person_add_alt_1_rounded,
+                          title: 'Invite Initial Subscribers',
+                          subtitle: _selectedMembers.isEmpty
+                              ? 'Add contacts or squad peers right away'
+                              : '${_selectedMembers.length} subscribers selected',
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: _openMemberPicker,
+                        ),
+                      ),
+
+                      // Selected Members Carousel
+                      if (_selectedMembers.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        SizedBox(
+                          height: 94,
+                          child: ListView.builder(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: _selectedMembers.length,
+                            itemBuilder: (context, index) {
+                              final member = _selectedMembers[index];
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 14),
+                                child: Column(
+                                  children: [
+                                    Stack(
+                                      children: [
+                                        UserAvatarCached(
+                                          imageUrl: member.avatar,
+                                          name: member.name,
+                                          size: 56,
+                                        ),
+                                        Positioned(
+                                          top: -2,
+                                          right: -2,
+                                          child: GestureDetector(
+                                            onTap: () {
+                                              HapticFeedback.lightImpact();
+                                              setState(
+                                                () => _selectedMembers.removeAt(index),
+                                              );
+                                            },
+                                            child: Container(
+                                              padding: const EdgeInsets.all(2),
+                                              decoration: BoxDecoration(
+                                                color: colorScheme.error,
+                                                shape: BoxShape.circle,
+                                                border: Border.all(
+                                                  color: colorScheme.surface,
+                                                  width: 2,
+                                                ),
+                                              ),
+                                              child: Icon(
+                                                Icons.close_rounded,
+                                                size: 12,
+                                                color: colorScheme.onError,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 4),
+                                    SizedBox(
+                                      width: 58,
+                                      child: Text(
+                                        member.name.split(' ').first,
+                                        style: theme.textTheme.labelSmall?.copyWith(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+
+                      const SizedBox(height: 24),
+
+                      // Section 5: Live Broadcast Preview Card
+                      _buildSectionTitle('Subscriber Preview'),
+                      const SizedBox(height: 12),
+                      _buildPreviewCard(context),
+
+                      const SizedBox(height: 32),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          child: FilledButton.icon(
             onPressed: _isCreating ? null : _createChannel,
-            child: _isCreating
-                ? const FuturisticLoadingIndicator(radius: 10)
-                : Text(
-                    'Create',
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(double.infinity, 52),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              backgroundColor: colorScheme.primary,
+              foregroundColor: colorScheme.onPrimary,
+            ),
+            icon: _isCreating
+                ? const SizedBox.shrink()
+                : const Icon(Icons.rocket_launch_rounded, size: 20),
+            label: _isCreating
+                ? const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: FuturisticLoadingIndicator(
+                      radius: 10,
+                      strokeWidth: 2,
+                    ),
+                  )
+                : const Text(
+                    'Launch Broadcast Channel',
                     style: TextStyle(
-                      color: colorScheme.primary,
-                      fontWeight: FontWeight.bold,
                       fontSize: 16,
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
           ),
-          const SizedBox(width: 8),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNoticeBanner(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colorScheme.primary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: colorScheme.primary.withValues(alpha: 0.22),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: colorScheme.primary.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              Icons.campaign_rounded,
+              color: colorScheme.primary,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '1-to-Many Announcement Hub',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: colorScheme.primary,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  'Only creators & admins broadcast messages. Subscribers stay informed with zero discussion clutter.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Avatar & Info Header
-            Center(
-              child: GestureDetector(
-                onTap: _pickAvatar,
-                child: Stack(
+    );
+  }
+
+  Widget _buildPreviewCard(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final name = _nameController.text.trim().isNotEmpty
+        ? _nameController.text.trim()
+        : 'Your Broadcast Channel';
+    final handle = _handleController.text.trim().isNotEmpty
+        ? (_handleController.text.trim().startsWith('@')
+            ? _handleController.text.trim()
+            : '@${_handleController.text.trim()}')
+        : '@your_channel';
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colorScheme.outlineVariant),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: colorScheme.primary.withValues(alpha: 0.15),
+              image: _avatarFile != null
+                  ? DecorationImage(
+                      image: FileImage(_avatarFile!),
+                      fit: BoxFit.cover,
+                    )
+                  : null,
+            ),
+            child: _avatarFile == null
+                ? Icon(
+                    Icons.campaign_rounded,
+                    color: colorScheme.primary,
+                    size: 24,
+                  )
+                : null,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Container(
-                      width: 96,
-                      height: 96,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            colorScheme.primaryContainer,
-                            colorScheme.tertiaryContainer,
-                          ],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
+                    Flexible(
+                      child: Text(
+                        name,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
                         ),
-                        shape: BoxShape.circle,
-                        image: _avatarFile != null
-                            ? DecorationImage(
-                                image: FileImage(_avatarFile!),
-                                fit: BoxFit.cover,
-                              )
-                            : null,
-                        border: Border.all(
-                          color: colorScheme.primary.withValues(alpha: 0.5),
-                          width: 2,
-                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      child: _avatarFile == null
-                          ? Icon(
-                              Icons.campaign_rounded,
-                              size: 42,
-                              color: colorScheme.primary,
-                            )
-                          : null,
                     ),
-                    Positioned(
-                      bottom: 0,
-                      right: 0,
-                      child: Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: colorScheme.primary,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.camera_alt,
-                          size: 16,
-                          color: colorScheme.onPrimary,
-                        ),
-                      ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.verified_rounded,
+                      size: 16,
+                      color: colorScheme.primary,
                     ),
                   ],
                 ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Center(
-              child: Text(
-                'Channel Icon',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-            const SizedBox(height: 24),
-
-            // Notice Box
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: colorScheme.primary.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: colorScheme.primary.withValues(alpha: 0.2),
-                ),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.info_outline,
-                    color: colorScheme.primary,
-                    size: 20,
+                const SizedBox(height: 2),
+                Text(
+                  '$handle • ${_selectedCategory.name}',
+                  style: TextStyle(
+                    color: colorScheme.onSurfaceVariant,
+                    fontSize: 12,
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Broadcast channels are 1-to-many feeds. Subscribers receive your announcements, voice podcasts, and polls in real-time without cluttering discussions.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurface,
-                        height: 1.4,
-                      ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: colorScheme.primary.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              'Broadcast',
+              style: TextStyle(
+                color: colorScheme.primary,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSectionTitle(String title) {
+    return Text(
+      title,
+      style: TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.bold,
+        color: Theme.of(context).colorScheme.primary,
+        letterSpacing: 0.5,
+      ),
+    );
+  }
+
+  Widget _buildCard({required Widget child}) {
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+      ),
+      clipBehavior: Clip.hardEdge,
+      child: child,
+    );
+  }
+
+  Widget _buildTextField({
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    required IconData icon,
+    int maxLines = 1,
+    ValueChanged<String>? onChanged,
+  }) {
+    if (maxLines > 1) {
+      return CustomTextField.multiline(
+        controller: controller,
+        label: label,
+        hint: hint,
+        prefixIcon: icon,
+        maxLines: maxLines,
+      );
+    }
+    return CustomTextField(
+      controller: controller,
+      label: label,
+      hint: hint,
+      prefixIcon: icon,
+      maxLines: 1,
+      onChanged: onChanged,
+    );
+  }
+
+  Widget _buildTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required Widget trailing,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: ListTile(
+        leading: Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(
+            icon,
+            size: 20,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+        ),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+        subtitle: Text(
+          subtitle,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 12,
+          ),
+        ),
+        trailing: trailing,
+        onTap: onTap,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+    );
+  }
+
+  Widget _buildHeader(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 24, bottom: 12),
+        child: GestureDetector(
+          onTap: _pickAvatar,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Container(
+                width: 110,
+                height: 110,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      colorScheme.primary.withValues(alpha: 0.2),
+                      colorScheme.tertiary.withValues(alpha: 0.2),
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: colorScheme.surface, width: 4),
+                  boxShadow: [
+                    BoxShadow(
+                      color: colorScheme.primary.withValues(alpha: 0.15),
+                      blurRadius: 16,
+                      offset: const Offset(0, 4),
                     ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-
-            // Channel Name
-            Text(
-              'Channel Name',
-              style: theme.textTheme.labelMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: colorScheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 8),
-            CustomTextField(
-              controller: _nameController,
-              hint: 'e.g. Daily Tech Radar, Stanford Squad Hub',
-              prefixIcon: Icons.title_rounded,
-            ),
-            const SizedBox(height: 18),
-
-            // Channel Handle
-            Text(
-              'Channel Handle',
-              style: theme.textTheme.labelMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: colorScheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 8),
-            CustomTextField(
-              controller: _handleController,
-              hint: 'e.g. daily_tech_radar',
-              prefixIcon: Icons.alternate_email_rounded,
-            ),
-            const SizedBox(height: 18),
-
-            // Category Picker
-            Text(
-              'Category',
-              style: theme.textTheme.labelMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: colorScheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _categories.map((cat) {
-                final isSelected = _selectedCategory == cat;
-                return ChoiceChip(
-                  label: Text(cat),
-                  selected: isSelected,
-                  selectedColor: colorScheme.primary.withValues(alpha: 0.2),
-                  backgroundColor: colorScheme.surfaceContainerHighest
-                      .withValues(alpha: 0.3),
-                  labelStyle: TextStyle(
-                    color: isSelected
-                        ? colorScheme.primary
-                        : colorScheme.onSurfaceVariant,
-                    fontWeight: isSelected
-                        ? FontWeight.bold
-                        : FontWeight.normal,
-                  ),
-                  onSelected: (selected) {
-                    if (selected) {
-                      setState(() => _selectedCategory = cat);
-                    }
-                  },
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 20),
-
-            // Description
-            Text(
-              'Description (Optional)',
-              style: theme.textTheme.labelMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: colorScheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 8),
-            CustomTextField(
-              controller: _descriptionController,
-              hint: 'Describe what subscribers can expect from this channel...',
-              maxLines: 3,
-              prefixIcon: Icons.description_outlined,
-            ),
-            const SizedBox(height: 36),
-
-            // Create Button
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton.icon(
-                onPressed: _isCreating ? null : _createChannel,
-                icon: const Icon(Icons.campaign_rounded),
-                label: _isCreating
-                    ? const FuturisticLoadingIndicator(radius: 10)
-                    : const Text(
-                        'Launch Channel',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                        ),
+                  ],
+                ),
+                child: _avatarFile != null
+                    ? ClipOval(
+                        child: Image.file(_avatarFile!, fit: BoxFit.cover),
+                      )
+                    : Icon(
+                        Icons.campaign_rounded,
+                        size: 46,
+                        color: colorScheme.primary,
                       ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: colorScheme.primary,
-                  foregroundColor: colorScheme.onPrimary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+              ),
+              Positioned(
+                bottom: 2,
+                right: 2,
+                child: Container(
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primary,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: colorScheme.surface, width: 2.5),
+                  ),
+                  child: Icon(
+                    Icons.camera_alt_rounded,
+                    size: 16,
+                    color: colorScheme.onPrimary,
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

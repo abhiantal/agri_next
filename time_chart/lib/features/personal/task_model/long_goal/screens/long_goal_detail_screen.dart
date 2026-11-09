@@ -433,7 +433,7 @@ class _LongGoalDetailScreenState extends State<LongGoalDetailScreen>
     final grad = g.getCardGradient(isDarkMode: isDark);
     final authUserId = Supabase.instance.client.auth.currentUser?.id;
     final isOwner = g.userId == authUserId;
-    final v = const SectionVisibilitySettings();
+    final v = g.socialInfo?.visibilitySettings ?? const SectionVisibilitySettings();
 
     return SafeArea(
       top: false,
@@ -469,7 +469,13 @@ class _LongGoalDetailScreenState extends State<LongGoalDetailScreen>
           body: TabBarView(
             controller: _tab,
             children: [
-              _OverviewTab(g: g),
+              (!isOwner && !v.showOverview)
+                  ? LockedSectionPlaceholder(
+                      sectionName: 'Overview',
+                      icon: Icons.info_outline_rounded,
+                      accent: grad.first,
+                    )
+                  : _OverviewTab(g: g),
               (!isOwner && !v.showWeeklyInfo)
                   ? LockedSectionPlaceholder(
                       sectionName: 'Weekly',
@@ -491,7 +497,13 @@ class _LongGoalDetailScreenState extends State<LongGoalDetailScreen>
                       accent: _C.purple,
                     )
                   : _MetadataTab(g: g),
-              _SocialTab(g: g, isOwner: isOwner),
+              (!isOwner && !v.showSocialInfo)
+                  ? LockedSectionPlaceholder(
+                      sectionName: 'Social Info',
+                      icon: Icons.public_rounded,
+                      accent: _C.indigo,
+                    )
+                  : _SocialTab(g: g, isOwner: isOwner),
             ],
           ),
         ),
@@ -2243,7 +2255,16 @@ class _SocialTabState extends State<_SocialTab> {
                         : '@creator',
                     sourceItem: widget.g,
                     postType: 'long_goal',
-                    onVisibilityChanged: (newSettings) {},
+                    visibilitySettings: si?.visibilitySettings ??
+                        const SectionVisibilitySettings(),
+                    onVisibilityChanged: (newSettings) async {
+                      final updated = widget.g.copyWith(
+                        socialInfo: (widget.g.socialInfo ??
+                                const LongGoalSocialInfo())
+                            .copyWith(visibilitySettings: newSettings),
+                      );
+                      await context.read<LongGoalsProvider>().updateGoal(updated);
+                    },
                     socialInfo: SharedSocialInfo(
                       isPosted: si?.isPosted ?? false,
                       visibility: si?.visibility ?? 'public',
@@ -2277,7 +2298,8 @@ class _SocialTabState extends State<_SocialTab> {
                                   .toList(),
                             )
                           : null,
-                      visibilitySettings: null,
+                      visibilitySettings: si?.visibilitySettings ??
+                          const SectionVisibilitySettings(),
                     ),
                   ),
                   const SizedBox(height: 16),

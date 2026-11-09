@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -53,12 +52,22 @@ class GroupCallScreen extends StatefulWidget {
   final String callTitle;
   final String channelId;
   final bool isHost;
+  final bool isVideo;
+  final List<GroupCallParticipant>? initialParticipants;
+  final String? currentUserId;
+  final String? currentUserName;
+  final String? currentUserAvatar;
 
   const GroupCallScreen({
     super.key,
-    this.callTitle = 'Study Squad Mesh Call',
-    this.channelId = 'squad_channel_alpha',
+    this.callTitle = 'Group Call',
+    this.channelId = 'group_channel',
     this.isHost = true,
+    this.isVideo = true,
+    this.initialParticipants,
+    this.currentUserId,
+    this.currentUserName,
+    this.currentUserAvatar,
   });
 
   @override
@@ -78,66 +87,33 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
       6; // 6 participants per page for comfortable mobile view
 
   late List<GroupCallParticipant> _participants;
-  Timer? _speakerSimulationTimer;
 
   @override
   void initState() {
     super.initState();
+    _isVideoOff = !widget.isVideo;
     _initializeParticipants();
-    _startSpeakerSimulation();
-  }
-
-  @override
-  void dispose() {
-    _speakerSimulationTimer?.cancel();
-    super.dispose();
   }
 
   void _initializeParticipants() {
-    // Generate simulated mesh group participants up to 16/32 with spatial pans
-    final mockNames = [
-      'You (Host)',
-      'Sophia Vance',
-      'Liam Thorne',
-      'Elena Rostova',
-      'Marcus Chen',
-      'Aria Stark',
-      'Devon Miles',
-      'Chloe Decker',
-      'Julian King',
-      'Zara Noor',
-      'Oliver Smith',
-      'Mia Wong',
+    if (widget.initialParticipants != null && widget.initialParticipants!.isNotEmpty) {
+      _participants = List<GroupCallParticipant>.from(widget.initialParticipants!);
+      return;
+    }
+
+    final myName = widget.currentUserName ?? 'You';
+    final myId = widget.currentUserId ?? 'user_0';
+    _participants = [
+      GroupCallParticipant(
+        id: myId,
+        name: myName.contains('(Host)') ? myName : '$myName (Host)',
+        avatar: widget.currentUserAvatar,
+        isSpeaking: false,
+        isMuted: false,
+        isVideoOn: widget.isVideo,
+        spatialPan: 0.0,
+      ),
     ];
-
-    _participants = List.generate(mockNames.length, (index) {
-      // Distribute spatial pan evenly from -0.9 (left) to +0.9 (right)
-      final pan = (index / (mockNames.length - 1)) * 1.8 - 0.9;
-      return GroupCallParticipant(
-        id: 'user_$index',
-        name: mockNames[index],
-        isSpeaking: index == 1,
-        isMuted: index % 3 == 0 && index != 0,
-        isVideoOn: index % 4 != 0,
-        spatialPan: pan,
-      );
-    });
-  }
-
-  void _startSpeakerSimulation() {
-    _speakerSimulationTimer = Timer.periodic(const Duration(seconds: 4), (
-      timer,
-    ) {
-      if (!mounted) return;
-      setState(() {
-        final activeIndex = (timer.tick % (_participants.length - 1)) + 1;
-        for (int i = 0; i < _participants.length; i++) {
-          _participants[i] = _participants[i].copyWith(
-            isSpeaking: i == activeIndex,
-          );
-        }
-      });
-    });
   }
 
   void _toggleMic() {
@@ -166,7 +142,15 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
 
   void _toggleHandRaise() {
     HapticFeedback.mediumImpact();
-    setState(() => _isHandRaised = !_isHandRaised);
+    setState(() {
+      _isHandRaised = !_isHandRaised;
+      final myId = widget.currentUserId ?? 'user_0';
+      for (int i = 0; i < _participants.length; i++) {
+        if (_participants[i].id == myId || _participants[i].name.contains('(Host)')) {
+          _participants[i] = _participants[i].copyWith(hasHandRaised: _isHandRaised);
+        }
+      }
+    });
     AppSnackbar.info(title: _isHandRaised ? 'Hand raised ✋' : 'Hand lowered');
   }
 
@@ -378,7 +362,8 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
     ThemeData theme,
     ColorScheme colorScheme,
   ) {
-    final isMe = participant.id == 'user_0';
+    final isMe = participant.id == (widget.currentUserId ?? 'user_0') ||
+        participant.name.contains('(Host)');
     final isTileVideoOff = isMe ? _isVideoOff : !participant.isVideoOn;
     final isTileSpeaking = isMe
         ? (!_isMicMuted && participant.isSpeaking)

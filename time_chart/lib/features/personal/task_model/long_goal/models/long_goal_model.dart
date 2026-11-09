@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:time_chart/core/theme/card_color_helper.dart';
 import 'package:time_chart/reward_tags/reward_manager.dart';
 import '../../../shared_widgets/location/task_location_model.dart';
+import '../../../shared_widgets/helper_widgets/section_view_data.dart';
 
 export 'package:time_chart/reward_tags/reward_manager.dart'
     show RewardPackage, RewardTier, RewardColor;
@@ -1903,6 +1904,7 @@ class LongGoalSocialInfo {
   final int? sharesCount;
   final String? postedAt;
   final PostInsights? postInsights;
+  final SectionVisibilitySettings? visibilitySettings;
 
   const LongGoalSocialInfo({
     this.isPosted,
@@ -1913,6 +1915,7 @@ class LongGoalSocialInfo {
     this.sharesCount,
     this.postedAt,
     this.postInsights,
+    this.visibilitySettings,
   });
 
   factory LongGoalSocialInfo.fromJson(Map<String, dynamic> json) =>
@@ -1927,6 +1930,11 @@ class LongGoalSocialInfo {
         postInsights: json['post_insights'] != null
             ? PostInsights.fromJson(json['post_insights'])
             : null,
+        visibilitySettings: json['visibility_settings'] != null
+            ? SectionVisibilitySettings.fromJson(
+                Map<String, dynamic>.from(json['visibility_settings']),
+              )
+            : null,
       );
 
   Map<String, dynamic> toJson() => {
@@ -1938,6 +1946,8 @@ class LongGoalSocialInfo {
     'shares_count': sharesCount,
     'posted_at': postedAt,
     'post_insights': postInsights?.toJson(),
+    if (visibilitySettings != null)
+      'visibility_settings': visibilitySettings!.toJson(),
   };
 
   LongGoalSocialInfo copyWith({
@@ -1949,6 +1959,7 @@ class LongGoalSocialInfo {
     int? sharesCount,
     String? postedAt,
     PostInsights? postInsights,
+    SectionVisibilitySettings? visibilitySettings,
   }) => LongGoalSocialInfo(
     isPosted: isPosted ?? this.isPosted,
     visibility: visibility ?? this.visibility,
@@ -1958,6 +1969,7 @@ class LongGoalSocialInfo {
     sharesCount: sharesCount ?? this.sharesCount,
     postedAt: postedAt ?? this.postedAt,
     postInsights: postInsights ?? this.postInsights,
+    visibilitySettings: visibilitySettings ?? this.visibilitySettings,
   );
 }
 

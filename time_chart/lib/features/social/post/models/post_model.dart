@@ -359,6 +359,18 @@ class PostModel {
     PostType.diary_entry,
     PostType.article,
   ].contains(postType);
+  bool get isBGDW => [
+    PostType.day_task,
+    PostType.weekly_task,
+    PostType.long_goal,
+    PostType.bucket_model,
+    PostType.diary_entry,
+  ].contains(postType);
+
+  /// Whether this post counts against daily subscription post quotas.
+  /// Standard social feed posts (media, article, poll, reel, repost, ad) count towards quota;
+  /// shared BGDW posts and ephemeral 24-hour stories are completely exempt.
+  bool get isCountedInDailyQuota => !isBGDW && !isStory;
   String? get firstImageUrl => media.isNotEmpty ? media.first.url : null;
   bool get isLive => false;
   PostMetrics get metrics => PostMetrics(
@@ -374,6 +386,8 @@ class PostModel {
   Content get content => Content(text: caption ?? '', media: media);
   bool get isEdited => false;
   bool get isSponsored => adData != null && !isAdExpired;
+  bool get isArticle => postType == PostType.article;
+  bool get isVerified => false;
   DateTime get createdAt => publishedAt;
 
   Map<String, dynamic> toJson() => {
@@ -474,6 +488,18 @@ enum PostStatus { draft, published, scheduled, archived }
 
 extension PostTypeExtension on PostType {
   String get name => toString().split('.').last;
+
+  /// Whether this post type is a BGDW (Bucket, Goal, Day-Task, Week-Task, Diary) post.
+  bool get isBGDW =>
+      this == PostType.day_task ||
+      this == PostType.weekly_task ||
+      this == PostType.long_goal ||
+      this == PostType.bucket_model ||
+      this == PostType.diary_entry;
+
+  /// Whether this post type counts against daily subscription post quotas.
+  /// Standard social feed posts count towards quota; shared BGDW posts and stories are exempt.
+  bool get isCountedInDailyQuota => !isBGDW && this != PostType.story;
 }
 
 class PostMediaList {

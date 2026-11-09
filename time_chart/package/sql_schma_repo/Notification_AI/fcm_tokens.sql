@@ -169,6 +169,28 @@ END;
 $$;
 
 -- ============================================================
+-- FUNCTION 2B: Claim device token (SECURITY DEFINER — allows hardware reassignment)
+-- ============================================================
+CREATE OR REPLACE FUNCTION public.claim_fcm_token(p_token TEXT)
+RETURNS void
+SECURITY DEFINER
+SET search_path = public
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Not authenticated';
+    END IF;
+
+    -- Deactivate this physical device token for any other user account previously signed in
+    UPDATE public.fcm_tokens
+    SET is_active = FALSE, updated_at = NOW()
+    WHERE token = p_token AND user_id != auth.uid();
+END;
+$$;
+GRANT EXECUTE ON FUNCTION public.claim_fcm_token(TEXT) TO authenticated, service_role;
+
+-- ============================================================
 -- FUNCTION 3: Get user FCM tokens
 -- ============================================================
 CREATE OR REPLACE FUNCTION public.get_user_fcm_tokens(p_user_id UUID)

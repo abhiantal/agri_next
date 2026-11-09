@@ -1,3 +1,4 @@
+import '../../../../widgets/feature_info_widgets.dart';
 import 'nova_chat_copilot_bottom_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -299,9 +300,18 @@ class ChatInfoBottomSheet extends StatelessWidget {
         () => _navigateTo(context, 'inChatSearchScreen'),
       ),
 
-      // ─── Community / Group management ───
+      // ─── Community / Group management & Info ───
       if (chat.type == ChatType.community) ...[
         sectionLabel('COMMUNITY'),
+        card(
+          Icons.help_outline_rounded,
+          colorScheme.primary,
+          'About Communities',
+          'Learn about elite community features',
+          () {
+            FeatureInfoCard.showEliteDialog(context, EliteFeatures.community);
+          },
+        ),
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: _PromoteCard(
@@ -324,18 +334,39 @@ class ChatInfoBottomSheet extends StatelessWidget {
               );
             },
           ),
-      ] else if (chat.type == ChatType.group && isAdmin) ...[
-        sectionLabel('GROUP MANAGEMENT'),
+      ] else if (chat.type == ChatType.group) ...[
+        sectionLabel('GROUP'),
         card(
-          Icons.admin_panel_settings_rounded,
+          Icons.help_outline_rounded,
           colorScheme.primary,
-          'Permissions & Rules',
-          'Messages, invites, edit permissions & reactions',
+          'About Groups',
+          'Learn about group limits & member features',
           () {
-            context.pushNamed(
-              'groupRulesScreen',
-              pathParameters: {'groupId': chatId},
-            );
+            FeatureInfoCard.showEliteDialog(context, EliteFeatures.community);
+          },
+        ),
+        if (isAdmin)
+          card(
+            Icons.admin_panel_settings_rounded,
+            colorScheme.primary,
+            'Permissions & Rules',
+            'Messages, invites, edit permissions & reactions',
+            () {
+              context.pushNamed(
+                'groupRulesScreen',
+                pathParameters: {'groupId': chatId},
+              );
+            },
+          ),
+      ] else if (chat.isOneOnOne) ...[
+        sectionLabel('ABOUT'),
+        card(
+          Icons.help_outline_rounded,
+          colorScheme.primary,
+          'About Direct Chats',
+          'Learn about secure messaging & chat features',
+          () {
+            FeatureInfoCard.showEliteDialog(context, EliteFeatures.community);
           },
         ),
       ],

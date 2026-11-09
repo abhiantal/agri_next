@@ -1021,22 +1021,32 @@ class _SmartImageWidgetState extends State<_SmartImageWidget> {
     );
   }
 
-  Widget _buildError() => Container(
-    color: Colors.grey.shade200,
-    alignment: Alignment.center,
-    child: const FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.broken_image_rounded, size: 36, color: Colors.grey),
-          SizedBox(height: 4),
-          Text(
-            'Failed to load',
-            style: TextStyle(color: Colors.grey, fontSize: 10),
-          ),
-        ],
+  Widget _buildError() => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: () {
+      if (mounted) {
+        setState(() {
+          _forceRemote = true;
+        });
+      }
+    },
+    child: Container(
+      color: Colors.black26,
+      alignment: Alignment.center,
+      child: const FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.refresh_rounded, size: 32, color: Colors.white70),
+            SizedBox(height: 4),
+            Text(
+              'Tap to reload',
+              style: TextStyle(color: Colors.white70, fontSize: 10),
+            ),
+          ],
+        ),
       ),
     ),
   );
@@ -1329,6 +1339,7 @@ class _ResolvedMediaWidgetState extends State<ResolvedMediaWidget> {
   bool _isLocal = false;
   bool _hasError = false;
   bool _isLoading = true;
+  int _retryCount = 0;
   StreamSubscription<UrlUpdateEvent>? _urlSub;
 
   @override
@@ -1366,6 +1377,7 @@ class _ResolvedMediaWidgetState extends State<ResolvedMediaWidget> {
         _isLocal = false;
         _hasError = false;
         _isLoading = true;
+        _retryCount = 0;
       });
       _resolve();
     }
@@ -1413,6 +1425,14 @@ class _ResolvedMediaWidgetState extends State<ResolvedMediaWidget> {
       }
 
       if (resolved == null) {
+        if (_retryCount < 2 && mounted) {
+          _retryCount++;
+          await Future.delayed(Duration(milliseconds: 1000 * _retryCount));
+          if (mounted) {
+            await _resolve();
+            return;
+          }
+        }
         if (mounted) {
           setState(() {
             _hasError = true;
@@ -1432,6 +1452,14 @@ class _ResolvedMediaWidgetState extends State<ResolvedMediaWidget> {
         });
       }
     } catch (e) {
+      if (_retryCount < 2 && mounted) {
+        _retryCount++;
+        await Future.delayed(Duration(milliseconds: 1000 * _retryCount));
+        if (mounted) {
+          await _resolve();
+          return;
+        }
+      }
       if (mounted) {
         setState(() {
           _hasError = true;

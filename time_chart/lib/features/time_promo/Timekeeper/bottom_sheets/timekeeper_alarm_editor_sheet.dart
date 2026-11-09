@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../../subscription/services/entitlement_guard.dart';
 import '../../../../widgets/standard_bottom_sheet_header.dart';
 import '../models/timekeeper_alarm_model.dart';
 import '../widgets/timekeeper_repeat_selector.dart';
@@ -458,6 +459,13 @@ class _TimekeeperAlarmEditorSheetState
                         }).toList(),
                         onChanged: (val) {
                           if (val != null) {
+                            if (val != AlarmChallengeType.none &&
+                                !EntitlementGuard.canSelectAlarmChallenge(
+                                  context: context,
+                                  challengeType: val.name,
+                                )) {
+                              return;
+                            }
                             setState(() => _challengeType = val);
                           }
                         },

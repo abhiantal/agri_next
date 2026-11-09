@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // FILE: lib/media_utility/color_filters.dart
 // Each filter now exposes both 'filter' (ColorFilter for preview)
 // and 'matrix' (List<double> for server-side image processing)
@@ -776,7 +776,7 @@ class ColorFilters {
     ];
   }
 
-  static List<double> _identityMatrix() => [
+  static List<double> identityMatrix() => [
     1,
     0,
     0,
@@ -798,6 +798,89 @@ class ColorFilters {
     1,
     0,
   ];
+
+  static List<double> _identityMatrix() => identityMatrix();
+
+  static List<double>? getFilterMatrix(String? name) {
+    if (name == null || name.isEmpty || name.toLowerCase() == 'original') {
+      return null;
+    }
+    switch (name.toLowerCase()) {
+      case 'clarendon':
+        return _clarendonMatrix;
+      case 'vivid':
+        return _vividMatrix;
+      case 'moon':
+        return _moonMatrix;
+      case 'slumber':
+        return _slumberMatrix;
+      case 'warm':
+        return _warmMatrix;
+      case 'cool':
+        return _coolMatrix;
+      case 'vintage':
+        return _vintageMatrix;
+      case 'sepia':
+        return _sepiaMatrix;
+      case 'black & white':
+      case 'black and white':
+      case 'b&w':
+        return _blackAndWhiteMatrix;
+      case 'gingham':
+        return _ginghamMatrix;
+      case 'lark':
+        return _larkMatrix;
+      case 'reyes':
+        return _reyesMatrix;
+      case 'juno':
+        return _junoMatrix;
+      case 'crema':
+        return _cremaMatrix;
+      case 'ludwig':
+        return _ludwigMatrix;
+      case 'aden':
+        return _adenMatrix;
+      case 'valencia':
+        return _valenciaMatrix;
+      case 'nashville':
+        return _nashvilleMatrix;
+      case 'sierra':
+        return _sierraMatrix;
+      case 'mayfair':
+        return _mayfairMatrix;
+      case 'hudson':
+        return _hudsonMatrix;
+      case 'rise':
+        return _riseMatrix;
+      case 'amaro':
+        return _amaroMatrix;
+      case 'brannan':
+        return _brannanMatrix;
+      case 'dramatic':
+        return _dramaticMatrix;
+      case 'faded':
+        return _fadedMatrix;
+      default:
+        return null;
+    }
+  }
+
+  static List<double> multiplyMatrices(List<double> a, List<double> b) {
+    final result = List<double>.filled(20, 0.0);
+    for (int row = 0; row < 4; row++) {
+      for (int col = 0; col < 5; col++) {
+        double sum = 0.0;
+        for (int k = 0; k < 4; k++) {
+          sum += a[row * 5 + k] * b[k * 5 + col];
+        }
+        if (col == 4) {
+          sum += a[row * 5 + 4];
+        }
+        result[row * 5 + col] = sum;
+      }
+    }
+    return result;
+  }
 
   // ── Unified Live Camera Filter Overlay Builder ──
   static Widget buildLiveFilterOverlay(String? filterName) {

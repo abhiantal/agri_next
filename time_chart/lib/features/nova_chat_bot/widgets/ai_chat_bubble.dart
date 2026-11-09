@@ -111,10 +111,10 @@ class _AiChatMessageTileState extends State<AiChatMessageTile> {
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                         )
-                      : LinearGradient(
+                      : const LinearGradient(
                           colors: [
-                            colorScheme.primary,
-                            colorScheme.primary.withValues(alpha: 0.88),
+                            Color(0xFF0284C7),
+                            Color(0xFF0369A1),
                           ],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
@@ -128,7 +128,7 @@ class _AiChatMessageTileState extends State<AiChatMessageTile> {
                   border: Border.all(
                     color: isDark
                         ? const Color(0xFF334155).withValues(alpha: 0.8)
-                        : colorScheme.outlineVariant.withValues(alpha: 0.3),
+                        : const Color(0xFF0284C7).withValues(alpha: 0.3),
                     width: 1,
                   ),
                   boxShadow: [
@@ -393,7 +393,7 @@ class _AiChatMessageTileState extends State<AiChatMessageTile> {
                       SelectableText(
                         message.text,
                         style: const TextStyle(
-                          color: Color(0xFFF8FAFC),
+                          color: Colors.white,
                           fontSize: 14.5,
                           height: 1.45,
                           fontWeight: FontWeight.w400,
@@ -411,9 +411,7 @@ class _AiChatMessageTileState extends State<AiChatMessageTile> {
                             _formatTime(message.timestamp),
                             style: TextStyle(
                               fontSize: 10.5,
-                              color: const Color(
-                                0xFF94A3B8,
-                              ).withValues(alpha: 0.75),
+                              color: Colors.white.withValues(alpha: 0.8),
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -431,9 +429,7 @@ class _AiChatMessageTileState extends State<AiChatMessageTile> {
                               child: Icon(
                                 Icons.copy_rounded,
                                 size: 13,
-                                color: const Color(
-                                  0xFF94A3B8,
-                                ).withValues(alpha: 0.75),
+                                color: Colors.white.withValues(alpha: 0.85),
                               ),
                             ),
                           ),
@@ -453,9 +449,7 @@ class _AiChatMessageTileState extends State<AiChatMessageTile> {
                               child: Icon(
                                 Icons.edit_rounded,
                                 size: 13,
-                                color: const Color(
-                                  0xFF94A3B8,
-                                ).withValues(alpha: 0.75),
+                                color: Colors.white.withValues(alpha: 0.85),
                               ),
                             ),
                           ),
@@ -480,32 +474,30 @@ class _AiChatMessageTileState extends State<AiChatMessageTile> {
         children: [
           Flexible(
             child: Container(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: isDark
-                    ? colorScheme.surfaceContainerHighest.withValues(
-                        alpha: 0.45,
-                      )
-                    : colorScheme.surfaceContainerHighest.withValues(
-                        alpha: 0.7,
-                      ),
+                    ? const Color(0xFF131924)
+                    : Colors.white,
                 borderRadius: const BorderRadius.only(
                   topLeft: Radius.circular(4),
-                  topRight: Radius.circular(18),
-                  bottomLeft: Radius.circular(18),
-                  bottomRight: Radius.circular(18),
+                  topRight: Radius.circular(20),
+                  bottomLeft: Radius.circular(20),
+                  bottomRight: Radius.circular(20),
                 ),
                 border: Border.all(
                   color: message.isError
                       ? colorScheme.error.withValues(alpha: 0.5)
-                      : colorScheme.outlineVariant.withValues(alpha: 0.3),
+                      : (isDark
+                          ? const Color(0xFF1E293B)
+                          : const Color(0xFFE2E8F0)),
                   width: 1,
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.04),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
+                    color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.05),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
                   ),
                 ],
               ),
@@ -515,18 +507,22 @@ class _AiChatMessageTileState extends State<AiChatMessageTile> {
                   // Meta Header (Clean with embedded sparkle icon)
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.auto_awesome_rounded,
-                        size: 14,
-                        color: Color(0xFF00F2FE),
+                        size: 15,
+                        color: isDark
+                            ? const Color(0xFF00F2FE)
+                            : const Color(0xFF0284C7),
                       ),
                       const SizedBox(width: 6),
                       Text(
                         'NOVA AI',
                         style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.primary,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: isDark
+                              ? const Color(0xFF38BDF8)
+                              : const Color(0xFF0284C7),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -537,13 +533,14 @@ class _AiChatMessageTileState extends State<AiChatMessageTile> {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: colorScheme.surfaceContainerHighest
-                                .withValues(alpha: 0.6),
+                            color: isDark
+                                ? const Color(0xFF1E293B)
+                                : const Color(0xFFF1F5F9),
                             borderRadius: BorderRadius.circular(6),
                             border: Border.all(
-                              color: colorScheme.outlineVariant.withValues(
-                                alpha: 0.3,
-                              ),
+                              color: isDark
+                                  ? const Color(0xFF334155)
+                                  : const Color(0xFFE2E8F0),
                               width: 0.5,
                             ),
                           ),
@@ -552,7 +549,9 @@ class _AiChatMessageTileState extends State<AiChatMessageTile> {
                             style: TextStyle(
                               fontSize: 9.5,
                               fontWeight: FontWeight.w600,
-                              color: colorScheme.onSurfaceVariant,
+                              color: isDark
+                                  ? const Color(0xFF94A3B8)
+                                  : const Color(0xFF64748B),
                             ),
                           ),
                         ),

@@ -27,7 +27,7 @@ DECLARE
   v_liker_avatar TEXT;
 BEGIN
   IF NEW.target_type = 'post' THEN
-    SELECT user_id INTO v_recipient_id FROM public.posts WHERE id = NEW.target_id;
+    SELECT user_id INTO v_recipient_id FROM public.posts WHERE id = NEW.target_id AND post_type != 'story';
   ELSIF NEW.target_type = 'comment' THEN
     SELECT user_id INTO v_recipient_id FROM public.comments WHERE id = NEW.target_id;
   END IF;
@@ -372,7 +372,7 @@ DROP TRIGGER IF EXISTS on_new_post_notify_followers ON public.posts;
 CREATE TRIGGER on_new_post_notify_followers
   AFTER INSERT ON public.posts
   FOR EACH ROW
-  WHEN (NEW.visibility != 'private')
+  WHEN (NEW.visibility != 'private' AND NEW.post_type != 'story')
   EXECUTE FUNCTION internal.notify_on_new_post();
 
 -- ============================================================

@@ -19,6 +19,7 @@ import 'nova_offline_engine.dart';
 import 'token_manager_service.dart';
 import '../utils/ai_markdown_cleaner.dart';
 import 'package:time_chart/user_settings/providers/settings_provider.dart';
+import 'package:time_chart/config/env_config.dart';
 
 class UniversalAIService {
   static final UniversalAIService _instance = UniversalAIService._internal();
@@ -314,7 +315,8 @@ Media count: ${mediaUrls.length}
   Future<bool> hasInternet() async {
     try {
       final connectivity = await Connectivity().checkConnectivity();
-      if (connectivity.every((r) => r == ConnectivityResult.none)) {
+      if (connectivity.isNotEmpty &&
+          connectivity.every((r) => r == ConnectivityResult.none)) {
         return false;
       }
       return true;
@@ -324,7 +326,7 @@ Media count: ${mediaUrls.length}
   }
 
   // ============================================================
-  // EXECUTION ENGINE (Zero-API: Online Free AI + MemPalace + Offline)
+  // EXECUTION ENGINE (Multi-Tier High-Speed AI + Local Heuristics)
   // ============================================================
   Future<Map<String, dynamic>?> _executeLocalRequest({
     required String prompt,
@@ -355,19 +357,16 @@ Media count: ${mediaUrls.length}
             final memoryBlock = _memPalace.formatDrawersForPrompt(drawers);
             final augmentedPrompt = '$prompt\n\n$memoryBlock';
 
-            // If online, use AI to synthesize verbatim memory
-            final isOnline = await hasInternet();
-            if (isOnline) {
-              final onlineResult = await _callOnlineFreeAi(
-                prompt: augmentedPrompt,
-                systemPrompt: systemPrompt,
-                maxTokens: maxTokens ?? 2048,
-                temperature: temperature ?? 0.7,
-              );
-              if (onlineResult != null) {
-                onlineResult['provider'] = AIProvider.mempalace;
-                return onlineResult;
-              }
+            // Try fast online inference to synthesize memory
+            final onlineResult = await _callOnlineFreeAi(
+              prompt: augmentedPrompt,
+              systemPrompt: systemPrompt,
+              maxTokens: maxTokens ?? 2048,
+              temperature: temperature ?? 0.7,
+            );
+            if (onlineResult != null) {
+              onlineResult['provider'] = AIProvider.mempalace;
+              return onlineResult;
             }
 
             final formattedResponse = _offlineEngine.generateContextualFallback(
@@ -390,38 +389,25 @@ Media count: ${mediaUrls.length}
       }
     }
 
-    // 2. Fast Online Cloud AI Generation (when Internet is available)
+    // 2. High-Speed Cloud AI Generation (Groq -> Gemini -> Fast Free Cloud)
+    logI(
+      '🌐 NOVA Execution -> High-Speed AI Engine [Task: ${taskCategory.name}]',
+    );
+    final onlineResult = await _callOnlineFreeAi(
+      prompt: prompt,
+      systemPrompt: systemPrompt,
+      maxTokens: maxTokens ?? 2048,
+      temperature: temperature ?? 0.7,
+    );
+    if (onlineResult != null) {
+      return onlineResult;
+    }
+
+    // 3. Robust Local Heuristic Engine Fallback (Zero Delay, 100% Reliable)
     final isOnline = await hasInternet();
-    if (isOnline) {
-      logI(
-        '🌐 NOVA Execution -> Free Online AI Engine [Task: ${taskCategory.name}]',
-      );
-      final onlineResult = await _callOnlineFreeAi(
-        prompt: prompt,
-        systemPrompt: systemPrompt,
-        maxTokens: maxTokens ?? 2048,
-        temperature: temperature ?? 0.7,
-      );
-      if (onlineResult != null) {
-        return onlineResult;
-      }
-    }
+    logI('⚡ Generating local contextual fallback (Online: $isOnline, Category: ${taskCategory.name})');
 
-    // 4. Offline / Local Heuristic Handling
-    logI('⚡ Generating local contextual fallback (Online: $isOnline)');
-    if (!isOnline && taskCategory == NovaTaskCategory.generalChat) {
-      return {
-        'response':
-            '⚠️ **No Internet Connection**\n\nPlease connect to Wi-Fi or mobile data to chat with NOVA AI.',
-        'tokens': 0,
-        'prompt_tokens': 0,
-        'completion_tokens': 0,
-        'provider': AIProvider.localOffline,
-        'model_id': 'offline-notice',
-      };
-    }
-
-    // Generate heuristic fallback via offline engine
+    // Generate intelligent heuristic fallback via offline engine
     final localResponse = _offlineEngine.generateContextualFallback(
       taskCategory: taskCategory,
       prompt: prompt,
@@ -433,12 +419,12 @@ Media count: ${mediaUrls.length}
       'prompt_tokens': 0,
       'completion_tokens': 0,
       'provider': AIProvider.localOffline,
-      'model_id': isOnline ? 'nova-local-fallback' : 'nova-local-engine',
+      'model_id': isOnline ? 'nova-highspeed-fallback' : 'nova-local-engine',
     };
   }
 
   // ============================================================
-  // FREE ONLINE AI GENERATOR (Pollinations High-Speed Zero-Key Endpoint)
+  // MULTI-TIER ONLINE AI ENGINE (Groq -> Gemini -> Pollinations Fast)
   // ============================================================
   Future<Map<String, dynamic>?> _callOnlineFreeAi({
     required String prompt,
@@ -446,47 +432,166 @@ Media count: ${mediaUrls.length}
     int maxTokens = 2048,
     double temperature = 0.7,
   }) async {
-    // 1. Direct high-speed GET request (~450ms-2s) for prompts up to 3500 chars (Zero rate-limit)
-    if (prompt.length < 3500) {
-      final effectiveSystem = systemPrompt.length > 500
-          ? systemPrompt.substring(0, 500)
-          : systemPrompt;
-      final encodedSystem = effectiveSystem.isNotEmpty
-          ? '&system=${Uri.encodeComponent(effectiveSystem)}'
-          : '';
-      final encodedPrompt = Uri.encodeComponent(prompt);
+    // 1. Tier 1: Groq Cloud (Ultra-low latency ~300ms)
+    final groqResult = await _callGroqAi(
+      prompt: prompt,
+      systemPrompt: systemPrompt,
+      maxTokens: maxTokens,
+      temperature: temperature,
+    );
+    if (groqResult != null) return groqResult;
 
-      for (final model in ['openai-fast', 'mistral']) {
-        try {
-          final getUri = Uri.parse(
-            'https://text.pollinations.ai/$encodedPrompt?model=$model$encodedSystem',
-          );
+    // 2. Tier 2: Gemini 1.5 Flash (Google Cloud AI ~800ms)
+    final geminiResult = await _callGeminiAi(
+      prompt: prompt,
+      systemPrompt: systemPrompt,
+      maxTokens: maxTokens,
+      temperature: temperature,
+    );
+    if (geminiResult != null) return geminiResult;
 
-          final response = await http
-              .get(getUri)
-              .timeout(const Duration(seconds: 35));
+    // 3. Tier 3: High-Speed Zero-Key Endpoint (Pollinations POST with 5s timeout)
+    return await _callPollinationsPost(
+      prompt: prompt,
+      systemPrompt: systemPrompt,
+      maxTokens: maxTokens,
+      temperature: temperature,
+    );
+  }
 
-          if (response.statusCode == 200 && response.body.trim().isNotEmpty) {
-            final text = _cleanAiResponse(response.body.trim());
-            if (text.isNotEmpty && !text.contains('Free limit reached')) {
+  /// Tier 1: Groq Cloud High-Speed Inference
+  Future<Map<String, dynamic>?> _callGroqAi({
+    required String prompt,
+    required String systemPrompt,
+    int maxTokens = 2048,
+    double temperature = 0.7,
+  }) async {
+    final apiKey = EnvConfig.groqApiKey;
+    if (apiKey.isEmpty) return null;
+
+    try {
+      final uri = Uri.parse('https://api.groq.com/openai/v1/chat/completions');
+      final messages = [
+        if (systemPrompt.isNotEmpty)
+          {'role': 'system', 'content': systemPrompt},
+        {'role': 'user', 'content': prompt},
+      ];
+
+      final response = await http
+          .post(
+            uri,
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $apiKey',
+            },
+            body: jsonEncode({
+              'model': 'llama-3.3-70b-versatile',
+              'messages': messages,
+              'temperature': temperature,
+              'max_tokens': maxTokens,
+            }),
+          )
+          .timeout(const Duration(seconds: 5));
+
+      if (response.statusCode == 200 && response.body.isNotEmpty) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final choices = data['choices'] as List?;
+        if (choices != null && choices.isNotEmpty) {
+          final content = choices[0]['message']?['content']?.toString() ?? '';
+          if (content.trim().isNotEmpty) {
+            final text = _cleanAiResponse(content.trim());
+            final usage = data['usage'] as Map<String, dynamic>?;
+            return {
+              'response': text,
+              'tokens': usage?['total_tokens'] ?? (text.length / 4).round(),
+              'prompt_tokens':
+                  usage?['prompt_tokens'] ?? (prompt.length / 4).round(),
+              'completion_tokens':
+                  usage?['completion_tokens'] ?? (text.length / 4).round(),
+              'provider': AIProvider.novaOnline,
+              'model_id': 'groq-llama-3.3-70b',
+            };
+          }
+        }
+      }
+    } catch (e) {
+      logW('⚡ Groq API error: $e');
+    }
+    return null;
+  }
+
+  /// Tier 2: Gemini 1.5 Flash High-Speed Inference
+  Future<Map<String, dynamic>?> _callGeminiAi({
+    required String prompt,
+    required String systemPrompt,
+    int maxTokens = 2048,
+    double temperature = 0.7,
+  }) async {
+    final apiKey = EnvConfig.geminiApiKey;
+    if (apiKey.isEmpty) return null;
+
+    try {
+      final uri = Uri.parse(
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=$apiKey',
+      );
+      final fullPrompt =
+          systemPrompt.isNotEmpty ? '$systemPrompt\n\n$prompt' : prompt;
+
+      final response = await http
+          .post(
+            uri,
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'contents': [
+                {
+                  'parts': [
+                    {'text': fullPrompt}
+                  ]
+                }
+              ],
+              'generationConfig': {
+                'temperature': temperature,
+                'maxOutputTokens': maxTokens,
+              }
+            }),
+          )
+          .timeout(const Duration(seconds: 5));
+
+      if (response.statusCode == 200 && response.body.isNotEmpty) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final candidates = data['candidates'] as List?;
+        if (candidates != null && candidates.isNotEmpty) {
+          final parts = candidates[0]['content']?['parts'] as List?;
+          if (parts != null && parts.isNotEmpty) {
+            final content = parts[0]['text']?.toString() ?? '';
+            if (content.trim().isNotEmpty) {
+              final text = _cleanAiResponse(content.trim());
               return {
                 'response': text,
                 'tokens': (text.length / 4).round(),
                 'prompt_tokens': (prompt.length / 4).round(),
                 'completion_tokens': (text.length / 4).round(),
                 'provider': AIProvider.novaOnline,
-                'model_id': 'nova-neural-online ($model)',
+                'model_id': 'gemini-1.5-flash',
               };
             }
           }
-        } catch (e) {
-          logW('Online AI GET ($model) failed: $e');
         }
       }
+    } catch (e) {
+      logW('⚡ Gemini API error: $e');
     }
+    return null;
+  }
 
-    // 2. Primary / Fallback POST attempt with reliable models: openai-fast, mistral
-    final candidateModels = ['openai-fast', 'mistral', 'openai'];
+  /// Tier 3: Zero-Key Online Endpoint (Pollinations POST with tight 5s timeout)
+  Future<Map<String, dynamic>?> _callPollinationsPost({
+    required String prompt,
+    required String systemPrompt,
+    int maxTokens = 2048,
+    double temperature = 0.7,
+  }) async {
+    final candidateModels = ['openai-fast', 'mistral'];
     for (final model in candidateModels) {
       try {
         final uri = Uri.parse('https://text.pollinations.ai/');
@@ -509,23 +614,31 @@ Media count: ${mediaUrls.length}
                 'temperature': temperature,
               }),
             )
-            .timeout(const Duration(seconds: 15));
+            .timeout(const Duration(seconds: 5));
 
         if (response.statusCode == 200 && response.body.trim().isNotEmpty) {
-          final text = _cleanAiResponse(response.body.trim());
-          if (text.isNotEmpty && !text.contains('Free limit reached')) {
-            return {
-              'response': text,
-              'tokens': (text.length / 4).round(),
-              'prompt_tokens': (prompt.length / 4).round(),
-              'completion_tokens': (text.length / 4).round(),
-              'provider': AIProvider.novaOnline,
-              'model_id': 'nova-neural-online ($model)',
-            };
+          final bodyText = response.body.trim();
+          if (!bodyText.contains('Free limit reached') &&
+              !bodyText.startsWith('<!DOCTYPE html>') &&
+              !bodyText.startsWith('<html')) {
+            final text = _cleanAiResponse(bodyText);
+            if (text.isNotEmpty) {
+              return {
+                'response': text,
+                'tokens': (text.length / 4).round(),
+                'prompt_tokens': (prompt.length / 4).round(),
+                'completion_tokens': (text.length / 4).round(),
+                'provider': AIProvider.novaOnline,
+                'model_id': 'nova-online ($model)',
+              };
+            }
           }
+        } else if (response.statusCode == 402) {
+          logW('⚡ Pollinations rate limit (402) hit on $model - skipping to fallback');
+          break; // Stop retrying on rate limit
         }
       } catch (e) {
-        logW('Online AI POST attempt ($model) failed: $e');
+        logW('⚡ Pollinations POST ($model) failed: $e');
       }
     }
 

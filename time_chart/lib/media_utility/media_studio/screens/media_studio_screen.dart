@@ -3,18 +3,23 @@
 // PURPOSE: Full-Featured Media Editing Studio (Video, Photo, Voice, Music)
 // ============================================================
 
+import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 import 'package:uuid/uuid.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:video_trimmer/video_trimmer.dart';
 
 import '../../media_asset_model.dart';
 import '../../media_display.dart';
 import '../../media_picker.dart';
 import '../../universal_media_service.dart';
 import '../../color_filters.dart';
+import '../../image_rotation_fixer.dart';
 import '../models/studio_media_model.dart';
 import '../widgets/studio_video_lab.dart';
 import '../widgets/studio_audio_lab.dart';
@@ -121,6 +126,8 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
   // Tab controller (Video, Audio, Visual FX)
   late TabController _tabController;
 
+  bool _isExporting = false;
+
   @override
   void initState() {
     super.initState();
@@ -135,9 +142,43 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
       }
     });
 
+    if (_assets.isNotEmpty) {
+      _loadAssetVisuals(0);
+    }
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _initActiveAsset();
     });
+  }
+
+  void _persistCurrentAssetVisuals() {
+    if (_activeIndex >= 0 && _activeIndex < _assets.length) {
+      final current = _assets[_activeIndex];
+      current.filterName = _activeFilterName;
+      current.appliedFilter = _activeColorFilter;
+      current.brightness = _brightness;
+      current.contrast = _contrast;
+      current.saturation = _saturation;
+      if (current.type == MediaType.video && _totalVideoDuration > 0) {
+        current.videoTrimStart = Duration(
+          milliseconds: (_trimRange.start * 1000).toInt(),
+        );
+        current.videoTrimEnd = Duration(
+          milliseconds: (_trimRange.end * 1000).toInt(),
+        );
+      }
+    }
+  }
+
+  void _loadAssetVisuals(int index) {
+    if (index >= 0 && index < _assets.length) {
+      final asset = _assets[index];
+      _activeFilterName = asset.filterName;
+      _activeColorFilter = asset.appliedFilter;
+      _brightness = asset.brightness;
+      _contrast = asset.contrast;
+      _saturation = asset.saturation;
+    }
   }
 
   @override
@@ -174,11 +215,21 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
         final durSeconds = controller.value.duration.inMilliseconds / 1000.0;
 
         if (mounted) {
+          final startSec = active.videoTrimStart != null
+              ? active.videoTrimStart!.inMilliseconds / 1000.0
+              : 0.0;
+          final endSec = active.videoTrimEnd != null
+              ? active.videoTrimEnd!.inMilliseconds / 1000.0
+              : durSeconds;
+
           setState(() {
             _videoController = controller;
             _isVideoInitialized = true;
             _totalVideoDuration = durSeconds;
-            _trimRange = RangeValues(0.0, durSeconds > 0 ? durSeconds : 1.0);
+            _trimRange = RangeValues(
+              startSec,
+              endSec > 0 ? endSec : (durSeconds > 0 ? durSeconds : 1.0),
+            );
           });
           controller.addListener(_videoPositionListener);
           controller.play();
@@ -238,6 +289,7 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
 
       if (prevCount == 0 && _assets.isNotEmpty) {
         _activeIndex = 0;
+        _loadAssetVisuals(0);
         _initActiveAsset();
       }
     }
@@ -258,6 +310,7 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
       if (_activeIndex >= _assets.length) {
         _activeIndex = _assets.length - 1;
       }
+      _loadAssetVisuals(_activeIndex);
     });
     _initActiveAsset();
   }
@@ -265,44 +318,226 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
   void _selectActiveAsset(int index) {
     if (_activeIndex == index) return;
     HapticFeedback.selectionClick();
-    setState(() => _activeIndex = index);
+    _persistCurrentAssetVisuals();
+    setState(() {
+      _activeIndex = index;
+      _loadAssetVisuals(index);
+    });
     _initActiveAsset();
   }
 
-  void _exportAndApply() {
-    // Persist visual adjustments to assets
-    for (final a in _assets) {
-      a.appliedFilter = _activeColorFilter;
-      a.filterName = _activeFilterName;
-      a.brightness = _brightness;
-      a.contrast = _contrast;
-      a.saturation = _saturation;
+  Future<File> _bakeImage(
+    MediaAssetModel asset, {
+    double? targetAspectRatio,
+  }) async {
+    final rawSourceFile = asset.editedFile ?? asset.file;
+    final fixedFile = await ImageRotationFixer.fixRotation(rawSourceFile);
+
+    final bytes = await fixedFile.readAsBytes();
+    final codec = await ui.instantiateImageCodec(bytes);
+    final frame = await codec.getNextFrame();
+    final rawImage = frame.image;
+
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    final paint = Paint();
+
+    // 1. Calculate combined color filter matrix
+    List<double>? matrix;
+    if (asset.filterName != null) {
+      matrix = ColorFilters.getFilterMatrix(asset.filterName);
+    }
+    if (asset.brightness != 0) {
+      final bMatrix = ColorFilters.brightnessAdjust(asset.brightness);
+      matrix = matrix == null
+          ? bMatrix
+          : ColorFilters.multiplyMatrices(bMatrix, matrix);
+    }
+    if (asset.contrast != 0) {
+      final cMatrix = ColorFilters.contrastAdjust(asset.contrast);
+      matrix = matrix == null
+          ? cMatrix
+          : ColorFilters.multiplyMatrices(cMatrix, matrix);
+    }
+    if (asset.saturation != 0) {
+      final sMatrix = ColorFilters.saturationAdjust(asset.saturation);
+      matrix = matrix == null
+          ? sMatrix
+          : ColorFilters.multiplyMatrices(sMatrix, matrix);
     }
 
-    // Convert assets to EnhancedMediaFiles
-    final enhancedFiles = _assets.map((a) {
-      final finalFile = a.editedFile ?? a.file;
-      return EnhancedMediaFile.fromFile(
-        file: finalFile,
-        type: a.type == MediaType.video
-            ? MediaFileType.video
-            : MediaFileType.image,
+    if (matrix != null) {
+      paint.colorFilter = ColorFilter.matrix(matrix);
+    }
+
+    // 2. Crop to aspect ratio if provided
+    Rect srcRect;
+    int outWidth = rawImage.width;
+    int outHeight = rawImage.height;
+
+    if (targetAspectRatio != null && targetAspectRatio > 0) {
+      final imgRatio = rawImage.width / rawImage.height;
+      if (imgRatio > targetAspectRatio) {
+        final cropWidth = rawImage.height * targetAspectRatio;
+        final left = (rawImage.width - cropWidth) / 2;
+        srcRect = Rect.fromLTWH(left, 0, cropWidth, rawImage.height.toDouble());
+        outWidth = cropWidth.round().clamp(1, rawImage.width);
+        outHeight = rawImage.height;
+      } else {
+        final cropHeight = rawImage.width / targetAspectRatio;
+        final top = (rawImage.height - cropHeight) / 2;
+        srcRect = Rect.fromLTWH(0, top, rawImage.width.toDouble(), cropHeight);
+        outWidth = rawImage.width;
+        outHeight = cropHeight.round().clamp(1, rawImage.height);
+      }
+    } else {
+      srcRect = Rect.fromLTWH(
+        0,
+        0,
+        rawImage.width.toDouble(),
+        rawImage.height.toDouble(),
       );
-    }).toList();
+    }
 
-    final result = MediaStudioResult(
-      assets: _assets,
-      mediaFiles: enhancedFiles,
-      audioTrack: _attachedAudio,
-      voiceoverFile: _voiceoverFile,
+    final dstRect = Rect.fromLTWH(
+      0,
+      0,
+      outWidth.toDouble(),
+      outHeight.toDouble(),
     );
+    canvas.drawImageRect(rawImage, srcRect, dstRect, paint);
 
-    AppSnackbar.success(
-      'Media Refined in Studio!',
-      description: '${_assets.length} Assets ready for post/repost',
+    final picture = recorder.endRecording();
+    final renderedImage = await picture.toImage(outWidth, outHeight);
+    final byteData =
+        await renderedImage.toByteData(format: ui.ImageByteFormat.png);
+    final pngBytes = byteData!.buffer.asUint8List();
+
+    final tempDir = await getTemporaryDirectory();
+    final outFile = File(
+      '${tempDir.path}/studio_baked_${DateTime.now().microsecondsSinceEpoch}.png',
     );
+    await outFile.writeAsBytes(pngBytes);
+    return outFile;
+  }
 
-    Navigator.pop(context, result);
+  Future<File?> _trimVideoFile(
+    File videoFile,
+    double startSec,
+    double endSec,
+  ) async {
+    try {
+      final completer = Completer<File?>();
+      final trimmer = Trimmer();
+      await trimmer.loadVideo(videoFile: videoFile);
+      await trimmer.saveTrimmedVideo(
+        startValue: startSec * 1000,
+        endValue: endSec * 1000,
+        onSave: (String? outputPath) {
+          if (outputPath != null && File(outputPath).existsSync()) {
+            completer.complete(File(outputPath));
+          } else {
+            completer.complete(null);
+          }
+        },
+      );
+      return await completer.future.timeout(
+        const Duration(seconds: 25),
+        onTimeout: () => null,
+      );
+    } catch (e) {
+      return null;
+    }
+  }
+
+  Future<void> _exportAndApply() async {
+    if (_isExporting) return;
+    setState(() => _isExporting = true);
+
+    try {
+      // 1. Persist currently displayed visuals into the active asset model
+      _persistCurrentAssetVisuals();
+
+      // 2. Process each asset
+      for (int i = 0; i < _assets.length; i++) {
+        final a = _assets[i];
+
+        if (a.type == MediaType.image) {
+          final hasFiltersOrTones = a.filterName != null ||
+              a.brightness != 0 ||
+              a.contrast != 0 ||
+              a.saturation != 0;
+          final hasCrop = _targetAspectRatio != null;
+
+          if (hasFiltersOrTones || hasCrop) {
+            final bakedFile = await _bakeImage(
+              a,
+              targetAspectRatio: _targetAspectRatio,
+            );
+            a.editedFile = bakedFile;
+          }
+        } else if (a.type == MediaType.video) {
+          final isTrimmed = _totalVideoDuration > 0 &&
+              (_trimRange.start > 0.05 ||
+                  _trimRange.end < _totalVideoDuration - 0.05);
+
+          if (isTrimmed && i == _activeIndex) {
+            final trimmed = await _trimVideoFile(
+              a.editedFile ?? a.file,
+              _trimRange.start,
+              _trimRange.end,
+            );
+            if (trimmed != null) {
+              a.editedFile = trimmed;
+              a.videoTrimStart = Duration(
+                milliseconds: (_trimRange.start * 1000).toInt(),
+              );
+              a.videoTrimEnd = Duration(
+                milliseconds: (_trimRange.end * 1000).toInt(),
+              );
+            }
+          }
+        }
+      }
+
+      // 3. Convert assets to EnhancedMediaFiles
+      final enhancedFiles = _assets.map((a) {
+        final finalFile = a.editedFile ?? a.file;
+        return EnhancedMediaFile.fromFile(
+          file: finalFile,
+          type: a.type == MediaType.video
+              ? MediaFileType.video
+              : MediaFileType.image,
+        );
+      }).toList();
+
+      final result = MediaStudioResult(
+        assets: _assets,
+        mediaFiles: enhancedFiles,
+        audioTrack: _attachedAudio,
+        voiceoverFile: _voiceoverFile,
+      );
+
+      AppSnackbar.success(
+        'Media Refined in Studio!',
+        description: '${_assets.length} Assets ready for post/repost',
+      );
+
+      if (mounted) {
+        Navigator.pop(context, result);
+      }
+    } catch (e) {
+      if (mounted) {
+        AppSnackbar.error(
+          'Export Failed',
+          description: 'Could not process media: $e',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isExporting = false);
+      }
+    }
   }
 
   @override
@@ -417,22 +652,35 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
                   color: Colors.transparent,
                   child: InkWell(
                     borderRadius: BorderRadius.circular(12),
-                    onTap: _exportAndApply,
-                    child: const Padding(
-                      padding:
-                          EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    onTap: _isExporting ? null : _exportAndApply,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            Icons.check_rounded,
-                            size: 16,
-                            color: Colors.white,
-                          ),
-                          SizedBox(width: 5),
+                          if (_isExporting)
+                            const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          else ...[
+                            const Icon(
+                              Icons.check_rounded,
+                              size: 16,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 5),
+                          ],
                           Text(
-                            'Apply',
-                            style: TextStyle(
+                            _isExporting ? 'Applying...' : 'Apply',
+                            style: const TextStyle(
                               fontWeight: FontWeight.w800,
                               fontSize: 13,
                               color: Colors.white,
@@ -448,8 +696,10 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
             ),
           ],
         ),
-        body: Column(
+        body: Stack(
           children: [
+            Column(
+              children: [
             // ── 1. Main Stage / Preview Viewport ──
             Expanded(
               flex: 5,
@@ -672,10 +922,18 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
                                           size: 22,
                                         ),
                                       )
-                                    : Image.file(
-                                        asset.editedFile ?? asset.file,
-                                        fit: BoxFit.cover,
-                                      ),
+                                    : (asset.appliedFilter != null
+                                        ? ColorFiltered(
+                                            colorFilter: asset.appliedFilter!,
+                                            child: Image.file(
+                                              asset.editedFile ?? asset.file,
+                                              fit: BoxFit.cover,
+                                            ),
+                                          )
+                                        : Image.file(
+                                            asset.editedFile ?? asset.file,
+                                            fit: BoxFit.cover,
+                                          )),
                               ),
                               if (_assets.length > 1)
                                 Positioned(
@@ -885,14 +1143,39 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
                       setState(() {
                         _activeFilterName = name;
                         _activeColorFilter = filter;
+                        if (_activeIndex < _assets.length) {
+                          _assets[_activeIndex].filterName = name;
+                          _assets[_activeIndex].appliedFilter = filter;
+                        }
                       });
                     },
                     brightness: _brightness,
-                    onBrightnessChanged: (b) => setState(() => _brightness = b),
+                    onBrightnessChanged: (b) {
+                      setState(() {
+                        _brightness = b;
+                        if (_activeIndex < _assets.length) {
+                          _assets[_activeIndex].brightness = b;
+                        }
+                      });
+                    },
                     contrast: _contrast,
-                    onContrastChanged: (c) => setState(() => _contrast = c),
+                    onContrastChanged: (c) {
+                      setState(() {
+                        _contrast = c;
+                        if (_activeIndex < _assets.length) {
+                          _assets[_activeIndex].contrast = c;
+                        }
+                      });
+                    },
                     saturation: _saturation,
-                    onSaturationChanged: (s) => setState(() => _saturation = s),
+                    onSaturationChanged: (s) {
+                      setState(() {
+                        _saturation = s;
+                        if (_activeIndex < _assets.length) {
+                          _assets[_activeIndex].saturation = s;
+                        }
+                      });
+                    },
                     onAssetsUpdated: (updatedList) {
                       setState(() => _assets = updatedList);
                       _initActiveAsset();
@@ -903,14 +1186,38 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
             ),
           ],
         ),
-      ),
-    );
+        if (_isExporting)
+          Container(
+            color: Colors.black.withValues(alpha: 0.7),
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const CircularProgressIndicator(
+                    color: Color(0xFF00F2FE),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Baking & Refining Media...',
+                    style: GoogleFonts.inter(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    ),
+  ),
+);
   }
 
   Widget _buildStagePreview() {
     final active = _assets[_activeIndex];
 
-    Widget visualWidget;
     if (active.type == MediaType.video &&
         _isVideoInitialized &&
         _videoController != null) {
@@ -918,7 +1225,44 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
           _videoController!.value.position.inMilliseconds / 1000.0;
       final currentFrame = (currentPosSec * 30).floor();
 
-      visualWidget = GestureDetector(
+      Widget videoSurface = AspectRatio(
+        aspectRatio:
+            _targetAspectRatio ?? _videoController!.value.aspectRatio,
+        child: VideoPlayer(_videoController!),
+      );
+
+      if (_brightness != 0) {
+        videoSurface = ColorFiltered(
+          colorFilter: ColorFilter.matrix(
+            ColorFilters.brightnessAdjust(_brightness),
+          ),
+          child: videoSurface,
+        );
+      }
+      if (_contrast != 0) {
+        videoSurface = ColorFiltered(
+          colorFilter: ColorFilter.matrix(
+            ColorFilters.contrastAdjust(_contrast),
+          ),
+          child: videoSurface,
+        );
+      }
+      if (_saturation != 0) {
+        videoSurface = ColorFiltered(
+          colorFilter: ColorFilter.matrix(
+            ColorFilters.saturationAdjust(_saturation),
+          ),
+          child: videoSurface,
+        );
+      }
+      if (_activeColorFilter != null) {
+        videoSurface = ColorFiltered(
+          colorFilter: _activeColorFilter!,
+          child: videoSurface,
+        );
+      }
+
+      return GestureDetector(
         onTap: () {
           setState(() {
             _videoController!.value.isPlaying
@@ -927,7 +1271,6 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
           });
         },
         onHorizontalDragUpdate: (details) {
-          // Horizontal dragging on stage scrubs frame-by-frame!
           if (!_videoController!.value.isInitialized) return;
           final totalMs = _videoController!.value.duration.inMilliseconds;
           if (totalMs <= 0) return;
@@ -940,11 +1283,7 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
         child: Stack(
           alignment: Alignment.center,
           children: [
-            AspectRatio(
-              aspectRatio:
-                  _targetAspectRatio ?? _videoController!.value.aspectRatio,
-              child: VideoPlayer(_videoController!),
-            ),
+            videoSurface,
             if (!_videoController!.value.isPlaying)
               Container(
                 padding: const EdgeInsets.all(14),
@@ -1026,12 +1365,12 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
           ],
         ),
       );
-    } else {
-      visualWidget = Image.file(
-        active.editedFile ?? active.file,
-        fit: BoxFit.contain,
-      );
     }
+
+    Widget visualWidget = Image.file(
+      active.editedFile ?? active.file,
+      fit: BoxFit.contain,
+    );
 
     // Apply brightness
     if (_brightness != 0) {

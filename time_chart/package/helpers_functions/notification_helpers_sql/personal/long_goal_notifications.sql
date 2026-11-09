@@ -415,28 +415,40 @@ BEGIN
           AND NOT (COALESCE(analysis, '{}'::jsonb) ? 'status_7pm_notified')
     LOOP
         v_seven_pm := internal.fn_cast_to_timestamptz((CURRENT_DATE + '19:00:00'::time)::text, v_goal.user_id);
-        IF v_now >= v_seven_pm AND v_now < v_seven_pm + INTERVAL '1 minute' THEN
-            v_final_calc := jsonb_build_object(
-                'final_progress', COALESCE(v_goal.indicators->>'progress_percentage', '0'),
-                'time_taken', COALESCE(v_goal.timeline->>'total_time_spent', '0')
-            );
+        IF v_now >= v_seven_pm AND v_now < v_seven_pm + INTERVAL '10 minutes' THEN
+            IF NOT EXISTS (
+                SELECT 1 FROM public.notification_queue nq
+                WHERE nq.type = 'long_goal_status'
+                  AND (nq.data->>'goal_id' = v_goal.id::text OR nq.data->>'target_id' = v_goal.id::text)
+                  AND nq.created_at >= NOW() - INTERVAL '1 day'
+            ) AND NOT EXISTS (
+                SELECT 1 FROM public.notifications n
+                WHERE n.type = 'long_goal_status'
+                  AND (n.notification_info->'data'->>'goal_id' = v_goal.id::text OR n.notification_info->'data'->>'target_id' = v_goal.id::text)
+                  AND n.created_at >= NOW() - INTERVAL '1 day'
+            ) THEN
+                v_final_calc := jsonb_build_object(
+                    'final_progress', COALESCE(v_goal.indicators->>'progress_percentage', '0'),
+                    'time_taken', COALESCE(v_goal.timeline->>'total_time_spent', '0')
+                );
 
-            INSERT INTO public.notification_queue (user_id, type, data, expires_at)
-            VALUES (
-                v_goal.user_id,
-                'long_goal_status',
-                jsonb_build_object(
-                    'goal_id', v_goal.id,
-                    'calculation', v_final_calc,
-                    'screen', 'longGoals',
-                    'target_id', v_goal.id,
-                    'title', v_goal.title
-                ),
-                v_now + INTERVAL '12 hours'
-            );
+                INSERT INTO public.notification_queue (user_id, type, data, expires_at)
+                VALUES (
+                    v_goal.user_id,
+                    'long_goal_status',
+                    jsonb_build_object(
+                        'goal_id', v_goal.id,
+                        'calculation', v_final_calc,
+                        'screen', 'longGoals',
+                        'target_id', v_goal.id,
+                        'title', v_goal.title
+                    ),
+                    v_now + INTERVAL '12 hours'
+                );
+                v_count := v_count + 1;
+            END IF;
 
             UPDATE public.long_goals SET analysis = COALESCE(analysis, '{}'::jsonb) || jsonb_build_object('status_7pm_notified', true) WHERE id = v_goal.id;
-            v_count := v_count + 1;
         END IF;
     END LOOP;
     RETURN jsonb_build_object('status_notified', v_count);

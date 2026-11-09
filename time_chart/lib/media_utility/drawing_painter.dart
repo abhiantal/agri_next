@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // FILE: lib/media_utility/drawing_painter.dart
 // Enhanced Drawing Painter with Smooth Curves - UPDATED
 // ============================================================
@@ -125,6 +125,21 @@ class MediaDrawingPainter extends CustomPainter {
 enum DrawingMode { pen, highlighter, eraser, shape }
 
 class DrawingOverlayController extends ChangeNotifier {
+  bool _isDisposed = false;
+
+  @override
+  void notifyListeners() {
+    if (!_isDisposed) {
+      super.notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
+  }
+
   final List<DrawStroke> _strokes = [];
   final List<Offset> _currentStroke = [];
 

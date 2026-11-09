@@ -114,6 +114,9 @@ class LongGoalsOptionsMenu {
     ThemeData theme,
   ) {
     final isPosted = goal.socialInfo?.isPosted ?? false;
+    final authUserId = Supabase.instance.client.auth.currentUser?.id;
+    final isOwner =
+        goal.userId == null || goal.userId!.isEmpty || goal.userId == authUserId;
 
     return [
       PopupMenuItem<String>(
@@ -152,7 +155,7 @@ class LongGoalsOptionsMenu {
 
       const PopupMenuDivider(height: 8),
 
-      if (goal.isWithinActivePeriod) ...[
+      if (isOwner && goal.isWithinActivePeriod) ...[
         _item(
           'add_feedback',
           Icons.add_task_rounded,
@@ -185,29 +188,30 @@ class LongGoalsOptionsMenu {
         theme.colorScheme.secondary,
       ),
 
-      const PopupMenuDivider(height: 8),
-
-      if (!isPosted) ...[
-        _item('post', Icons.public_rounded, 'Post Goal', Colors.blue),
-      ] else ...[
-        _item('view_post', Icons.public_rounded, 'Show Post', Colors.blue),
-        _item(
-          'delete_post',
-          Icons.remove_circle_outline,
-          'Remove Post',
-          Colors.orange,
-        ),
+      if (isOwner) ...[
+        const PopupMenuDivider(height: 8),
+        if (!isPosted) ...[
+          _item('post', Icons.public_rounded, 'Post Goal', Colors.blue),
+        ] else ...[
+          _item('view_post', Icons.public_rounded, 'Show Post', Colors.blue),
+          _item(
+            'delete_post',
+            Icons.remove_circle_outline,
+            'Remove Post',
+            Colors.orange,
+          ),
+        ],
       ],
 
       const PopupMenuDivider(height: 8),
       _item('share', Icons.share_rounded, 'Share Goal', Colors.teal),
 
-      const PopupMenuDivider(height: 8),
-
-      _item('edit', Icons.edit_outlined, 'Edit Goal', Colors.amber),
-
-      const PopupMenuDivider(height: 8),
-      _item('delete', Icons.delete_outline, 'Delete Goal', Colors.red),
+      if (isOwner) ...[
+        const PopupMenuDivider(height: 8),
+        _item('edit', Icons.edit_outlined, 'Edit Goal', Colors.amber),
+        const PopupMenuDivider(height: 8),
+        _item('delete', Icons.delete_outline, 'Delete Goal', Colors.red),
+      ],
 
       const PopupMenuDivider(height: 8),
       _item(
@@ -318,11 +322,15 @@ class LongGoalsOptionsMenu {
     BuildContext context,
     LongGoalModel goal,
   ) async {
+    final authUserId = Supabase.instance.client.auth.currentUser?.id;
+    final isOwner =
+        goal.userId == null || goal.userId!.isEmpty || goal.userId == authUserId;
+
     await showDialog(
       context: context,
       builder: (context) => LongGoalCalendarWidget(
         goal: goal,
-        onAddFeedback: goal.isWithinActivePeriod
+        onAddFeedback: (isOwner && goal.isWithinActivePeriod)
             ? (date) => navigateToAddFeedback(context, goal, date: date)
             : null,
       ),
@@ -406,6 +414,14 @@ class LongGoalsOptionsMenu {
     LongGoalModel goal, {
     DateTime? date,
   }) {
+    final authUserId = Supabase.instance.client.auth.currentUser?.id;
+    final isOwner =
+        goal.userId == null || goal.userId!.isEmpty || goal.userId == authUserId;
+    if (!isOwner) {
+      AppSnackbar.error('Only the owner can add feedback to this goal');
+      return;
+    }
+
     final weeks = goal.weeklyInfo?.weeks ?? [];
     if (weeks.isEmpty) {
       AppSnackbar.warning(

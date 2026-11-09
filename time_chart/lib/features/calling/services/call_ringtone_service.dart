@@ -13,19 +13,25 @@ class CallRingtoneService {
 
   AudioPlayer? _player;
   bool _isPlaying = false;
+  String? _currentTone;
   bool get isPlaying => _isPlaying;
 
-  /// Play incoming call ringtone on loop
+  /// Play incoming call ringtone on continuous loop without stutter or interruptions
   Future<void> playIncomingRingtone() async {
+    // If already looping incoming ringtone, do not disrupt or restart!
+    if (_isPlaying && _currentTone == 'incoming') return;
+
     try {
       await stop();
       final player = AudioPlayer();
       _player = player;
       _isPlaying = true;
+      _currentTone = 'incoming';
+
       await player.setReleaseMode(ReleaseMode.loop);
       await player.setVolume(1.0);
 
-      // Configure audio context for phone ringtone
+      // Configure audio context for continuous phone ringtone (exclusive focus, voice communication stream)
       try {
         await player.setAudioContext(
           AudioContext(
@@ -33,14 +39,13 @@ class CallRingtoneService {
               isSpeakerphoneOn: true,
               stayAwake: true,
               contentType: AndroidContentType.music,
-              usageType: AndroidUsageType.notificationRingtone,
-              audioFocus: AndroidAudioFocus.gainTransientMayDuck,
+              usageType: AndroidUsageType.voiceCommunication,
+              audioFocus: AndroidAudioFocus.gainTransientExclusive,
             ),
             iOS: AudioContextIOS(
-              category: AVAudioSessionCategory.ambient,
+              category: AVAudioSessionCategory.playback,
               options: const {
-                AVAudioSessionOptions.mixWithOthers,
-                AVAudioSessionOptions.duckOthers,
+                AVAudioSessionOptions.defaultToSpeaker,
               },
             ),
           ),
@@ -50,20 +55,25 @@ class CallRingtoneService {
       }
 
       await player.play(AssetSource('sounds/chat_call_ringtone.wav'));
-      logI('🔔 CallRingtoneService: Playing incoming call ringtone');
+      logI('🔔 CallRingtoneService: Playing incoming call ringtone (looping)');
     } catch (e) {
       _isPlaying = false;
+      _currentTone = null;
       logW('⚠️ CallRingtoneService: Failed to play incoming ringtone: $e');
     }
   }
 
-  /// Play outgoing call ringback dialing tone on loop
+  /// Play outgoing call ringback dialing tone on continuous loop
   Future<void> playOutgoingRingtone() async {
+    if (_isPlaying && _currentTone == 'outgoing') return;
+
     try {
       await stop();
       final player = AudioPlayer();
       _player = player;
       _isPlaying = true;
+      _currentTone = 'outgoing';
+
       await player.setReleaseMode(ReleaseMode.loop);
       await player.setVolume(0.85);
 
@@ -75,7 +85,7 @@ class CallRingtoneService {
               stayAwake: true,
               contentType: AndroidContentType.music,
               usageType: AndroidUsageType.voiceCommunication,
-              audioFocus: AndroidAudioFocus.gainTransientMayDuck,
+              audioFocus: AndroidAudioFocus.gainTransientExclusive,
             ),
             iOS: AudioContextIOS(
               category: AVAudioSessionCategory.playAndRecord,
@@ -88,9 +98,10 @@ class CallRingtoneService {
       }
 
       await player.play(AssetSource('sounds/chat_outgoing_ringtone.wav'));
-      logI('📞 CallRingtoneService: Playing outgoing ringback tone');
+      logI('📞 CallRingtoneService: Playing outgoing ringback tone (looping)');
     } catch (e) {
       _isPlaying = false;
+      _currentTone = null;
       logW('⚠️ CallRingtoneService: Failed to play outgoing ringback tone: $e');
     }
   }
@@ -98,6 +109,7 @@ class CallRingtoneService {
   /// Stop active ringtone playback and immediately release player
   Future<void> stop() async {
     _isPlaying = false;
+    _currentTone = null;
     final p = _player;
     _player = null;
     if (p != null) {

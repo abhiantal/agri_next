@@ -293,38 +293,49 @@ BEGIN
 
         -- 7:00 PM local window (19:00 - 19:14) on due_date
         IF v_bucket.due_date = v_local_now::DATE AND v_local_hour = 19 AND v_local_min BETWEEN 0 AND 14 THEN
-            SELECT bool_and((item->>'done')::boolean) INTO v_completed
-            FROM jsonb_array_elements(v_bucket.checklist) AS item;
+            IF NOT EXISTS (
+                SELECT 1 FROM public.notification_queue nq
+                WHERE nq.type = 'bucket_status'
+                  AND (nq.data->>'bucket_id' = v_bucket.id::text OR nq.data->>'target_id' = v_bucket.id::text)
+                  AND nq.created_at >= NOW() - INTERVAL '1 day'
+            ) AND NOT EXISTS (
+                SELECT 1 FROM public.notifications n
+                WHERE n.type = 'bucket_status'
+                  AND (n.notification_info->'data'->>'bucket_id' = v_bucket.id::text OR n.notification_info->'data'->>'target_id' = v_bucket.id::text)
+                  AND n.created_at >= NOW() - INTERVAL '1 day'
+            ) THEN
+                SELECT bool_and((item->>'done')::boolean) INTO v_completed
+                FROM jsonb_array_elements(v_bucket.checklist) AS item;
 
-            v_expires_at := (v_local_now::DATE + INTERVAL '23 hours 59 minutes')::TIMESTAMP AT TIME ZONE v_tz;
+                v_expires_at := (v_local_now::DATE + INTERVAL '23 hours 59 minutes')::TIMESTAMP AT TIME ZONE v_tz;
 
-            BEGIN
-                INSERT INTO public.notification_queue (
-                    user_id,
-                    type,
-                    data,
-                    expires_at
-                ) VALUES (
-                    v_bucket.user_id,
-                    'bucket_status',
-                    jsonb_build_object(
-                        'bucket_id', v_bucket.id,
-                        'status', CASE WHEN v_completed IS TRUE THEN 'completed' ELSE 'missed' END,
-                        'screen', 'bucket_list',
-                        'target_id', v_bucket.id,
-                        'title', v_bucket.title
-                    ),
-                    v_expires_at
-                );
-            EXCEPTION WHEN OTHERS THEN
-                RAISE WARNING 'fn_notify_bucket_status notification insert failed: %', SQLERRM;
-            END;
+                BEGIN
+                    INSERT INTO public.notification_queue (
+                        user_id,
+                        type,
+                        data,
+                        expires_at
+                    ) VALUES (
+                        v_bucket.user_id,
+                        'bucket_status',
+                        jsonb_build_object(
+                            'bucket_id', v_bucket.id,
+                            'status', CASE WHEN v_completed IS TRUE THEN 'completed' ELSE 'missed' END,
+                            'screen', 'bucket_list',
+                            'target_id', v_bucket.id,
+                            'title', v_bucket.title
+                        ),
+                        v_expires_at
+                    );
+                EXCEPTION WHEN OTHERS THEN
+                    RAISE WARNING 'fn_notify_bucket_status notification insert failed: %', SQLERRM;
+                END;
+                v_count := v_count + 1;
+            END IF;
 
             UPDATE public.bucket_models
             SET metadata = COALESCE(metadata, '{}'::jsonb) || '{"status_notified": true}'::jsonb
             WHERE id = v_bucket.id;
-
-            v_count := v_count + 1;
         END IF;
     END LOOP;
 

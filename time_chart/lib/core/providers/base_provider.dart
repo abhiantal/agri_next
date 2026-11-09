@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // FILE: lib/core/providers/base_provider.dart
 // Base class for all providers (Clean, DRY & Safe)
 // ============================================================
@@ -58,6 +58,13 @@ abstract class BaseProvider extends ChangeNotifier {
     _isLoading = false;
     _error = null;
     _safeNotifyListeners();
+  }
+
+  @override
+  void notifyListeners() {
+    if (!_isDisposed) {
+      super.notifyListeners();
+    }
   }
 
   /// Safe notify listeners (prevents errors after dispose)

@@ -433,7 +433,8 @@ class _DiaryEntryDetailScreenState extends State<DiaryEntryDetailScreen>
   Widget _buildDetailView(ThemeData theme, bool isDark) {
     final authUserId = Supabase.instance.client.auth.currentUser?.id;
     final isOwner = _entry!.userId == authUserId;
-    final v = const SectionVisibilitySettings();
+    final v = _entry!.socialInfo?.visibilitySettings ??
+        const SectionVisibilitySettings();
     final accent = theme.colorScheme.primary;
 
     return FadeTransition(
@@ -443,7 +444,13 @@ class _DiaryEntryDetailScreenState extends State<DiaryEntryDetailScreen>
         child: TabBarView(
           controller: _tabController,
           children: [
-            _buildChronicleTab(theme, isDark),
+            (!isOwner && !v.showOverview)
+                ? LockedSectionPlaceholder(
+                    sectionName: 'Chronicle',
+                    icon: Icons.history_edu_rounded,
+                    accent: accent,
+                  )
+                : _buildChronicleTab(theme, isDark),
             (!isOwner && !v.showAiInsights)
                 ? LockedSectionPlaceholder(
                     sectionName: 'AI Insights',
@@ -458,7 +465,13 @@ class _DiaryEntryDetailScreenState extends State<DiaryEntryDetailScreen>
                     accent: accent,
                   )
                 : _buildWorkAndMilestonesTab(theme, isDark),
-            _buildSocialTab(theme, isDark, isOwner),
+            (!isOwner && !v.showSocialInfo)
+                ? LockedSectionPlaceholder(
+                    sectionName: 'Social Info',
+                    icon: Icons.public_rounded,
+                    accent: accent,
+                  )
+                : _buildSocialTab(theme, isDark, isOwner),
           ],
         ),
       ),
@@ -2479,7 +2492,22 @@ class _DiaryEntryDetailScreenState extends State<DiaryEntryDetailScreen>
               : '@creator',
           sourceItem: _entry!,
           postType: 'diary_entry',
-          onVisibilityChanged: (newSettings) {},
+          visibilitySettings:
+              si.visibilitySettings ?? const SectionVisibilitySettings(),
+          onVisibilityChanged: (newSettings) async {
+            final updatedSocial = (si).copyWith(
+              visibilitySettings: newSettings,
+            );
+            final updated = await _diaryRepo.updateSocialInfo(
+              _entry!.id,
+              updatedSocial,
+            );
+            if (updated != null && mounted) {
+              setState(() {
+                _entry = updated;
+              });
+            }
+          },
           socialInfo: SharedSocialInfo(
             isPosted: si.isPosted,
             visibility: si.visibility,
@@ -2507,7 +2535,8 @@ class _DiaryEntryDetailScreenState extends State<DiaryEntryDetailScreen>
                         .toList(),
                   )
                 : null,
-            visibilitySettings: null,
+            visibilitySettings:
+                si.visibilitySettings ?? const SectionVisibilitySettings(),
           ),
         ),
         const SizedBox(height: 16),

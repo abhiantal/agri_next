@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:time_chart/widgets/logger.dart';
 import '../models/call_model.dart';
@@ -25,7 +26,11 @@ class WebRTCCallService {
   bool _renderersInitialized = false;
   bool get areRenderersInitialized => _renderersInitialized;
 
-  // ICE Server configuration (free public STUN servers)
+  final List<RTCIceCandidate> _remoteCandidateQueue = [];
+  bool _isRemoteDescriptionSet = false;
+  Timer? _disconnectGraceTimer;
+
+  // Resilient multi-region ICE Server configuration (Google, Twilio, Mozilla STUN)
   final Map<String, dynamic> _configuration = {
     'iceServers': [
       {'urls': 'stun:stun.l.google.com:19302'},
@@ -33,8 +38,11 @@ class WebRTCCallService {
       {'urls': 'stun:stun2.l.google.com:19302'},
       {'urls': 'stun:stun3.l.google.com:19302'},
       {'urls': 'stun:stun4.l.google.com:19302'},
+      {'urls': 'stun:global.stun.twilio.com:3478'},
+      {'urls': 'stun:stun.services.mozilla.com:3478'},
     ],
     'sdpSemantics': 'unified-plan',
+    'iceCandidatePoolSize': 10,
   };
 
   /// Initialize video renderers
@@ -275,6 +283,7 @@ class WebRTCCallService {
     // Set remote offer
     final remoteDescription = RTCSessionDescription(effectiveOffer, 'offer');
     await _peerConnection!.setRemoteDescription(remoteDescription);
+    await _drainCandidateQueue();
 
     // Create answer
     final answer = await _peerConnection!.createAnswer({
@@ -412,6 +421,8 @@ class WebRTCCallService {
     required Function() onEnded,
   }) async {
     _peerConnection = await createPeerConnection(_configuration);
+    _isRemoteDescriptionSet = false;
+    _remoteCandidateQueue.clear();
 
     _peerConnection!.onIceCandidate = (RTCIceCandidate candidate) {
       if (candidate.candidate == null) return;
@@ -430,33 +441,79 @@ class WebRTCCallService {
     _peerConnection!.onConnectionState = (RTCPeerConnectionState state) {
       logI('🔌 WebRTC: Connection state changed -> $state');
       if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
+        _disconnectGraceTimer?.cancel();
+        _disconnectGraceTimer = null;
         onConnected();
       } else if (state ==
-              RTCPeerConnectionState.RTCPeerConnectionStateDisconnected ||
-          state == RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
+          RTCPeerConnectionState.RTCPeerConnectionStateDisconnected) {
+        // Disconnected is transient during mobile cellular/WiFi handoffs.
+        // Wait 10 seconds before terminating to allow ICE reconnection.
+        logW('⚠️ WebRTC: Connection disconnected, waiting 10s grace period...');
+        _disconnectGraceTimer?.cancel();
+        _disconnectGraceTimer = Timer(const Duration(seconds: 10), () {
+          if (_peerConnection?.connectionState ==
+              RTCPeerConnectionState.RTCPeerConnectionStateDisconnected) {
+            logE('❌ WebRTC: Reconnection timed out, ending call');
+            onEnded();
+          }
+        });
+      } else if (state ==
+              RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
           state == RTCPeerConnectionState.RTCPeerConnectionStateClosed) {
+        _disconnectGraceTimer?.cancel();
+        _disconnectGraceTimer = null;
         onEnded();
       }
     };
 
-    _peerConnection!.onTrack = (RTCTrackEvent event) {
+    _peerConnection!.onTrack = (RTCTrackEvent event) async {
       logI('🎥 WebRTC: Remote track received: ${event.track.kind}');
       if (event.streams.isNotEmpty) {
         _remoteStream = event.streams[0];
-        remoteRenderer.srcObject = _remoteStream;
+      } else {
+        _remoteStream ??= await createLocalMediaStream(
+          'remote_stream_${DateTime.now().millisecondsSinceEpoch}',
+        );
+        _remoteStream!.addTrack(event.track);
       }
+      remoteRenderer.srcObject = _remoteStream;
     };
   }
 
-  /// Start local camera / microphone stream
+  /// Start local camera / microphone stream with permission verification and high-clarity constraints
   Future<void> _startLocalStream({required bool isVideo}) async {
+    try {
+      final micStatus = await Permission.microphone.request();
+      if (!micStatus.isGranted) {
+        logE('❌ WebRTC: Microphone permission denied');
+      }
+
+      if (isVideo) {
+        final camStatus = await Permission.camera.request();
+        if (!camStatus.isGranted) {
+          logE('❌ WebRTC: Camera permission denied');
+        }
+      }
+    } catch (e) {
+      logW('⚠️ WebRTC: Permission check error: $e');
+    }
+
     final mediaConstraints = <String, dynamic>{
-      'audio': true,
+      'audio': {
+        'mandatory': {
+          'echoCancellation': true,
+          'googEchoCancellation': true,
+          'googAutoGainControl': true,
+          'googNoiseSuppression': true,
+          'googHighpassFilter': true,
+        },
+        'optional': [],
+      },
       'video': isVideo
           ? {
               'mandatory': {
-                'minWidth': '640',
-                'minHeight': '480',
+                'minWidth': '1280',
+                'minHeight': '720',
                 'minFrameRate': '30',
               },
               'facingMode': 'user',
@@ -475,7 +532,7 @@ class WebRTCCallService {
         _peerConnection?.addTrack(track, _localStream!);
       });
 
-      // Default speaker to on for video call, off (earpiece) for voice
+      // Default speaker to on for video call, earpiece for voice
       await Helper.setSpeakerphoneOn(isVideo);
     } catch (e) {
       logW('⚠️ WebRTC: Failed to capture local media stream: $e');
@@ -485,6 +542,7 @@ class WebRTCCallService {
   Future<void> _handleRemoteAnswer(String sdpAnswer) async {
     final remoteDescription = RTCSessionDescription(sdpAnswer, 'answer');
     await _peerConnection?.setRemoteDescription(remoteDescription);
+    await _drainCandidateQueue();
     logI('✅ WebRTC: Remote description (answer) set successfully');
   }
 
@@ -495,10 +553,29 @@ class WebRTCCallService {
         candidateMap['sdpMid'],
         candidateMap['sdpMLineIndex'],
       );
-      await _peerConnection?.addCandidate(candidate);
+      if (_isRemoteDescriptionSet && _peerConnection != null) {
+        await _peerConnection?.addCandidate(candidate);
+      } else {
+        logI('🧊 WebRTC: Queueing candidate (remote description pending)');
+        _remoteCandidateQueue.add(candidate);
+      }
     } catch (e) {
       logE('❌ WebRTC: Error adding ICE candidate: $e');
     }
+  }
+
+  Future<void> _drainCandidateQueue() async {
+    _isRemoteDescriptionSet = true;
+    if (_remoteCandidateQueue.isEmpty || _peerConnection == null) return;
+    logI('🧊 WebRTC: Draining ${_remoteCandidateQueue.length} queued ICE candidates');
+    for (final c in _remoteCandidateQueue) {
+      try {
+        await _peerConnection?.addCandidate(c);
+      } catch (e) {
+        logW('⚠️ WebRTC: Error draining queued ICE candidate: $e');
+      }
+    }
+    _remoteCandidateQueue.clear();
   }
 
   /// Toggle audio mute
@@ -606,6 +683,11 @@ class WebRTCCallService {
   /// End active call and release resources
   Future<void> endCall({String? receiverId, String? callId}) async {
     try {
+      _disconnectGraceTimer?.cancel();
+      _disconnectGraceTimer = null;
+      _isRemoteDescriptionSet = false;
+      _remoteCandidateQueue.clear();
+
       await _callRoomChannel?.sendBroadcastMessage(
         event: 'call_ended',
         payload: {},

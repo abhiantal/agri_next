@@ -11,11 +11,12 @@ import 'package:uuid/uuid.dart';
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import 'package:time_chart/widgets/custom_text_field.dart';
 import 'package:time_chart/widgets/app_snackbar.dart';
+import 'package:time_chart/widgets/standard_bottom_sheet_header.dart';
 
 import '../../models/study_subject_model.dart';
 import '../../providers/study_library_provider.dart';
-import '../../services/study_ai_assistant_service.dart';
-import '../../services/study_ai_history_service.dart';
+import 'package:time_chart/ai_services/features/studybook/study_ai_assistant_service.dart';
+import 'package:time_chart/ai_services/features/studybook/study_ai_history_service.dart';
 import '../../bottom_sheets/study_ai_history_bottom_sheet.dart';
 import 'package:time_chart/features/study_notes/notebook/models/note_model.dart';
 import 'package:time_chart/features/study_notes/notebook/providers/note_provider.dart';
@@ -124,13 +125,26 @@ class _StudyAiTabState extends State<StudyAiTab>
           _linkedNote!.academicMeta['cornell_cues_text']?.toString() ?? '';
       final summary =
           _linkedNote!.academicMeta['cornell_summary']?.toString() ?? '';
-      content = 'Title: ${_linkedNote!.title}\n${_linkedNote!.content}';
+      final body = _linkedNote!.content.trim();
+      content = 'Title: ${_linkedNote!.title}';
+      if (body.isNotEmpty) content += '\n$body';
       if (cues.isNotEmpty) content += '\n\nCues:\n$cues';
       if (summary.isNotEmpty) content += '\n\nSummary:\n$summary';
+      if (_linkedTopic != null && _linkedTopic!.name.isNotEmpty) {
+        content += '\nTopic: ${_linkedTopic!.name}';
+      }
+      if (_linkedSubjectName != null && _linkedSubjectName!.isNotEmpty) {
+        content += '\nSubject: $_linkedSubjectName';
+      }
+    } else if (content.isEmpty && _linkedTopic != null) {
+      content = 'Topic: ${_linkedTopic!.name}';
+      if (_linkedSubjectName != null && _linkedSubjectName!.isNotEmpty) {
+        content += '\nSubject: $_linkedSubjectName';
+      }
     }
 
     if (content.isEmpty) {
-      AppSnackbar.error('Please paste notes text or link an existing note');
+      AppSnackbar.error('Please paste notes text or link an existing note/topic');
       return;
     }
 
@@ -315,64 +329,31 @@ class _StudyAiTabState extends State<StudyAiTab>
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      backgroundColor: Colors.transparent,
       builder: (ctx) {
         return DraggableScrollableSheet(
-          initialChildSize: 0.75,
+          initialChildSize: 0.78,
           minChildSize: 0.45,
           maxChildSize: 0.94,
           expand: false,
           builder: (context, scrollController) {
             final subjects = context.watch<StudyLibraryProvider>().subjects;
+            final theme = Theme.of(context);
 
-            return StatefulBuilder(
-              builder: (modalContext, setModalState) {
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            return ClipRRect(
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(28)),
+              child: Material(
+                color: theme.colorScheme.surface,
+                child: SafeArea(
+                  top: false,
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Center(
-                        child: Container(
-                          width: 36,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: Colors.grey.withValues(alpha: 0.3),
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
+                      StandardBottomSheetHeader(
+                        title: 'Link Syllabus Topic',
+                        subtitle: 'Provide exact curriculum context to AI',
+                        icon: Icons.hub_rounded,
                       ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.hub_rounded,
-                            color: Color(0xFF3B82F6),
-                            size: 22,
-                          ),
-                          const SizedBox(width: 8),
-                          const Expanded(
-                            child: Text(
-                              'Link Syllabus Topic',
-                              style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.close_rounded),
-                            onPressed: () => Navigator.pop(ctx),
-                          ),
-                        ],
-                      ),
-                      const Text(
-                        'Select a syllabus topic to provide exact curriculum context to the AI assistant.',
-                        style: TextStyle(fontSize: 12, color: Colors.grey),
-                      ),
-                      const Divider(height: 20),
                       if (subjects.isEmpty)
                         const Expanded(
                           child: Center(
@@ -491,8 +472,8 @@ class _StudyAiTabState extends State<StudyAiTab>
                         ),
                     ],
                   ),
-                );
-              },
+                ),
+              ),
             );
           },
         );
@@ -504,9 +485,7 @@ class _StudyAiTabState extends State<StudyAiTab>
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      backgroundColor: Colors.transparent,
       builder: (ctx) {
         return DraggableScrollableSheet(
           initialChildSize: 0.75,
@@ -515,65 +494,41 @@ class _StudyAiTabState extends State<StudyAiTab>
           expand: false,
           builder: (context, scrollController) {
             final notes = context.watch<NoteProvider>().notes;
+            final theme = Theme.of(context);
 
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 36,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: Colors.grey.withValues(alpha: 0.3),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
+            return ClipRRect(
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(28)),
+              child: Material(
+                color: theme.colorScheme.surface,
+                child: SafeArea(
+                  top: false,
+                  child: Column(
                     children: [
-                      const Icon(
-                        Icons.description_outlined,
-                        color: Color(0xFF10B981),
-                        size: 22,
+                      StandardBottomSheetHeader(
+                        title: 'Link Existing Note',
+                        subtitle: 'Attach note for AI synthesis',
+                        icon: Icons.description_outlined,
                       ),
-                      const SizedBox(width: 8),
-                      const Expanded(
-                        child: Text(
-                          'Link Existing Note',
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.bold,
+                      if (notes.isEmpty)
+                        const Expanded(
+                          child: Center(
+                            child: Text(
+                              'No notes created yet in StudyBook or Notebook.',
+                            ),
                           ),
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: () => Navigator.pop(ctx),
-                      ),
-                    ],
-                  ),
-                  const Text(
-                    'Attach your lecture note, Cornell summary, or canvas notes directly for AI synthesis.',
-                    style: TextStyle(fontSize: 12, color: Colors.grey),
-                  ),
-                  const Divider(height: 20),
-                  if (notes.isEmpty)
-                    const Expanded(
-                      child: Center(
-                        child: Text(
-                          'No notes created yet in StudyBook or Notebook.',
-                        ),
-                      ),
-                    )
-                  else
-                    Expanded(
-                      child: ListView.separated(
-                        controller: scrollController,
-                        itemCount: notes.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 8),
+                        )
+                      else
+                        Expanded(
+                          child: ListView.separated(
+                            controller: scrollController,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
+                            itemCount: notes.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 8),
                         itemBuilder: (context, index) {
                           final n = notes[index];
                           final isSelected = _linkedNote?.id == n.id;
@@ -666,12 +621,14 @@ class _StudyAiTabState extends State<StudyAiTab>
                     ),
                 ],
               ),
-            );
-          },
+            ),
+          ),
         );
       },
     );
-  }
+  },
+);
+}
 
   // ============================================================
   // BUILD METHOD
@@ -686,12 +643,15 @@ class _StudyAiTabState extends State<StudyAiTab>
       backgroundColor: theme.scaffoldBackgroundColor,
       body: Column(
         children: [
-          // 1. LINKED ACADEMIC CONTEXT CARD (TOP OF AI ENGINE)
+          // 1. FUTURISTIC AI CORE HERO BANNER WITH PROMPT CHIPS
+          _buildAiHeroBanner(context, theme, colorScheme, isDark),
+
+          // 2. LINKED ACADEMIC CONTEXT DOCK
           _buildLinkedContextCard(context, theme, colorScheme, isDark),
 
-          // 2. MODERN 3-MODE TAB SWITCHER
+          // 3. MODERN 3-MODE TAB SWITCHER
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
             child: Container(
               height: 42,
               padding: const EdgeInsets.all(3),
@@ -744,7 +704,7 @@ class _StudyAiTabState extends State<StudyAiTab>
             ),
           ),
 
-          // 3. TAB VIEWS
+          // 4. TAB VIEWS
           Expanded(
             child: TabBarView(
               controller: _tabController,
@@ -761,70 +721,155 @@ class _StudyAiTabState extends State<StudyAiTab>
   }
 
   // ============================================================
-  // LINKED ACADEMIC CONTEXT BAR WIDGET
+  // FUTURISTIC AI CORE HERO BANNER WITH PROMPT DECK
   // ============================================================
-  Widget _buildLinkedContextCard(
+  Widget _buildAiHeroBanner(
     BuildContext context,
     ThemeData theme,
     ColorScheme colorScheme,
     bool isDark,
   ) {
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: isDark
-            ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.28)
-            : colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colorScheme.outline.withValues(alpha: 0.12)),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: isDark
+              ? [
+                  const Color(0xFF1E1B4B).withValues(alpha: 0.75),
+                  const Color(0xFF0F172A).withValues(alpha: 0.95),
+                ]
+              : [
+                  const Color(0xFFEEF2FF),
+                  const Color(0xFFE0E7FF),
+                ],
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: const Color(0xFF6366F1).withValues(alpha: 0.3),
+          width: 1.2,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF6366F1).withValues(alpha: isDark ? 0.2 : 0.08),
+            blurRadius: 12,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.hub_rounded, size: 14, color: colorScheme.primary),
-              const SizedBox(width: 6),
-              Text(
-                'LINKED STUDY CONTEXT',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 0.8,
-                  color: colorScheme.primary,
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF6366F1), Color(0xFFA855F7)],
+                  ),
+                  borderRadius: BorderRadius.circular(10),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF6366F1).withValues(alpha: 0.4),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.psychology_rounded,
+                  color: Colors.white,
+                  size: 20,
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          'NOVA ACADEMIC AI',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.6,
+                            color: isDark ? Colors.white : const Color(0xFF1E1B4B),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF10B981).withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: const Color(0xFF10B981).withValues(alpha: 0.4),
+                              width: 0.8,
+                            ),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              CircleAvatar(
+                                radius: 3,
+                                backgroundColor: Color(0xFF10B981),
+                              ),
+                              SizedBox(width: 4),
+                              Text(
+                                'ONLINE',
+                                style: TextStyle(
+                                  fontSize: 8.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF10B981),
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Deep reasoning & curriculum synthesis engine',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: isDark ? Colors.white60 : Colors.black54,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               InkWell(
                 onTap: _showAiHistorySheet,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF6366F1).withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
+                    color: colorScheme.surface.withValues(alpha: 0.7),
+                    borderRadius: BorderRadius.circular(10),
                     border: Border.all(
-                      color: const Color(0xFF6366F1).withValues(alpha: 0.35),
-                      width: 0.8,
+                      color: colorScheme.outline.withValues(alpha: 0.15),
                     ),
                   ),
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
-                        Icons.history_rounded,
-                        size: 13,
-                        color: Color(0xFF6366F1),
-                      ),
+                      Icon(Icons.history_rounded, size: 14, color: Color(0xFF6366F1)),
                       SizedBox(width: 4),
                       Text(
-                        'AI History',
+                        'History',
                         style: TextStyle(
-                          fontSize: 10.5,
+                          fontSize: 11,
                           fontWeight: FontWeight.bold,
                           color: Color(0xFF6366F1),
                         ),
@@ -833,76 +878,197 @@ class _StudyAiTabState extends State<StudyAiTab>
                   ),
                 ),
               ),
-              if (_linkedTopic != null || _linkedNote != null) ...[
-                const SizedBox(width: 8),
-                GestureDetector(
-                  onTap: () {
-                    setState(() {
-                      _linkedTopic = null;
-                      _linkedSubjectId = null;
-                      _linkedSubjectName = null;
-                      _linkedChapterTitle = null;
-                      _linkedNote = null;
-                    });
-                  },
-                  child: Text(
-                    'Clear All',
-                    style: TextStyle(fontSize: 10.5, color: colorScheme.error),
-                  ),
-                ),
-              ],
             ],
           ),
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
+          const SizedBox(height: 10),
+          // Quick Prompt Suggestion Chips
+          SizedBox(
+            height: 28,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
               children: [
-                // 1. Topic Pill
-                if (_linkedTopic != null)
-                  _buildActiveContextPill(
-                    icon: Icons.menu_book_rounded,
-                    title: _linkedTopic!.name,
-                    subtitle: _linkedSubjectName,
-                    color: const Color(0xFF3B82F6),
-                    onRemove: () => setState(() {
-                      _linkedTopic = null;
-                      _linkedSubjectId = null;
-                      _linkedSubjectName = null;
-                      _linkedChapterTitle = null;
-                    }),
-                  )
-                else
-                  _buildAttachButton(
-                    icon: Icons.bookmark_add_outlined,
-                    label: '+ Link Topic',
-                    color: const Color(0xFF3B82F6),
-                    onTap: () => _showTopicPickerSheet(context),
-                  ),
-
-                const SizedBox(width: 8),
-
-                // 2. Note Pill
-                if (_linkedNote != null)
-                  _buildActiveContextPill(
-                    icon: Icons.description_rounded,
-                    title: _linkedNote!.title.isNotEmpty
-                        ? _linkedNote!.title
-                        : 'Untitled Note',
-                    subtitle: _linkedNote!.noteType.toUpperCase(),
-                    color: const Color(0xFF10B981),
-                    onRemove: () => setState(() => _linkedNote = null),
-                  )
-                else
-                  _buildAttachButton(
-                    icon: Icons.note_add_outlined,
-                    label: '+ Link Note',
-                    color: const Color(0xFF10B981),
-                    onTap: () => _showNotePickerSheet(context),
-                  ),
+                _buildPromptChip('⚡ Feynman Mode', () {
+                  _explainController.text = _linkedTopic != null
+                      ? 'Explain ${_linkedTopic!.name} using the Feynman Technique: simple analogies, zero jargon, and everyday intuition.'
+                      : 'Explain this concept using the Feynman Technique with intuitive analogies and clear simple intuition.';
+                  _tabController.animateTo(0);
+                  setState(() => _explainLevel = 'beginner');
+                }),
+                const SizedBox(width: 6),
+                _buildPromptChip('🎯 High-Yield Traps', () {
+                  _explainController.text = _linkedTopic != null
+                      ? 'What are the top 3 high-yield exam traps, false assumptions, and tricky edge-cases in ${_linkedTopic!.name}?'
+                      : 'What are the top high-yield exam traps and tricky questions examiners love to test on this topic?';
+                  _tabController.animateTo(0);
+                  setState(() => _explainLevel = 'advanced');
+                }),
+                const SizedBox(width: 6),
+                _buildPromptChip('🧠 Memory Mnemonics', () {
+                  _explainController.text = _linkedTopic != null
+                      ? 'Create 2 memorable mnemonics and memory pegs for mastering ${_linkedTopic!.name}.'
+                      : 'Create memorable mnemonics and visual memory anchors for this concept.';
+                  _tabController.animateTo(0);
+                }),
+                const SizedBox(width: 6),
+                _buildPromptChip('📝 Cornell Summary', () {
+                  _tabController.animateTo(1);
+                  setState(() => _summaryFocus = 'key_points');
+                  if (_linkedNote == null) {
+                    AppSnackbar.info(
+                      title: 'Attach a note or paste text to generate Cornell summary',
+                    );
+                  }
+                }),
+                const SizedBox(width: 6),
+                _buildPromptChip('⚡ 5 Recall Cards', () {
+                  if (_linkedTopic != null) {
+                    _recallController.text = _linkedTopic!.name;
+                  }
+                  _tabController.animateTo(2);
+                }),
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPromptChip(String label, VoidCallback onTap) {
+    return InkWell(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: const Color(0xFF6366F1).withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: const Color(0xFF6366F1).withValues(alpha: 0.28),
+            width: 0.9,
+          ),
+        ),
+        child: Text(
+          label,
+          style: const TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w600,
+            color: Color(0xFF818CF8),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ============================================================
+  // LINKED ACADEMIC CONTEXT DOCK
+  // ============================================================
+  Widget _buildLinkedContextCard(
+    BuildContext context,
+    ThemeData theme,
+    ColorScheme colorScheme,
+    bool isDark,
+  ) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: isDark
+            ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.3)
+            : colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colorScheme.outline.withValues(alpha: 0.12)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.hub_rounded, size: 14, color: colorScheme.primary),
+          const SizedBox(width: 6),
+          Text(
+            'ACTIVE CONTEXT',
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.7,
+              color: colorScheme.primary,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  // 1. Topic Pill
+                  if (_linkedTopic != null) ...[
+                    _buildActiveContextPill(
+                      icon: Icons.school_rounded,
+                      title: _linkedTopic!.name,
+                      subtitle: _linkedChapterTitle,
+                      color: const Color(0xFF3B82F6),
+                      onRemove: () => setState(() {
+                        _linkedTopic = null;
+                        _linkedSubjectId = null;
+                        _linkedSubjectName = null;
+                        _linkedChapterTitle = null;
+                      }),
+                    ),
+                    const SizedBox(width: 6),
+                  ] else ...[
+                    _buildAttachButton(
+                      icon: Icons.add_link_rounded,
+                      label: '+ Topic',
+                      color: const Color(0xFF3B82F6),
+                      onTap: () => _showTopicPickerSheet(context),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+
+                  // 2. Note Pill
+                  if (_linkedNote != null) ...[
+                    _buildActiveContextPill(
+                      icon: _linkedNote!.noteType == 'canvas'
+                          ? Icons.draw_rounded
+                          : Icons.description_rounded,
+                      title: _linkedNote!.title.isNotEmpty
+                          ? _linkedNote!.title
+                          : 'Note',
+                      subtitle: '${_linkedNote!.content.length} chars',
+                      color: const Color(0xFF10B981),
+                      onRemove: () => setState(() => _linkedNote = null),
+                    ),
+                  ] else ...[
+                    _buildAttachButton(
+                      icon: Icons.note_add_rounded,
+                      label: '+ Note',
+                      color: const Color(0xFF10B981),
+                      onTap: () => _showNotePickerSheet(context),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          if (_linkedTopic != null || _linkedNote != null) ...[
+            const SizedBox(width: 4),
+            IconButton(
+              icon: const Icon(Icons.clear_all_rounded, size: 18),
+              tooltip: 'Clear Context',
+              visualDensity: VisualDensity.compact,
+              color: colorScheme.error,
+              onPressed: () {
+                setState(() {
+                  _linkedTopic = null;
+                  _linkedSubjectId = null;
+                  _linkedSubjectName = null;
+                  _linkedChapterTitle = null;
+                  _linkedNote = null;
+                });
+              },
+            ),
+          ],
         ],
       ),
     );

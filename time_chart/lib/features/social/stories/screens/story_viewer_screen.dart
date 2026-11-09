@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 // ============================================================
 // FILE: lib/features/social/stories/screens/story_viewer_screen.dart
 // PURPOSE: Full-screen Instagram-replacement Proof-of-Action Story Viewer
@@ -100,11 +101,57 @@ class _StoryViewerScreenState extends State<StoryViewerScreen>
     _progressController.duration = story.duration;
     _progressController.forward();
 
+    // Preload upcoming story media for instant seamless playback
+    _preloadUpcomingStories();
+
     // Record view in PowerSync & Supabase
     final uid = Supabase.instance.client.auth.currentUser?.id;
     if (uid != null && uid.isNotEmpty && story.id.isNotEmpty) {
       ActionStoryRepository().recordView(story.id, uid);
     }
+  }
+
+  void _preloadUpcomingStories() {
+    if (_currentGroupIndex >= widget.storyGroups.length) return;
+    final currentGroup = widget.storyGroups[_currentGroupIndex];
+
+    // Preload next 2 slides in this user's story group
+    for (int offset = 1; offset <= 2; offset++) {
+      final nextIdx = _currentStoryIndex + offset;
+      if (nextIdx < currentGroup.stories.length) {
+        _preloadStoryItem(currentGroup.stories[nextIdx]);
+      }
+    }
+
+    // If near end of current user's story, preload the first slide of the next user's story group
+    if (_currentStoryIndex + 1 >= currentGroup.stories.length &&
+        _currentGroupIndex + 1 < widget.storyGroups.length) {
+      final nextGroup = widget.storyGroups[_currentGroupIndex + 1];
+      if (nextGroup.stories.isNotEmpty) {
+        _preloadStoryItem(nextGroup.stories.first);
+      }
+    }
+  }
+
+  void _preloadStoryItem(ActionStoryItem item) {
+    if (item.mediaUrl.isEmpty) return;
+    final lower = item.mediaUrl.toLowerCase();
+    final isVideo = lower.contains('.mp4') ||
+        lower.contains('.mov') ||
+        lower.contains('.avi') ||
+        lower.contains('.webm');
+
+    UniversalMediaService()
+        .resolveUrl(item.mediaUrl, MediaBucket.socialMedia)
+        .then((resolved) {
+      if (resolved != null && mounted) {
+        if (!isVideo &&
+            !resolved.startsWith('/') &&
+            !resolved.startsWith('file://')) {
+          precacheImage(CachedNetworkImageProvider(resolved), context);
+        }
+      }
+    }).catchError((_) {});
   }
 
   void _nextStory() {

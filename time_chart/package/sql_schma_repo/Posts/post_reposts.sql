@@ -70,6 +70,12 @@ CREATE POLICY "Authenticated users can repost"
     FOR INSERT
     WITH CHECK (auth.uid() = user_id);
 
+CREATE POLICY "Users can update their own repost"
+    ON public.post_reposts
+    FOR UPDATE
+    USING (auth.uid() = user_id)
+    WITH CHECK (auth.uid() = user_id);
+
 CREATE POLICY "Users can remove their own repost"
     ON public.post_reposts
     FOR DELETE

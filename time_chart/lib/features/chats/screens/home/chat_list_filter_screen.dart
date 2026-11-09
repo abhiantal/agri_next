@@ -258,7 +258,7 @@ class _ChatListFilterScreenState extends State<ChatListFilterScreen>
             return switch (widget.filterType) {
               ChatListFilterType.personal => c.isOneOnOne,
               ChatListFilterType.groups => c.isGroup && !c.isCommunity,
-              ChatListFilterType.communities => c.isCommunity,
+              ChatListFilterType.communities => c.isCommunity || c.isBroadcast,
             };
           }).toList();
         } catch (e) {

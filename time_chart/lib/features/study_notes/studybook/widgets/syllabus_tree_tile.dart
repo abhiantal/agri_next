@@ -10,7 +10,8 @@ import 'package:provider/provider.dart';
 import 'package:time_chart/features/study_notes/notebook/providers/note_provider.dart';
 import '../models/study_subject_model.dart';
 import '../bottom_sheets/topic_notes_sheet.dart';
-import '../providers/study_library_provider.dart';
+import '../bottom_sheets/add_syllabus_unit_sheet.dart';
+import '../bottom_sheets/create_study_task_sheet.dart';
 
 class SyllabusUnitTile extends StatefulWidget {
   final SyllabusUnit unit;
@@ -114,8 +115,12 @@ class _SyllabusUnitTileState extends State<SyllabusUnitTile> {
                   onPressed: () {
                     if (widget.onEditUnit != null) {
                       widget.onEditUnit!(unit);
-                    } else {
-                      _showEditUnitDialog(context, unit);
+                    } else if (widget.subjectId != null) {
+                      AddSyllabusUnitSheet.show(
+                        context,
+                        subjectId: widget.subjectId!,
+                        existingUnit: unit,
+                      );
                     }
                   },
                 ),
@@ -295,8 +300,14 @@ class _SyllabusUnitTileState extends State<SyllabusUnitTile> {
                 onTap: () {
                   if (widget.onEditTopic != null) {
                     widget.onEditTopic!(topic, chapterTitle);
-                  } else {
-                    _showEditTopicDialog(context, topic, chapterTitle);
+                  } else if (widget.subjectId != null) {
+                    CreateStudyTaskSheet.show(
+                      context,
+                      topic: topic,
+                      chapterTitle: chapterTitle,
+                      subjectId: widget.subjectId!,
+                      subjectName: widget.subjectName ?? 'Subject',
+                    );
                   }
                 },
               ),
@@ -590,366 +601,5 @@ class _SyllabusUnitTileState extends State<SyllabusUnitTile> {
         ),
       ),
     );
-  }
-
-  void _showEditUnitDialog(BuildContext context, SyllabusUnit unit) {
-    final controller = TextEditingController(text: unit.unitTitle);
-
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        final theme = Theme.of(ctx);
-        final colorScheme = theme.colorScheme;
-
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          title: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: colorScheme.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  Icons.folder_open_rounded,
-                  color: colorScheme.primary,
-                  size: 20,
-                ),
-              ),
-              const SizedBox(width: 10),
-              const Text(
-                'Edit Unit Title',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: controller,
-                autofocus: true,
-                decoration: InputDecoration(
-                  labelText: 'Unit Title',
-                  hintText: 'e.g. Unit 1: General Pathology',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  prefixIcon: const Icon(Icons.title_rounded),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            if (widget.subjectId != null)
-              TextButton.icon(
-                icon: const Icon(
-                  Icons.delete_outline_rounded,
-                  color: Colors.red,
-                  size: 18,
-                ),
-                label: const Text(
-                  'Delete',
-                  style: TextStyle(color: Colors.red),
-                ),
-                onPressed: () async {
-                  final confirmed = await showDialog<bool>(
-                    context: context,
-                    builder: (alertCtx) => AlertDialog(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      title: const Text('Delete Unit?'),
-                      content: Text(
-                        'Are you sure you want to delete "${unit.unitTitle}" and all its chapters?',
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(alertCtx, false),
-                          child: const Text('Cancel'),
-                        ),
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.red,
-                            foregroundColor: Colors.white,
-                          ),
-                          onPressed: () => Navigator.pop(alertCtx, true),
-                          child: const Text('Delete'),
-                        ),
-                      ],
-                    ),
-                  );
-
-                  if (confirmed == true && context.mounted) {
-                    Navigator.pop(ctx);
-                    await context.read<StudyLibraryProvider>().deleteUnit(
-                      subjectId: widget.subjectId!,
-                      unitId: unit.unitId,
-                    );
-                  }
-                },
-              ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                final newTitle = controller.text.trim();
-                if (newTitle.isNotEmpty && widget.subjectId != null) {
-                  Navigator.pop(ctx);
-                  await context.read<StudyLibraryProvider>().updateUnitTitle(
-                    subjectId: widget.subjectId!,
-                    unitId: unit.unitId,
-                    newTitle: newTitle,
-                  );
-                }
-              },
-              style: ElevatedButton.styleFrom(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child: const Text('Save'),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  void _showEditTopicDialog(
-    BuildContext context,
-    SyllabusTopic topic,
-    String chapterTitle,
-  ) {
-    final nameController = TextEditingController(text: topic.name);
-    TopicStatus currentStatus = topic.status;
-    int currentConfidence = topic.confidenceLevel;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (sheetContext, setModalState) {
-          final theme = Theme.of(sheetContext);
-          final colorScheme = theme.colorScheme;
-
-          return Padding(
-            padding: EdgeInsets.only(
-              top: 20,
-              left: 20,
-              right: 20,
-              bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 20,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: colorScheme.primary.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(
-                        Icons.edit_note_rounded,
-                        color: colorScheme.primary,
-                        size: 22,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Edit Syllabus Topic',
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          Text(
-                            chapterTitle,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close_rounded),
-                      onPressed: () => Navigator.pop(ctx),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                TextField(
-                  controller: nameController,
-                  autofocus: true,
-                  decoration: InputDecoration(
-                    labelText: 'Topic Name',
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    prefixIcon: const Icon(Icons.label_outline_rounded),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  'Topic Mastery Status',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: TopicStatus.values.map((status) {
-                    final isSelected = currentStatus == status;
-                    return ChoiceChip(
-                      label: Text(_getStatusLabel(status)),
-                      selected: isSelected,
-                      onSelected: (val) {
-                        if (val) {
-                          setModalState(() {
-                            currentStatus = status;
-                            if (status == TopicStatus.mastered) {
-                              currentConfidence = 5;
-                            }
-                          });
-                        }
-                      },
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    const Text(
-                      'Confidence Level:',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const Spacer(),
-                    Row(
-                      children: List.generate(5, (idx) {
-                        final starValue = idx + 1;
-                        return IconButton(
-                          padding: const EdgeInsets.all(2),
-                          constraints: const BoxConstraints(),
-                          icon: Icon(
-                            idx < currentConfidence
-                                ? Icons.star_rounded
-                                : Icons.star_outline_rounded,
-                            color: idx < currentConfidence
-                                ? Colors.amber
-                                : Colors.grey,
-                            size: 24,
-                          ),
-                          onPressed: () => setModalState(
-                            () => currentConfidence = starValue,
-                          ),
-                        );
-                      }),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    if (widget.subjectId != null)
-                      OutlinedButton.icon(
-                        icon: const Icon(
-                          Icons.delete_outline_rounded,
-                          color: Colors.red,
-                          size: 18,
-                        ),
-                        label: const Text(
-                          'Delete',
-                          style: TextStyle(color: Colors.red),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: Colors.red),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        onPressed: () async {
-                          Navigator.pop(ctx);
-                          await context
-                              .read<StudyLibraryProvider>()
-                              .deleteTopic(
-                                subjectId: widget.subjectId!,
-                                topicId: topic.topicId,
-                              );
-                        },
-                      ),
-                    const Spacer(),
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: const Text('Cancel'),
-                    ),
-                    const SizedBox(width: 8),
-                    ElevatedButton(
-                      onPressed: () async {
-                        final newName = nameController.text.trim();
-                        if (newName.isNotEmpty && widget.subjectId != null) {
-                          Navigator.pop(ctx);
-                          await context
-                              .read<StudyLibraryProvider>()
-                              .updateTopicDetails(
-                                subjectId: widget.subjectId!,
-                                topicId: topic.topicId,
-                                newName: newName,
-                                newStatus: currentStatus,
-                                newConfidence: currentConfidence,
-                              );
-                        }
-                      },
-                      style: ElevatedButton.styleFrom(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 12,
-                        ),
-                      ),
-                      child: const Text('Save Changes'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  String _getStatusLabel(TopicStatus s) {
-    switch (s) {
-      case TopicStatus.notStarted:
-        return 'Not Started';
-      case TopicStatus.inProgress:
-        return 'Learning';
-      case TopicStatus.revised:
-        return 'Revised';
-      case TopicStatus.mastered:
-        return 'Mastered';
-    }
   }
 }

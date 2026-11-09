@@ -16,6 +16,8 @@ import '../../../../../widgets/app_snackbar.dart';
 import '../../models/post_model.dart';
 import '../base_post_card.dart';
 import '../helper/post_caption.dart';
+import '../helper/original_owner_watermark.dart';
+import '../../../reactions/providers/reaction_provider.dart';
 
 class TaskGoalPostCard extends StatefulWidget {
   final FeedPost post;
@@ -39,9 +41,76 @@ class TaskGoalPostCard extends StatefulWidget {
   State<TaskGoalPostCard> createState() => _TaskGoalPostCardState();
 }
 
-class _TaskGoalPostCardState extends State<TaskGoalPostCard> {
+class _TaskGoalPostCardState extends State<TaskGoalPostCard>
+    with SingleTickerProviderStateMixin {
   bool _isExpanded = false;
   bool _isCloned = false;
+  bool _showHeartAnimation = false;
+  late AnimationController _heartController;
+  late Animation<double> _heartScaleAnimation;
+  late Animation<double> _heartOpacityAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _heartController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    );
+
+    _heartScaleAnimation = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 0.0,
+          end: 1.25,
+        ).chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 60,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 1.25,
+          end: 1.0,
+        ).chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 40,
+      ),
+    ]).animate(_heartController);
+
+    _heartOpacityAnimation = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween<double>(begin: 0.0, end: 1.0), weight: 30),
+      TweenSequenceItem(tween: Tween<double>(begin: 1.0, end: 1.0), weight: 40),
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 1.0,
+          end: 0.0,
+        ).chain(CurveTween(curve: Curves.easeOut)),
+        weight: 30,
+      ),
+    ]).animate(_heartController);
+
+    _heartController.addStatusListener((status) {
+      if (status == AnimationStatus.completed) {
+        setState(() => _showHeartAnimation = false);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _heartController.dispose();
+    super.dispose();
+  }
+
+  void _handleDoubleTapLike() {
+    HapticFeedback.mediumImpact();
+    setState(() => _showHeartAnimation = true);
+    _heartController.forward(from: 0.0);
+
+    final reactionProvider = context.read<ReactionProvider>();
+    final currentReaction = widget.post.userReaction;
+    if (currentReaction == null || currentReaction.isEmpty) {
+      reactionProvider.togglePostLike(widget.post.post.id);
+    }
+  }
 
   String _getTypeLabel(PostType type) {
     switch (type) {
@@ -124,8 +193,6 @@ class _TaskGoalPostCardState extends State<TaskGoalPostCard> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
     final postType = widget.post.post.postType;
     final gradient = _getTypeGradient(postType);
     final mediaList = widget.post.post.media;
@@ -150,132 +217,122 @@ class _TaskGoalPostCardState extends State<TaskGoalPostCard> {
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Task Card Stage
-          Container(
-            margin: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-            decoration: BoxDecoration(
-              color: isDark
-                  ? const Color(0xFF1E293B)
-                  : theme.colorScheme.surfaceContainer,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: gradient.first.withValues(alpha: 0.35),
-                width: 1.2,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: gradient.first.withValues(alpha: 0.1),
-                  blurRadius: 12,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          // 1. Futuristic Milestone & Goal Category Action Bar
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 6),
+            child: Row(
               children: [
-                // Top Tag & Clone Button
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(colors: gradient),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              _getTypeIcon(postType),
-                              size: 12,
-                              color: Colors.white,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              _getTypeLabel(postType),
-                              style: const TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 0.6,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ],
-                        ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4.5,
+                  ),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(colors: gradient),
+                    borderRadius: BorderRadius.circular(10),
+                    boxShadow: [
+                      BoxShadow(
+                        color: gradient.first.withValues(alpha: 0.28),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
                       ),
-                      const Spacer(),
-                      // 1-Tap "Clone to My Day Tasks"
-                      InkWell(
-                        onTap: _isCloned ? null : _cloneToMyTasks,
-                        borderRadius: BorderRadius.circular(8),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _isCloned
-                                ? const Color(0xFF10B981).withValues(alpha: 0.2)
-                                : gradient.first.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: _isCloned
-                                  ? const Color(0xFF10B981)
-                                  : gradient.first.withValues(alpha: 0.4),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                _isCloned
-                                    ? Icons.check_circle_rounded
-                                    : Icons.add_task_rounded,
-                                size: 13,
-                                color: _isCloned
-                                    ? const Color(0xFF10B981)
-                                    : gradient.first,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                _isCloned ? 'Added' : 'Add to Tasks',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  color: _isCloned
-                                      ? const Color(0xFF10B981)
-                                      : gradient.first,
-                                ),
-                              ),
-                            ],
-                          ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        _getTypeIcon(postType),
+                        size: 13,
+                        color: Colors.white,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        _getTypeLabel(postType),
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.6,
+                          color: Colors.white,
                         ),
                       ),
                     ],
                   ),
                 ),
-
-                // Post Caption Content
-                if (widget.post.post.caption?.isNotEmpty == true)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                    child: PostCaption(
-                      text: widget.post.post.caption!,
-                      hashtags: widget.post.post.hashtags,
-                      mentions: widget.post.post.mentionedUsernames,
-                      isExpanded: _isExpanded,
-                      onExpandToggle: () =>
-                          setState(() => _isExpanded = !_isExpanded),
-                      maxLines: widget.isInDetailView ? null : 3,
+                const Spacer(),
+                // 1-Tap "Clone to My Day Tasks"
+                InkWell(
+                  onTap: _isCloned ? null : _cloneToMyTasks,
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _isCloned
+                          ? const Color(0xFF10B981).withValues(alpha: 0.2)
+                          : gradient.first.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: _isCloned
+                            ? const Color(0xFF10B981)
+                            : gradient.first.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          _isCloned
+                              ? Icons.check_circle_rounded
+                              : Icons.add_task_rounded,
+                          size: 13,
+                          color: _isCloned
+                              ? const Color(0xFF10B981)
+                              : gradient.first,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          _isCloned ? 'Added' : 'Add to Tasks',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: _isCloned
+                                ? const Color(0xFF10B981)
+                                : gradient.first,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
+                ),
+              ],
+            ),
+          ),
 
-                // Attached Proof of Work Photos if any
-                if (mediaFiles.isNotEmpty)
+          // 2. Post Caption Content (Separated, standard feed padding)
+          if (widget.post.post.caption?.isNotEmpty == true)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+              child: PostCaption(
+                text: widget.post.post.caption!,
+                hashtags: widget.post.post.hashtags,
+                mentions: widget.post.post.mentionedUsernames,
+                isExpanded: _isExpanded,
+                onExpandToggle: () =>
+                    setState(() => _isExpanded = !_isExpanded),
+                maxLines: widget.isInDetailView ? null : 3,
+              ),
+            ),
+
+          // 3. Attached Proof of Work Photos/Videos (Separated, clean edge-to-edge)
+          if (mediaFiles.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            GestureDetector(
+              onDoubleTap: _handleDoubleTapLike,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
                   ClipRect(
                     child: EnhancedMediaDisplay(
                       mediaFiles: mediaFiles,
@@ -289,13 +346,78 @@ class _TaskGoalPostCardState extends State<TaskGoalPostCard> {
                         showDate: false,
                         transparentBackground: true,
                         borderRadius: 0,
-                        maxHeight: 380,
+                        maxHeight: 520,
                       ),
                     ),
                   ),
-              ],
+
+                  // Carousel Page Count Badge (e.g. 1/3)
+                  if (mediaFiles.length > 1)
+                    Positioned(
+                      top: 12,
+                      right: 12,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.65),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.photo_library_rounded,
+                              size: 11,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              '${mediaFiles.length}',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                  // Real Owner Watermark overlay if reposted
+                  OriginalOwnerWatermark.fromFeedPost(post: widget.post),
+
+                  // Double-tap bursting heart overlay animation
+                  if (_showHeartAnimation)
+                    AnimatedBuilder(
+                      animation: _heartController,
+                      builder: (context, child) {
+                        return Transform.scale(
+                          scale: _heartScaleAnimation.value,
+                          child: Opacity(
+                            opacity: _heartOpacityAnimation.value,
+                            child: const Icon(
+                              Icons.favorite_rounded,
+                              color: Colors.white,
+                              size: 96,
+                              shadows: [
+                                Shadow(
+                                  color: Color(0xFFE11D48),
+                                  blurRadius: 28,
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                ],
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );

@@ -10,6 +10,7 @@ import 'package:time_chart/features/time_promo/pomodoro/screens/pomodoro_screen.
 import '../bottom_sheets/timekeeper_alarm_editor_sheet.dart';
 import '../providers/timekeeper_alarm_provider.dart';
 import 'timekeeper_home_screen.dart';
+import '../../../../subscription/services/entitlement_guard.dart';
 import '../../../../widgets/app_snackbar.dart';
 
 class PomodoroTimekeeperHomeScreen extends StatefulWidget {
@@ -195,6 +196,13 @@ class _PomodoroTimekeeperHomeScreenState
                                   ),
                                   onPressed: () {
                                     HapticFeedback.lightImpact();
+                                    if (!EntitlementGuard.canCreateAlarm(
+                                      context: ctx,
+                                      currentAlarmCount:
+                                          timekeeperProv.alarms.length,
+                                    )) {
+                                      return;
+                                    }
                                     TimekeeperAlarmEditorSheet.show(
                                       ctx,
                                       onSave: (alarm) {

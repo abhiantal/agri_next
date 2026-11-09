@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:time_chart/features/nova_chat_bot/models/ai_chat_message_model.dart';
-import 'package:time_chart/features/nova_chat_bot/services/ai_chat_history_service.dart';
-import 'package:time_chart/features/nova_chat_bot/services/ai_chat_service.dart';
+import 'package:time_chart/ai_services/features/ai_chat/ai_chat_history_service.dart';
+import 'package:time_chart/ai_services/features/ai_chat/ai_chat_service.dart';
 import 'package:time_chart/features/nova_chat_bot/widgets/ai_chat_bubble.dart';
 import 'package:time_chart/features/nova_chat_bot/bottom_sheets/ai_chat_history_bottom_sheet.dart';
 import 'package:time_chart/core/theme/app_theme.dart';
@@ -170,8 +170,18 @@ class _AiChatScreenState extends State<AiChatScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients) {
         _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent + 100,
-          duration: const Duration(milliseconds: 300),
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOutQuad,
+        );
+      }
+    });
+    // Secondary scroll to catch images / markdown late layout expansions
+    Future.delayed(const Duration(milliseconds: 100), () {
+      if (mounted && _scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 200),
           curve: Curves.easeOutQuad,
         );
       }
@@ -889,9 +899,11 @@ class _AiChatScreenState extends State<AiChatScreen> {
               Expanded(
                 child: ListView.builder(
                   controller: _scrollController,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
+                  padding: const EdgeInsets.only(
+                    left: 14,
+                    right: 14,
+                    top: 12,
+                    bottom: 24,
                   ),
                   itemCount: _messages.length,
                   itemBuilder: (context, index) {

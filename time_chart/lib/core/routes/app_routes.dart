@@ -22,7 +22,7 @@ import '../../features/chats/screens/conversation/chat_dispatcher_screen.dart';
 import '../../features/calling/screens/call_screen.dart';
 import '../../features/calling/screens/group_call_screen.dart';
 import '../../features/chats/screens/create/broadcast/create_broadcast_channel_screen.dart';
-import '../../features/chats/screens/vault/secret_vault_screen.dart';
+import '../../features/chats/screens/conversation/secret_vault_screen.dart';
 import '../../features/chats/screens/moderation/community_preview_screen.dart';
 import '../../features/chats/screens/create/community/create_community_screen.dart';
 import '../../features/chats/screens/moderation/discover_communities_screen.dart';
@@ -30,7 +30,6 @@ import '../../features/chats/screens/create/group/create_group_screen.dart';
 import '../../features/chats/screens/create/group/group_permissions_screen.dart';
 import '../../features/chats/screens/home/chat_hub_screen.dart';
 import '../../features/chats/screens/home/archived_chats_screen.dart';
-import '../../features/chats/screens/home/starred_messages_screen.dart';
 import '../../features/chats/screens/create/community/community_permissions_screen.dart';
 import '../../features/chats/screens/moderation/blocked_users_screen.dart';
 import '../../features/chats/screens/moderation/blocked_chats_screen.dart';
@@ -795,11 +794,6 @@ class AppRoutes {
             name: 'archivedChatsScreen',
             builder: (context, state) => const ArchivedChatsScreen(),
           ),
-          GoRoute(
-            path: 'StarredMessagesScreen',
-            name: 'starredMessagesScreen',
-            builder: (context, state) => const StarredMessagesScreen(),
-          ),
 
           // ────────────────────────────────────
           // CHAT — CONVERSATIONS
@@ -863,10 +857,14 @@ class AppRoutes {
             builder: (context, state) {
               final extra = state.extra as Map<String, dynamic>?;
               return GroupCallScreen(
-                callTitle:
-                    extra?['callTitle'] as String? ?? 'Study Squad Mesh Call',
-                channelId: extra?['channelId'] as String? ?? 'squad_channel',
+                callTitle: extra?['callTitle'] as String? ?? 'Group Call',
+                channelId: extra?['channelId'] as String? ?? 'group_channel',
                 isHost: extra?['isHost'] as bool? ?? true,
+                isVideo: extra?['isVideo'] as bool? ?? true,
+                initialParticipants: extra?['initialParticipants'] as List<GroupCallParticipant>?,
+                currentUserId: extra?['currentUserId'] as String?,
+                currentUserName: extra?['currentUserName'] as String?,
+                currentUserAvatar: extra?['currentUserAvatar'] as String?,
               );
             },
           ),

@@ -30,20 +30,33 @@ class NoteProvider extends ChangeNotifier {
 
   // Getters
   List<NoteModel> get notes => _notes;
+  List<NoteModel> get allNotes => _notes;
   String get searchQuery => _searchQuery;
   String get selectedTag => _selectedTag;
   bool get isGridView => _isGridView;
 
+  /// Raw Everyday notes (excluding academic curriculum study notes)
+  List<NoteModel> get everydayNotes =>
+      _notes.where((n) => !n.isStudyNote).toList();
+
+  /// Raw StudyBook notes (curriculum linked, academic canvas, or subject notes)
+  List<NoteModel> get studyNotes => _notes.where((n) => n.isStudyNote).toList();
+
   List<String> get allTags {
     final set = <String>{'All'};
     for (final n in _notes) {
-      set.addAll(n.tags);
+      if (!n.isStudyNote) {
+        set.addAll(n.tags);
+      }
     }
     return set.toList();
   }
 
   List<NoteModel> get filteredNotes {
     return _notes.where((note) {
+      // Exclude academic/study notes from Everyday Notebook view
+      if (note.isStudyNote) return false;
+
       final matchesQuery =
           _searchQuery.isEmpty ||
           note.title.toLowerCase().contains(_searchQuery.toLowerCase()) ||

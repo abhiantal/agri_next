@@ -143,11 +143,23 @@ Aggregates content performance across all publications by author (`user_id`):
 Enforced via `package/helpers_functions/subscription_helpers_sql/social_chats/post_billing.sql`:
 
 ### A. Daily Post Creation Quotas
-| Subscription Tier | Allowed Posts per 24 Hours | Limit Exceeded Action |
+The daily post quota applies **strictly to standard social feed posts** created via `CreatePostScreen` (`create_post_screen.dart`), such as editorial articles, photos/video carousels, audio voice notes, polls, reels, and reposts.
+
+| Subscription Tier | Allowed Standard Feed Posts / 24 Hours | Limit Exceeded Action |
 | :--- | :--- | :--- |
 | **Free** | `2 posts / day` | SQL Exception: `Daily post quota reached (2 posts max for free tier). Upgrade your plan to post more.` |
 | **Pro** | `5 posts / day` | SQL Exception: `Daily post quota reached (5 posts max for pro tier). Upgrade your plan to post more.` |
 | **Ultimate / VIP / Squad** | `Unlimited (999,999)` | Unlimited posting permitted |
+
+#### 🛡️ Exemptions From Post Quota (Completely Free & Unlimited Across All Tiers)
+1. **BGDW Sharing Screen (`post_bgdw_screen.dart`)**:
+   - **Types**: `day_task`, `weekly_task`, `long_goal`, `bucket_model`, `diary_entry`.
+   - **Rule**: Entirely **out of subscription plan limits**. Users can share unlimited tasks, goals, bucket items, and diary reflections regardless of their tier.
+   - **Quota Impact**: BGDW posts do **not** consume daily post quota slots and do not check `EntitlementGuard.canCreateSocialPost`.
+2. **24-Hour Action Stories (`SocialFormatMode.story`)**:
+   - **Type**: `story` (stored in `posts` table with `post_type = 'story'` and `action_stories` table).
+   - **Rule**: Ephemeral 24-hour stories are **out of the post limit plan**. Users across all tiers can publish stories freely without restriction.
+   - **Quota Impact**: Story publications do **not** decrement daily post slots and are exempt from backend quota triggers.
 
 ### B. Pinned Posts Monetization Guard
 * **Creator VIP & Mentor VIP**: Granted **1 free pinned post per 7-day rolling window**.

@@ -101,6 +101,27 @@ class NoteModel {
     return null;
   }
 
+  /// True if this note belongs to the Academic StudyBook curriculum or academic workflow
+  bool get isStudyNote {
+    if (subjectId != null && subjectId!.trim().isNotEmpty) return true;
+    if (chapterTitle.trim().isNotEmpty) return true;
+    if (topicTitle.trim().isNotEmpty) return true;
+    if (noteType != 'general' && noteType != 'everyday' && noteType.isNotEmpty) {
+      return true;
+    }
+    if (academicMeta.isNotEmpty) return true;
+    for (final tag in tags) {
+      final lower = tag.toLowerCase();
+      if (lower.contains('study') ||
+          lower.contains('academic') ||
+          lower.contains('syllabus') ||
+          lower.contains('curriculum')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   NoteModel copyWith({
     String? id,
     String? userId,

@@ -14,13 +14,15 @@ Please view the core architectural documents:
 3. **Real-Time Calling** (`lib/features/calling/`): WebRTC 1-on-1 Encrypted Voice & HD Video Calling, Draggable PiP, and Global Incoming Call Overlay.
 4. **Chats & Messaging** (`lib/features/chats/`): Direct 1:1 Messages, Groups, Communities, Media Vaults, Disappearing Messages.
 5. **Analytics & Performance Audits** (`lib/features/analytics/`): Productivity Dashboards, Executive 8-Page PDF Report Generator, AI Mindset Analysis, Competitions, Mentorship.
-6. **NOVA AI Services** (`lib/ai_services/`): Universal LLM Router, Token Manager, Offline Intelligence, AI Caption Generator.
-7. **Alarm & Notifications** (`lib/alarm/` & `lib/notifications/`): Fullscreen Waking Alarms (DND bypass), FCM Cloud Messaging, Habit Reminders.
-8. **Gamified Rewards** (`lib/reward_tags/`): Interactive Scratch Cards & Achievement Badges.
-9. **User Profile & Identity** (`lib/user_profile/`): Bio, Avatar/Banner, Milestone Showcase.
-10. **Security & App Lock** (`lib/user_settings/` & `lib/config/`): Biometrics (Fingerprint/Face), 4-Digit PIN Lock, Custom Theme Engine.
-11. **Media Utility** (`lib/media_utility/`): Compression, Trimming, and Cropping Pipeline.
-12. **Subscription, Plans & Monthly Audit Hub** (`lib/subscription/` & `lib/user_settings/screens/all_plans_screen.dart`): AllPlansScreen (Free, Pro, Squad, Sachet Passes, Signup-based MonthlyReportCycle PDF Audits).
+6. **Study Notes & Academic System** (`lib/features/study_notes/`): Notebooks, StudyBooks, OCR Scanner, Exam Planner, Flashcards & AI Smart Feedback.
+7. **Timekeeper & Pomodoro Engine** (`lib/features/time_promo/`): Pomodoro Timer, Timekeeper interval sessions, deep work streaks.
+8. **NOVA AI Chatbot & Universal AI Services** (`lib/features/nova_chat_bot/` & `lib/ai_services/`): Floating Chatbot, Universal LLM Router, Token Manager, Offline Intelligence, AI Caption Generator.
+9. **Alarm & Notifications** (`lib/notifiations_alarm/` & `lib/notifications/`): Fullscreen Waking Alarms (DND bypass), FCM Cloud Messaging, Habit Reminders.
+10. **Gamified Rewards** (`lib/reward_tags/`): Interactive Scratch Cards & Achievement Badges.
+11. **User Profile & Identity** (`lib/user_profile/`): Bio, Avatar/Banner, Milestone Showcase.
+12. **Security & App Lock** (`lib/user_settings/` & `lib/config/`): Biometrics (Fingerprint/Face), 4-Digit PIN Lock, Custom Theme Engine.
+13. **Media Utility** (`lib/media_utility/`): Compression, Trimming, and Cropping Pipeline.
+14. **Subscription, Plans & Monthly Audit Hub** (`lib/subscription/` & `lib/user_settings/screens/all_plans_screen.dart`): AllPlansScreen (Free, Pro, Squad, Sachet Passes, Signup-based MonthlyReportCycle PDF Audits).
 
 ---
 

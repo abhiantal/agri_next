@@ -121,6 +121,7 @@ try {
             "$SubscriptionHelpersDir\analytics\mentorship_billing.sql",
             "$SubscriptionHelpersDir\social_chats\chat_billing.sql",
             "$SubscriptionHelpersDir\social_chats\post_billing.sql",
+            "$SubscriptionHelpersDir\personal\study_notes_billing.sql",
             "$SubscriptionHelpersDir\system\ai_quota_billing.sql"
         )
         "module_notification_helpers" = @(
@@ -135,6 +136,7 @@ try {
             "$NotificationHelpersDir\analytics\mentorship_notifications.sql",
             "$NotificationHelpersDir\social_chats\chat_notifications.sql",
             "$NotificationHelpersDir\social_chats\social_notifications.sql",
+            "$NotificationHelpersDir\social_chats\story_notifications.sql",
             "$NotificationHelpersDir\system\system_notifications.sql",
             "$NotificationHelpersDir\system\subscription_notifications.sql",
             "$NotificationHelpersDir\system\notification_orchestrator.sql",

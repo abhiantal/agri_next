@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS public.chat_messages (
     -- Message type
     type TEXT NOT NULL DEFAULT 'text' CHECK (type IN (
         'text', 'image', 'video', 'audio', 'voice', 'document',
-        'location', 'contact', 'shared_content', 'system'
+        'location', 'contact', 'shared_content', 'system', 'call'
     )),
 
     -- Content

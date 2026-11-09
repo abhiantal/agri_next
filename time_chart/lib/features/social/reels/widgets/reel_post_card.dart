@@ -14,6 +14,7 @@ import 'package:time_chart/features/social/post/widgets/helper/post_bottom_menu_
 import 'package:time_chart/features/social/post/widgets/helper/post_source_helper.dart';
 import 'package:video_player/video_player.dart';
 import 'package:visibility_detector/visibility_detector.dart';
+import 'package:time_chart/features/social/post/widgets/helper/original_owner_watermark.dart';
 import 'package:time_chart/features/social/post/widgets/helper/post_caption.dart';
 import 'package:time_chart/features/social/comments/bottom_sheets/comments_bottom_sheet.dart';
 import 'package:time_chart/features/social/comments/providers/comment_provider.dart';
@@ -570,6 +571,20 @@ class _ReelPostCardState extends State<ReelPostCard>
 
           // Removed top bar to prevent duplication with FeedHeader
 
+          // Watermark of real owner for reposted reels
+          if ((widget.post.post.repostedByUsername != null &&
+                  widget.post.post.repostedByUsername!.isNotEmpty) ||
+              widget.post.post.sourceType == 'repost')
+            Positioned(
+              top: 54,
+              right: 16,
+              child: OriginalOwnerWatermark(
+                post: widget.post.post,
+                isFloating: false,
+                isCompact: true,
+              ),
+            ),
+
           // Bottom info section
           Positioned(
             bottom: 100,
@@ -582,6 +597,54 @@ class _ReelPostCardState extends State<ReelPostCard>
                     widget.post.post.adData != null) ...[
                   _buildAdActionBar(context, widget.post.post.adData!),
                   const SizedBox(height: 12),
+                ],
+                // Repost indicator if this reel was reposted
+                if (widget.post.post.repostedByUsername != null &&
+                    widget.post.post.repostedByUsername!.isNotEmpty) ...[
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.65),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: const Color(0xFF10B981).withValues(alpha: 0.7),
+                        width: 0.9,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(
+                            0xFF10B981,
+                          ).withValues(alpha: 0.25),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.repeat_rounded,
+                          size: 13,
+                          color: Color(0xFF10B981),
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          '${widget.post.post.repostedByUsername} reposted',
+                          style: const TextStyle(
+                            color: Color(0xFF10B981),
+                            fontWeight: FontWeight.w800,
+                            fontSize: 11.5,
+                            letterSpacing: 0.3,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
                 // User info row
                 Row(

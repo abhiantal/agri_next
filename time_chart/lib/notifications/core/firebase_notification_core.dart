@@ -34,10 +34,15 @@ import 'notification_types.dart';
 import '../handlers/generic_notification_handler.dart';
 import '../../features/chats/repositories/chat_repository.dart';
 import 'package:flutter_app_badger/flutter_app_badger.dart';
+import 'package:provider/provider.dart';
+import 'package:go_router/go_router.dart';
 import '../../notifiations_alarm/alarm_controller.dart';
 import '../../notifiations_alarm/alarm_manager_service.dart';
 import 'notification_content_builder.dart';
 import '../../Authentication/widgets/auth_navigation_helper.dart';
+import '../../features/calling/providers/call_provider.dart';
+import '../../features/calling/models/call_model.dart';
+import '../../features/calling/repositories/call_session_repository.dart';
 
 class FirebaseNotificationCore {
   static final FirebaseNotificationCore _instance =
@@ -388,6 +393,34 @@ class FirebaseNotificationCore {
       );
     }
 
+    // Fast path: incoming call in foreground
+    final msgType = message.data['type']?.toString();
+    if (msgType == 'incoming_call') {
+      try {
+        final call = CallModel.fromJson(message.data);
+        if (_context != null) {
+          final cp = _context!.read<CallProvider>();
+          cp.handleIncomingCallFromNotification(call);
+        }
+      } catch (e) {
+        logW('⚠️ Failed to parse incoming call in foreground: $e');
+      }
+      await _showIncomingCallNotification(message);
+      return;
+    } else if (msgType == 'call_cancelled' || msgType == 'call_ended') {
+      final callId = (message.data['callId'] ?? message.data['id'])?.toString();
+      if (callId != null && callId.isNotEmpty) {
+        await _localNotifications.cancel(id: callId.hashCode & 0x7FFFFFFF);
+      }
+      if (_context != null) {
+        try {
+          final cp = _context!.read<CallProvider>();
+          cp.endCall();
+        } catch (_) {}
+      }
+      return;
+    }
+
     final notificationData = NotificationData.fromRemoteMessage(message.data);
 
     try {
@@ -419,6 +452,32 @@ class FirebaseNotificationCore {
     logI('👆 Notification tapped');
     logI('   Data: ${message.data}');
 
+    // Fast path: incoming call tap from background/terminated system tray
+    final msgType = message.data['type']?.toString();
+    if (msgType == 'incoming_call') {
+      final callId = (message.data['callId'] ?? message.data['id'] ?? '').toString();
+      if (callId.isNotEmpty) {
+        await _localNotifications.cancel(id: callId.hashCode & 0x7FFFFFFF);
+      }
+      if (_context != null) {
+        try {
+          final cp = _context!.read<CallProvider>();
+          final call = CallModel.fromJson(message.data);
+          cp.handleIncomingCallFromNotification(call);
+          _context!.pushNamed('callScreen');
+        } catch (e) {
+          logE('Failed to open incoming call on tap', error: e);
+        }
+      }
+      return;
+    } else if (msgType == 'call_cancelled' || msgType == 'call_ended') {
+      final callId = (message.data['callId'] ?? message.data['id'])?.toString();
+      if (callId != null && callId.isNotEmpty) {
+        await _localNotifications.cancel(id: callId.hashCode & 0x7FFFFFFF);
+      }
+      return;
+    }
+
     final notificationData = NotificationData.fromRemoteMessage(message.data);
 
     if (_context != null) {
@@ -429,24 +488,64 @@ class FirebaseNotificationCore {
 
     final id = message.data['id'] ?? message.data['notification_id'];
     if (id != null) {
-      await _repository.markAsRead(id);
+      await _repository.deleteNotification(id.toString());
     }
   }
 
   void _onLocalNotificationTap(NotificationResponse response) {
-    logI('👆 Local notification tapped');
+    logI('👆 Local notification tapped: actionId=${response.actionId}');
+    final actionId = response.actionId;
+
+    if (actionId == 'decline_call') {
+      if (response.payload != null) {
+        try {
+          final decoded = jsonDecode(response.payload!);
+          final callId = (decoded['callId'] ?? decoded['id'])?.toString();
+          if (callId != null && callId.isNotEmpty) {
+            CallSessionRepository().updateCallStatus(callId, CallStatus.rejected);
+          }
+        } catch (e) {
+          logW('Could not reject call from notification action: $e');
+        }
+      }
+      return;
+    } else if (actionId == 'accept_call') {
+      if (response.payload != null && _context != null) {
+        try {
+          final decoded = jsonDecode(response.payload!);
+          final cp = _context!.read<CallProvider>();
+          final call = CallModel.fromJson(decoded);
+          cp.handleIncomingCallFromNotification(call);
+          cp.acceptIncomingCall();
+          _context!.pushNamed('callScreen');
+        } catch (e) {
+          logE('Could not answer call from notification action: $e');
+        }
+      }
+      return;
+    }
+
     if (response.payload == null || _context == null) return;
 
     try {
       final decoded = jsonDecode(response.payload!);
       if (decoded is! Map<String, dynamic>) return;
 
+      final msgType = decoded['type']?.toString();
+      if (msgType == 'incoming_call') {
+        final cp = _context!.read<CallProvider>();
+        final call = CallModel.fromJson(decoded);
+        cp.handleIncomingCallFromNotification(call);
+        _context!.pushNamed('callScreen');
+        return;
+      }
+
       final notificationData = NotificationData.fromRemoteMessage(decoded);
       _router.routeTap(_context!, notificationData);
 
       final id = decoded['id'] ?? decoded['notification_id'];
       if (id != null) {
-        _repository.markAsRead(id);
+        _repository.deleteNotification(id.toString());
       }
     } catch (e) {
       logE('❌ Error parsing local notification payload', error: e);
@@ -456,6 +555,77 @@ class FirebaseNotificationCore {
   // ============================================================
   // SHOW LOCAL NOTIFICATION
   // ============================================================
+
+  Future<void> _showIncomingCallNotification(RemoteMessage message) async {
+    final callId = (message.data['callId'] ?? message.data['id'] ?? '').toString();
+    final callerName = (message.data['caller_name'] ?? message.data['callerName'] ?? 'Someone').toString();
+    final callType = (message.data['call_type'] ?? message.data['callType'] ?? 'audio').toString();
+    final isVideo = callType.toLowerCase() == 'video' || message.data['is_video'] == true || message.data['is_video'] == 'true';
+    final title = isVideo ? '📹 Incoming Video Call' : '📞 Incoming Voice Call';
+    final body = '$callerName is calling you...';
+
+    final avatarUrl = (message.data['caller_avatar'] ??
+            message.data['callerAvatar'] ??
+            message.data['avatar_url'] ??
+            message.data['image'])
+        ?.toString();
+    AndroidBitmap<Object>? largeIcon;
+    if (avatarUrl != null && avatarUrl.isNotEmpty) {
+      largeIcon = await NotificationAvatarHelper.getCircularLargeIcon(avatarUrl);
+    }
+
+    final androidDetails = AndroidNotificationDetails(
+      'calls',
+      'Phone & Video Calls',
+      channelDescription: 'Incoming voice and video call alerts and banners',
+      importance: Importance.max,
+      priority: Priority.max,
+      category: AndroidNotificationCategory.call,
+      fullScreenIntent: true,
+      ongoing: true,
+      autoCancel: false,
+      timeoutAfter: 45000,
+      playSound: true,
+      enableVibration: true,
+      icon: '@drawable/ic_notification',
+      largeIcon: largeIcon ?? const DrawableResourceAndroidBitmap('@drawable/brand_logo'),
+      actions: const [
+        AndroidNotificationAction(
+          'decline_call',
+          'Decline',
+          showsUserInterface: false,
+          cancelNotification: true,
+        ),
+        AndroidNotificationAction(
+          'accept_call',
+          'Accept',
+          showsUserInterface: true,
+          cancelNotification: true,
+        ),
+      ],
+    );
+
+    const iosDetails = DarwinNotificationDetails(
+      presentAlert: true,
+      presentBadge: true,
+      presentSound: true,
+      interruptionLevel: InterruptionLevel.timeSensitive,
+    );
+
+    final details = NotificationDetails(
+      android: androidDetails,
+      iOS: iosDetails,
+    );
+
+    final notifId = callId.isNotEmpty ? (callId.hashCode & 0x7FFFFFFF) : (message.messageId.hashCode & 0x7FFFFFFF);
+    await _localNotifications.show(
+      id: notifId,
+      title: title,
+      body: body,
+      notificationDetails: details,
+      payload: jsonEncode(message.data),
+    );
+  }
 
   /// ⭐ WhatsApp/Instagram-style avatar support:
   /// These are the notification types that are fundamentally "a person did
@@ -696,6 +866,8 @@ class FirebaseNotificationCore {
         return 'diary';
       case 'chats':
         return 'chat';
+      case 'calls':
+        return 'calls';
       case 'likes':
       case 'comments':
       case 'follows':
@@ -897,6 +1069,85 @@ Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
   }
 
   logI('📨 Background message received: ${message.messageId}');
+
+  // Fast path for incoming call banner and cancellation when app is in background or closed
+  final msgType = message.data['type']?.toString();
+  if (msgType == 'incoming_call') {
+    logI('📞 Background incoming call received: ${message.data}');
+    final localNotifications = FlutterLocalNotificationsPlugin();
+    try {
+      const androidSettings = AndroidInitializationSettings('@drawable/ic_notification');
+      const initSettings = InitializationSettings(android: androidSettings);
+      await localNotifications.initialize(settings: initSettings);
+    } catch (_) {}
+
+    final callId = (message.data['callId'] ?? message.data['id'] ?? '').toString();
+    final callerName = (message.data['caller_name'] ?? message.data['callerName'] ?? 'Someone').toString();
+    final callType = (message.data['call_type'] ?? message.data['callType'] ?? 'audio').toString();
+    final isVideo = callType.toLowerCase() == 'video' || message.data['is_video'] == true || message.data['is_video'] == 'true';
+    final title = isVideo ? '📹 Incoming Video Call' : '📞 Incoming Voice Call';
+    final body = '$callerName is calling you...';
+
+    final avatarUrl = (message.data['caller_avatar'] ??
+            message.data['callerAvatar'] ??
+            message.data['avatar_url'] ??
+            message.data['image'])
+        ?.toString();
+    AndroidBitmap<Object>? largeIcon;
+    if (avatarUrl != null && avatarUrl.isNotEmpty) {
+      largeIcon = await NotificationAvatarHelper.getCircularLargeIcon(avatarUrl);
+    }
+
+    final androidDetails = AndroidNotificationDetails(
+      'calls',
+      'Phone & Video Calls',
+      channelDescription: 'Incoming voice and video call alerts and banners',
+      importance: Importance.max,
+      priority: Priority.max,
+      category: AndroidNotificationCategory.call,
+      fullScreenIntent: true,
+      ongoing: true,
+      autoCancel: false,
+      timeoutAfter: 45000,
+      playSound: true,
+      enableVibration: true,
+      icon: '@drawable/ic_notification',
+      largeIcon: largeIcon ?? const DrawableResourceAndroidBitmap('@drawable/brand_logo'),
+      actions: const [
+        AndroidNotificationAction(
+          'decline_call',
+          'Decline',
+          showsUserInterface: false,
+          cancelNotification: true,
+        ),
+        AndroidNotificationAction(
+          'accept_call',
+          'Accept',
+          showsUserInterface: true,
+          cancelNotification: true,
+        ),
+      ],
+    );
+
+    final notifId = callId.isNotEmpty ? (callId.hashCode & 0x7FFFFFFF) : (message.messageId.hashCode & 0x7FFFFFFF);
+    await localNotifications.show(
+      id: notifId,
+      title: title,
+      body: body,
+      notificationDetails: NotificationDetails(android: androidDetails),
+      payload: jsonEncode(message.data),
+    );
+    return;
+  } else if (msgType == 'call_cancelled' || msgType == 'call_ended') {
+    final callId = (message.data['callId'] ?? message.data['id'])?.toString();
+    if (callId != null && callId.isNotEmpty) {
+      final localNotifications = FlutterLocalNotificationsPlugin();
+      try {
+        await localNotifications.cancel(id: callId.hashCode & 0x7FFFFFFF);
+      } catch (_) {}
+    }
+    return;
+  }
 
   // Ensure background isolate has notification handlers registered
   if (NotificationRouter().handlers.isEmpty) {

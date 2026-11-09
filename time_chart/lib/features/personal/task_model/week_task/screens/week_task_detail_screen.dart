@@ -860,7 +860,7 @@ class _WeekTaskDetailScreenState extends State<WeekTaskDetailScreen>
     context.watch<WeekTaskProvider>();
     final authUserId = Supabase.instance.client.auth.currentUser?.id;
     final isOwner = t.userId == authUserId;
-    final v = const SectionVisibilitySettings();
+    final v = t.socialInfo?.visibilitySettings ?? const SectionVisibilitySettings();
 
     return SafeArea(
       top: false,
@@ -899,7 +899,13 @@ class _WeekTaskDetailScreenState extends State<WeekTaskDetailScreen>
           body: TabBarView(
             controller: _tab,
             children: [
-              _Tab1About(t: t, accent: _accent),
+              (!isOwner && !v.showOverview)
+                  ? LockedSectionPlaceholder(
+                      sectionName: 'About',
+                      icon: Icons.info_outline_rounded,
+                      accent: _accent,
+                    )
+                  : _Tab1About(t: t, accent: _accent),
               (!isOwner && !v.showWeeklyInfo)
                   ? LockedSectionPlaceholder(
                       sectionName: 'Weekly',
@@ -921,7 +927,13 @@ class _WeekTaskDetailScreenState extends State<WeekTaskDetailScreen>
                       accent: _accent,
                     )
                   : _Tab4Metadata(t: t, accent: _accent),
-              _Tab5Social(t: t, isOwner: isOwner),
+              (!isOwner && !v.showSocialInfo)
+                  ? LockedSectionPlaceholder(
+                      sectionName: 'Social Info',
+                      icon: Icons.public_rounded,
+                      accent: _accent,
+                    )
+                  : _Tab5Social(t: t, isOwner: isOwner),
             ],
           ),
         ),
@@ -2211,7 +2223,16 @@ class _Tab5SocialState extends State<_Tab5Social> {
                         : '@creator',
                     sourceItem: widget.t,
                     postType: 'weekly_task',
-                    onVisibilityChanged: (newSettings) {},
+                    visibilitySettings: si?.visibilitySettings ??
+                        const SectionVisibilitySettings(),
+                    onVisibilityChanged: (newSettings) async {
+                      final updated = widget.t.copyWith(
+                        socialInfo: (widget.t.socialInfo ??
+                                const WeeklyTaskSocialInfo())
+                            .copyWith(visibilitySettings: newSettings),
+                      );
+                      await context.read<WeekTaskProvider>().updateTask(updated);
+                    },
                     socialInfo: SharedSocialInfo(
                       isPosted: si?.isPosted ?? false,
                       visibility: si?.visibility ?? 'public',
@@ -2245,7 +2266,8 @@ class _Tab5SocialState extends State<_Tab5Social> {
                                   .toList(),
                             )
                           : null,
-                      visibilitySettings: null,
+                      visibilitySettings: si?.visibilitySettings ??
+                          const SectionVisibilitySettings(),
                     ),
                   ),
                   const SizedBox(height: 16),

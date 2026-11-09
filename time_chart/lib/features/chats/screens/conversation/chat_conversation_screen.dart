@@ -1,3 +1,4 @@
+import '../../../calling/screens/group_call_screen.dart';
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -447,6 +448,68 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
         Supabase.instance.client.auth.currentUser?.userMetadata?['avatar_url']
             as String?;
 
+    // 🚀 WHATSAPP-STYLE: Direct Group / Community call from top AppBar
+    if (chat.isGroup) {
+      final provider = context.read<ChatMessageProvider>();
+      final membersSource = provider.members.isNotEmpty ? provider.members : chat.members;
+
+      final List<GroupCallParticipant> participants = [];
+
+      // 1. Current user (Host)
+      participants.add(
+        GroupCallParticipant(
+          id: currentUserId,
+          name: '$currentUserName (Host)',
+          avatar: currentUserAvatar,
+          isSpeaking: false,
+          isMuted: false,
+          isVideoOn: isVideo,
+          spatialPan: 0.0,
+        ),
+      );
+
+      // 2. Real Group Members
+      final otherMembers = membersSource.where((m) => m.userId != currentUserId).toList();
+      for (int i = 0; i < otherMembers.length; i++) {
+        final m = otherMembers[i];
+        final memberName = (m.fullName != null && m.fullName!.isNotEmpty)
+            ? m.fullName!
+            : ((m.username != null && m.username!.isNotEmpty)
+                ? m.username!
+                : 'Member ${i + 1}');
+        final pan = otherMembers.length > 1
+            ? (i / (otherMembers.length - 1)) * 1.8 - 0.9
+            : 0.0;
+        participants.add(
+          GroupCallParticipant(
+            id: m.userId,
+            name: memberName,
+            avatar: m.avatarUrl,
+            isSpeaking: false,
+            isMuted: true,
+            isVideoOn: isVideo,
+            spatialPan: pan,
+          ),
+        );
+      }
+
+      context.pushNamed(
+        'groupCallScreen',
+        extra: {
+          'callTitle': chat.displayName,
+          'channelId': chat.id,
+          'isHost': true,
+          'isVideo': isVideo,
+          'initialParticipants': participants,
+          'currentUserId': currentUserId,
+          'currentUserName': currentUserName,
+          'currentUserAvatar': currentUserAvatar,
+        },
+      );
+      return;
+    }
+
+    // Standard 1-on-1 private call
     final receiverId = chat.isOneOnOne ? (chat.otherUserId ?? '') : '';
     final receiverName = chat.displayName;
     final receiverAvatar = chat.isOneOnOne

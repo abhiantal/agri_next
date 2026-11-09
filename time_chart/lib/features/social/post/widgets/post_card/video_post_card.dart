@@ -14,6 +14,7 @@ import '../../models/post_model.dart';
 import '../base_post_card.dart';
 import '../helper/nova_media_summary_sheet.dart';
 import '../helper/post_caption.dart';
+import '../helper/original_owner_watermark.dart';
 
 class VideoPostCard extends StatefulWidget {
   final FeedPost post;
@@ -204,6 +205,8 @@ class _VideoPostCardState extends State<VideoPostCard> {
                     ),
                   ),
                 ),
+                // Real Owner Watermark for Reposts
+                OriginalOwnerWatermark.fromFeedPost(post: widget.post),
               ],
             ),
         ],

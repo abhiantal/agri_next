@@ -1689,11 +1689,12 @@ class UniversalMediaService {
             .getPublicUrl(storagePath);
         // Public URLs don't expire
       } else {
-        // Private bucket — generate signed URL valid for 1 hour
+        // Private bucket — generate signed URL valid for 24 hours (86400s)
+        const expirySeconds = 86400;
         url = await _supabase.storage
             .from(bucket.bucketName)
-            .createSignedUrl(storagePath, 3600);
-        expiresAt = DateTime.now().add(const Duration(hours: 1));
+            .createSignedUrl(storagePath, expirySeconds);
+        expiresAt = DateTime.now().add(const Duration(seconds: expirySeconds));
       }
 
       // Cache in memory

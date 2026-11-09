@@ -15,12 +15,28 @@ import 'package:time_chart/features/personal/diary_model/repositories/diary_repo
 import 'package:time_chart/features/personal/diary_model/models/diary_entry_model.dart';
 
 class DiaryAIService extends ChangeNotifier {
+  bool _isDisposed = false;
+
+  @override
+  void notifyListeners() {
+    if (!_isDisposed) {
+      super.notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
+  }
+
   static final DiaryAIService _instance = DiaryAIService._internal();
   factory DiaryAIService() => _instance;
   DiaryAIService._internal();
 
   final UniversalAIService _aiService = UniversalAIService();
-  final DiaryRepository _diaryRepo = DiaryRepository();
+  DiaryRepository? _diaryRepoInstance;
+  DiaryRepository get _diaryRepo => _diaryRepoInstance ??= DiaryRepository();
   final TokenManagerService _tokenManager = TokenManagerService();
 
   bool _isGeneratingQuestions = false;

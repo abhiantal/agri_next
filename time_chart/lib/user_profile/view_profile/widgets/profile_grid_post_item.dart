@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../media_utility/media_display.dart';
@@ -146,6 +147,58 @@ extension on ProfileGridPostItem {
               maxHeight: double.infinity,
             ),
           ),
+          if ((post.repostedByUsername != null &&
+                  post.repostedByUsername!.isNotEmpty) ||
+              post.sourceType == 'repost')
+            Positioned(
+              bottom: 4,
+              left: 4,
+              right: 4,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 2.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.65),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: const Color(0xFF10B981).withValues(alpha: 0.5),
+                        width: 0.7,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.repeat_rounded,
+                          color: Color(0xFF10B981),
+                          size: 11,
+                        ),
+                        const SizedBox(width: 3),
+                        Expanded(
+                          child: Text(
+                            '@${post.username ?? 'Original'}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.2,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
           if (customTaskIcon != null || post.media.length > 1)
             Positioned(
               top: 4,

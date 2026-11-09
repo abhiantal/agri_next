@@ -106,6 +106,10 @@ class WeeklyTaskOptionsMenu {
     ThemeData theme,
     DateTime? selectedDate,
   ) {
+    final authUserId = Supabase.instance.client.auth.currentUser?.id;
+    final isOwner =
+        task.userId == null || task.userId!.isEmpty || task.userId == authUserId;
+
     return [
       PopupMenuItem<String>(
         enabled: false,
@@ -159,7 +163,7 @@ class WeeklyTaskOptionsMenu {
         label: 'View Calendar',
         iconColor: theme.colorScheme.primary,
       ),
-      if (_canAddFeedbackToday(task, selectedDate: selectedDate)) ...[
+      if (isOwner && _canAddFeedbackToday(task, selectedDate: selectedDate)) ...[
         _buildMenuItem(
           value: 'feedback',
           icon: Icons.comment_outlined,
@@ -173,27 +177,29 @@ class WeeklyTaskOptionsMenu {
           iconColor: Colors.teal,
         ),
       ],
-      const PopupMenuDivider(height: 8),
-      if (!(task.socialInfo?.isPosted ?? false)) ...[
-        _buildMenuItem(
-          value: 'post',
-          icon: Icons.public_rounded,
-          label: 'Post Task',
-          iconColor: Colors.blue,
-        ),
-      ] else ...[
-        _buildMenuItem(
-          value: 'view_post',
-          icon: Icons.public_rounded,
-          label: 'Show Post',
-          iconColor: Colors.blue,
-        ),
-        _buildMenuItem(
-          value: 'delete_post',
-          icon: Icons.remove_circle_outline,
-          label: 'Remove Post',
-          iconColor: Colors.orange,
-        ),
+      if (isOwner) ...[
+        const PopupMenuDivider(height: 8),
+        if (!(task.socialInfo?.isPosted ?? false)) ...[
+          _buildMenuItem(
+            value: 'post',
+            icon: Icons.public_rounded,
+            label: 'Post Task',
+            iconColor: Colors.blue,
+          ),
+        ] else ...[
+          _buildMenuItem(
+            value: 'view_post',
+            icon: Icons.public_rounded,
+            label: 'Show Post',
+            iconColor: Colors.blue,
+          ),
+          _buildMenuItem(
+            value: 'delete_post',
+            icon: Icons.remove_circle_outline,
+            label: 'Remove Post',
+            iconColor: Colors.orange,
+          ),
+        ],
       ],
       const PopupMenuDivider(height: 8),
       _buildMenuItem(
@@ -202,8 +208,8 @@ class WeeklyTaskOptionsMenu {
         label: 'Share Task',
         iconColor: Colors.teal,
       ),
-      const PopupMenuDivider(height: 8),
-      if (task.indicators?.status?.toLowerCase() != 'completed') ...[
+      if (isOwner && task.indicators?.status?.toLowerCase() != 'completed') ...[
+        const PopupMenuDivider(height: 8),
         _buildMenuItem(
           value: 'skip',
           icon: Icons.skip_next_rounded,
@@ -211,20 +217,22 @@ class WeeklyTaskOptionsMenu {
           iconColor: Colors.blueGrey,
         ),
       ],
-      const PopupMenuDivider(height: 8),
-      _buildMenuItem(
-        value: 'edit',
-        icon: Icons.edit_outlined,
-        label: 'Edit Task',
-        iconColor: Colors.amber,
-      ),
-      const PopupMenuDivider(height: 8),
-      _buildMenuItem(
-        value: 'delete',
-        icon: Icons.delete_outline,
-        label: 'Delete Task',
-        iconColor: Colors.red,
-      ),
+      if (isOwner) ...[
+        const PopupMenuDivider(height: 8),
+        _buildMenuItem(
+          value: 'edit',
+          icon: Icons.edit_outlined,
+          label: 'Edit Task',
+          iconColor: Colors.amber,
+        ),
+        const PopupMenuDivider(height: 8),
+        _buildMenuItem(
+          value: 'delete',
+          icon: Icons.delete_outline,
+          label: 'Delete Task',
+          iconColor: Colors.red,
+        ),
+      ],
       const PopupMenuDivider(height: 8),
       _buildMenuItem(
         value: 'how_it_works',
@@ -334,6 +342,11 @@ class WeeklyTaskOptionsMenu {
     WeekTaskModel task,
     DateTime? selectedDate,
   ) async {
+    final currentUid = Supabase.instance.client.auth.currentUser?.id;
+    if (currentUid == null || task.userId != currentUid) {
+      AppSnackbar.error('Only the owner can add feedback to this task');
+      return;
+    }
     final now = selectedDate ?? DateTime.now();
     await WeeklyFeedbackAddDialog.show(context, task: task, selectedDate: now);
     if (context.mounted) {
@@ -346,6 +359,11 @@ class WeeklyTaskOptionsMenu {
     WeekTaskModel task,
     DateTime? selectedDate,
   ) async {
+    final currentUid = Supabase.instance.client.auth.currentUser?.id;
+    if (currentUid == null || task.userId != currentUid) {
+      AppSnackbar.error('Only the owner can complete day sessions');
+      return;
+    }
     final now = selectedDate ?? DateTime.now();
     final provider = Provider.of<WeekTaskProvider>(context, listen: false);
 
@@ -447,7 +465,13 @@ class WeeklyTaskOptionsMenu {
   }
 
   static void _handleViewCalendar(BuildContext context, WeekTaskModel task) {
-    WeekTaskCalendarWidget.show(context, task: task);
+    final currentUid = Supabase.instance.client.auth.currentUser?.id;
+    final isOwner = currentUid != null && task.userId == currentUid;
+    WeekTaskCalendarWidget.show(
+      context,
+      task: task,
+      onAddFeedback: isOwner ? (date) => _handleAddFeedback(context, task, date) : null,
+    );
   }
 
   static Future<void> _handleSkipTask(
@@ -455,6 +479,11 @@ class WeeklyTaskOptionsMenu {
     WeekTaskModel task,
     DateTime? selectedDate,
   ) async {
+    final currentUid = Supabase.instance.client.auth.currentUser?.id;
+    if (currentUid == null || task.userId != currentUid) {
+      AppSnackbar.error('Only the owner can skip tasks');
+      return;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(

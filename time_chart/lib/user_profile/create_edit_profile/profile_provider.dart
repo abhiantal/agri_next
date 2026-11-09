@@ -26,6 +26,15 @@ class ProfileProvider extends ChangeNotifier {
   // ============================================================
 
   final ProfileRepository _repository;
+  bool _isDisposed = false;
+
+  @override
+  void notifyListeners() {
+    if (!_isDisposed) {
+      super.notifyListeners();
+    }
+  }
+
   AuthProvider? _authProvider;
 
   // ============================================================
@@ -202,6 +211,7 @@ class ProfileProvider extends ChangeNotifier {
   /// Dispose resources
   @override
   void dispose() {
+    _isDisposed = true;
     _profileSubscription?.cancel();
     _repository.dispose();
     super.dispose();
@@ -747,9 +757,15 @@ class ProfileProvider extends ChangeNotifier {
   }
 
   /// Check if username is available (case-insensitive)
-  Future<bool> checkUsernameAvailable(String username, {String? excludeUserId}) async {
+  Future<bool> checkUsernameAvailable(
+    String username, {
+    String? excludeUserId,
+  }) async {
     try {
-      return await _repository.isUsernameAvailable(username, excludeUserId: excludeUserId);
+      return await _repository.isUsernameAvailable(
+        username,
+        excludeUserId: excludeUserId,
+      );
     } catch (e, s) {
       logE('Failed to check username availability', error: e, stackTrace: s);
       return true;

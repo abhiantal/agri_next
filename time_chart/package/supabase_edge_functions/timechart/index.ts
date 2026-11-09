@@ -54,6 +54,10 @@ Deno.serve(async (req: Request) => {
       deepLink = `timechart://post/${targetId}`;
       break;
 
+    case "story":
+      deepLink = `timechart://story/${targetId}`;
+      break;
+
     case "task":
     case "day_task":
     case "weekly_task":

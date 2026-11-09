@@ -8,7 +8,7 @@ import 'package:time_chart/features/study_notes/notebook/models/note_model.dart'
 import 'package:time_chart/features/study_notes/notebook/utils/note_day_task_converter.dart';
 import 'package:time_chart/features/study_notes/studybook/models/academic_note_adapter.dart';
 import 'package:time_chart/features/study_notes/studybook/models/study_subject_model.dart';
-import 'package:time_chart/features/study_notes/studybook/services/study_ai_assistant_service.dart';
+import 'package:time_chart/ai_services/features/studybook/study_ai_assistant_service.dart';
 
 void main() {
   group('NoteModel & NoteChecklistItem Unit Tests', () {

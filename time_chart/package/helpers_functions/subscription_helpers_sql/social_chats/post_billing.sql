@@ -38,15 +38,21 @@ BEGIN
     END IF;
 
     -- Count posts published today only on INSERT (and not an upsert of an existing post)
+    -- EXEMPTIONS:
+    -- 1. BGDW posts ('day_task', 'weekly_task', 'long_goal', 'bucket_model', 'diary_entry') are out of subscription plan (unlimited).
+    -- 2. Stories ('story') are 24-hour ephemeral updates and exempt from daily post quotas.
     IF TG_OP = 'INSERT' AND NOT EXISTS (SELECT 1 FROM public.posts WHERE id = NEW.id) THEN
-        SELECT COUNT(*) INTO v_posts_today
-        FROM public.posts
-        WHERE user_id = NEW.user_id
-          AND id != COALESCE(NEW.id, '00000000-0000-0000-0000-000000000000'::UUID)
-          AND DATE(published_at AT TIME ZONE 'UTC') = DATE(NOW() AT TIME ZONE 'UTC');
+        IF NEW.post_type NOT IN ('day_task', 'weekly_task', 'long_goal', 'bucket_model', 'diary_entry', 'story') THEN
+            SELECT COUNT(*) INTO v_posts_today
+            FROM public.posts
+            WHERE user_id = NEW.user_id
+              AND id != COALESCE(NEW.id, '00000000-0000-0000-0000-000000000000'::UUID)
+              AND post_type NOT IN ('day_task', 'weekly_task', 'long_goal', 'bucket_model', 'diary_entry', 'story')
+              AND DATE(published_at AT TIME ZONE 'UTC') = DATE(NOW() AT TIME ZONE 'UTC');
 
-        IF v_posts_today >= v_max_posts THEN
-            RAISE EXCEPTION 'Daily post quota reached (% posts max for % tier). Upgrade your plan to post more.', v_max_posts, v_tier;
+            IF v_posts_today >= v_max_posts THEN
+                RAISE EXCEPTION 'Daily post quota reached (% posts max for % tier). Upgrade your plan to post more.', v_max_posts, v_tier;
+            END IF;
         END IF;
     END IF;
 

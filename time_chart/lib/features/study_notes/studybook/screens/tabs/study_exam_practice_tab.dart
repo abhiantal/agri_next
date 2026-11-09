@@ -14,8 +14,8 @@ import 'package:time_chart/features/study_notes/notebook/providers/note_provider
 import 'package:time_chart/features/study_notes/notebook/screens/note_editor_screen.dart';
 import 'package:time_chart/features/study_notes/studybook/models/study_subject_model.dart';
 import 'package:time_chart/features/study_notes/studybook/providers/study_library_provider.dart';
-import 'package:time_chart/features/study_notes/studybook/services/study_ai_assistant_service.dart';
-import 'package:time_chart/features/study_notes/studybook/services/study_ai_history_service.dart';
+import 'package:time_chart/ai_services/features/studybook/study_ai_assistant_service.dart';
+import 'package:time_chart/ai_services/features/studybook/study_ai_history_service.dart';
 import 'package:time_chart/features/study_notes/studybook/services/study_note_pdf_service.dart';
 import 'package:time_chart/features/study_notes/studybook/bottom_sheets/study_ai_history_bottom_sheet.dart';
 import 'package:time_chart/widgets/app_snackbar.dart';

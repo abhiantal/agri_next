@@ -844,6 +844,48 @@ class UserEntitlements {
   bool get canUseAiAutoDiaryQuestionsAndBreakdown => isProOrHigher;
   bool get canUseAiDeepReasoningAndVision => isUltimateOrHigher;
   bool get canUseAiMenteeAnalysisAndChallenges => isCreatorVip;
+
+  // 13. Academic StudyBook & Everyday Notes:
+  // - Free: 1 active subject (full syllabus), 15 everyday notes, blank/ruled canvas, standard PDF export
+  // - Pro: 5 active subjects, unlimited everyday notes, all canvas paper templates & placed images, HD multi-page watermark-free PDF export
+  // - Ultimate / VIP: Unlimited subjects & notes, Dark Lab canvas, vector-scale PDF export & cloud backup
+  int get maxStudySubjects {
+    switch (tier) {
+      case SubscriptionTier.creatorVip:
+      case SubscriptionTier.ultimate:
+        return 999999;
+      case SubscriptionTier.pro:
+        return 5;
+      case SubscriptionTier.free:
+        return 1;
+    }
+  }
+
+  int get maxEverydayNotes => isProOrHigher ? 999999 : 15;
+  bool get canUsePremiumCanvasTemplates => isProOrHigher;
+  bool get canExportWatermarkFreePdf => isProOrHigher;
+
+  // 14. TimePromo: Pomodoro Focus & Timekeeper Smart Alarms:
+  // - Free: Standard 25/5 interval, 2 active alarms, basic math challenge
+  // - Pro: Custom intervals (10-120 min), 6 focus soundscapes, up to 10 alarms, shake challenge
+  // - Ultimate / VIP: Unlimited alarms & sessions, all 16 spatial 8D soundscapes, QR/Barcode scan & step counter challenges
+  int get maxActiveAlarms {
+    switch (tier) {
+      case SubscriptionTier.creatorVip:
+      case SubscriptionTier.ultimate:
+        return 999999;
+      case SubscriptionTier.pro:
+        return 10;
+      case SubscriptionTier.free:
+        return 2;
+    }
+  }
+
+  bool get canUseCustomPomodoroIntervals => isProOrHigher;
+  bool get canUseCustomSoundscapes => isProOrHigher;
+  bool get canUseAllSpatialSoundscapes => isUltimateOrHigher;
+  bool get canUseShakeChallenge => isProOrHigher;
+  bool get canUseQrAndStepChallenges => isUltimateOrHigher;
 }
 
 /// Gamified / Free Unlocks Model (Section 3 of Subscription Specs)

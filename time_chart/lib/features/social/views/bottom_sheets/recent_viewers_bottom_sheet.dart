@@ -182,6 +182,12 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
     final provider = context.watch<PostViewProvider>();
     final viewersList = provider.getStoryViewers(widget.postId);
 
+    final body = _buildViewersContent(theme, isDark, viewersList);
+
+    if (!widget.isBottomSheet) {
+      return body;
+    }
+
     return DraggableScrollableSheet(
       initialChildSize: 0.88,
       minChildSize: 0.45,
@@ -211,98 +217,7 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
                       tooltip: 'Refresh',
                     ),
                   ),
-                  // Search & Filter Bar
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                    child: TextField(
-                      controller: _searchController,
-                      decoration: InputDecoration(
-                        hintText: 'Search viewers by name or handle...',
-                        prefixIcon: const Icon(Icons.search, size: 20),
-                        suffixIcon: _searchQuery.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.clear, size: 18),
-                                onPressed: () => _searchController.clear(),
-                              )
-                            : null,
-                        filled: true,
-                        fillColor: (isDark ? Colors.white : Colors.black)
-                            .withValues(alpha: 0.05),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 10,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          borderSide: BorderSide(
-                            color: (isDark ? Colors.white : Colors.black)
-                                .withValues(alpha: 0.1),
-                          ),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          borderSide: BorderSide(
-                            color: (isDark ? Colors.white : Colors.black)
-                                .withValues(alpha: 0.1),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  // Filter Chips
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 4,
-                    ),
-                    child: Row(
-                      children: [
-                        _buildFilterChip(
-                          'All Viewers',
-                          'all',
-                          const Color(0xFF00F0FF),
-                        ),
-                        const SizedBox(width: 8),
-                        _buildFilterChip(
-                          'Mutual',
-                          'mutual',
-                          const Color(0xFFFF007F),
-                        ),
-                        const SizedBox(width: 8),
-                        _buildFilterChip(
-                          'Followers',
-                          'follower',
-                          const Color(0xFF8A2BE2),
-                        ),
-                        const SizedBox(width: 8),
-                        _buildFilterChip(
-                          'Discoveries',
-                          'non_follower',
-                          const Color(0xFF00E676),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Expanded(
-                    child:
-                        _isLoading &&
-                            (viewersList == null || viewersList.viewers.isEmpty)
-                        ? const Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                FuturisticLoadingIndicator(),
-                                SizedBox(height: 12),
-                                Text('Fetching audience list...'),
-                              ],
-                            ),
-                          )
-                        : viewersList == null || viewersList.viewers.isEmpty
-                        ? _buildEmptyState(theme)
-                        : _buildViewersList(theme, viewersList, isDark),
-                  ),
+                  Expanded(child: body),
                 ],
               ),
             ),
@@ -312,22 +227,160 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
     );
   }
 
-  Widget _buildFilterChip(String label, String value, Color accentColor) {
+  Widget _buildViewersContent(
+    ThemeData theme,
+    bool isDark,
+    StoryViewersListModel? viewersList,
+  ) {
+    return Column(
+      children: [
+        // Search & Filter Bar
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+          child: TextField(
+            controller: _searchController,
+            style: TextStyle(
+              color: isDark ? Colors.white : const Color(0xFF0F172A),
+              fontSize: 14,
+            ),
+            decoration: InputDecoration(
+              hintText: 'Search viewers by name or handle...',
+              hintStyle: TextStyle(
+                color: isDark
+                    ? const Color(0xFF94A3B8)
+                    : const Color(0xFF64748B),
+                fontSize: 13,
+              ),
+              prefixIcon: Icon(
+                Icons.search,
+                size: 20,
+                color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+              ),
+              suffixIcon: _searchQuery.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.clear, size: 18),
+                      onPressed: () => _searchController.clear(),
+                    )
+                  : null,
+              filled: true,
+              fillColor: isDark
+                  ? const Color(0xFF0F172A)
+                  : const Color(0xFFF1F5F9),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 10,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide(
+                  color: isDark
+                      ? const Color(0xFF1E293B)
+                      : const Color(0xFFE2E8F0),
+                ),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide(
+                  color: isDark
+                      ? const Color(0xFF1E293B)
+                      : const Color(0xFFE2E8F0),
+                ),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: const BorderSide(
+                  color: Color(0xFF00C6FF),
+                  width: 1.5,
+                ),
+              ),
+            ),
+          ),
+        ),
+        // Filter Chips
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 4,
+          ),
+          child: Row(
+            children: [
+              _buildFilterChip(
+                'All Viewers',
+                'all',
+                const Color(0xFF00C6FF),
+                isDark,
+              ),
+              const SizedBox(width: 8),
+              _buildFilterChip(
+                'Mutual',
+                'mutual',
+                const Color(0xFFFF007F),
+                isDark,
+              ),
+              const SizedBox(width: 8),
+              _buildFilterChip(
+                'Followers',
+                'follower',
+                const Color(0xFF8A2BE2),
+                isDark,
+              ),
+              const SizedBox(width: 8),
+              _buildFilterChip(
+                'Discoveries',
+                'non_follower',
+                const Color(0xFF00E676),
+                isDark,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Expanded(
+          child:
+              _isLoading &&
+                  (viewersList == null || viewersList.viewers.isEmpty)
+              ? const Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      FuturisticLoadingIndicator(),
+                      SizedBox(height: 12),
+                      Text('Fetching audience list...'),
+                    ],
+                  ),
+                )
+              : viewersList == null || viewersList.viewers.isEmpty
+              ? _buildEmptyState(theme)
+              : _buildViewersList(theme, viewersList, isDark),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFilterChip(
+    String label,
+    String value,
+    Color accentColor,
+    bool isDark,
+  ) {
     final isSelected = _filterType == value;
     return InkWell(
       onTap: () => setState(() => _filterType = value),
       borderRadius: BorderRadius.circular(12),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(
           color: isSelected
-              ? accentColor.withValues(alpha: 0.2)
-              : Colors.transparent,
+              ? accentColor.withValues(alpha: isDark ? 0.2 : 0.12)
+              : (isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9)),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: isSelected
                 ? accentColor
-                : Colors.white.withValues(alpha: 0.15),
+                : (isDark
+                    ? const Color(0xFF334155)
+                    : const Color(0xFFCBD5E1)),
             width: isSelected ? 1.5 : 1.0,
           ),
         ),
@@ -335,10 +388,12 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
           label,
           style: TextStyle(
             fontSize: 12,
-            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+            fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
             color: isSelected
                 ? accentColor
-                : Colors.white.withValues(alpha: 0.7),
+                : (isDark
+                    ? const Color(0xFF94A3B8)
+                    : const Color(0xFF475569)),
           ),
         ),
       ),
@@ -402,11 +457,20 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: (isDark ? const Color(0xFF131924) : Colors.grey.shade100),
+        color: isDark ? const Color(0xFF131924) : Colors.white,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.08),
+          color: isDark
+              ? const Color(0xFF1E293B)
+              : const Color(0xFFE2E8F0),
         ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: InkWell(
         onTap: isOwn ? null : () => _navigateToProfile(viewer.viewerUserId),
@@ -423,13 +487,17 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
                   child: CircularProgressIndicator(
                     value: watchPercent / 100.0,
                     strokeWidth: 2.5,
-                    backgroundColor: Colors.white.withValues(alpha: 0.1),
+                    backgroundColor: isDark
+                        ? Colors.white.withValues(alpha: 0.1)
+                        : Colors.black.withValues(alpha: 0.08),
                     valueColor: AlwaysStoppedAnimation(watchColor),
                   ),
                 ),
                 CircleAvatar(
                   radius: 20,
-                  backgroundColor: theme.colorScheme.surface,
+                  backgroundColor: isDark
+                      ? const Color(0xFF1E293B)
+                      : const Color(0xFFF1F5F9),
                   backgroundImage: _avatarCache[viewer.viewerUserId] != null
                       ? NetworkImage(_avatarCache[viewer.viewerUserId]!)
                       : null,
@@ -440,7 +508,12 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
                                   : viewer.viewerUsername)
                               .substring(0, 1)
                               .toUpperCase(),
-                          style: const TextStyle(fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF0F172A),
+                          ),
                         )
                       : null,
                 ),
@@ -461,9 +534,12 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
                               : (viewer.viewerDisplayName?.isNotEmpty == true
                                     ? viewer.viewerDisplayName!
                                     : viewer.viewerUsername),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
+                            color: isDark
+                                ? const Color(0xFFF1F5F9)
+                                : const Color(0xFF0F172A),
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -475,7 +551,7 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
                       else if (viewer.isFollower)
                         _buildStatusBadge(
                           'Follows you',
-                          const Color(0xFF00F0FF),
+                          const Color(0xFF00C6FF),
                         ),
                     ],
                   ),
@@ -486,7 +562,10 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
                         '@${viewer.viewerUsername}',
                         style: TextStyle(
                           fontSize: 12,
-                          color: Colors.white.withValues(alpha: 0.5),
+                          fontWeight: FontWeight.w500,
+                          color: isDark
+                              ? Colors.white.withValues(alpha: 0.6)
+                              : const Color(0xFF64748B),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -494,7 +573,9 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
                         '•  ${viewer.timeAgo} ago',
                         style: TextStyle(
                           fontSize: 11,
-                          color: Colors.white.withValues(alpha: 0.4),
+                          color: isDark
+                              ? Colors.white.withValues(alpha: 0.45)
+                              : const Color(0xFF94A3B8),
                         ),
                       ),
                     ],

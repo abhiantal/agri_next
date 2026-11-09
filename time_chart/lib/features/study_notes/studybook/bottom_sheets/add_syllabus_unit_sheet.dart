@@ -15,16 +15,28 @@ import '../providers/study_library_provider.dart';
 
 class AddSyllabusUnitSheet extends StatefulWidget {
   final String subjectId;
+  final SyllabusUnit? existingUnit;
 
-  const AddSyllabusUnitSheet({super.key, required this.subjectId});
+  const AddSyllabusUnitSheet({
+    super.key,
+    required this.subjectId,
+    this.existingUnit,
+  });
 
-  static Future<void> show(BuildContext context, {required String subjectId}) {
+  static Future<void> show(
+    BuildContext context, {
+    required String subjectId,
+    SyllabusUnit? existingUnit,
+  }) {
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       useSafeArea: true,
-      builder: (ctx) => AddSyllabusUnitSheet(subjectId: subjectId),
+      builder: (ctx) => AddSyllabusUnitSheet(
+        subjectId: subjectId,
+        existingUnit: existingUnit,
+      ),
     );
   }
 
@@ -42,6 +54,21 @@ class _AddSyllabusUnitSheetState extends State<AddSyllabusUnitSheet> {
   final FocusNode _topicFocusNode = FocusNode();
   final List<String> _topics = [];
   bool _isSaving = false;
+
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.existingUnit != null) {
+      _unitController.text = widget.existingUnit!.unitTitle;
+      if (widget.existingUnit!.chapters.isNotEmpty) {
+        final ch = widget.existingUnit!.chapters.first;
+        _chapterController.text = ch.title;
+        _weightageController.text = ch.weightageMarks.toString();
+        _topics.addAll(ch.topics.map((t) => t.name));
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -180,28 +207,49 @@ class _AddSyllabusUnitSheetState extends State<AddSyllabusUnitSheet> {
 
     try {
       final topics = _topics.map((name) {
-        return SyllabusTopic(
-          topicId: const Uuid().v4(),
-          name: name,
-          status: TopicStatus.notStarted,
-          confidenceLevel: 1,
-        );
+        SyllabusTopic? oldTopic;
+        if (widget.existingUnit != null && widget.existingUnit!.chapters.isNotEmpty) {
+          try {
+            oldTopic = widget.existingUnit!.chapters.first.topics.firstWhere(
+              (t) => t.name.toLowerCase() == name.toLowerCase(),
+            );
+          } catch (_) {}
+        }
+        return oldTopic?.copyWith(name: name) ??
+            SyllabusTopic(
+              topicId: const Uuid().v4(),
+              name: name,
+              status: TopicStatus.notStarted,
+              confidenceLevel: 1,
+            );
       }).toList();
 
+      final existingChapter = (widget.existingUnit != null && widget.existingUnit!.chapters.isNotEmpty)
+          ? widget.existingUnit!.chapters.first
+          : null;
+
       final chapter = SyllabusChapter(
-        chapterId: const Uuid().v4(),
+        chapterId: existingChapter?.chapterId ?? const Uuid().v4(),
         title: chapterTitle,
         weightageMarks: int.tryParse(_weightageController.text.trim()) ?? 10,
         topics: topics,
       );
 
       final unit = SyllabusUnit(
-        unitId: const Uuid().v4(),
+        unitId: widget.existingUnit?.unitId ?? const Uuid().v4(),
         unitTitle: unitTitle,
         chapters: [chapter],
       );
 
-      final success = await provider.addUnitToSubject(widget.subjectId, unit);
+      final bool success;
+      if (widget.existingUnit != null) {
+        success = await provider.updateUnit(
+          subjectId: widget.subjectId,
+          unit: unit,
+        );
+      } else {
+        success = await provider.addUnitToSubject(widget.subjectId, unit);
+      }
       if (success) {
         if (mounted) {
           AppSnackbar.success(
@@ -245,8 +293,8 @@ class _AddSyllabusUnitSheetState extends State<AddSyllabusUnitSheet> {
               child: Column(
                 children: [
                   StandardBottomSheetHeader(
-                    title: 'Add Syllabus Unit',
-                    subtitle: 'Add unit, chapter & topics in pointed format',
+                    title: widget.existingUnit != null ? 'Edit Syllabus Unit' : 'Add Syllabus Unit',
+                    subtitle: widget.existingUnit != null ? 'Modify unit title, chapters, and pointed topics' : 'Add unit, chapter & topics in pointed format',
                     icon: Icons.format_list_bulleted_rounded,
                     iconColor: const Color(0xFF3B82F6),
                     showDragHandle: true,
@@ -567,9 +615,9 @@ class _AddSyllabusUnitSheetState extends State<AddSyllabusUnitSheet> {
                                     ),
                                   )
                                 : Text(
-                                    _topics.isEmpty
-                                        ? 'Add Unit to Syllabus'
-                                        : 'Add Unit with ${_topics.length} Points',
+                                    widget.existingUnit != null
+                                        ? 'Save Unit Changes'
+                                        : (_topics.isEmpty ? 'Add Unit to Syllabus' : 'Add Unit with ${_topics.length} Points'),
                                     style: const TextStyle(
                                       fontSize: 16,
                                       fontWeight: FontWeight.bold,

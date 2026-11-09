@@ -44,11 +44,16 @@ class NotificationProvider extends ChangeNotifier {
 
   // ── Init ──────────────────────────────────────────────────────
   void _init() {
-    final user = Supabase.instance.client.auth.currentUser;
-    if (user != null) {
-      _currentUserId = user.id;
-      _subscribeToNotifications(user.id);
-    } else {
+    try {
+      final user = Supabase.instance.client.auth.currentUser;
+      if (user != null) {
+        _currentUserId = user.id;
+        _subscribeToNotifications(user.id);
+      } else {
+        _isLoading = false;
+        _safeNotifyListeners();
+      }
+    } catch (_) {
       _isLoading = false;
       _safeNotifyListeners();
     }
@@ -243,10 +248,8 @@ class NotificationProvider extends ChangeNotifier {
     NotificationModel notification,
   ) async {
     try {
-      if (!notification.isRead) {
-        // Non-blocking: fire and forget the read status update
-        markAsRead(notification.id);
-      }
+      // Auto-delete notification on click/navigation as requested
+      deleteNotification(notification.id);
 
       if (!context.mounted) return;
 
@@ -353,6 +356,13 @@ class NotificationProvider extends ChangeNotifier {
     _isLoading = false;
     _error = null;
     _safeNotifyListeners();
+  }
+
+  @override
+  void notifyListeners() {
+    if (!_isDisposed) {
+      super.notifyListeners();
+    }
   }
 
   void _safeNotifyListeners() {

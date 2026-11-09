@@ -1,5 +1,5 @@
 // ============================================================
-// FILE: lib/features/studybook/bottom_sheets/link_curriculum_note_bottom_sheet.dart
+// FILE: lib/features/study_notes/studybook/bottom_sheets/link_curriculum_note_bottom_sheet.dart
 // PURPOSE: App-Standard modal bottom sheet to link notes to curriculum (Subject, Chapter, Topic)
 //          Follows standard bottom sheet layout with DraggableScrollableSheet,
 //          StandardBottomSheetHeader, CustomTextField, and curriculum management.
@@ -160,7 +160,7 @@ class _LinkCurriculumNoteBottomSheetState
         (_selectedTopicTitle != null && _selectedTopicTitle!.isNotEmpty);
 
     return DraggableScrollableSheet(
-      initialChildSize: 0.82,
+      initialChildSize: 0.85,
       minChildSize: 0.50,
       maxChildSize: 0.95,
       expand: false,
@@ -168,7 +168,7 @@ class _LinkCurriculumNoteBottomSheetState
         return ClipRRect(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           child: Material(
-            color: theme.colorScheme.surface,
+            color: colorScheme.surface,
             child: SafeArea(
               top: false,
               child: Column(
@@ -176,42 +176,12 @@ class _LinkCurriculumNoteBottomSheetState
                   // App Standard Bottom Sheet Header
                   StandardBottomSheetHeader(
                     title: 'Link to Curriculum',
-                    subtitle:
-                        'Organize notes by subject, unit/chapter, & topic',
+                    subtitle: 'Organize notes by subject, unit/chapter, & topic',
                     icon: Icons.school_rounded,
                     iconColor: primaryColor,
                     showDragHandle: true,
+                    showCloseButton: true,
                     showDivider: true,
-                    trailing: hasExistingSelection
-                        ? TextButton.icon(
-                            style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                              ),
-                              visualDensity: VisualDensity.compact,
-                            ),
-                            icon: const Icon(
-                              Icons.link_off_rounded,
-                              size: 15,
-                              color: Colors.redAccent,
-                            ),
-                            label: const Text(
-                              'Unlink',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.redAccent,
-                              ),
-                            ),
-                            onPressed: () {
-                              HapticFeedback.selectionClick();
-                              Navigator.pop(
-                                context,
-                                const CurriculumLinkResult(isCleared: true),
-                              );
-                            },
-                          )
-                        : null,
                     onClose: () => Navigator.pop(context),
                   ),
 
@@ -224,38 +194,52 @@ class _LinkCurriculumNoteBottomSheetState
                         vertical: 16,
                       ),
                       children: [
-                        // 1. SUBJECT SECTION
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              'TARGET SUBJECT',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.6,
-                                color: isDark ? Colors.white60 : Colors.black54,
-                              ),
+                        // Unlink pill if already linked
+                        if (hasExistingSelection) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: Colors.redAccent.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: Colors.redAccent.withValues(alpha: 0.2)),
                             ),
-                            TextButton.icon(
-                              style: TextButton.styleFrom(
-                                padding: EdgeInsets.zero,
-                                visualDensity: VisualDensity.compact,
-                              ),
-                              icon: const Icon(Icons.add_rounded, size: 16),
-                              label: const Text(
-                                'New Subject',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
+                            child: Row(
+                              children: [
+                                const Icon(Icons.link_rounded, color: Colors.redAccent, size: 18),
+                                const SizedBox(width: 8),
+                                const Expanded(
+                                  child: Text(
+                                    'This note is currently linked to curriculum',
+                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                                  ),
                                 ),
-                              ),
-                              onPressed: () =>
-                                  AddEditSubjectSheet.show(context),
+                                TextButton.icon(
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                                    visualDensity: VisualDensity.compact,
+                                  ),
+                                  icon: const Icon(Icons.link_off_rounded, size: 14, color: Colors.redAccent),
+                                  label: const Text(
+                                    'Unlink',
+                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.redAccent),
+                                  ),
+                                  onPressed: () {
+                                    HapticFeedback.selectionClick();
+                                    Navigator.pop(
+                                      context,
+                                      const CurriculumLinkResult(isCleared: true),
+                                    );
+                                  },
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+
+                        // 1. TARGET SUBJECT SECTION
+                        _buildSectionTitle('Target Subject', colorScheme),
+                        const SizedBox(height: 8),
                         if (subjects.isEmpty)
                           Container(
                             width: double.infinity,
@@ -277,7 +261,7 @@ class _LinkCurriculumNoteBottomSheetState
                                 const SizedBox(width: 10),
                                 const Expanded(
                                   child: Text(
-                                    'No subjects created yet. Tap "+ New Subject" above to add your first curriculum subject.',
+                                    'No subjects created yet. Tap "+ New Subject" below to add your first curriculum subject.',
                                     style: TextStyle(fontSize: 12.5),
                                   ),
                                 ),
@@ -287,24 +271,18 @@ class _LinkCurriculumNoteBottomSheetState
                         else
                           Container(
                             decoration: BoxDecoration(
-                              color: isDark
-                                  ? colorScheme.surfaceContainerHighest
-                                  : colorScheme.surfaceContainerLow,
-                              borderRadius: BorderRadius.circular(14),
+                              color: colorScheme.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(16),
                               border: Border.all(
-                                color: colorScheme.outline.withValues(
-                                  alpha: 0.12,
-                                ),
+                                color: colorScheme.outlineVariant,
                               ),
                             ),
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                             child: DropdownButtonHideUnderline(
                               child: DropdownButton<String>(
                                 value: _selectedSubjectId,
                                 isExpanded: true,
-                                icon: const Icon(
-                                  Icons.keyboard_arrow_down_rounded,
-                                ),
+                                icon: const Icon(Icons.keyboard_arrow_down_rounded),
                                 hint: const Text('Choose a subject...'),
                                 items: subjects.map((s) {
                                   final col = _parseSubjectColor(
@@ -343,21 +321,14 @@ class _LinkCurriculumNoteBottomSheetState
                                               vertical: 2,
                                             ),
                                             decoration: BoxDecoration(
-                                              color:
-                                                  (isDark
-                                                          ? Colors.white
-                                                          : Colors.black)
-                                                      .withValues(alpha: 0.06),
-                                              borderRadius:
-                                                  BorderRadius.circular(6),
+                                              color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.06),
+                                              borderRadius: BorderRadius.circular(6),
                                             ),
                                             child: Text(
                                               s.courseName,
                                               style: TextStyle(
                                                 fontSize: 10,
-                                                color: isDark
-                                                    ? Colors.white60
-                                                    : Colors.black54,
+                                                color: isDark ? Colors.white60 : Colors.black54,
                                               ),
                                             ),
                                           ),
@@ -379,23 +350,29 @@ class _LinkCurriculumNoteBottomSheetState
                             ),
                           ),
 
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton.icon(
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            icon: const Icon(Icons.add_rounded, size: 16),
+                            label: const Text(
+                              'New Subject',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                            ),
+                            onPressed: () => AddEditSubjectSheet.show(context),
+                          ),
+                        ),
+
                         // 2. UNIT & CHAPTER SECTION
                         if (selectedSubject != null) ...[
-                          const SizedBox(height: 20),
+                          const SizedBox(height: 16),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text(
-                                'UNIT & CHAPTER',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 0.6,
-                                  color: isDark
-                                      ? Colors.white60
-                                      : Colors.black54,
-                                ),
-                              ),
+                              _buildSectionTitle('Unit & Chapter', colorScheme),
                               TextButton(
                                 style: TextButton.styleFrom(
                                   padding: EdgeInsets.zero,
@@ -410,9 +387,7 @@ class _LinkCurriculumNoteBottomSheetState
                                   });
                                 },
                                 child: Text(
-                                  _isCustomChapter
-                                      ? 'Select Existing'
-                                      : '+ Type New Chapter',
+                                  _isCustomChapter ? 'Select Existing' : '+ Type New Chapter',
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
@@ -438,30 +413,21 @@ class _LinkCurriculumNoteBottomSheetState
                           else
                             Container(
                               decoration: BoxDecoration(
-                                color: isDark
-                                    ? colorScheme.surfaceContainerHighest
-                                    : colorScheme.surfaceContainerLow,
-                                borderRadius: BorderRadius.circular(14),
+                                color: colorScheme.surfaceContainerLow,
+                                borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
-                                  color: colorScheme.outline.withValues(
-                                    alpha: 0.12,
-                                  ),
+                                  color: colorScheme.outlineVariant,
                                 ),
                               ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                              ),
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                               child: DropdownButtonHideUnderline(
                                 child: DropdownButton<String>(
                                   value: _selectedChapterTitle,
                                   isExpanded: true,
-                                  icon: const Icon(
-                                    Icons.keyboard_arrow_down_rounded,
-                                  ),
+                                  icon: const Icon(Icons.keyboard_arrow_down_rounded),
                                   hint: const Text('Choose a chapter...'),
                                   items: allChapters.map((c) {
-                                    final label =
-                                        '${c['unit']} ➔ ${c['chapter']}';
+                                    final label = '${c['unit']} ➔ ${c['chapter']}';
                                     return DropdownMenuItem<String>(
                                       value: c['chapter'],
                                       child: Text(
@@ -487,23 +453,12 @@ class _LinkCurriculumNoteBottomSheetState
                             ),
 
                           // 3. TOPIC SECTION
-                          if (_selectedChapterTitle != null &&
-                              _selectedChapterTitle!.isNotEmpty) ...[
+                          if (_selectedChapterTitle != null && _selectedChapterTitle!.isNotEmpty) ...[
                             const SizedBox(height: 20),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Text(
-                                  'SYLLABUS TOPIC',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.6,
-                                    color: isDark
-                                        ? Colors.white60
-                                        : Colors.black54,
-                                  ),
-                                ),
+                                _buildSectionTitle('Syllabus Topic (Optional)', colorScheme),
                                 TextButton(
                                   style: TextButton.styleFrom(
                                     padding: EdgeInsets.zero,
@@ -518,9 +473,7 @@ class _LinkCurriculumNoteBottomSheetState
                                     });
                                   },
                                   child: Text(
-                                    _isCustomTopic
-                                        ? 'Select Existing'
-                                        : '+ Type New Topic',
+                                    _isCustomTopic ? 'Select Existing' : '+ Type New Topic',
                                     style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.bold,
@@ -554,48 +507,33 @@ class _LinkCurriculumNoteBottomSheetState
                                 ),
                                 title: const Text(
                                   'Add this topic permanently to subject syllabus tree',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w500,
-                                  ),
+                                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
                                 ),
-                                controlAffinity:
-                                    ListTileControlAffinity.leading,
+                                controlAffinity: ListTileControlAffinity.leading,
                               ),
                             ] else
                               Container(
                                 decoration: BoxDecoration(
-                                  color: isDark
-                                      ? colorScheme.surfaceContainerHighest
-                                      : colorScheme.surfaceContainerLow,
-                                  borderRadius: BorderRadius.circular(14),
+                                  color: colorScheme.surfaceContainerLow,
+                                  borderRadius: BorderRadius.circular(16),
                                   border: Border.all(
-                                    color: colorScheme.outline.withValues(
-                                      alpha: 0.12,
-                                    ),
+                                    color: colorScheme.outlineVariant,
                                   ),
                                 ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                ),
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                                 child: DropdownButtonHideUnderline(
                                   child: DropdownButton<String>(
                                     value: _selectedTopicTitle,
                                     isExpanded: true,
-                                    icon: const Icon(
-                                      Icons.keyboard_arrow_down_rounded,
-                                    ),
-                                    hint: const Text(
-                                      'Select existing topic (Optional)',
-                                    ),
+                                    icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                                    hint: const Text('Select existing topic (Optional)'),
                                     items: chapterTopics.map((t) {
                                       return DropdownMenuItem<String>(
                                         value: t.name,
                                         child: Row(
                                           children: [
                                             Icon(
-                                              Icons
-                                                  .check_circle_outline_rounded,
+                                              Icons.check_circle_outline_rounded,
                                               size: 14,
                                               color: primaryColor,
                                             ),
@@ -628,19 +566,17 @@ class _LinkCurriculumNoteBottomSheetState
 
                         const SizedBox(height: 28),
 
-                        // SUBMIT BUTTON (Matches AddEditSubjectSheet standard button)
+                        // SUBMIT BUTTON
                         SizedBox(
                           width: double.infinity,
                           height: 50,
-                          child: ElevatedButton(
+                          child: FilledButton.icon(
                             onPressed: _isSaving
                                 ? null
                                 : () async {
                                     final chosenSubject = selectedSubject;
-                                    final finalChapter =
-                                        _selectedChapterTitle?.trim() ?? '';
-                                    final finalTopic =
-                                        _selectedTopicTitle?.trim() ?? '';
+                                    final finalChapter = _selectedChapterTitle?.trim() ?? '';
+                                    final finalTopic = _selectedTopicTitle?.trim() ?? '';
 
                                     if (_selectedSubjectId != null &&
                                         _isCustomTopic &&
@@ -655,8 +591,7 @@ class _LinkCurriculumNoteBottomSheetState
                                           topicName: finalTopic,
                                         );
                                         AppSnackbar.info(
-                                          title:
-                                              'New topic "$finalTopic" added to syllabus',
+                                          title: 'New topic "$finalTopic" added to syllabus',
                                         );
                                       } catch (_) {}
                                       if (mounted) {
@@ -675,15 +610,15 @@ class _LinkCurriculumNoteBottomSheetState
                                       ),
                                     );
                                   },
-                            style: ElevatedButton.styleFrom(
+                            style: FilledButton.styleFrom(
                               backgroundColor: primaryColor,
                               foregroundColor: Colors.white,
-                              elevation: 2,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(16),
                               ),
                             ),
-                            child: _isSaving
+                            icon: const Icon(Icons.link_rounded, size: 18),
+                            label: _isSaving
                                 ? const SizedBox(
                                     width: 22,
                                     height: 22,
@@ -694,10 +629,7 @@ class _LinkCurriculumNoteBottomSheetState
                                   )
                                 : const Text(
                                     'Confirm Curriculum Link',
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                    ),
+                                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                                   ),
                           ),
                         ),
@@ -713,6 +645,18 @@ class _LinkCurriculumNoteBottomSheetState
           ),
         );
       },
+    );
+  }
+
+  Widget _buildSectionTitle(String title, ColorScheme colorScheme) {
+    return Text(
+      title,
+      style: TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.bold,
+        color: colorScheme.primary,
+        letterSpacing: 0.4,
+      ),
     );
   }
 }

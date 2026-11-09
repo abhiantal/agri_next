@@ -8,6 +8,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../../subscription/services/entitlement_guard.dart';
 import '../models/study_subject_model.dart';
 import '../screens/academic_note_editor_screen.dart'
     show CanvasTool, PaperTemplate, PaperTone;
@@ -658,6 +659,15 @@ class AcademicCanvasToolDock extends StatelessWidget {
         if (val == 'white') newTone = PaperTone.white;
         if (val == 'yellow') newTone = PaperTone.yellow;
         if (val == 'dark') newTone = PaperTone.dark;
+
+        if (newTemplate != paperTemplate) {
+          if (!EntitlementGuard.canAccessCanvasTemplate(
+            context: context,
+            templateName: newTemplate.name,
+          )) {
+            return;
+          }
+        }
 
         onPaperConfigChanged(newTemplate, newTone);
       },

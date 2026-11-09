@@ -15,13 +15,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../models/post_model.dart';
 import '../base_post_card.dart';
 import '../helper/post_caption.dart';
 import '../../../../../core/theme/app_theme.dart';
 import '../../../../../media_utility/media_display.dart';
+import '../../../reactions/providers/reaction_provider.dart';
 import 'audio_podcast_card.dart';
+
+enum _SlideType { article, media, poll }
+
+class _CompositeSlide {
+  final _SlideType type;
+  final EnhancedMediaFile? mediaFile;
+  const _CompositeSlide.article() : type = _SlideType.article, mediaFile = null;
+  const _CompositeSlide.media(this.mediaFile) : type = _SlideType.media;
+  const _CompositeSlide.poll() : type = _SlideType.poll, mediaFile = null;
+}
 
 class CompositePostCard extends StatefulWidget {
   final FeedPost post;
@@ -46,9 +58,19 @@ class CompositePostCard extends StatefulWidget {
 }
 
 class _CompositePostCardState extends State<CompositePostCard>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   bool _isExpanded = false;
   bool _isArticleExpanded = false;
+
+  // Carousel state
+  late PageController _pageController;
+  int _currentSlideIndex = 0;
+
+  // Double-tap heart animation for media slides
+  bool _showHeartAnimation = false;
+  late AnimationController _heartController;
+  late Animation<double> _heartScaleAnimation;
+  late Animation<double> _heartOpacityAnimation;
 
   // Poll state
   String? _selectedOptionId;
@@ -71,6 +93,7 @@ class _CompositePostCardState extends State<CompositePostCard>
   @override
   void initState() {
     super.initState();
+    _pageController = PageController();
     _selectedOptionId = _pollData?.getUserVote(widget.currentUserId);
 
     _pollResultController = AnimationController(
@@ -81,6 +104,46 @@ class _CompositePostCardState extends State<CompositePostCard>
     if (_showPollResults) {
       _pollResultController.value = 1.0;
     }
+
+    _heartController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    );
+
+    _heartScaleAnimation = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 0.0,
+          end: 1.25,
+        ).chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 60,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 1.25,
+          end: 1.0,
+        ).chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 40,
+      ),
+    ]).animate(_heartController);
+
+    _heartOpacityAnimation = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween<double>(begin: 0.0, end: 1.0), weight: 30),
+      TweenSequenceItem(tween: Tween<double>(begin: 1.0, end: 1.0), weight: 40),
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 1.0,
+          end: 0.0,
+        ).chain(CurveTween(curve: Curves.easeOut)),
+        weight: 30,
+      ),
+    ]).animate(_heartController);
+
+    _heartController.addStatusListener((status) {
+      if (status == AnimationStatus.completed) {
+        if (mounted) setState(() => _showHeartAnimation = false);
+      }
+    });
   }
 
   @override
@@ -97,8 +160,22 @@ class _CompositePostCardState extends State<CompositePostCard>
 
   @override
   void dispose() {
+    _pageController.dispose();
     _pollResultController.dispose();
+    _heartController.dispose();
     super.dispose();
+  }
+
+  void _handleDoubleTapLike() {
+    HapticFeedback.mediumImpact();
+    setState(() => _showHeartAnimation = true);
+    _heartController.forward(from: 0.0);
+
+    final reactionProvider = context.read<ReactionProvider>();
+    final currentReaction = widget.post.userReaction;
+    if (currentReaction == null || currentReaction.isEmpty) {
+      reactionProvider.togglePostLike(widget.post.post.id);
+    }
   }
 
   List<Color> _gradient(int i) => _optionGradients[i % _optionGradients.length];
@@ -148,6 +225,18 @@ class _CompositePostCardState extends State<CompositePostCard>
         )
         .toList();
 
+    // Assemble horizontal slides
+    final List<_CompositeSlide> slides = [];
+    if (hasArticle) {
+      slides.add(const _CompositeSlide.article());
+    }
+    for (final file in visualMediaFiles) {
+      slides.add(_CompositeSlide.media(file));
+    }
+    if (hasPoll) {
+      slides.add(const _CompositeSlide.poll());
+    }
+
     return BasePostCard(
       post: post,
       currentUserId: widget.currentUserId,
@@ -169,50 +258,338 @@ class _CompositePostCardState extends State<CompositePostCard>
               maxLines: widget.isInDetailView ? null : 3,
             ),
 
-          // 2. Editorial Article Section (if attached)
-          if (hasArticle) ...[
-            _buildArticleSection(articleData, theme, isDark),
-            const SizedBox(height: 8),
+          // 2. Horizontal Swipeable Carousel (Multi-Content) OR Single Display
+          if (slides.length > 1) ...[
+            _buildUnifiedCarousel(context, slides, articleData, theme, isDark),
+            const SizedBox(height: 6),
+          ] else if (slides.length == 1) ...[
+            if (slides[0].type == _SlideType.article)
+              _buildArticleSection(articleData!, theme, isDark),
+            if (slides[0].type == _SlideType.media)
+              _buildSingleMedia(slides[0].mediaFile!),
+            if (slides[0].type == _SlideType.poll)
+              _buildPollSection(theme, isDark),
+            const SizedBox(height: 6),
           ],
 
-          // 3. Visual Media Display (Photos / Videos Carousel / Single)
-          if (visualMediaFiles.isNotEmpty) ...[
-            Container(
-              margin: const EdgeInsets.only(top: 2, bottom: 6),
-              child: EnhancedMediaDisplay(
-                mediaFiles: visualMediaFiles,
-                config: MediaDisplayConfig(
-                  layoutMode: visualMediaFiles.length == 1
-                      ? MediaLayoutMode.single
-                      : MediaLayoutMode.carousel,
-                  mediaBucket: post.post.mediaBucket,
-                  allowFullScreen: true,
-                  allowDelete: false,
-                  showDate: false,
-                  borderRadius: 0,
-                  maxHeight: 380,
-                ),
-              ),
-            ),
-          ],
-
-          // 4. Working Audio Player (if attached)
+          // 3. Working Audio Player (if attached)
           if (audioMedia.isNotEmpty) ...[
             AudioPlayerWidget(audioUrl: audioMedia.first.url, post: post),
             const SizedBox(height: 6),
           ],
 
-          // 5. Interactive Poll Section (if attached)
-          if (hasPoll) ...[
-            _buildPollSection(theme, isDark),
-            const SizedBox(height: 6),
-          ],
-
-          // 6. Sponsored Advertisement CTA (if attached)
+          // 4. Sponsored Advertisement CTA (if attached)
           if (adData != null) ...[
             _buildAdCtaBanner(adData, theme, isDark),
             const SizedBox(height: 6),
           ],
+        ],
+      ),
+    );
+  }
+
+  // ============================================================
+  // UNIFIED HORIZONTAL CAROUSEL (PAGEVIEW RIGHT-TO-LEFT & VICE VERSA)
+  // ============================================================
+  Widget _buildUnifiedCarousel(
+    BuildContext context,
+    List<_CompositeSlide> slides,
+    ArticleData? articleData,
+    ThemeData theme,
+    bool isDark,
+  ) {
+    final safeIndex = _currentSlideIndex.clamp(0, slides.length - 1);
+    final carouselHeight = (MediaQuery.sizeOf(context).height * 0.50).clamp(
+      340.0,
+      440.0,
+    );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          height: carouselHeight,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              PageView.builder(
+                controller: _pageController,
+                itemCount: slides.length,
+                onPageChanged: (index) {
+                  setState(() => _currentSlideIndex = index);
+                },
+                itemBuilder: (context, index) {
+                  final slide = slides[index];
+                  switch (slide.type) {
+                    case _SlideType.article:
+                      return _buildArticleSlide(articleData!, theme, isDark);
+                    case _SlideType.media:
+                      return _buildMediaSlide(slide.mediaFile!, theme, isDark);
+                    case _SlideType.poll:
+                      return SingleChildScrollView(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 4,
+                        ),
+                        child: _buildPollSection(theme, isDark),
+                      );
+                  }
+                },
+              ),
+
+              // Top-Right Slide Counter Badge (e.g. "1 / 2")
+              Positioned(
+                top: 14,
+                right: 18,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 4.5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.65),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.2),
+                      width: 0.8,
+                    ),
+                  ),
+                  child: Text(
+                    '${safeIndex + 1} / ${slides.length}',
+                    style: GoogleFonts.poppins(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+
+              // Top-Left Slide Type Chip
+              Positioned(
+                top: 14,
+                left: 18,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: slides[safeIndex].type == _SlideType.article
+                        ? AppTheme.brandPrimary.withValues(alpha: 0.9)
+                        : slides[safeIndex].type == _SlideType.poll
+                            ? AppTheme.emeraldAccent.withValues(alpha: 0.9)
+                            : Colors.black.withValues(alpha: 0.65),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        slides[safeIndex].type == _SlideType.article
+                            ? Icons.auto_stories_rounded
+                            : slides[safeIndex].type == _SlideType.poll
+                                ? Icons.poll_rounded
+                                : Icons.image_rounded,
+                        size: 12,
+                        color: Colors.white,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        slides[safeIndex].type == _SlideType.article
+                            ? 'ARTICLE'
+                            : slides[safeIndex].type == _SlideType.poll
+                                ? 'POLL'
+                                : 'MEDIA',
+                        style: GoogleFonts.poppins(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.6,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // Animated Carousel Indicator Dots
+        Padding(
+          padding: const EdgeInsets.only(top: 8.0, bottom: 4.0),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(slides.length, (index) {
+              final isSelected = safeIndex == index;
+              return AnimatedContainer(
+                duration: const Duration(milliseconds: 250),
+                margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                width: isSelected ? 16.0 : 6.0,
+                height: 6.0,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(3),
+                  color: isSelected
+                      ? AppTheme.brandPrimary
+                      : (isDark
+                          ? Colors.white.withValues(alpha: 0.25)
+                          : Colors.black.withValues(alpha: 0.2)),
+                ),
+              );
+            }),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ============================================================
+  // SINGLE MEDIA SLIDE (PHOTO / VIDEO WITH DOUBLE-TAP TO LIKE)
+  // ============================================================
+  Widget _buildMediaSlide(
+    EnhancedMediaFile file,
+    ThemeData theme,
+    bool isDark,
+  ) {
+    return _buildSingleMedia(file);
+  }
+
+  Widget _buildSingleMedia(EnhancedMediaFile file) {
+    return GestureDetector(
+      onDoubleTap: _handleDoubleTapLike,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          EnhancedMediaDisplay(
+            mediaFiles: [file],
+            config: MediaDisplayConfig(
+              layoutMode: MediaLayoutMode.single,
+              mediaBucket: widget.post.post.mediaBucket,
+              allowFullScreen: true,
+              allowDelete: false,
+              showDate: false,
+              borderRadius: 0,
+              maxHeight: 440,
+              transparentBackground: true,
+            ),
+          ),
+          if (_showHeartAnimation)
+            ScaleTransition(
+              scale: _heartScaleAnimation,
+              child: FadeTransition(
+                opacity: _heartOpacityAnimation,
+                child: Icon(
+                  Icons.favorite_rounded,
+                  size: 96,
+                  color: Colors.redAccent.withValues(alpha: 0.95),
+                  shadows: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.4),
+                      blurRadius: 18,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ============================================================
+  // ARTICLE SLIDE (FOR HORIZONTAL CAROUSEL)
+  // ============================================================
+  Widget _buildArticleSlide(
+    ArticleData articleData,
+    ThemeData theme,
+    bool isDark,
+  ) {
+    const indigoColor = AppTheme.brandPrimary;
+    final wordCount = articleData.content.trim().split(RegExp(r'\s+')).length;
+    final readingTime = (wordCount / 200).ceil();
+
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      decoration: BoxDecoration(
+        color: isDark
+            ? theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45)
+            : theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: indigoColor.withValues(alpha: 0.3),
+          width: 1.2,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: indigoColor.withValues(alpha: isDark ? 0.04 : 0.07),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Article Header
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: indigoColor.withValues(alpha: 0.08),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(15),
+              ),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.auto_stories_rounded,
+                  color: indigoColor,
+                  size: 16,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'ARTICLE',
+                  style: GoogleFonts.poppins(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.6,
+                    color: indigoColor,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  '~${readingTime}m read • $wordCount words',
+                  style: GoogleFonts.poppins(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w500,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Scrollable Article Body inside Carousel Slide
+          Expanded(
+            child: Scrollbar(
+              thumbVisibility: false,
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                child: Text(
+                  articleData.content,
+                  style: GoogleFonts.poppins(
+                    fontSize: 14,
+                    height: 1.6,
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.9)
+                        : Colors.black87,
+                  ),
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );

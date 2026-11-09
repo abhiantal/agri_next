@@ -24,8 +24,6 @@ import '../../../personal/task_model/week_task/models/week_task_model.dart';
 import '../../../personal/task_model/long_goal/models/long_goal_model.dart';
 import '../../../personal/diary_model/models/diary_entry_model.dart';
 import 'package:time_chart/ai_services/features/social/caption_ai_service.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../../subscription/services/entitlement_guard.dart';
 import '../../../../media_utility/media_studio/screens/media_studio_screen.dart';
 
 class PostBGDWScreen extends StatefulWidget {
@@ -302,7 +300,15 @@ class _PostBGDWScreenState extends State<PostBGDWScreen> {
     );
     if (result != null && mounted) {
       setState(() {
-        _selectedMedia = result.mediaFiles;
+        _selectedMedia = List.from(result.mediaFiles);
+        if (result.voiceoverFile != null && result.voiceoverFile!.existsSync()) {
+          _selectedMedia.add(
+            EnhancedMediaFile.fromFile(
+              file: result.voiceoverFile!,
+              type: MediaFileType.audio,
+            ),
+          );
+        }
       });
       AppSnackbar.success(
         'Studio Updates Applied',
@@ -338,19 +344,8 @@ class _PostBGDWScreenState extends State<PostBGDWScreen> {
       return;
     }
 
-    if (widget.editPost == null) {
-      final uid =
-          Supabase.instance.client.auth.currentUser?.id ?? widget.currentUserId;
-      final postsToday = context
-          .read<PostProvider>()
-          .getMyPostsCreatedTodayCount(uid);
-      if (!EntitlementGuard.canCreateSocialPost(
-        context: context,
-        postsCreatedToday: postsToday,
-      )) {
-        return;
-      }
-    }
+    // Note: BGDW posts (Bucket, Goal, Day-task, Week-task, Diary) are out of subscription plan
+    // and have unlimited sharing across all tiers.
 
     setState(() => _isUploading = true);
 
@@ -610,14 +605,9 @@ class _PostBGDWScreenState extends State<PostBGDWScreen> {
                       physics: const BouncingScrollPhysics(),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          _buildVisibilityChip(theme),
-                          const SizedBox(width: 8),
-                          _buildQuotaChip(theme),
-                        ],
+                        children: [_buildVisibilityChip(theme)],
                       ),
                     ),
-                    _buildDailyQuotaNotice(theme),
                     if (widget.postType == 'bucket_model' ||
                         widget.postType == 'weekly_task' ||
                         widget.postType == 'long_goal') ...[
@@ -1088,174 +1078,4 @@ class _PostBGDWScreenState extends State<PostBGDWScreen> {
   }
 
   String _getVisibilityLabel(PostVisibility v) => v.name.toUpperCase();
-
-  Widget _buildQuotaChip(ThemeData theme) {
-    if (widget.editPost != null) return const SizedBox.shrink();
-    final uid =
-        Supabase.instance.client.auth.currentUser?.id ?? widget.currentUserId;
-    final postsToday = context
-        .watch<PostProvider>()
-        .getMyPostsCreatedTodayCount(uid);
-    final ent = EntitlementGuard.getEntitlements(context);
-    final maxPosts = ent.maxPostsPerDay;
-    final isUnlimited = maxPosts >= 999;
-    final remaining = (maxPosts - postsToday).clamp(0, maxPosts);
-    final isLimitReached = !isUnlimited && remaining <= 0;
-
-    return GestureDetector(
-      onTap: () {
-        if (isLimitReached) {
-          EntitlementGuard.canCreateSocialPost(
-            context: context,
-            postsCreatedToday: postsToday,
-          );
-        }
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: isLimitReached
-              ? Colors.red.withValues(alpha: 0.12)
-              : theme.colorScheme.primary.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isLimitReached
-                ? Colors.red.withValues(alpha: 0.35)
-                : theme.colorScheme.primary.withValues(alpha: 0.25),
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              isLimitReached
-                  ? Icons.lock_outline_rounded
-                  : (isUnlimited
-                        ? Icons.all_inclusive_rounded
-                        : Icons.bolt_rounded),
-              size: 14,
-              color: isLimitReached
-                  ? Colors.redAccent
-                  : theme.colorScheme.primary,
-            ),
-            const SizedBox(width: 5),
-            Text(
-              isUnlimited ? 'UNLIMITED' : '$remaining / $maxPosts POSTS LEFT',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-                color: isLimitReached
-                    ? Colors.redAccent
-                    : theme.colorScheme.primary,
-              ),
-            ),
-            if (isLimitReached) ...[
-              const SizedBox(width: 4),
-              const Icon(
-                Icons.arrow_upward_rounded,
-                size: 13,
-                color: Colors.redAccent,
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDailyQuotaNotice(ThemeData theme) {
-    if (widget.editPost != null) return const SizedBox.shrink();
-    final uid =
-        Supabase.instance.client.auth.currentUser?.id ?? widget.currentUserId;
-    final postsToday = context
-        .watch<PostProvider>()
-        .getMyPostsCreatedTodayCount(uid);
-    final ent = EntitlementGuard.getEntitlements(context);
-    final maxPosts = ent.maxPostsPerDay;
-    if (maxPosts >= 999 || postsToday < maxPosts) {
-      return const SizedBox.shrink();
-    }
-
-    final isDark = theme.brightness == Brightness.dark;
-
-    return Container(
-      margin: const EdgeInsets.only(top: 14),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E1414) : const Color(0xFFFFF0F0),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.redAccent.withValues(alpha: 0.4)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: Colors.redAccent.withValues(alpha: 0.15),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.lock_clock_rounded,
-              size: 16,
-              color: Colors.redAccent,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Daily Post Limit Reached',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                    color: Colors.redAccent,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'You have used all $maxPosts post slots for today. Upgrade your plan to post more, or wait until tomorrow.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: isDark ? Colors.grey[300] : Colors.grey[800],
-                    height: 1.35,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  height: 32,
-                  child: ElevatedButton.icon(
-                    onPressed: () {
-                      EntitlementGuard.canCreateSocialPost(
-                        context: context,
-                        postsCreatedToday: postsToday,
-                      );
-                    },
-                    icon: const Icon(Icons.star_rounded, size: 14),
-                    label: const Text(
-                      'Upgrade Plan',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.redAccent,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

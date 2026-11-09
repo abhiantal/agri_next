@@ -47,7 +47,9 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
   @override
   void initState() {
     super.initState();
-    _filters = ColorFilters.getAllFilters();
+    _filters = ColorFilters.getAllFilters()
+        .where((f) => f['filter'] != null)
+        .toList();
   }
 
   Future<void> _launchDeepEditor() async {

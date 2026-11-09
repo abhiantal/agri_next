@@ -16,6 +16,7 @@ import '../../../../widgets/custom_text_field.dart';
 import '../../../../widgets/app_snackbar.dart';
 import '../utils/note_day_task_converter.dart';
 import 'package:time_chart/features/study_notes/studybook/services/study_note_pdf_service.dart';
+import 'package:time_chart/subscription/services/entitlement_guard.dart';
 import 'note_editor_screen.dart';
 
 class NotesScreen extends StatefulWidget {
@@ -37,6 +38,15 @@ class _NotesScreenState extends State<NotesScreen> {
 
   void _openNoteEditor([NoteModel? note, bool initialViewMode = false]) {
     HapticFeedback.lightImpact();
+    if (note == null) {
+      final noteProv = context.read<NoteProvider>();
+      if (!EntitlementGuard.canCreateEverydayNote(
+        context: context,
+        currentNoteCount: noteProv.allNotes.length,
+      )) {
+        return;
+      }
+    }
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ChangeNotifierProvider<NoteProvider>.value(
@@ -116,21 +126,23 @@ class _NotesScreenState extends State<NotesScreen> {
             top: false,
             child: Scaffold(
               backgroundColor: theme.scaffoldBackgroundColor,
-              floatingActionButton: FloatingActionButton.extended(
-                onPressed: () => _openNoteEditor(),
-                heroTag: 'notes_add_fab',
-                backgroundColor: colorScheme.primary,
-                foregroundColor: colorScheme.onPrimary,
-                elevation: 4,
-                icon: const Icon(Icons.add_rounded),
-                label: Text(
-                  'Add Note',
-                  style: textTheme.labelLarge?.copyWith(
-                    color: colorScheme.onPrimary,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
+              floatingActionButton: widget.isEmbedded
+                  ? null
+                  : FloatingActionButton.extended(
+                      onPressed: () => _openNoteEditor(),
+                      heroTag: 'notes_add_fab',
+                      backgroundColor: colorScheme.primary,
+                      foregroundColor: colorScheme.onPrimary,
+                      elevation: 4,
+                      icon: const Icon(Icons.add_rounded),
+                      label: Text(
+                        'Add Note',
+                        style: textTheme.labelLarge?.copyWith(
+                          color: colorScheme.onPrimary,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
               body: SafeArea(
                 child: Column(
                   children: [

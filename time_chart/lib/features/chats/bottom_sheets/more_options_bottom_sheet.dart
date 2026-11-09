@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:time_chart/widgets/standard_bottom_sheet_header.dart';
 
-import '../../../../widgets/feature_info_widgets.dart';
 import '../model/chat_model.dart';
 import '../screens/moderation/blocked_chats_screen.dart';
 
@@ -61,36 +60,6 @@ class MoreOptionsSheet extends StatelessWidget {
         },
       ),
       _OptionData(
-        icon: Icons.surround_sound_rounded,
-        iconColor: colorScheme.secondary,
-        title: 'Spatial Mesh Group Call',
-        subtitle: '3D audio mesh up to 32 participants with co-tasking',
-        onTap: () {
-          Navigator.pop(context);
-          context.pushNamed('groupCallScreen');
-        },
-      ),
-      _OptionData(
-        icon: Icons.auto_awesome_rounded,
-        iconColor: colorScheme.primary,
-        title: 'NOVA AI Chat (Unlimited)',
-        subtitle: 'Zero-API local intelligence & MemPalace memory',
-        onTap: () {
-          Navigator.pop(context);
-          context.push('/aiChat');
-        },
-      ),
-      _OptionData(
-        icon: Icons.help_outline_rounded,
-        iconColor: colorScheme.primary,
-        title: 'About Communities',
-        subtitle: 'Learn about elite community features',
-        onTap: () {
-          Navigator.pop(context);
-          FeatureInfoCard.showEliteDialog(context, EliteFeatures.community);
-        },
-      ),
-      _OptionData(
         icon: Icons.mark_chat_read_rounded,
         iconColor: colorScheme.tertiary,
         title: 'Mark all as read',
@@ -105,16 +74,6 @@ class MoreOptionsSheet extends StatelessWidget {
         onTap: () {
           Navigator.pop(context);
           context.pushNamed('archivedChatsScreen');
-        },
-      ),
-      _OptionData(
-        icon: Icons.star_rounded,
-        iconColor: colorScheme.tertiary,
-        title: 'Starred Messages',
-        subtitle: 'View important saved messages',
-        onTap: () {
-          Navigator.pop(context);
-          context.pushNamed('starredMessagesScreen');
         },
       ),
       _OptionData(

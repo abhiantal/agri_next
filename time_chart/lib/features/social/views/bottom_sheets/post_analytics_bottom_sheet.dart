@@ -170,34 +170,58 @@ class _PostAnalyticsBottomSheetState extends State<PostAnalyticsBottomSheet>
                       tooltip: 'Refresh',
                     ),
                   ),
-                  // Futuristic Neon TabBar
+                  // Professional Studio TabBar (Clean, Non-truncated)
                   Container(
                     margin: const EdgeInsets.symmetric(
                       horizontal: 16,
-                      vertical: 4,
+                      vertical: 6,
                     ),
+                    padding: const EdgeInsets.all(4),
                     decoration: BoxDecoration(
-                      color: (isDark ? Colors.white : Colors.black).withValues(
-                        alpha: 0.05,
-                      ),
+                      color: isDark
+                          ? const Color(0xFF0F172A)
+                          : const Color(0xFFF1F5F9),
                       borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: isDark
+                            ? const Color(0xFF1E293B)
+                            : const Color(0xFFE2E8F0),
+                      ),
                     ),
                     child: TabBar(
                       controller: _tabController,
+                      isScrollable: true,
+                      tabAlignment: TabAlignment.start,
+                      dividerColor: Colors.transparent,
                       indicatorSize: TabBarIndicatorSize.tab,
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 18),
                       indicator: BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(12),
                         gradient: const LinearGradient(
-                          colors: [Color(0xFF00F0FF), Color(0xFF8A2BE2)],
+                          colors: [Color(0xFF00C6FF), Color(0xFF0072FF)],
                         ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF0072FF).withValues(
+                              alpha: 0.28,
+                            ),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
                       ),
                       labelColor: Colors.white,
                       unselectedLabelColor: isDark
-                          ? Colors.white60
-                          : Colors.black54,
+                          ? const Color(0xFF94A3B8)
+                          : const Color(0xFF64748B),
                       labelStyle: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                        letterSpacing: 0.2,
+                      ),
+                      unselectedLabelStyle: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
                       ),
                       tabs: const [
                         Tab(text: 'Overview'),

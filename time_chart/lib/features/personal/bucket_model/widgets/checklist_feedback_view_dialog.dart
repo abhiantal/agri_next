@@ -13,6 +13,8 @@ import 'package:time_chart/features/personal/bucket_model/providers/bucket_provi
 import 'package:provider/provider.dart';
 import 'package:time_chart/widgets/custom_text_field.dart';
 import 'package:time_chart/features/personal/shared_widgets/helper_widgets/quality_tier_banner.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:time_chart/widgets/app_snackbar.dart';
 
 class ChecklistFeedbackViewDialog extends StatelessWidget {
   final String itemId;
@@ -58,6 +60,9 @@ class ChecklistFeedbackViewDialog extends StatelessWidget {
             ? CardColorHelper.getStatusColor('completed')
             : theme.colorScheme.primary;
 
+        final currentUid = Supabase.instance.client.auth.currentUser?.id;
+        final isOwner = currentUid != null && liveBucket.userId == currentUid;
+
         return Dialog(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(28),
@@ -96,8 +101,12 @@ class ChecklistFeedbackViewDialog extends StatelessWidget {
                       item: liveItem,
                       accentColor: accentColor,
                       isDark: isDark,
-                      isWithinActivePeriod: liveBucket.isWithinActivePeriod,
+                      isWithinActivePeriod: isOwner && liveBucket.isWithinActivePeriod,
                       onAddFeedback: () {
+                        if (!isOwner) {
+                          AppSnackbar.error('Only the owner can add feedback');
+                          return;
+                        }
                         final index = liveBucket.checklist.indexWhere(
                           (i) => i.id == liveItem.id,
                         );
@@ -116,8 +125,12 @@ class ChecklistFeedbackViewDialog extends StatelessWidget {
                 ),
                 _Footer(
                   accentColor: accentColor,
-                  isWithinActivePeriod: liveBucket.isWithinActivePeriod,
+                  isWithinActivePeriod: isOwner && liveBucket.isWithinActivePeriod,
                   onAddFeedback: () {
+                    if (!isOwner) {
+                      AppSnackbar.error('Only the owner can add feedback');
+                      return;
+                    }
                     final index = liveBucket.checklist.indexWhere(
                       (i) => i.id == liveItem.id,
                     );

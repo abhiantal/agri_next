@@ -10,6 +10,7 @@ import '../../providers/study_library_provider.dart';
 import '../../widgets/subject_card.dart';
 import '../../bottom_sheets/add_edit_subject_sheet.dart';
 import '../subject_detail_screen.dart';
+import 'package:time_chart/widgets/standard_bottom_sheet_header.dart';
 
 class StudyLibraryTab extends StatelessWidget {
   const StudyLibraryTab({super.key});
@@ -25,12 +26,6 @@ class StudyLibraryTab extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'study_library_tab_fab',
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Add Subject'),
-        onPressed: () => AddEditSubjectSheet.show(context),
-      ),
       body: Column(
         children: [
           // Search Bar
@@ -147,12 +142,17 @@ class StudyLibraryTab extends StatelessWidget {
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            StandardBottomSheetHeader(
+              title: subject.name,
+              subtitle: 'Subject Options',
+              icon: Icons.school_rounded,
+            ),
             ListTile(
               leading: const Icon(Icons.edit_rounded),
               title: const Text('Edit Subject'),
@@ -168,13 +168,14 @@ class StudyLibraryTab extends StatelessWidget {
               ),
               title: const Text(
                 'Delete Subject',
-                style: TextStyle(color: Colors.red),
+                style: TextStyle(color: Colors.red, fontWeight: FontWeight.w600),
               ),
               onTap: () {
                 Navigator.pop(ctx);
                 _confirmDelete(context, subject.id, subject.name);
               },
             ),
+            const SizedBox(height: 12),
           ],
         ),
       ),

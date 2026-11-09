@@ -33,6 +33,13 @@ class DayTaskFeedbackAddDialog extends StatefulWidget {
     required DayTaskModel task,
     required DateTime selectedDate,
   }) {
+    final currentUid = Supabase.instance.client.auth.currentUser?.id;
+    if (task.userId.isNotEmpty &&
+        currentUid != null &&
+        task.userId != currentUid) {
+      AppSnackbar.error('Only the owner can add feedback to this task');
+      return Future.value(false);
+    }
     return showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,

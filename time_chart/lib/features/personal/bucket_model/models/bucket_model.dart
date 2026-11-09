@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'package:time_chart/reward_tags/reward_manager.dart';
 import 'package:time_chart/core/theme/card_color_helper.dart';
 import '../../shared_widgets/location/task_location_model.dart';
+import '../../shared_widgets/helper_widgets/section_view_data.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // FEEDBACK INSIGHTS (NEW)
@@ -1064,6 +1065,7 @@ class BucketSocialInfo {
   final int sharesCount;
   final DateTime? postedAt;
   final PostInsights? postInsights;
+  final SectionVisibilitySettings? visibilitySettings;
 
   const BucketSocialInfo({
     this.isPosted = false,
@@ -1074,6 +1076,7 @@ class BucketSocialInfo {
     this.sharesCount = 0,
     this.postedAt,
     this.postInsights,
+    this.visibilitySettings,
   });
 
   factory BucketSocialInfo.fromJson(dynamic v) {
@@ -1091,6 +1094,11 @@ class BucketSocialInfo {
       postInsights: json['post_insights'] != null
           ? PostInsights.fromJson(json['post_insights'])
           : null,
+      visibilitySettings: json['visibility_settings'] != null
+          ? SectionVisibilitySettings.fromJson(
+              Map<String, dynamic>.from(_parseJsonb(json['visibility_settings'])),
+            )
+          : null,
     );
   }
 
@@ -1103,6 +1111,8 @@ class BucketSocialInfo {
     'shares_count': sharesCount,
     'posted_at': postedAt?.toIso8601String(),
     'post_insights': postInsights?.toJson(),
+    if (visibilitySettings != null)
+      'visibility_settings': visibilitySettings!.toJson(),
   };
 
   BucketSocialInfo copyWith({
@@ -1114,6 +1124,7 @@ class BucketSocialInfo {
     int? sharesCount,
     DateTime? postedAt,
     PostInsights? postInsights,
+    SectionVisibilitySettings? visibilitySettings,
   }) => BucketSocialInfo(
     isPosted: isPosted ?? this.isPosted,
     visibility: visibility ?? this.visibility,
@@ -1123,6 +1134,7 @@ class BucketSocialInfo {
     sharesCount: sharesCount ?? this.sharesCount,
     postedAt: postedAt ?? this.postedAt,
     postInsights: postInsights ?? this.postInsights,
+    visibilitySettings: visibilitySettings ?? this.visibilitySettings,
   );
 }
 

@@ -75,6 +75,11 @@ export const EXACT_NOTIFICATION_REGISTRY: Record<string, ModuleTypeInfo> = {
   social_follow_suggestion: { module: "Social", emoji: "✨", typeLabel: "Suggested For You" },
   mention: { module: "Social", emoji: "📣", typeLabel: "Mention" },
 
+  // ── Stories ──
+  story_new_from_following: { module: "Stories", emoji: "⚡", typeLabel: "New Story" },
+  story_reaction: { module: "Stories", emoji: "❤️", typeLabel: "Story Reaction" },
+  story_view_milestone: { module: "Stories", emoji: "🔥", typeLabel: "Story Milestone" },
+
   // ── System ──
   system_update: { module: "System", emoji: "✨", typeLabel: "App Update" },
   system_alert: { module: "System", emoji: "🚨", typeLabel: "Security Alert" },
@@ -362,6 +367,18 @@ export function formatBody(type: string, data: Record<string, unknown> = {}): st
     }
     case "social_follow_suggestion":
       return "Discover inspiring peers on Nova with similar productivity goals! ✨";
+
+    // ── Stories ──
+    case "story_new_from_following":
+      return `${actor} shared a new story. View it before it disappears!`;
+    case "story_reaction":
+      return `${actor} reacted to your story! ❤️`;
+    case "story_view_milestone": {
+      const count = d.count ?? d.views_count;
+      return count != null
+        ? `Your story reached ${count} views! 🔥`
+        : "Your story reached a new view milestone! 🔥";
+    }
 
     // ── System ──
     case "system_update":
@@ -752,6 +769,18 @@ export function formatSpokenBody(
       return `${actor} just shared a new update. Take a look on your feed.`;
     case "social_follow_suggestion":
       return "We've discovered peers on Nova with inspiring journeys. Tap to view your suggestions.";
+
+    // ── Stories ──
+    case "story_new_from_following":
+      return `${actor} has posted a new 24-hour story. Catch up with their day.`;
+    case "story_reaction":
+      return `${actor} reacted to your story.`;
+    case "story_view_milestone": {
+      const count = d.count ?? d.views_count;
+      return count != null
+        ? `Your story has been viewed by ${count} people. Excellent reach!`
+        : "Your story reached an exciting view milestone on Nova.";
+    }
 
     // ── System ──
     case "system_update":

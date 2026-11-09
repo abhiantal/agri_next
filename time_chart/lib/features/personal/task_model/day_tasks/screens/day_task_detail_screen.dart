@@ -241,7 +241,7 @@ class _DayTaskDetailScreenState extends State<DayTaskDetailScreen>
 
     final authUserId = Supabase.instance.client.auth.currentUser?.id;
     final isOwner = _task.userId == authUserId;
-    final v = const SectionVisibilitySettings();
+    final v = _task.socialInfo.visibilitySettings ?? const SectionVisibilitySettings();
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -276,7 +276,15 @@ class _DayTaskDetailScreenState extends State<DayTaskDetailScreen>
         body: TabBarView(
           controller: _tabController,
           children: [
-            Builder(builder: (context) => _buildOverviewTab(context, accent)),
+            Builder(
+              builder: (context) => (!isOwner && !v.showOverview)
+                  ? LockedSectionPlaceholder(
+                      sectionName: 'Overview',
+                      icon: Icons.info_outline_rounded,
+                      accent: accent,
+                    )
+                  : _buildOverviewTab(context, accent),
+            ),
             Builder(
               builder: (context) => (!isOwner && !v.showMetadata)
                   ? LockedSectionPlaceholder(
@@ -305,8 +313,13 @@ class _DayTaskDetailScreenState extends State<DayTaskDetailScreen>
                   : _buildMetadataTab(context, accent),
             ),
             Builder(
-              builder: (context) =>
-                  _buildSocialTab(context, isDark, accent, isOwner),
+              builder: (context) => (!isOwner && !v.showSocialInfo)
+                  ? LockedSectionPlaceholder(
+                      sectionName: 'Social Info',
+                      icon: Icons.public_rounded,
+                      accent: accent,
+                    )
+                  : _buildSocialTab(context, isDark, accent, isOwner),
             ),
           ],
         ),
@@ -1844,7 +1857,16 @@ class _DayTaskDetailScreenState extends State<DayTaskDetailScreen>
                 : '@creator',
             sourceItem: _task,
             postType: 'day_task',
-            onVisibilityChanged: (newSettings) {},
+            visibilitySettings:
+                si.visibilitySettings ?? const SectionVisibilitySettings(),
+            onVisibilityChanged: (newSettings) async {
+              final updated = _task.copyWith(
+                socialInfo: _task.socialInfo.copyWith(
+                  visibilitySettings: newSettings,
+                ),
+              );
+              await context.read<DayTaskProvider>().updateTask(updated);
+            },
             socialInfo: SharedSocialInfo(
               isPosted: si.isPosted,
               visibility: si.visibility,
@@ -1872,7 +1894,8 @@ class _DayTaskDetailScreenState extends State<DayTaskDetailScreen>
                           .toList(),
                     )
                   : null,
-              visibilitySettings: null,
+              visibilitySettings:
+                  si.visibilitySettings ?? const SectionVisibilitySettings(),
             ),
           ),
           const SizedBox(height: 16),
