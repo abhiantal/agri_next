@@ -128,59 +128,68 @@ ALTER TABLE public.day_tasks ENABLE ROW LEVEL SECURITY;
 
 DO $$
 BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_policies
-        WHERE tablename = 'day_tasks' AND policyname = 'day_tasks_select_own'
-    ) THEN
-        CREATE POLICY "day_tasks_select_own" ON public.day_tasks
-            FOR SELECT USING (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "day_tasks_select_own" ON public.day_tasks;
+    CREATE POLICY "day_tasks_select_own" ON public.day_tasks
+        FOR SELECT USING (auth.uid() = user_id);
 
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_policies
-        WHERE tablename = 'day_tasks' AND policyname = 'day_tasks_insert_own'
-    ) THEN
-        CREATE POLICY "day_tasks_insert_own" ON public.day_tasks
-            FOR INSERT WITH CHECK (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "day_tasks_insert_own" ON public.day_tasks;
+    CREATE POLICY "day_tasks_insert_own" ON public.day_tasks
+        FOR INSERT WITH CHECK (auth.uid() = user_id);
 
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_policies
-        WHERE tablename = 'day_tasks' AND policyname = 'day_tasks_update_own'
-    ) THEN
-        CREATE POLICY "day_tasks_update_own" ON public.day_tasks
-            FOR UPDATE
-            USING (auth.uid() = user_id)
-            WITH CHECK (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "day_tasks_update_own" ON public.day_tasks;
+    CREATE POLICY "day_tasks_update_own" ON public.day_tasks
+        FOR UPDATE
+        USING (auth.uid() = user_id)
+        WITH CHECK (auth.uid() = user_id);
 
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_policies
-        WHERE tablename = 'day_tasks' AND policyname = 'day_tasks_delete_own'
-    ) THEN
-        CREATE POLICY "day_tasks_delete_own" ON public.day_tasks
-            FOR DELETE USING (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "day_tasks_delete_own" ON public.day_tasks;
+    CREATE POLICY "day_tasks_delete_own" ON public.day_tasks
+        FOR DELETE USING (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'day_tasks' AND policyname = 'day_tasks_shared_read') THEN
-        CREATE POLICY "day_tasks_shared_read" ON public.day_tasks
-            FOR SELECT USING (
-                EXISTS (SELECT 1 FROM public.posts WHERE source_id = day_tasks.id)
-                OR internal.is_shared_in_my_chats(id, 'day_task')
-            );
-    END IF;
+    DROP POLICY IF EXISTS "day_tasks_shared_read" ON public.day_tasks;
+    CREATE POLICY "day_tasks_shared_read" ON public.day_tasks
+        FOR SELECT USING (
+            EXISTS (
+                SELECT 1
+                FROM public.posts p
+                WHERE p.source_id = day_tasks.id
+                  AND p.source_type = 'day_task'
+                  AND COALESCE(p.visibility, 'public') IN ('public', 'followers')
+            )
+            OR internal.is_shared_in_my_chats(id, 'day_task')
+        );
 
-    -- Shared tasks: other users can SELECT tasks shared directly with them
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_policies
-        WHERE tablename = 'day_tasks' AND policyname = 'day_tasks_select_shared'
-    ) THEN
-        CREATE POLICY "day_tasks_select_shared" ON public.day_tasks
-            FOR SELECT USING (
-                (share_info->>'is_shared')::boolean = true
-                AND share_info->'shared_with' @> to_jsonb(auth.uid()::text)
-            );
-    END IF;
+    -- Shared tasks: recipients listed in Dart share_analytics.shared_with_users
+    -- or legacy shared_with / posted.with_id can read safely without unsafe bool casts.
+    DROP POLICY IF EXISTS "day_tasks_select_shared" ON public.day_tasks;
+    CREATE POLICY "day_tasks_select_shared" ON public.day_tasks
+        FOR SELECT USING (
+            (
+                share_info->>'is_shared' = 'true'
+                AND (
+                    EXISTS (
+                        SELECT 1
+                        FROM jsonb_array_elements(
+                            CASE
+                                WHEN jsonb_typeof(share_info->'share_analytics'->'shared_with_users') = 'array'
+                                THEN share_info->'share_analytics'->'shared_with_users'
+                                ELSE '[]'::jsonb
+                            END
+                        ) AS recipient
+                        WHERE recipient->>'user_id' = auth.uid()::text
+                          AND COALESCE((recipient->>'is_revoked')::boolean, false) = false
+                    )
+                    OR (
+                        jsonb_typeof(share_info->'shared_with') = 'array'
+                        AND share_info->'shared_with' @> to_jsonb(auth.uid()::text)
+                    )
+                )
+            )
+            OR (
+                share_info->>'is_share' = 'true'
+                AND share_info->'posted'->>'with_id' = auth.uid()::text
+            )
+        );
 END $$;
 
 -- ============================================================
@@ -217,7 +226,7 @@ BEGIN
     RAISE NOTICE '   Columns : about_task, indicators(+difficulty,+visibility),';
     RAISE NOTICE '             timeline(-is_unspecified), feedback, metadata,';
     RAISE NOTICE '             share_info (v2)';
-    RAISE NOTICE '   Indexes : 13 total';
-    RAISE NOTICE '   Policies: 5 RLS policies';
+    RAISE NOTICE '   Indexes : 12 total';
+    RAISE NOTICE '   Policies: 6 RLS policies';
     RAISE NOTICE '   Triggers: update_day_tasks_updated_at';
 END $$;

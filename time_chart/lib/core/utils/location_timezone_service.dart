@@ -1,11 +1,10 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:geocoding/geocoding.dart';
-import 'package:logger/logger.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
+import '../../widgets/logger.dart';
 
 class LocationTimezoneService {
-  static final Logger _logger = Logger();
   static String? _cachedTimezone;
 
   /// Returns the device local timezone synchronously (cached or inferred from DateTime offset)
@@ -117,38 +116,51 @@ class LocationTimezoneService {
 
     try {
       // 1. Get coordinates from address using the platform geocoder
-      final locations = await Geocoding().locationFromAddress(address);
+      final locations = await Geocoding()
+          .locationFromAddress(address)
+          .timeout(const Duration(seconds: 10));
       if (locations.isEmpty) {
-        _logger.w(
-          'No coordinates found for address: $address. Falling back to local timezone.',
+        logW(
+          'No coordinates found for provided address. Falling back to local timezone.',
         );
         return await getDeviceTimezone();
       }
 
       final lat = locations.first.latitude;
       final lon = locations.first.longitude;
+      if (!lat.isFinite ||
+          !lon.isFinite ||
+          lat < -90 ||
+          lat > 90 ||
+          lon < -180 ||
+          lon > 180) {
+        logW('Invalid coordinates from geocoder. Falling back to local timezone.');
+        return await getDeviceTimezone();
+      }
 
       // 2. Get timezone from Open-Meteo
-      final url = Uri.parse(
-        'https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&timezone=auto',
-      );
-      final response = await http.get(url).timeout(const Duration(seconds: 45));
+      final url = Uri.https('api.open-meteo.com', '/v1/forecast', {
+        'latitude': lat.toString(),
+        'longitude': lon.toString(),
+        'timezone': 'auto',
+      });
+      final response = await http.get(url).timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        final String? timezone = data['timezone'];
+        final String? timezone = data['timezone']?.toString();
         if (timezone != null && timezone.isNotEmpty) {
-          _logger.i('Resolved timezone $timezone for address: $address');
+          logI('Resolved timezone $timezone');
           return timezone;
         }
       } else {
-        _logger.e(
+        logE(
           'Failed to fetch timezone from Open-Meteo. Status: ${response.statusCode}. Falling back.',
         );
       }
     } catch (e) {
-      _logger.e(
-        'Error resolving timezone for address: $address. Falling back to local timezone.',
+      logE(
+        'Error resolving timezone for provided address. Falling back to local timezone.',
         error: e,
       );
     }

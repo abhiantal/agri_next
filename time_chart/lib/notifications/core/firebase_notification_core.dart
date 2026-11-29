@@ -40,9 +40,12 @@ import '../../notifiations_alarm/alarm_controller.dart';
 import '../../notifiations_alarm/alarm_manager_service.dart';
 import 'notification_content_builder.dart';
 import '../../Authentication/widgets/auth_navigation_helper.dart';
+import 'package:flutter_callkit_incoming/entities/entities.dart';
+import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import '../../features/calling/providers/call_provider.dart';
 import '../../features/calling/models/call_model.dart';
 import '../../features/calling/repositories/call_session_repository.dart';
+import '../../core/routes/app_routes.dart';
 
 class FirebaseNotificationCore {
   static final FirebaseNotificationCore _instance =
@@ -59,6 +62,18 @@ class FirebaseNotificationCore {
   Future<NotificationSettings>? _permissionRequestFuture;
   String? _fcmToken;
   BuildContext? _context;
+  StreamSubscription<String>? _tokenRefreshSub;
+  StreamSubscription<RemoteMessage>? _onMessageSub;
+  StreamSubscription<RemoteMessage>? _onMessageOpenedSub;
+  StreamSubscription<AuthState>? _authStateSub;
+
+  BuildContext? _resolveActiveContext() {
+    final ctx = _context;
+    if (ctx != null && ctx.mounted) return ctx;
+    final navCtx = AppRoutes.router.routerDelegate.navigatorKey.currentContext;
+    if (navCtx != null && navCtx.mounted) return navCtx;
+    return null;
+  }
 
   factory FirebaseNotificationCore() => _instance;
   FirebaseNotificationCore._internal() {
@@ -83,7 +98,9 @@ class FirebaseNotificationCore {
     }
 
     if (_initFuture != null) {
-      logI('⏳ Firebase Notification Core initialization already running, awaiting existing task...');
+      logI(
+        '⏳ Firebase Notification Core initialization already running, awaiting existing task...',
+      );
       return await _initFuture!;
     }
 
@@ -107,7 +124,9 @@ class FirebaseNotificationCore {
         settings = await _requestPermissions();
         logI('📱 Notification permission: ${settings.authorizationStatus}');
       } catch (e) {
-        logW('⚠️ Failed to request notification permission: $e, retrieving current settings...');
+        logW(
+          '⚠️ Failed to request notification permission: $e, retrieving current settings...',
+        );
         try {
           settings = await _messaging.getNotificationSettings();
         } catch (_) {
@@ -135,8 +154,11 @@ class FirebaseNotificationCore {
         _fcmToken = await _messaging.getToken().timeout(
           const Duration(seconds: 10),
         );
-        if (_fcmToken != null) {
-          logI('✅ FCM Token obtained: ${_fcmToken!.substring(0, 20)}...');
+        if (_fcmToken != null && _fcmToken!.isNotEmpty) {
+          final preview = _fcmToken!.length > 20
+              ? '${_fcmToken!.substring(0, 20)}...'
+              : _fcmToken!;
+          logI('✅ FCM Token obtained: $preview');
 
           final user = SupabaseService.instance.client.auth.currentUser;
           if (user != null) {
@@ -149,14 +171,21 @@ class FirebaseNotificationCore {
         logE('❌ Error getting FCM token (offline or timeout)', error: e);
       }
 
-      _messaging.onTokenRefresh.listen((newToken) {
+      await _tokenRefreshSub?.cancel();
+      _tokenRefreshSub = _messaging.onTokenRefresh.listen((newToken) {
         _fcmToken = newToken;
         logI('🔄 FCM Token refreshed');
         _saveFCMToken(newToken);
       });
 
-      FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
-      FirebaseMessaging.onMessageOpenedApp.listen(_handleNotificationTap);
+      await _onMessageSub?.cancel();
+      _onMessageSub = FirebaseMessaging.onMessage.listen(
+        _handleForegroundMessage,
+      );
+      await _onMessageOpenedSub?.cancel();
+      _onMessageOpenedSub = FirebaseMessaging.onMessageOpenedApp.listen(
+        _handleNotificationTap,
+      );
 
       final initialMessage = await _messaging.getInitialMessage();
       if (initialMessage != null) {
@@ -189,29 +218,31 @@ class FirebaseNotificationCore {
   // ============================================================
 
   void _setupAuthListener() {
-    SupabaseService.instance.client.auth.onAuthStateChange.listen(
-      (data) {
-        final session = data.session;
-        if (session != null) {
-          if (_fcmToken != null) {
-            _saveFCMToken(_fcmToken!);
-          }
-        } else if (data.event == AuthChangeEvent.signedOut) {
-          if (_fcmToken != null) {
-            deleteFCMToken();
-          }
-        }
-      },
-      onError: (error) {
-        if (error.toString().contains('Failed host lookup') ||
-            error.toString().contains('SocketException') ||
-            error is SocketException) {
-          logW('⚠️ Network error in notification auth listener');
-        } else {
-          logE('❌ Notification auth listener error', error: error);
-        }
-      },
-    );
+    _authStateSub?.cancel();
+    _authStateSub = SupabaseService.instance.client.auth.onAuthStateChange
+        .listen(
+          (data) {
+            final session = data.session;
+            if (session != null) {
+              if (_fcmToken != null) {
+                _saveFCMToken(_fcmToken!);
+              }
+            } else if (data.event == AuthChangeEvent.signedOut) {
+              if (_fcmToken != null) {
+                deleteFCMToken();
+              }
+            }
+          },
+          onError: (error) {
+            if (error.toString().contains('Failed host lookup') ||
+                error.toString().contains('SocketException') ||
+                error is SocketException) {
+              logW('⚠️ Network error in notification auth listener');
+            } else {
+              logE('❌ Notification auth listener error', error: error);
+            }
+          },
+        );
   }
 
   // ============================================================
@@ -220,7 +251,9 @@ class FirebaseNotificationCore {
 
   Future<NotificationSettings> _requestPermissions() async {
     if (_permissionRequestFuture != null) {
-      logI('⏳ Notification permission request already running, awaiting existing request...');
+      logI(
+        '⏳ Notification permission request already running, awaiting existing request...',
+      );
       return await _permissionRequestFuture!;
     }
 
@@ -244,7 +277,9 @@ class FirebaseNotificationCore {
     } catch (e) {
       final errStr = e.toString().toLowerCase();
       if (errStr.contains('already running') || errStr.contains('unknown')) {
-        logW('⚠️ Notification permission request was already running on device. Getting current settings...');
+        logW(
+          '⚠️ Notification permission request was already running on device. Getting current settings...',
+        );
         try {
           final currentSettings = await _messaging.getNotificationSettings();
           if (!completer.isCompleted) {
@@ -252,7 +287,9 @@ class FirebaseNotificationCore {
           }
           return currentSettings;
         } catch (settingsError) {
-          logW('⚠️ Could not get current notification settings: $settingsError');
+          logW(
+            '⚠️ Could not get current notification settings: $settingsError',
+          );
         }
       }
       if (!completer.isCompleted) {
@@ -393,29 +430,29 @@ class FirebaseNotificationCore {
       );
     }
 
-    // Fast path: incoming call in foreground
+    // Fast path: incoming call in foreground — CallKit + CallProvider handle incoming UI and ringing exclusively
     final msgType = message.data['type']?.toString();
     if (msgType == 'incoming_call') {
       try {
         final call = CallModel.fromJson(message.data);
         if (_context != null) {
           final cp = _context!.read<CallProvider>();
-          cp.handleIncomingCallFromNotification(call);
+          cp.handleIncomingCall(call);
         }
       } catch (e) {
         logW('⚠️ Failed to parse incoming call in foreground: $e');
       }
-      await _showIncomingCallNotification(message);
       return;
     } else if (msgType == 'call_cancelled' || msgType == 'call_ended') {
       final callId = (message.data['callId'] ?? message.data['id'])?.toString();
-      if (callId != null && callId.isNotEmpty) {
-        await _localNotifications.cancel(id: callId.hashCode & 0x7FFFFFFF);
-      }
       if (_context != null) {
         try {
           final cp = _context!.read<CallProvider>();
-          cp.endCall();
+          if (callId == null ||
+              cp.activeCall?.callId == callId ||
+              cp.incomingCall?.callId == callId) {
+            cp.endCall(reason: 'cancelled');
+          }
         } catch (_) {}
       }
       return;
@@ -455,16 +492,18 @@ class FirebaseNotificationCore {
     // Fast path: incoming call tap from background/terminated system tray
     final msgType = message.data['type']?.toString();
     if (msgType == 'incoming_call') {
-      final callId = (message.data['callId'] ?? message.data['id'] ?? '').toString();
+      final callId = (message.data['callId'] ?? message.data['id'] ?? '')
+          .toString();
       if (callId.isNotEmpty) {
         await _localNotifications.cancel(id: callId.hashCode & 0x7FFFFFFF);
       }
-      if (_context != null) {
+      final activeContext = _resolveActiveContext();
+      if (activeContext != null && activeContext.mounted) {
         try {
-          final cp = _context!.read<CallProvider>();
+          final cp = activeContext.read<CallProvider>();
           final call = CallModel.fromJson(message.data);
           cp.handleIncomingCallFromNotification(call);
-          _context!.pushNamed('callScreen');
+          activeContext.pushNamed('callScreen');
         } catch (e) {
           logE('Failed to open incoming call on tap', error: e);
         }
@@ -480,8 +519,9 @@ class FirebaseNotificationCore {
 
     final notificationData = NotificationData.fromRemoteMessage(message.data);
 
-    if (_context != null) {
-      await _router.routeTap(_context!, notificationData);
+    final activeContext = _resolveActiveContext();
+    if (activeContext != null) {
+      await _router.routeTap(activeContext, notificationData);
     } else {
       logW('⚠️ No context available for notification tap navigation');
     }
@@ -502,7 +542,10 @@ class FirebaseNotificationCore {
           final decoded = jsonDecode(response.payload!);
           final callId = (decoded['callId'] ?? decoded['id'])?.toString();
           if (callId != null && callId.isNotEmpty) {
-            CallSessionRepository().updateCallStatus(callId, CallStatus.rejected);
+            CallSessionRepository().updateCallStatus(
+              callId,
+              CallStatus.rejected,
+            );
           }
         } catch (e) {
           logW('Could not reject call from notification action: $e');
@@ -510,22 +553,28 @@ class FirebaseNotificationCore {
       }
       return;
     } else if (actionId == 'accept_call') {
-      if (response.payload != null && _context != null) {
-        try {
-          final decoded = jsonDecode(response.payload!);
-          final cp = _context!.read<CallProvider>();
-          final call = CallModel.fromJson(decoded);
-          cp.handleIncomingCallFromNotification(call);
-          cp.acceptIncomingCall();
-          _context!.pushNamed('callScreen');
-        } catch (e) {
-          logE('Could not answer call from notification action: $e');
-        }
+      final activeContext = _resolveActiveContext();
+      if (response.payload != null && activeContext != null) {
+        final cp = activeContext.read<CallProvider>();
+        Future.microtask(() async {
+          try {
+            final decoded = jsonDecode(response.payload!);
+            final call = CallModel.fromJson(decoded);
+            await cp.handleIncomingCallFromNotification(call);
+            unawaited(cp.acceptIncomingCall());
+            if (activeContext.mounted && cp.activeCall != null) {
+              activeContext.pushNamed('callScreen');
+            }
+          } catch (e) {
+            logE('Could not answer call from notification action: $e');
+          }
+        });
       }
       return;
     }
 
-    if (response.payload == null || _context == null) return;
+    final activeContext = _resolveActiveContext();
+    if (response.payload == null || activeContext == null) return;
 
     try {
       final decoded = jsonDecode(response.payload!);
@@ -533,15 +582,19 @@ class FirebaseNotificationCore {
 
       final msgType = decoded['type']?.toString();
       if (msgType == 'incoming_call') {
-        final cp = _context!.read<CallProvider>();
+        final cp = activeContext.read<CallProvider>();
         final call = CallModel.fromJson(decoded);
-        cp.handleIncomingCallFromNotification(call);
-        _context!.pushNamed('callScreen');
+        Future.microtask(() async {
+          await cp.handleIncomingCallFromNotification(call);
+          if (activeContext.mounted && cp.activeCall != null) {
+            activeContext.pushNamed('callScreen');
+          }
+        });
         return;
       }
 
       final notificationData = NotificationData.fromRemoteMessage(decoded);
-      _router.routeTap(_context!, notificationData);
+      _router.routeTap(activeContext, notificationData);
 
       final id = decoded['id'] ?? decoded['notification_id'];
       if (id != null) {
@@ -555,77 +608,6 @@ class FirebaseNotificationCore {
   // ============================================================
   // SHOW LOCAL NOTIFICATION
   // ============================================================
-
-  Future<void> _showIncomingCallNotification(RemoteMessage message) async {
-    final callId = (message.data['callId'] ?? message.data['id'] ?? '').toString();
-    final callerName = (message.data['caller_name'] ?? message.data['callerName'] ?? 'Someone').toString();
-    final callType = (message.data['call_type'] ?? message.data['callType'] ?? 'audio').toString();
-    final isVideo = callType.toLowerCase() == 'video' || message.data['is_video'] == true || message.data['is_video'] == 'true';
-    final title = isVideo ? '📹 Incoming Video Call' : '📞 Incoming Voice Call';
-    final body = '$callerName is calling you...';
-
-    final avatarUrl = (message.data['caller_avatar'] ??
-            message.data['callerAvatar'] ??
-            message.data['avatar_url'] ??
-            message.data['image'])
-        ?.toString();
-    AndroidBitmap<Object>? largeIcon;
-    if (avatarUrl != null && avatarUrl.isNotEmpty) {
-      largeIcon = await NotificationAvatarHelper.getCircularLargeIcon(avatarUrl);
-    }
-
-    final androidDetails = AndroidNotificationDetails(
-      'calls',
-      'Phone & Video Calls',
-      channelDescription: 'Incoming voice and video call alerts and banners',
-      importance: Importance.max,
-      priority: Priority.max,
-      category: AndroidNotificationCategory.call,
-      fullScreenIntent: true,
-      ongoing: true,
-      autoCancel: false,
-      timeoutAfter: 45000,
-      playSound: true,
-      enableVibration: true,
-      icon: '@drawable/ic_notification',
-      largeIcon: largeIcon ?? const DrawableResourceAndroidBitmap('@drawable/brand_logo'),
-      actions: const [
-        AndroidNotificationAction(
-          'decline_call',
-          'Decline',
-          showsUserInterface: false,
-          cancelNotification: true,
-        ),
-        AndroidNotificationAction(
-          'accept_call',
-          'Accept',
-          showsUserInterface: true,
-          cancelNotification: true,
-        ),
-      ],
-    );
-
-    const iosDetails = DarwinNotificationDetails(
-      presentAlert: true,
-      presentBadge: true,
-      presentSound: true,
-      interruptionLevel: InterruptionLevel.timeSensitive,
-    );
-
-    final details = NotificationDetails(
-      android: androidDetails,
-      iOS: iosDetails,
-    );
-
-    final notifId = callId.isNotEmpty ? (callId.hashCode & 0x7FFFFFFF) : (message.messageId.hashCode & 0x7FFFFFFF);
-    await _localNotifications.show(
-      id: notifId,
-      title: title,
-      body: body,
-      notificationDetails: details,
-      payload: jsonEncode(message.data),
-    );
-  }
 
   /// ⭐ WhatsApp/Instagram-style avatar support:
   /// These are the notification types that are fundamentally "a person did
@@ -659,8 +641,18 @@ class FirebaseNotificationCore {
   }
 
   Future<void> _showLocalNotification(RemoteMessage message) async {
-    final notification = message.notification;
     final data = message.data;
+    final String msgType = (data['type'] ?? '').toString();
+    if (msgType == 'incoming_call' ||
+        msgType == 'call_cancelled' ||
+        msgType == 'call_ended') {
+      logI(
+        '📞 Local notification suppressed completely for call event: $msgType',
+      );
+      return;
+    }
+
+    final notification = message.notification;
     final notificationData = NotificationData.fromRemoteMessage(data);
 
     final customDisplay = await _router.getCustomDisplay(notificationData);
@@ -866,8 +858,6 @@ class FirebaseNotificationCore {
         return 'diary';
       case 'chats':
         return 'chat';
-      case 'calls':
-        return 'calls';
       case 'likes':
       case 'comments':
       case 'follows':
@@ -1014,8 +1004,17 @@ class FirebaseNotificationCore {
   // ============================================================
 
   Future<void> dispose() async {
+    await _tokenRefreshSub?.cancel();
+    _tokenRefreshSub = null;
+    await _onMessageSub?.cancel();
+    _onMessageSub = null;
+    await _onMessageOpenedSub?.cancel();
+    _onMessageOpenedSub = null;
+    await _authStateSub?.cancel();
+    _authStateSub = null;
     await deleteFCMToken();
     _isInitialized = false;
+    _initFuture = null;
     _context = null;
     logI('✓ Firebase Notification Core disposed');
   }
@@ -1070,81 +1069,15 @@ Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
 
   logI('📨 Background message received: ${message.messageId}');
 
-  // Fast path for incoming call banner and cancellation when app is in background or closed
   final msgType = message.data['type']?.toString();
   if (msgType == 'incoming_call') {
-    logI('📞 Background incoming call received: ${message.data}');
-    final localNotifications = FlutterLocalNotificationsPlugin();
-    try {
-      const androidSettings = AndroidInitializationSettings('@drawable/ic_notification');
-      const initSettings = InitializationSettings(android: androidSettings);
-      await localNotifications.initialize(settings: initSettings);
-    } catch (_) {}
-
-    final callId = (message.data['callId'] ?? message.data['id'] ?? '').toString();
-    final callerName = (message.data['caller_name'] ?? message.data['callerName'] ?? 'Someone').toString();
-    final callType = (message.data['call_type'] ?? message.data['callType'] ?? 'audio').toString();
-    final isVideo = callType.toLowerCase() == 'video' || message.data['is_video'] == true || message.data['is_video'] == 'true';
-    final title = isVideo ? '📹 Incoming Video Call' : '📞 Incoming Voice Call';
-    final body = '$callerName is calling you...';
-
-    final avatarUrl = (message.data['caller_avatar'] ??
-            message.data['callerAvatar'] ??
-            message.data['avatar_url'] ??
-            message.data['image'])
-        ?.toString();
-    AndroidBitmap<Object>? largeIcon;
-    if (avatarUrl != null && avatarUrl.isNotEmpty) {
-      largeIcon = await NotificationAvatarHelper.getCircularLargeIcon(avatarUrl);
-    }
-
-    final androidDetails = AndroidNotificationDetails(
-      'calls',
-      'Phone & Video Calls',
-      channelDescription: 'Incoming voice and video call alerts and banners',
-      importance: Importance.max,
-      priority: Priority.max,
-      category: AndroidNotificationCategory.call,
-      fullScreenIntent: true,
-      ongoing: true,
-      autoCancel: false,
-      timeoutAfter: 45000,
-      playSound: true,
-      enableVibration: true,
-      icon: '@drawable/ic_notification',
-      largeIcon: largeIcon ?? const DrawableResourceAndroidBitmap('@drawable/brand_logo'),
-      actions: const [
-        AndroidNotificationAction(
-          'decline_call',
-          'Decline',
-          showsUserInterface: false,
-          cancelNotification: true,
-        ),
-        AndroidNotificationAction(
-          'accept_call',
-          'Accept',
-          showsUserInterface: true,
-          cancelNotification: true,
-        ),
-      ],
-    );
-
-    final notifId = callId.isNotEmpty ? (callId.hashCode & 0x7FFFFFFF) : (message.messageId.hashCode & 0x7FFFFFFF);
-    await localNotifications.show(
-      id: notifId,
-      title: title,
-      body: body,
-      notificationDetails: NotificationDetails(android: androidDetails),
-      payload: jsonEncode(message.data),
-    );
+    logI('📞 Background incoming call: dispatching CallKit native UI');
+    await _showBackgroundCallKit(message);
     return;
   } else if (msgType == 'call_cancelled' || msgType == 'call_ended') {
     final callId = (message.data['callId'] ?? message.data['id'])?.toString();
     if (callId != null && callId.isNotEmpty) {
-      final localNotifications = FlutterLocalNotificationsPlugin();
-      try {
-        await localNotifications.cancel(id: callId.hashCode & 0x7FFFFFFF);
-      } catch (_) {}
+      await FlutterCallkitIncoming.endCall(callId);
     }
     return;
   }
@@ -1305,5 +1238,73 @@ Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
     }
   } catch (e) {
     logW('⚠️ Could not process background notification inbox & badge: $e');
+  }
+}
+
+@pragma('vm:entry-point')
+Future<void> _showBackgroundCallKit(RemoteMessage message) async {
+  try {
+    final data = message.data;
+    final callId = (data['callId'] ?? data['id'] ?? '').toString();
+    if (callId.isEmpty) return;
+    final callerName =
+        (data['caller_name'] ?? data['callerName'] ?? 'Incoming Call')
+            .toString();
+    final callerAvatar = (data['caller_avatar'] ?? data['callerAvatar'])
+        ?.toString();
+    final isVideo = data['is_video'] == true || data['is_video'] == 'true';
+
+    final params = CallKitParams(
+      id: callId,
+      nameCaller: callerName,
+      appName: 'Time Chart',
+      avatar: callerAvatar,
+      handle: isVideo ? 'Incoming Video Call' : 'Incoming Voice Call',
+      type: isVideo ? 1 : 0,
+      duration: 45000,
+      textAccept: 'Accept',
+      textDecline: 'Decline',
+      extra: <String, dynamic>{
+        'callId': callId,
+        'chatId': data['chat_id'] ?? data['chatId'] ?? '',
+        'callerId': data['caller_id'] ?? data['callerId'] ?? '',
+        'isVideo': isVideo,
+      },
+      missedCallNotification: const NotificationParams(
+        showNotification: false,
+        isShowCallback: false,
+      ),
+      android: const AndroidParams(
+        isCustomNotification: false,
+        isShowLogo: false,
+        isShowCallID: false,
+        ringtonePath: 'system_ringtone_default',
+        backgroundColor: '#060912',
+        backgroundUrl: '',
+        actionColor: '#00E5FF',
+        textColor: '#FFFFFF',
+        incomingCallNotificationChannelName: 'Incoming Calls',
+        missedCallNotificationChannelName: 'Missed Calls',
+        isShowFullLockedScreen: true,
+        isImportant: true,
+      ),
+      ios: const IOSParams(
+        iconName: 'AppIcon',
+        handleType: 'generic',
+        supportsVideo: true,
+        maximumCallGroups: 1,
+        maximumCallsPerCallGroup: 1,
+        audioSessionMode: 'voiceChat',
+        audioSessionActive: true,
+        ringtonePath: 'system_ringtone_default',
+      ),
+    );
+
+    await FlutterCallkitIncoming.showCallkitIncoming(params);
+    logI(
+      '🔔 Successfully dispatched background CallKit incoming screen for $callId',
+    );
+  } catch (e) {
+    logE('Failed to display background CallKit incoming screen', error: e);
   }
 }

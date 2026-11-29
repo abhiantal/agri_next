@@ -1,7 +1,8 @@
-﻿import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
+import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../model/chat_model.dart';
 import '../../providers/chat_message_provider.dart';
 import '../../providers/chat_provider.dart';
@@ -30,8 +31,11 @@ class _ChatDispatcherScreenState extends State<ChatDispatcherScreen> {
 
     // Check if initializing needed
     if (!messageProvider.initialized) {
-      if (chatProvider.currentUserId != null) {
-        await messageProvider.initialize(userId: chatProvider.currentUserId!);
+      final uid =
+          chatProvider.currentUserId ??
+          Supabase.instance.client.auth.currentUser?.id;
+      if (uid != null) {
+        await messageProvider.initialize(userId: uid);
       }
     }
 

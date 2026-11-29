@@ -116,8 +116,6 @@ class _AddSquadMemberBottomSheetState extends State<AddSquadMemberBottomSheet> {
     final primaryName = user['display_name']?.toString().isNotEmpty == true
         ? user['display_name'].toString()
         : (user['username']?.toString() ?? 'User');
-    final username = user['username']?.toString() ?? '';
-    final avatar = user['profile_url']?.toString();
 
     if (_isUserInSquad(userId) ||
         _isUserInSquad(user['id']?.toString() ?? '')) {
@@ -147,12 +145,9 @@ class _AddSquadMemberBottomSheetState extends State<AddSquadMemberBottomSheet> {
       return;
     }
 
-    final res = await SquadService().joinSquadWithCode(
-      inviteCode: widget.squad.inviteCode,
-      userId: userId,
-      name: primaryName,
-      username: username,
-      avatarUrl: avatar,
+    final res = await SquadService().addMemberToSquad(
+      squad: widget.squad,
+      memberUserId: userId,
     );
 
     if (!mounted) return;
@@ -346,7 +341,7 @@ class _AddSquadMemberBottomSheetState extends State<AddSquadMemberBottomSheet> {
         },
         borderRadius: BorderRadius.circular(14),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
             color: colorScheme.surfaceContainer,
             borderRadius: BorderRadius.circular(14),

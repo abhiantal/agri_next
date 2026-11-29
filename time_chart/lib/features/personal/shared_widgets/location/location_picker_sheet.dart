@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -57,6 +59,8 @@ class _LocationPickerSheetState extends State<LocationPickerSheet> {
   bool _isSearching = false;
   bool _isGeocoding = false;
   List<TaskLocationModel> _searchResults = [];
+  Timer? _searchDebounce;
+  int _searchSeq = 0;
 
   // Default coordinate (fallback center)
   static const LatLng _defaultCenter = LatLng(28.6139, 77.2090);
@@ -85,7 +89,9 @@ class _LocationPickerSheetState extends State<LocationPickerSheet> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
+    _mapController.dispose();
     super.dispose();
   }
 
@@ -114,7 +120,11 @@ class _LocationPickerSheetState extends State<LocationPickerSheet> {
         );
       }
     } catch (e) {
-      if (mounted) AppSnackbar.error('Location error: $e');
+      if (mounted) {
+        AppSnackbar.error(
+          'Unable to acquire device location. Please try tapping on the map.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _isLocating = false);
     }
@@ -164,21 +174,32 @@ class _LocationPickerSheetState extends State<LocationPickerSheet> {
 
   /// Searches for places by address
   Future<void> _searchAddress(String query) async {
-    if (query.trim().isEmpty) {
-      setState(() => _searchResults = []);
+    _searchDebounce?.cancel();
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      _searchSeq++;
+      setState(() {
+        _isSearching = false;
+        _searchResults = [];
+      });
       return;
     }
 
+    final seq = ++_searchSeq;
     setState(() => _isSearching = true);
     try {
-      final results = await _locationService.searchPlaces(query);
-      if (mounted) {
+      final results = await _locationService.searchPlaces(trimmed);
+      if (mounted && seq == _searchSeq) {
         setState(() => _searchResults = results);
       }
     } catch (_) {
-      if (mounted) setState(() => _searchResults = []);
+      if (mounted && seq == _searchSeq) {
+        setState(() => _searchResults = []);
+      }
     } finally {
-      if (mounted) setState(() => _isSearching = false);
+      if (mounted && seq == _searchSeq) {
+        setState(() => _isSearching = false);
+      }
     }
   }
 
@@ -204,36 +225,42 @@ class _LocationPickerSheetState extends State<LocationPickerSheet> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    final updated = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: colorScheme.surface,
-        title: const Text('Custom Venue Name'),
-        content: CustomTextField(
-          controller: controller,
-          autofocus: true,
-          hint: 'e.g. My Home, Office, Equinox Gym',
-          prefixIcon: Icons.edit_location_rounded,
-          filled: true,
-          fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-          borderRadius: BorderRadius.circular(14),
-          focusedBorderColor: colorScheme.primary,
+    try {
+      final updated = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: colorScheme.surface,
+          title: const Text('Custom Venue Name'),
+          content: CustomTextField(
+            controller: controller,
+            autofocus: true,
+            hint: 'e.g. My Home, Office, Equinox Gym',
+            prefixIcon: Icons.edit_location_rounded,
+            filled: true,
+            fillColor: colorScheme.surfaceContainerHighest.withValues(
+              alpha: 0.5,
+            ),
+            borderRadius: BorderRadius.circular(14),
+            focusedBorderColor: colorScheme.primary,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+              child: const Text('Save'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
+      );
 
-    if (updated != null && updated.isNotEmpty && mounted) {
-      setState(() => _venueName = updated);
+      if (updated != null && updated.isNotEmpty && mounted) {
+        setState(() => _venueName = updated);
+      }
+    } finally {
+      controller.dispose();
     }
   }
 
@@ -442,10 +469,19 @@ class _LocationPickerSheetState extends State<LocationPickerSheet> {
                                           : null,
                                       onSubmitted: _searchAddress,
                                       onChanged: (val) {
-                                        if (val.length >= 3) {
-                                          _searchAddress(val);
-                                        } else if (val.isEmpty) {
-                                          setState(() => _searchResults = []);
+                                        _searchDebounce?.cancel();
+                                        final trimmed = val.trim();
+                                        if (trimmed.isEmpty) {
+                                          _searchSeq++;
+                                          setState(() {
+                                            _isSearching = false;
+                                            _searchResults = [];
+                                          });
+                                        } else if (trimmed.length >= 3) {
+                                          _searchDebounce = Timer(
+                                            const Duration(milliseconds: 350),
+                                            () => _searchAddress(trimmed),
+                                          );
                                         }
                                       },
                                     ),
@@ -545,86 +581,101 @@ class _LocationPickerSheetState extends State<LocationPickerSheet> {
                             // C. Floating Geofence Radius Selector (Bottom-Left Pill)
                             Positioned(
                               left: 14,
+                              right: 62,
                               bottom: 12,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: colorScheme.surface.withValues(
-                                    alpha: 0.95,
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
                                   ),
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(
-                                    color: colorScheme.outlineVariant
-                                        .withValues(alpha: 0.7),
+                                  decoration: BoxDecoration(
+                                    color: colorScheme.surface.withValues(
+                                      alpha: 0.95,
+                                    ),
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(
+                                      color: colorScheme.outlineVariant
+                                          .withValues(alpha: 0.7),
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black.withValues(
+                                          alpha: 0.2,
+                                        ),
+                                        blurRadius: 8,
+                                      ),
+                                    ],
                                   ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.2,
-                                      ),
-                                      blurRadius: 8,
-                                    ),
-                                  ],
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                      ),
-                                      child: Text(
-                                        'Geofence:',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold,
-                                          color: colorScheme.onSurfaceVariant,
-                                        ),
-                                      ),
-                                    ),
-                                    for (final r in [10.0, 20.0, 30.0, 50.0])
-                                      Padding(
-                                        padding: const EdgeInsets.only(
-                                          right: 4,
-                                        ),
-                                        child: InkWell(
-                                          borderRadius: BorderRadius.circular(
-                                            12,
+                                  child: SingleChildScrollView(
+                                    scrollDirection: Axis.horizontal,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
                                           ),
-                                          onTap: () {
-                                            HapticFeedback.selectionClick();
-                                            setState(() => _radiusMeters = r);
-                                          },
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 9,
-                                              vertical: 4,
+                                          child: Text(
+                                            'Geofence:',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color:
+                                                  colorScheme.onSurfaceVariant,
                                             ),
-                                            decoration: BoxDecoration(
-                                              color: _radiusMeters == r
-                                                  ? colorScheme.primary
-                                                  : colorScheme
-                                                        .surfaceContainerHighest,
+                                          ),
+                                        ),
+                                        for (final r in [
+                                          10.0,
+                                          20.0,
+                                          30.0,
+                                          50.0,
+                                        ])
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              right: 4,
+                                            ),
+                                            child: InkWell(
                                               borderRadius:
-                                                  BorderRadius.circular(10),
-                                            ),
-                                            child: Text(
-                                              '${r.toInt()}m',
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.bold,
-                                                color: _radiusMeters == r
-                                                    ? colorScheme.onPrimary
-                                                    : colorScheme.onSurface,
+                                                  BorderRadius.circular(12),
+                                              onTap: () {
+                                                HapticFeedback.selectionClick();
+                                                setState(
+                                                  () => _radiusMeters = r,
+                                                );
+                                              },
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 9,
+                                                      vertical: 4,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: _radiusMeters == r
+                                                      ? colorScheme.primary
+                                                      : colorScheme
+                                                            .surfaceContainerHighest,
+                                                  borderRadius:
+                                                      BorderRadius.circular(10),
+                                                ),
+                                                child: Text(
+                                                  '${r.toInt()}m',
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: _radiusMeters == r
+                                                        ? colorScheme.onPrimary
+                                                        : colorScheme.onSurface,
+                                                  ),
+                                                ),
                                               ),
                                             ),
                                           ),
-                                        ),
-                                      ),
-                                  ],
+                                      ],
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
@@ -916,7 +967,10 @@ class _LocationPickerSheetState extends State<LocationPickerSheet> {
                           borderRadius: BorderRadius.circular(14),
                         ),
                       ),
-                      child: const Text('Cancel'),
+                      child: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('Cancel', maxLines: 1),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -927,9 +981,13 @@ class _LocationPickerSheetState extends State<LocationPickerSheet> {
                           ? _confirmSelection
                           : null,
                       icon: const Icon(Icons.check_circle_rounded, size: 18),
-                      label: const Text(
-                        'Confirm Location',
-                        style: TextStyle(fontWeight: FontWeight.bold),
+                      label: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Confirm Location',
+                          maxLines: 1,
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
                       ),
                       style: FilledButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 14),

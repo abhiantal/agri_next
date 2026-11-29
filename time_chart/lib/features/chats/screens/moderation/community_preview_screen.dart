@@ -8,13 +8,12 @@ import 'package:provider/provider.dart';
 import 'package:time_chart/media_utility/media_display.dart';
 import 'package:time_chart/media_utility/universal_media_service.dart';
 import '../../../../widgets/app_snackbar.dart';
-import '../../../../widgets/error_handler.dart';
+import '../../../../widgets/logger.dart';
 import '../../../../widgets/futuristic_loading_indicator.dart';
 import '../../model/chat_model.dart';
 import '../../providers/chat_provider.dart';
 import '../../repositories/chat_repository.dart';
 import '../../widgets/common/user_avatar_cached.dart';
-import '../invites/qr_code_screen.dart';
 import '../../bottom_sheets/community_milestone_bottom_sheet.dart';
 
 class CommunityPreviewScreen extends StatefulWidget {
@@ -98,12 +97,15 @@ class _CommunityPreviewScreenState extends State<CommunityPreviewScreen> {
         });
       }
     } catch (e, st) {
-      ErrorHandler.handleError(
-        e,
-        st,
-        'CommunityPreviewScreen.loadCommunityData',
+      logE(
+        'CommunityPreviewScreen.loadCommunityData error',
+        error: e,
+        stackTrace: st,
       );
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() => _isLoading = false);
+        AppSnackbar.error('Could not load community preview.');
+      }
     }
   }
 
@@ -171,8 +173,15 @@ class _CommunityPreviewScreenState extends State<CommunityPreviewScreen> {
         if (mounted) setState(() => _isJoining = false);
       }
     } catch (e, st) {
-      ErrorHandler.handleError(e, st, 'CommunityPreviewScreen.joinCommunity');
-      if (mounted) setState(() => _isJoining = false);
+      logE(
+        'CommunityPreviewScreen.joinCommunity error',
+        error: e,
+        stackTrace: st,
+      );
+      if (mounted) {
+        setState(() => _isJoining = false);
+        AppSnackbar.error('Failed to join community.');
+      }
     }
   }
 
@@ -186,11 +195,10 @@ class _CommunityPreviewScreenState extends State<CommunityPreviewScreen> {
 
   void _openQrShare() {
     HapticFeedback.lightImpact();
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => QrCodeScreen(chatId: _effectiveId, chat: _community),
-      ),
+    context.pushNamed(
+      'qrCodeScreen',
+      pathParameters: {'chatId': _effectiveId},
+      extra: _community,
     );
   }
 

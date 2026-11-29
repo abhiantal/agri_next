@@ -147,16 +147,15 @@ class _NovaChatCopilotBottomSheetState
         priority: 'medium',
       );
 
+      if (!mounted) return;
       setState(() {
         _addedActionItems.add(actionItemText);
       });
 
-      if (mounted) {
-        AppSnackbar.success('Synced "$actionItemText" to your Day Tasks!');
-      }
+      AppSnackbar.success('Synced "$actionItemText" to your Day Tasks!');
     } catch (e) {
       if (mounted) {
-        AppSnackbar.error('Failed to create task: $e');
+        AppSnackbar.error('Unable to create task. Please try again.');
       }
     }
   }

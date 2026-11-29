@@ -742,13 +742,17 @@ class _MenteeCardState extends State<MenteeCard>
                 color: colorScheme.onSurfaceVariant,
               ),
               const SizedBox(width: 4),
-              Text(
-                'Last viewed: ${widget.connection.lastViewedLabel}',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
+              Expanded(
+                child: Text(
+                  'Last viewed: ${widget.connection.lastViewedLabel}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               if (widget.connection.encouragementCount > 0)
                 Row(
                   children: [
@@ -1037,22 +1041,28 @@ class _MenteeCardState extends State<MenteeCard>
             child: Icon(icon, size: 18, color: iconColor),
           ),
           const SizedBox(width: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                value,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-              ),
-              Text(
-                label,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -1545,11 +1555,14 @@ class _RequestCardState extends State<RequestCard>
   Widget _buildAvatar(ColorScheme colorScheme, {double size = 48}) {
     final color = MentoringHelpers.getAvatarColor(widget.userName);
     final initials = MentoringHelpers.getInitials(widget.userName);
+    final hasAvatar = widget.userAvatar?.trim().isNotEmpty == true;
 
-    return widget.userAvatar != null
+    return hasAvatar
         ? CircleAvatar(
             radius: size / 2,
+            backgroundColor: color,
             backgroundImage: NetworkImage(widget.userAvatar!),
+            onBackgroundImageError: (_, _) {},
           )
         : CircleAvatar(
             radius: size / 2,

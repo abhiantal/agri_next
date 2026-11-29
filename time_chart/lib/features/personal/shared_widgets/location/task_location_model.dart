@@ -47,13 +47,29 @@ class TaskLocationModel {
     if (country != null) 'country': country,
   };
 
+  static double _parseDouble(dynamic value, {double fallback = 0.0}) {
+    if (value is num) {
+      final parsed = value.toDouble();
+      return parsed.isFinite ? parsed : fallback;
+    }
+    if (value is String) {
+      final parsed = double.tryParse(value.trim());
+      if (parsed != null && parsed.isFinite) return parsed;
+    }
+    return fallback;
+  }
+
   factory TaskLocationModel.fromJson(dynamic input) {
     if (input == null) return const TaskLocationModel.empty();
 
     Map<String, dynamic> json;
     if (input is String) {
+      final trimmed = input.trim();
+      if (trimmed.isEmpty) return const TaskLocationModel.empty();
       try {
-        json = jsonDecode(input) as Map<String, dynamic>;
+        final decoded = jsonDecode(trimmed);
+        if (decoded is! Map) return const TaskLocationModel.empty();
+        json = Map<String, dynamic>.from(decoded);
       } catch (_) {
         return const TaskLocationModel.empty();
       }
@@ -66,9 +82,12 @@ class TaskLocationModel {
     return TaskLocationModel(
       name: json['name']?.toString() ?? '',
       address: json['address']?.toString(),
-      latitude: (json['latitude'] as num?)?.toDouble() ?? 0.0,
-      longitude: (json['longitude'] as num?)?.toDouble() ?? 0.0,
-      radiusMeters: (json['radius_meters'] as num?)?.toDouble() ?? 30.0,
+      latitude: _parseDouble(json['latitude']),
+      longitude: _parseDouble(json['longitude']),
+      radiusMeters: _parseDouble(
+        json['radius_meters'],
+        fallback: 30.0,
+      ).clamp(5.0, 5000.0),
       city: json['city']?.toString(),
       country: json['country']?.toString(),
     );

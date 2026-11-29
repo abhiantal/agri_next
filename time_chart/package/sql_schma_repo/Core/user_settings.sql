@@ -291,25 +291,26 @@ ALTER TABLE public.user_settings ENABLE ROW LEVEL SECURITY;
 
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'user_settings' AND policyname = 'user_settings_select_own') THEN
-        CREATE POLICY "user_settings_select_own" ON public.user_settings
-            FOR SELECT USING (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "user_settings_select_own" ON public.user_settings;
+    CREATE POLICY "user_settings_select_own" ON public.user_settings
+        FOR SELECT TO authenticated
+        USING (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'user_settings' AND policyname = 'user_settings_insert_own') THEN
-        CREATE POLICY "user_settings_insert_own" ON public.user_settings
-            FOR INSERT WITH CHECK (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "user_settings_insert_own" ON public.user_settings;
+    CREATE POLICY "user_settings_insert_own" ON public.user_settings
+        FOR INSERT TO authenticated
+        WITH CHECK (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'user_settings' AND policyname = 'user_settings_update_own') THEN
-        CREATE POLICY "user_settings_update_own" ON public.user_settings
-            FOR UPDATE USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "user_settings_update_own" ON public.user_settings;
+    CREATE POLICY "user_settings_update_own" ON public.user_settings
+        FOR UPDATE TO authenticated
+        USING (auth.uid() = user_id)
+        WITH CHECK (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'user_settings' AND policyname = 'user_settings_delete_own') THEN
-        CREATE POLICY "user_settings_delete_own" ON public.user_settings
-            FOR DELETE USING (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "user_settings_delete_own" ON public.user_settings;
+    CREATE POLICY "user_settings_delete_own" ON public.user_settings
+        FOR DELETE TO authenticated
+        USING (auth.uid() = user_id);
 END $$;
 
 -- ============================================================
@@ -318,7 +319,7 @@ END $$;
 CREATE OR REPLACE FUNCTION public.initialize_user_settings()
 RETURNS TRIGGER
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
@@ -343,19 +344,19 @@ CREATE OR REPLACE FUNCTION public.get_user_setting(
 )
 RETURNS JSONB
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
     v_settings JSONB;
 BEGIN
-    -- [SECURITY] Ownership check
-    IF p_user_id != auth.uid() AND auth.role() != 'service_role' THEN
+    -- [SECURITY] Null-safe ownership check
+    IF p_user_id IS NULL OR (p_user_id IS DISTINCT FROM auth.uid() AND auth.role() IS DISTINCT FROM 'service_role') THEN
         RAISE EXCEPTION 'Unauthorized';
     END IF;
 
     -- [SECURITY] Whitelist validation
-    IF p_category NOT IN (
+    IF p_category IS NULL OR p_category NOT IN (
         'appearance', 'notifications', 'privacy', 'tasks', 'goals',
         'bucket_list', 'diary', 'chat', 'social', 'ai', 'competition',
         'security', 'data_storage', 'localization', 'accessibility',
@@ -382,18 +383,18 @@ CREATE OR REPLACE FUNCTION public.update_user_setting(
 )
 RETURNS JSONB
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
     v_updated JSONB;
 BEGIN
-    -- [SECURITY] Ownership check
-    IF p_user_id != auth.uid() AND auth.role() != 'service_role' THEN
+    -- [SECURITY] Null-safe ownership check
+    IF p_user_id IS NULL OR (p_user_id IS DISTINCT FROM auth.uid() AND auth.role() IS DISTINCT FROM 'service_role') THEN
         RAISE EXCEPTION 'Unauthorized';
     END IF;
 
-    IF p_category NOT IN (
+    IF p_category IS NULL OR p_category NOT IN (
         'appearance', 'notifications', 'privacy', 'tasks', 'goals',
         'bucket_list', 'diary', 'chat', 'social', 'ai', 'competition',
         'security', 'data_storage', 'localization', 'accessibility',
@@ -404,7 +405,7 @@ BEGIN
 
     EXECUTE format(
         'UPDATE public.user_settings
-         SET %I = %I || $2, updated_at = NOW()
+         SET %I = COALESCE(%I, ''{}''::jsonb) || COALESCE($2, ''{}''::jsonb), updated_at = NOW()
          WHERE user_id = $1
          RETURNING %I',
         p_category, p_category, p_category
@@ -425,12 +426,14 @@ CREATE OR REPLACE FUNCTION public.reset_user_settings(
 )
 RETURNS BOOLEAN
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
 AS $$
+DECLARE
+    v_default_expr TEXT;
 BEGIN
-    -- [SECURITY] Ownership check
-    IF p_user_id != auth.uid() AND auth.role() != 'service_role' THEN
+    -- [SECURITY] Null-safe ownership check
+    IF p_user_id IS NULL OR (p_user_id IS DISTINCT FROM auth.uid() AND auth.role() IS DISTINCT FROM 'service_role') THEN
         RAISE EXCEPTION 'Unauthorized';
     END IF;
 
@@ -438,11 +441,31 @@ BEGIN
         DELETE FROM public.user_settings WHERE user_id = p_user_id;
         INSERT INTO public.user_settings (user_id) VALUES (p_user_id);
     ELSE
+        -- [SECURITY] Strict column whitelist before reading catalog default expression
+        IF p_category NOT IN (
+            'appearance', 'notifications', 'privacy', 'tasks', 'goals',
+            'bucket_list', 'diary', 'chat', 'social', 'ai', 'competition',
+            'security', 'data_storage', 'localization', 'accessibility',
+            'experimental', 'widgets', 'analytics', 'mentoring', 'integrations'
+        ) THEN
+            RAISE EXCEPTION 'Invalid settings category: %', p_category;
+        END IF;
+
+        SELECT pg_get_expr(d.adbin, d.adrelid)
+        INTO v_default_expr
+        FROM pg_attribute a
+        JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+        WHERE a.attrelid = 'public.user_settings'::regclass
+          AND a.attname = p_category
+          AND NOT a.attisdropped;
+
+        IF v_default_expr IS NULL THEN
+            v_default_expr := '''{}''::jsonb';
+        END IF;
+
         EXECUTE format(
-            'UPDATE public.user_settings SET %I = (
-                SELECT %I FROM public.user_settings WHERE user_id IS NULL LIMIT 1
-            ) WHERE user_id = $1',
-            p_category, p_category
+            'UPDATE public.user_settings SET %I = (%s), updated_at = NOW() WHERE user_id = $1',
+            p_category, v_default_expr
         )
         USING p_user_id;
     END IF;
@@ -461,31 +484,45 @@ CREATE OR REPLACE FUNCTION public.should_send_notification(
 )
 RETURNS BOOLEAN
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
     v_settings JSONB;
+    v_tz TEXT;
+    v_local_ts TIMESTAMP;
     v_now TIME;
     v_quiet_start TIME;
     v_quiet_end TIME;
     v_current_day TEXT;
+    v_days JSONB;
 BEGIN
     SELECT notifications INTO v_settings
     FROM public.user_settings
     WHERE user_id = p_user_id;
 
-    IF NOT (v_settings->>'enabled')::boolean THEN
+    IF v_settings IS NULL THEN
+        RETURN TRUE;
+    END IF;
+
+    IF COALESCE((v_settings->>'enabled')::boolean, TRUE) IS FALSE THEN
         RETURN FALSE;
     END IF;
 
-    IF (v_settings->'quiet_hours'->>'enabled')::boolean THEN
-        v_now := CURRENT_TIME;
+    IF COALESCE((v_settings->'quiet_hours'->>'enabled')::boolean, FALSE) IS TRUE THEN
+        v_tz := COALESCE(internal.fn_get_user_tz(p_user_id), 'UTC');
+        v_local_ts := NOW() AT TIME ZONE v_tz;
+        v_now := v_local_ts::time;
         v_quiet_start := (v_settings->'quiet_hours'->>'start')::time;
         v_quiet_end := (v_settings->'quiet_hours'->>'end')::time;
-        v_current_day := LOWER(to_char(CURRENT_DATE, 'day'));
+        v_current_day := LOWER(trim(to_char(v_local_ts, 'day')));
 
-        IF v_settings->'quiet_hours'->'days' ? trim(v_current_day) THEN
+        v_days := v_settings->'quiet_hours'->'days';
+        IF jsonb_typeof(v_days) = 'object' AND v_days ? 'items' THEN
+            v_days := v_days->'items';
+        END IF;
+
+        IF v_quiet_start IS NOT NULL AND v_quiet_end IS NOT NULL AND (v_days IS NULL OR (jsonb_typeof(v_days) = 'array' AND v_days ? v_current_day)) THEN
             IF v_quiet_start > v_quiet_end THEN
                 IF v_now >= v_quiet_start OR v_now <= v_quiet_end THEN
                     RETURN FALSE;
@@ -498,14 +535,12 @@ BEGIN
         END IF;
     END IF;
 
-    IF NOT (v_settings->'channels'->p_channel->>'enabled')::boolean THEN
+    IF COALESCE((v_settings->'channels'->p_channel->>'enabled')::boolean, TRUE) IS FALSE THEN
         RETURN FALSE;
     END IF;
 
-    IF p_type IS NOT NULL THEN
-        IF v_settings->'channels'->p_channel ? p_type THEN
-            RETURN (v_settings->'channels'->p_channel->>p_type)::boolean;
-        END IF;
+    IF p_type IS NOT NULL AND (v_settings->'channels'->p_channel ? p_type) THEN
+        RETURN COALESCE((v_settings->'channels'->p_channel->>p_type)::boolean, TRUE);
     END IF;
 
     RETURN TRUE;
@@ -518,15 +553,24 @@ $$;
 CREATE OR REPLACE FUNCTION public.export_user_settings(p_user_id UUID)
 RETURNS JSONB
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
     v_settings RECORD;
 BEGIN
+    -- [SECURITY] Null-safe ownership check
+    IF p_user_id IS NULL OR (p_user_id IS DISTINCT FROM auth.uid() AND auth.role() IS DISTINCT FROM 'service_role') THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+
     SELECT * INTO v_settings
     FROM public.user_settings
     WHERE user_id = p_user_id;
+
+    IF NOT FOUND THEN
+        RETURN '{}'::jsonb;
+    END IF;
 
     RETURN jsonb_build_object(
         'appearance', v_settings.appearance,
@@ -562,10 +606,15 @@ CREATE OR REPLACE FUNCTION public.import_user_settings(
 )
 RETURNS BOOLEAN
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
+    -- [SECURITY] Null-safe ownership check
+    IF p_user_id IS NULL OR (p_user_id IS DISTINCT FROM auth.uid() AND auth.role() IS DISTINCT FROM 'service_role') THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+
     UPDATE public.user_settings
     SET
         appearance = COALESCE(p_settings->'appearance', appearance),
@@ -597,6 +646,32 @@ $$;
 -- ============================================================
 -- TRIGGERS
 -- ============================================================
+-- ============================================================
+-- FUNCTION & TRIGGER: Sync open_to_chat to user_profiles
+-- ============================================================
+CREATE OR REPLACE FUNCTION internal.sync_user_settings_open_to_chat()
+RETURNS TRIGGER
+SECURITY DEFINER
+SET search_path = public, pg_temp
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_raw TEXT;
+    v_open BOOLEAN;
+BEGIN
+    v_raw := LOWER(TRIM(COALESCE(NEW.chat->>'open_to_chat', '')));
+    IF v_raw IN ('true', 'false') THEN
+        v_open := (v_raw = 'true');
+        UPDATE public.user_profiles
+        SET open_to_chat = v_open,
+            updated_at = NOW()
+        WHERE user_id = NEW.user_id
+          AND open_to_chat IS DISTINCT FROM v_open;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'update_user_settings_updated_at') THEN
@@ -610,13 +685,19 @@ BEGIN
             AFTER INSERT ON auth.users
             FOR EACH ROW EXECUTE FUNCTION public.initialize_user_settings();
     END IF;
+
+    DROP TRIGGER IF EXISTS trigger_sync_user_settings_open_to_chat ON public.user_settings;
+    CREATE TRIGGER trigger_sync_user_settings_open_to_chat
+        AFTER INSERT OR UPDATE OF chat ON public.user_settings
+        FOR EACH ROW EXECUTE FUNCTION internal.sync_user_settings_open_to_chat();
 END $$;
 
 -- ============================================================
 -- GRANTS
 -- ============================================================
+REVOKE ALL ON TABLE public.user_settings FROM PUBLIC, anon;
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
-GRANT ALL ON TABLE public.user_settings TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.user_settings TO authenticated, service_role;
 
 -- [API Functions]
 GRANT EXECUTE ON FUNCTION public.get_user_setting(UUID, TEXT) TO authenticated, service_role;

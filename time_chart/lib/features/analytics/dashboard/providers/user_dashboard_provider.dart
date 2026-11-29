@@ -62,6 +62,7 @@ class UserDashboardProvider extends ChangeNotifier {
   StreamSubscription<List<Map<String, dynamic>>>? _dbChangesSub;
   Timer? _refreshTimer;
   Timer? _debounceTimer;
+  Timer? _dbDebounceTimer;
 
   // ============================================================
   // PUBLIC READ-ONLY STATE
@@ -280,8 +281,11 @@ class UserDashboardProvider extends ChangeNotifier {
 
         // Run server sync in the background so we don't block the UI
         Future.microtask(() async {
+          if (_disposed || _userId != userId) return;
           await _repo.ensureUserAnalytics(userId);
+          if (_disposed || _userId != userId) return;
           final stale = await _repo.needsRefresh(userId);
+          if (_disposed || _userId != userId) return;
           if (stale) {
             logI(
               '🔄 [Provider] cached data is stale — refreshing in background',
@@ -400,7 +404,7 @@ class UserDashboardProvider extends ChangeNotifier {
         .watchUserDashboardByUserId(userId)
         .listen(
           (incoming) {
-            if (incoming == null) return;
+            if (_disposed || userId != _userId || incoming == null) return;
 
             final currentTs = _dashboard?.updatedAt?.toUtc();
             final incomingTs = incoming.updatedAt?.toUtc();
@@ -447,12 +451,14 @@ class UserDashboardProvider extends ChangeNotifier {
           },
         );
 
-    Timer? dbDebounce;
+    _dbDebounceTimer?.cancel();
     _dbChangesSub?.cancel();
     _dbChangesSub = _repo.watchDatabaseChanges().listen(
       (_) {
-        dbDebounce?.cancel();
-        dbDebounce = Timer(const Duration(milliseconds: 1500), () {
+        if (_disposed || userId != _userId) return;
+        _dbDebounceTimer?.cancel();
+        _dbDebounceTimer = Timer(const Duration(milliseconds: 1500), () {
+          if (_disposed || userId != _userId) return;
           logI(
             '🔔 [Provider] Debounced database change - auto-refreshing dashboard...',
           );
@@ -474,6 +480,7 @@ class UserDashboardProvider extends ChangeNotifier {
   void _startRefreshTimer(String userId) {
     _refreshTimer?.cancel();
     _refreshTimer = Timer.periodic(_kRefreshInterval, (_) {
+      if (_disposed || userId != _userId) return;
       logI('⏱ [Provider] auto-refresh timer fired');
       refreshDashboard(userId);
     });
@@ -538,10 +545,12 @@ class UserDashboardProvider extends ChangeNotifier {
     _dbChangesSub?.cancel();
     _refreshTimer?.cancel();
     _debounceTimer?.cancel();
+    _dbDebounceTimer?.cancel();
     _streamSub = null;
     _dbChangesSub = null;
     _refreshTimer = null;
     _debounceTimer = null;
+    _dbDebounceTimer = null;
     _dashboard = null;
     _loading = false;
     _initialised = false;
@@ -567,6 +576,13 @@ class UserDashboardProvider extends ChangeNotifier {
   // ============================================================
 
   @override
+  void notifyListeners() {
+    if (!_disposed) {
+      super.notifyListeners();
+    }
+  }
+
+  @override
   void dispose() {
     logI('🗑 [Provider] disposing');
     _disposed = true;
@@ -574,6 +590,7 @@ class UserDashboardProvider extends ChangeNotifier {
     _dbChangesSub?.cancel();
     _refreshTimer?.cancel();
     _debounceTimer?.cancel();
+    _dbDebounceTimer?.cancel();
     super.dispose();
   }
 }

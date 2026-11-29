@@ -421,9 +421,10 @@ class ChatMessageModel {
         systemEventTypeRaw ?? metadata['event_type'] as String?;
     if (eventTypeStr == null) return null;
 
+    final normalized = eventTypeStr.replaceAll('_', '').toLowerCase();
     try {
       return SystemEventType.values.firstWhere(
-        (e) => e.name == eventTypeStr,
+        (e) => e.name.toLowerCase() == normalized,
         orElse: () => SystemEventType.chatCreated,
       );
     } catch (e) {

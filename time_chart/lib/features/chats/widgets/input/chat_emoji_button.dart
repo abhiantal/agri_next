@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // FILE: lib/features/chat/widgets/input/chat_emoji_button.dart
 // PURPOSE: Emoji button that opens emoji picker
 // STYLE: WhatsApp-style smiley face
@@ -70,7 +70,9 @@ class _ChatEmojiButtonState extends State<ChatEmojiButton>
   }
 
   void _onTap() {
-    _controller.forward().then((_) => _controller.reverse());
+    _controller.forward().then((_) {
+      if (mounted) _controller.reverse();
+    });
     HapticFeedback.lightImpact();
     widget.onPressed();
   }
@@ -102,11 +104,22 @@ class _AnimatedEmojiButtonState extends State<AnimatedEmojiButton>
     _hoverController = AnimationController(
       duration: const Duration(milliseconds: 1500),
       vsync: this,
-    )..repeat(reverse: true);
+    );
 
     _hoverAnimation = Tween<double>(begin: 1.0, end: 1.1).animate(
       CurvedAnimation(parent: _hoverController, curve: Curves.easeInOut),
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _hoverController.stop();
+      _hoverController.value = 0.0;
+    } else if (!_hoverController.isAnimating) {
+      _hoverController.repeat(reverse: true);
+    }
   }
 
   @override
@@ -150,9 +163,9 @@ class _AnimatedEmojiButtonState extends State<AnimatedEmojiButton>
                     ),
                   ],
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.emoji_emotions_rounded,
-                  color: Colors.white,
+                  color: colorScheme.onPrimaryContainer,
                 ),
               ),
             );

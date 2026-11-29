@@ -55,7 +55,6 @@ class _CompetitionsListScreenState extends State<CompetitionsListScreen> {
   }
 
   void _startWatchingCompetitors() {
-    setState(() => _isLoading = true);
     final repo = BattleChallengeRepository();
     _battlesSub = repo
         .watchBattlesForUser(widget.userId)
@@ -264,11 +263,14 @@ class _CompetitionsListScreenState extends State<CompetitionsListScreen> {
         final profileUrl = _avatarCache[competitor.userId];
 
         ImageProvider? avatarImage;
-        if (profileUrl != null) {
+        if (profileUrl != null && profileUrl.isNotEmpty) {
           if (profileUrl.startsWith('http') || profileUrl.startsWith('https')) {
             avatarImage = NetworkImage(profileUrl);
           } else {
-            avatarImage = FileImage(File(profileUrl));
+            final file = File(profileUrl);
+            if (file.existsSync()) {
+              avatarImage = FileImage(file);
+            }
           }
         }
 

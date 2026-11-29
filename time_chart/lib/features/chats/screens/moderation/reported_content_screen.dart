@@ -4,7 +4,8 @@ import 'package:provider/provider.dart';
 import 'package:time_chart/features/chats/model/community_report_model.dart';
 import 'package:time_chart/features/chats/providers/chat_provider.dart';
 import 'package:time_chart/features/chats/repositories/chat_repository.dart';
-import '../../../../widgets/error_handler.dart';
+import '../../../../widgets/app_snackbar.dart';
+import '../../../../widgets/logger.dart';
 import '../../widgets/common/empty_state_illustration.dart';
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import 'package:time_chart/features/chats/bottom_sheets/report_details_bottom_sheet.dart';
@@ -69,22 +70,23 @@ class _ReportedContentScreenState extends State<ReportedContentScreen>
         });
       }
     } catch (e, st) {
-      ErrorHandler.handleError(e, st, 'ReportedContentScreen.loadReports');
-      if (mounted) setState(() => _isLoading = false);
+      logE('ReportedContentScreen.loadReports error', error: e, stackTrace: st);
+      if (mounted) {
+        setState(() => _isLoading = false);
+        AppSnackbar.error('Could not load reports.');
+      }
     }
   }
 
   void _resolveReport(ReportedItem report, String action) async {
     if (!_isAdmin) {
-      ErrorHandler.showErrorSnackbar(
-        'Only Community Admins can resolve reports',
-      );
+      AppSnackbar.error('Only Community Admins can resolve reports');
       return;
     }
 
     try {
       HapticFeedback.mediumImpact();
-      ErrorHandler.showLoading('Resolving conflict...');
+      AppSnackbar.loading(title: 'Resolving conflict...');
 
       final chatRepo = context.read<ChatRepository>();
       final chatProv = context.read<ChatProvider>();
@@ -123,12 +125,16 @@ class _ReportedContentScreenState extends State<ReportedContentScreen>
         });
       }
 
-      ErrorHandler.hideLoading();
-      ErrorHandler.showSuccessSnackbar('Report resolved: $action');
+      AppSnackbar.hideLoading();
+      AppSnackbar.success('Report resolved: $action');
     } catch (e, st) {
-      ErrorHandler.hideLoading();
-      ErrorHandler.handleError(e, st, 'ReportedContentScreen.resolveReport');
-      ErrorHandler.showErrorSnackbar('Failed to process report');
+      AppSnackbar.hideLoading();
+      logE(
+        'ReportedContentScreen.resolveReport error',
+        error: e,
+        stackTrace: st,
+      );
+      AppSnackbar.error('Failed to process report');
     }
   }
 

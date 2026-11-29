@@ -41,8 +41,8 @@ class MediaAssetModel {
     required this.type,
     this.editedFile,
     this.videoDuration,
-    ColorFilter? appliedFilter,
-    String? filterName,
+    this.appliedFilter,
+    this.filterName,
   });
 
   MediaAssetModel copyWith({
@@ -59,20 +59,20 @@ class MediaAssetModel {
     String? filterName,
   }) {
     return MediaAssetModel(
-        id: id,
-        file: file ?? this.file,
-        type: type ?? this.type,
-        editedFile: editedFile ?? this.editedFile,
-        videoDuration: videoDuration,
-      )
+      id: id,
+      file: file ?? this.file,
+      type: type ?? this.type,
+      editedFile: editedFile ?? this.editedFile,
+      videoDuration: videoDuration,
+      appliedFilter: appliedFilter ?? this.appliedFilter,
+      filterName: filterName ?? this.filterName,
+    )
       ..drawingPaths = drawingPaths ?? List.from(this.drawingPaths)
       ..brightness = brightness ?? this.brightness
       ..contrast = contrast ?? this.contrast
       ..saturation = saturation ?? this.saturation
       ..videoTrimStart = videoTrimStart ?? this.videoTrimStart
-      ..videoTrimEnd = videoTrimEnd ?? this.videoTrimEnd
-      ..appliedFilter = appliedFilter ?? this.appliedFilter
-      ..filterName = filterName ?? this.filterName;
+      ..videoTrimEnd = videoTrimEnd ?? this.videoTrimEnd;
   }
 
   bool get hasEdits {
@@ -157,7 +157,7 @@ class EnhancedMediaFile {
       id: id ?? path,
       url: path,
       type: type ?? detectMediaType(path),
-      fileName: path.split(Platform.pathSeparator).last,
+      fileName: path.split(RegExp(r'[/\\]')).last,
       size: file.existsSync() ? file.lengthSync() : 0,
       uploadedAt: DateTime.now(),
       isLocal: true,
@@ -208,7 +208,9 @@ class EnhancedMediaFile {
       if (cleanPath.endsWith('.pdf') ||
           cleanPath.endsWith('.doc') ||
           cleanPath.endsWith('.docx') ||
-          cleanPath.endsWith('.txt')) {
+          cleanPath.endsWith('.txt') ||
+          cleanPath.contains('/notes-media/') ||
+          cleanPath.contains('\\notes-media\\')) {
         return MediaFileType.document;
       }
 
@@ -220,7 +222,9 @@ class EnhancedMediaFile {
 
   static String _extractFileName(String url) {
     try {
-      return Uri.parse(url).pathSegments.last;
+      final segments =
+          Uri.parse(url).pathSegments.where((s) => s.isNotEmpty).toList();
+      return segments.isNotEmpty ? segments.last : 'media_file';
     } catch (e) {
       return 'media_file';
     }
@@ -229,7 +233,8 @@ class EnhancedMediaFile {
   bool get supportsFullScreen =>
       type == MediaFileType.image ||
       type == MediaFileType.video ||
-      type == MediaFileType.audio;
+      type == MediaFileType.audio ||
+      type == MediaFileType.document;
 }
 
 List<EnhancedMediaFile> convertUrlsToEnhancedMedia(List<String> urls) {

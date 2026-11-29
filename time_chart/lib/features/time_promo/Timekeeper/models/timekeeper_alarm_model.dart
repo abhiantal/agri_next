@@ -235,32 +235,44 @@ class TimekeeperAlarmModel {
   }
 
   factory TimekeeperAlarmModel.fromJson(Map<String, dynamic> map) {
+    final rawId = (map['id'] as num?)?.toInt() ?? 1;
+    final rawHour = (map['hour'] as num?)?.toInt() ?? 7;
+    final rawMinute = (map['minute'] as num?)?.toInt() ?? 0;
+    final rawSnoozeMins = (map['snoozeDurationMinutes'] as num?)?.toInt() ?? 10;
+    final rawSnoozeCount = (map['snoozeCount'] as num?)?.toInt() ?? 0;
+    final rawGradualRamp = (map['gradualRampSeconds'] as num?)?.toInt() ?? 0;
+
     return TimekeeperAlarmModel(
-      id: map['id'] as int,
-      hour: map['hour'] as int,
-      minute: map['minute'] as int,
-      label: (map['label'] as String?) ?? '',
-      isEnabled: (map['isEnabled'] as bool?) ?? true,
+      id: rawId <= 0 ? 1 : rawId,
+      hour: rawHour.clamp(0, 23),
+      minute: rawMinute.clamp(0, 59),
+      label: map['label']?.toString() ?? '',
+      isEnabled: map['isEnabled'] == null
+          ? true
+          : (map['isEnabled'] == true || map['isEnabled'] == 1),
       repeatDays: ((map['repeatDays'] as List<dynamic>?) ?? [])
-          .map((e) => (e as num).toInt())
+          .whereType<num>()
+          .map((e) => e.toInt())
+          .where((d) => d >= 1 && d <= 7)
           .toSet(),
       soundPath:
-          (map['soundPath'] as String?) ?? 'assets/sounds/alarm_default.mp3',
-      soundTitle: (map['soundTitle'] as String?) ?? 'Default Alarm',
-      volume: ((map['volume'] as num?) ?? 1.0).toDouble(),
-      gradualRampSeconds: ((map['gradualRampSeconds'] as num?) ?? 0).toInt(),
-      vibrate: (map['vibrate'] as bool?) ?? true,
-      vibrationPattern: (map['vibrationPattern'] as String?) ?? 'standard',
-      snoozeDurationMinutes: ((map['snoozeDurationMinutes'] as num?) ?? 10)
-          .toInt(),
+          map['soundPath']?.toString() ?? 'assets/sounds/alarm_default.mp3',
+      soundTitle: map['soundTitle']?.toString() ?? 'Default Alarm',
+      volume: ((map['volume'] as num?) ?? 1.0).toDouble().clamp(0.0, 1.0),
+      gradualRampSeconds: rawGradualRamp.clamp(0, 600),
+      vibrate: map['vibrate'] == null
+          ? true
+          : (map['vibrate'] == true || map['vibrate'] == 1),
+      vibrationPattern: map['vibrationPattern']?.toString() ?? 'standard',
+      snoozeDurationMinutes: rawSnoozeMins.clamp(1, 120),
       maxSnoozeCount: ((map['maxSnoozeCount'] as num?) ?? 3).toInt(),
-      snoozeCount: ((map['snoozeCount'] as num?) ?? 0).toInt(),
+      snoozeCount: rawSnoozeCount < 0 ? 0 : rawSnoozeCount,
       challengeType: AlarmChallengeTypeExt.fromKey(
-        map['challengeType'] as String?,
+        map['challengeType']?.toString(),
       ),
-      challengeDifficulty: (map['challengeDifficulty'] as String?) ?? 'easy',
+      challengeDifficulty: map['challengeDifficulty']?.toString() ?? 'easy',
       createdAt: map['createdAt'] != null
-          ? DateTime.tryParse(map['createdAt'] as String) ?? DateTime.now()
+          ? DateTime.tryParse(map['createdAt'].toString()) ?? DateTime.now()
           : DateTime.now(),
     );
   }

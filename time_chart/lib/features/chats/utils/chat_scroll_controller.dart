@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // CHAT SCROLL CONTROLLER - Production Ready
 // ============================================================
 
@@ -116,6 +116,8 @@ class ChatScrollController extends ChangeNotifier {
       alignment: 0.3,
     );
 
+    if (_disposed) return;
+
     if (highlight) {
       _highlightedMessageId = messageId;
       notifyListeners();
@@ -217,6 +219,13 @@ class ChatScrollController extends ChangeNotifier {
     if (_disposed || _state == newState) return;
     _state = newState;
     notifyListeners();
+  }
+
+  @override
+  void notifyListeners() {
+    if (!_disposed) {
+      super.notifyListeners();
+    }
   }
 
   @override

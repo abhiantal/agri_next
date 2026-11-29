@@ -8,11 +8,16 @@
 import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:time_chart/core/theme/app_layout.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:video_player/video_player.dart';
 import 'package:time_chart/features/personal/bucket_model/models/bucket_model.dart';
+import 'package:time_chart/features/personal/diary_model/models/diary_entry_model.dart';
+import 'package:time_chart/features/personal/shared_widgets/personal_widgets/study_note_read_only_viewer.dart';
+import 'package:time_chart/features/personal/task_model/day_tasks/models/day_task_model.dart'
+    as dt;
 import 'package:time_chart/features/personal/task_model/long_goal/models/long_goal_model.dart'
     as lg;
 import 'package:time_chart/features/personal/task_model/week_task/models/week_task_model.dart'
@@ -32,6 +37,7 @@ class FeedbackMediaItem {
   final String id;
   final String url;
   final String? thumbnailUrl;
+  final MediaFileType mediaType;
   final bool isVideo;
   final DateTime? date;
   final String? title;
@@ -43,13 +49,24 @@ class FeedbackMediaItem {
     required this.id,
     required this.url,
     this.thumbnailUrl,
+    MediaFileType? mediaType,
     this.isVideo = false,
     this.date,
     this.title,
     this.caption,
     required this.sourceType,
     this.sourceId,
-  });
+  }) : mediaType = mediaType ??
+            (isVideo ? MediaFileType.video : MediaFileType.image);
+
+  bool get isDocument =>
+      mediaType == MediaFileType.document ||
+      StudyNoteMediaHelper.isStudyNotePdf(url);
+
+  bool get isAudio => mediaType == MediaFileType.audio;
+
+  bool get isImage =>
+      !isVideo && !isDocument && !isAudio;
 
   String get formattedDate {
     if (date == null) return '';
@@ -75,16 +92,36 @@ class FeedbackMediaItem {
 class FeedbackMediaExtractor {
   FeedbackMediaExtractor._();
 
-  static bool _isVideoUrl(String? type, String url) {
-    if (type != null && type.toLowerCase().contains('video')) return true;
+  static MediaFileType _detectMediaType(String? type, String url) {
+    final lowerType = type?.toLowerCase() ?? '';
+    if (StudyNoteMediaHelper.isStudyNotePdf(url) ||
+        lowerType == 'document' ||
+        lowerType == 'pdf' ||
+        lowerType == 'note') {
+      return MediaFileType.document;
+    }
+    if (lowerType.contains('video')) return MediaFileType.video;
+    if (lowerType.contains('audio')) return MediaFileType.audio;
     final clean = url.split('?').first.toLowerCase();
-    return clean.endsWith('.mp4') ||
+    if (clean.endsWith('.mp4') ||
         clean.endsWith('.mov') ||
         clean.endsWith('.m4v') ||
         clean.endsWith('.webm') ||
         clean.endsWith('.avi') ||
         clean.endsWith('.mkv') ||
-        clean.endsWith('.3gp');
+        clean.endsWith('.3gp')) {
+      return MediaFileType.video;
+    }
+    if (clean.endsWith('.mp3') ||
+        clean.endsWith('.wav') ||
+        clean.endsWith('.aac') ||
+        clean.endsWith('.flac') ||
+        clean.endsWith('.ogg') ||
+        clean.endsWith('.m4a') ||
+        clean.endsWith('.opus')) {
+      return MediaFileType.audio;
+    }
+    return MediaFileType.image;
   }
 
   static List<FeedbackMediaItem> extractFromWeekTask(wt.WeekTaskModel task) {
@@ -108,14 +145,15 @@ class FeedbackMediaExtractor {
         final rawUrl = m.url;
         if (rawUrl == null || rawUrl.isEmpty) continue;
 
-        final isVid = _isVideoUrl(m.type, rawUrl);
+        final mediaType = _detectMediaType(m.type, rawUrl);
 
         items.add(
           FeedbackMediaItem(
             id: 'week_task_${task.id}_${daily.dayId}_$i',
             url: rawUrl,
             thumbnailUrl: null,
-            isVideo: isVid,
+            mediaType: mediaType,
+            isVideo: mediaType == MediaFileType.video,
             date: feedbackDt,
             title:
                 daily.dayOfWeek ??
@@ -160,14 +198,15 @@ class FeedbackMediaExtractor {
           final rawUrl = m.url;
           if (rawUrl == null || rawUrl.isEmpty) continue;
 
-          final isVid = _isVideoUrl(m.type, rawUrl);
+          final mediaType = _detectMediaType(m.type, rawUrl);
 
           items.add(
             FeedbackMediaItem(
               id: 'long_goal_${goal.id}_${daily.dayId}_$i',
               url: rawUrl,
               thumbnailUrl: null,
-              isVideo: isVid,
+              mediaType: mediaType,
+              isVideo: mediaType == MediaFileType.video,
               date: feedbackDt,
               title: daily.dayOfWeek ?? goal.title ?? 'Goal Check-in',
               caption: daily.content?.feedbackText,
@@ -203,14 +242,15 @@ class FeedbackMediaExtractor {
           final rawUrl = m.url;
           if (rawUrl.isEmpty) continue;
 
-          final isVid = _isVideoUrl(m.type, rawUrl);
+          final mediaType = _detectMediaType(m.type, rawUrl);
 
           items.add(
             FeedbackMediaItem(
               id: 'bucket_${bucket.id}_${checkItem.id}_$i',
               url: rawUrl,
               thumbnailUrl: null,
-              isVideo: isVid,
+              mediaType: mediaType,
+              isVideo: mediaType == MediaFileType.video,
               date: feedbackDt,
               title: checkItem.task.isNotEmpty ? checkItem.task : bucket.title,
               caption: fb.content.feedbackText,
@@ -229,6 +269,86 @@ class FeedbackMediaExtractor {
       return b.date!.compareTo(a.date!); // Newest first
     });
 
+    return items;
+  }
+
+  static List<FeedbackMediaItem> extractFromDayTask(dt.DayTaskModel task) {
+    final List<FeedbackMediaItem> items = [];
+    final seenUrls = <String>{};
+
+    final bannerUrl = task.aboutTask.mediaUrl;
+    if (bannerUrl != null && bannerUrl.isNotEmpty) {
+      seenUrls.add(bannerUrl);
+      final mediaType = _detectMediaType(null, bannerUrl);
+      items.add(
+        FeedbackMediaItem(
+          id: 'day_task_${task.id}_banner',
+          url: bannerUrl,
+          mediaType: mediaType,
+          isVideo: mediaType == MediaFileType.video,
+          date: task.scheduledDate,
+          title: task.aboutTask.taskName,
+          caption: task.aboutTask.taskDescription,
+          sourceType: 'daily_task',
+          sourceId: task.id,
+        ),
+      );
+    }
+
+    for (final fb in task.feedback.comments.items) {
+      final fbDate = DateTime.tryParse(fb.timestamp) ?? task.scheduledDate;
+      for (int i = 0; i < fb.mediaUrls.length; i++) {
+        final rawUrl = fb.mediaUrls[i];
+        if (rawUrl.isEmpty || !seenUrls.add(rawUrl)) continue;
+        final mediaType = _detectMediaType(null, rawUrl);
+        items.add(
+          FeedbackMediaItem(
+            id: 'day_task_${task.id}_${fb.feedbackNumber}_$i',
+            url: rawUrl,
+            mediaType: mediaType,
+            isVideo: mediaType == MediaFileType.video,
+            date: fbDate,
+            title: task.aboutTask.taskName,
+            caption: fb.text,
+            sourceType: 'daily_task',
+            sourceId: task.id,
+          ),
+        );
+      }
+    }
+
+    items.sort((a, b) {
+      if (a.date == null && b.date == null) return 0;
+      if (a.date == null) return 1;
+      if (b.date == null) return -1;
+      return b.date!.compareTo(a.date!);
+    });
+    return items;
+  }
+
+  static List<FeedbackMediaItem> extractFromDiaryEntry(DiaryEntryModel entry) {
+    final List<FeedbackMediaItem> items = [];
+    final attachments = entry.attachments ?? const [];
+    for (int i = 0; i < attachments.length; i++) {
+      final att = attachments[i];
+      if (att.url.isEmpty) continue;
+      final mediaType = _detectMediaType(att.type, att.url);
+      items.add(
+        FeedbackMediaItem(
+          id: 'diary_${entry.id}_$i',
+          url: att.url,
+          mediaType: mediaType,
+          isVideo: mediaType == MediaFileType.video,
+          date: entry.entryDate,
+          title: (entry.title?.isNotEmpty ?? false)
+              ? entry.title
+              : 'Diary Memory',
+          caption: entry.content?.feedbackText,
+          sourceType: 'diary',
+          sourceId: entry.id,
+        ),
+      );
+    }
     return items;
   }
 }
@@ -267,9 +387,11 @@ class ItemMediaGallerySheet extends StatelessWidget {
   /// Supports dynamic expandable height (drag up/down) just like comments_screen.dart.
   static Future<void> show(
     BuildContext context, {
+    dt.DayTaskModel? dayTask,
     wt.WeekTaskModel? weekTask,
     lg.LongGoalModel? longGoal,
     BucketModel? bucket,
+    DiaryEntryModel? diaryEntry,
     String? customTitle,
     String? customSubtitle,
     List<FeedbackMediaItem>? customItems,
@@ -285,7 +407,29 @@ class ItemMediaGallerySheet extends StatelessWidget {
     String? status;
     int? progress;
 
-    if (weekTask != null) {
+    if (dayTask != null) {
+      title = dayTask.aboutTask.taskName;
+      items = FeedbackMediaExtractor.extractFromDayTask(dayTask);
+      icon = Icons.check_circle_outline_rounded;
+      priority = dayTask.indicators.priority;
+      status = dayTask.calculateStatus();
+      progress = dayTask.metadata.progress;
+
+      gradientColors = dayTask.getCardGradient(isDarkMode: isDark);
+      primaryColor = gradientColors.isNotEmpty
+          ? gradientColors.first
+          : const Color(0xFF4FACFE);
+    } else if (diaryEntry != null) {
+      title = (diaryEntry.title?.isNotEmpty ?? false)
+          ? diaryEntry.title!
+          : DateFormat('MMM d, yyyy').format(diaryEntry.entryDate);
+      items = FeedbackMediaExtractor.extractFromDiaryEntry(diaryEntry);
+      icon = Icons.auto_stories_rounded;
+      priority = diaryEntry.mood?.label;
+      status = 'logged';
+      primaryColor = Theme.of(context).colorScheme.primary;
+      gradientColors = [primaryColor, primaryColor.withValues(alpha: 0.7)];
+    } else if (weekTask != null) {
       title = weekTask.safeAboutTask.taskName ?? 'Weekly Task Gallery';
       items = FeedbackMediaExtractor.extractFromWeekTask(weekTask);
       icon = Icons.calendar_today_rounded;
@@ -325,12 +469,21 @@ class ItemMediaGallerySheet extends StatelessWidget {
       gradientColors = [primaryColor, primaryColor.withValues(alpha: 0.7)];
     }
 
-    final photoCount = items.where((e) => !e.isVideo).length;
+    final photoCount = items.where((e) => e.isImage).length;
     final videoCount = items.where((e) => e.isVideo).length;
+    final noteCount = items.where((e) => e.isDocument).length;
+    final audioCount = items.where((e) => e.isAudio).length;
+    final summaryParts = <String>[
+      if (photoCount > 0) '$photoCount ${photoCount == 1 ? 'Photo' : 'Photos'}',
+      if (videoCount > 0) '$videoCount ${videoCount == 1 ? 'Video' : 'Videos'}',
+      if (noteCount > 0)
+        '$noteCount ${noteCount == 1 ? 'Study Note' : 'Study Notes'}',
+      if (audioCount > 0) '$audioCount Audio',
+    ];
     if (subtitle.isEmpty) {
-      subtitle = items.isEmpty
+      subtitle = summaryParts.isEmpty
           ? 'No media uploaded'
-          : '${photoCount > 0 ? '$photoCount Photos' : ''}${photoCount > 0 && videoCount > 0 ? ', ' : ''}${videoCount > 0 ? '$videoCount Videos' : ''} • Sorted by date';
+          : '${summaryParts.join(', ')} • Sorted by date';
     }
 
     await showModalBottomSheet(
@@ -381,8 +534,41 @@ class ItemMediaGallerySheet extends StatelessWidget {
     );
   }
 
+  MediaBucket _bucketForSourceType(String? sourceType) {
+    switch (sourceType) {
+      case 'day_task':
+      case 'daily_task':
+        return MediaBucket.dailyTaskMedia;
+      case 'diary':
+        return MediaBucket.diaryMedia;
+      case 'long_goal':
+        return MediaBucket.longGoalsMedia;
+      case 'bucket':
+        return MediaBucket.bucketMedia;
+      case 'weekly_task':
+      case 'week_task':
+      default:
+        return MediaBucket.weeklyTaskMedia;
+    }
+  }
+
   void _openFullScreenViewer(BuildContext context, int initialIndex) {
     HapticFeedback.selectionClick();
+    final selectedItem = mediaItems.length > initialIndex
+        ? mediaItems[initialIndex]
+        : null;
+
+    // Study Note / PDF items always open directly in the dedicated Read-Only Viewer
+    if (selectedItem != null && selectedItem.isDocument) {
+      StudyNoteReadOnlyViewerScreen.show(
+        context,
+        documentUrl: selectedItem.url,
+        title: selectedItem.title,
+        attachedDate: selectedItem.date,
+      );
+      return;
+    }
+
     final enhancedFiles = mediaItems.map((m) {
       final isLocal =
           !m.url.startsWith('http') &&
@@ -393,25 +579,46 @@ class ItemMediaGallerySheet extends StatelessWidget {
       return EnhancedMediaFile(
         id: m.id,
         url: m.url,
-        type: m.isVideo ? MediaFileType.video : MediaFileType.image,
+        type: m.isDocument
+            ? MediaFileType.document
+            : (m.isVideo
+                  ? MediaFileType.video
+                  : (m.isAudio ? MediaFileType.audio : MediaFileType.image)),
+        fileName: StudyNoteMediaHelper.cleanMediaPath(
+          m.url,
+        ).split(RegExp(r'[/\\]')).last,
         isLocal: isLocal,
         thumbnailUrl: m.thumbnailUrl,
         uploadedAt: m.date ?? DateTime.now(),
       );
     }).toList();
 
-    final selectedItem = mediaItems.length > initialIndex
-        ? mediaItems[initialIndex]
-        : null;
-    MediaBucket bucket = MediaBucket.weeklyTaskMedia;
-    if (selectedItem != null) {
-      if (selectedItem.sourceType == 'week_task') {
-        bucket = MediaBucket.weeklyTaskMedia;
-      } else if (selectedItem.sourceType == 'long_goal') {
-        bucket = MediaBucket.longGoalsMedia;
-      } else if (selectedItem.sourceType == 'bucket') {
-        bucket = MediaBucket.bucketMedia;
-      }
+    final bucket = selectedItem != null
+        ? StudyNoteMediaHelper.resolveEffectiveBucket(
+            selectedItem.url,
+            _bucketForSourceType(selectedItem.sourceType),
+          )
+        : _bucketForSourceType(null);
+    final config = MediaDisplayConfig(
+      layoutMode: MediaLayoutMode.single,
+      showDate: true,
+      allowFullScreen: true,
+      allowDelete: false,
+      transparentBackground: false,
+      mediaBucket: bucket,
+    );
+
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      router.pushNamed(
+        'fullScreenMedia',
+        extra: {
+          'mediaFiles': enhancedFiles,
+          'initialIndex': initialIndex,
+          'config': config,
+        },
+      );
+      return;
     }
 
     Navigator.push(
@@ -420,14 +627,7 @@ class ItemMediaGallerySheet extends StatelessWidget {
         builder: (_) => FullScreenMediaViewer(
           mediaFiles: enhancedFiles,
           initialIndex: initialIndex,
-          config: MediaDisplayConfig(
-            layoutMode: MediaLayoutMode.single,
-            showDate: true,
-            allowFullScreen: true,
-            allowDelete: false,
-            transparentBackground: false,
-            mediaBucket: bucket,
-          ),
+          config: config,
         ),
       ),
     );
@@ -695,188 +895,263 @@ class ItemMediaGallerySheet extends StatelessWidget {
         ? item.thumbnailUrl!
         : item.url;
 
-    MediaBucket bucket = MediaBucket.weeklyTaskMedia;
-    if (item.sourceType == 'week_task') {
-      bucket = MediaBucket.weeklyTaskMedia;
-    } else if (item.sourceType == 'long_goal') {
-      bucket = MediaBucket.longGoalsMedia;
-    } else if (item.sourceType == 'bucket') {
-      bucket = MediaBucket.bucketMedia;
+    final bucket = StudyNoteMediaHelper.resolveEffectiveBucket(
+      rawDisplayUrl,
+      _bucketForSourceType(item.sourceType),
+    )!;
+    return _MemoizedResolvedMediaTile(
+      rawDisplayUrl: rawDisplayUrl,
+      bucket: bucket,
+      item: item,
+      onTap: () => _openFullScreenViewer(context, index),
+      contentBuilder: (context, resolvedUrl, isLoading) =>
+          _buildTileContent(context, item, resolvedUrl, isLoading),
+    );
+  }
+
+  Widget _buildTileContent(
+    BuildContext context,
+    FeedbackMediaItem item,
+    String resolvedUrl,
+    bool isLoading,
+  ) {
+    final isHttp = resolvedUrl.startsWith('http');
+    final isLocal =
+        !isHttp &&
+        (resolvedUrl.startsWith('/') ||
+            resolvedUrl.startsWith('file:') ||
+            (resolvedUrl.length > 2 && resolvedUrl[1] == ':'));
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    Widget mediaContent;
+    if (item.isDocument) {
+      mediaContent = Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              colorScheme.surface,
+              colorScheme.surfaceContainerHighest,
+            ],
+          ),
+        ),
+        padding: const EdgeInsets.all(8),
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: colorScheme.primary.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Icon(
+                    Icons.picture_as_pdf_rounded,
+                    size: 28,
+                    color: colorScheme.onPrimaryContainer,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colorScheme.secondaryContainer,
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                  child: Text(
+                    'STUDY NOTE',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 8.5,
+                      fontWeight: FontWeight.w800,
+                      color: colorScheme.onSecondaryContainer,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                ),
+                if (item.title != null && item.title!.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  SizedBox(
+                    width: 88,
+                    child: Text(
+                      item.title!,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    } else if (item.isAudio) {
+      mediaContent = Container(
+        color: Colors.deepPurple.withValues(alpha: 0.16),
+        child: const Center(
+          child: Icon(
+            Icons.audiotrack_rounded,
+            size: 32,
+            color: Colors.deepPurpleAccent,
+          ),
+        ),
+      );
+    } else if (isLoading) {
+      mediaContent = Container(
+        color: Colors.grey.withValues(alpha: 0.15),
+        child: const Center(child: FuturisticLoadingIndicator(radius: 12)),
+      );
+    } else if (item.isVideo) {
+      mediaContent = _GalleryVideoThumbnailTile(
+        videoPathOrUrl: resolvedUrl,
+        isLocal: isLocal,
+        thumbnailUrl: item.thumbnailUrl,
+      );
+    } else if (isLocal) {
+      final cleanPath = resolvedUrl.startsWith('file://')
+          ? resolvedUrl.substring(7)
+          : resolvedUrl;
+      final file = File(cleanPath);
+      if (file.existsSync() && file.lengthSync() > 0) {
+        mediaContent = Image.file(
+          file,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) => Container(
+            color: Colors.grey.withValues(alpha: 0.2),
+            child: const Icon(
+              Icons.broken_image_outlined,
+              size: 24,
+              color: Colors.grey,
+            ),
+          ),
+        );
+      } else {
+        mediaContent = Container(
+          color: Colors.grey.withValues(alpha: 0.2),
+          child: const Icon(
+            Icons.broken_image_outlined,
+            size: 24,
+            color: Colors.grey,
+          ),
+        );
+      }
+    } else if (isHttp) {
+      mediaContent = CachedNetworkImage(
+        imageUrl: resolvedUrl,
+        fit: BoxFit.cover,
+        placeholder: (context, url) => Container(
+          color: Colors.grey.withValues(alpha: 0.15),
+          child: const Center(child: FuturisticLoadingIndicator(radius: 12)),
+        ),
+        errorWidget: (context, url, error) => Container(
+          color: Colors.grey.withValues(alpha: 0.2),
+          child: const Icon(
+            Icons.broken_image_outlined,
+            size: 24,
+            color: Colors.grey,
+          ),
+        ),
+      );
+    } else {
+      // Relative storage path or offline un-prefixed path
+      final cleanPath = resolvedUrl.startsWith('file://')
+          ? resolvedUrl.substring(7)
+          : resolvedUrl;
+      final file = File(cleanPath);
+      if (file.existsSync() && file.lengthSync() > 0) {
+        mediaContent = Image.file(file, fit: BoxFit.cover);
+      } else {
+        mediaContent = Container(
+          color: Colors.grey.withValues(alpha: 0.2),
+          child: const Icon(
+            Icons.broken_image_outlined,
+            size: 24,
+            color: Colors.grey,
+          ),
+        );
+      }
     }
 
-    return GestureDetector(
-      onTap: () => _openFullScreenViewer(context, index),
-      child: FutureBuilder<String?>(
-        future: UniversalMediaService().resolveUrl(rawDisplayUrl, bucket),
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return Container(
-              color: Colors.grey.withValues(alpha: 0.2),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // Image / Video Thumbnail
+        ClipRRect(borderRadius: BorderRadius.circular(4), child: mediaContent),
+
+        // Dark gradient overlay for bottom label
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: Container(
+            height: 32,
+            decoration: BoxDecoration(
+              borderRadius: const BorderRadius.vertical(
+                bottom: Radius.circular(4),
+              ),
+              gradient: LinearGradient(
+                begin: Alignment.bottomCenter,
+                end: Alignment.topCenter,
+                colors: [
+                  Colors.black.withValues(alpha: 0.75),
+                  Colors.transparent,
+                ],
+              ),
+            ),
+          ),
+        ),
+
+        // Date tag on bottom left
+        if (item.shortDate.isNotEmpty)
+          Positioned(
+            left: 5,
+            bottom: 4,
+            child: Text(
+              item.shortDate,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
+              ),
+            ),
+          ),
+
+        // Video Play Badge on Top Right
+        if (item.isVideo)
+          Positioned(
+            top: 5,
+            right: 5,
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.65),
+                shape: BoxShape.circle,
+              ),
               child: const Icon(
-                Icons.broken_image_outlined,
-                color: Colors.grey,
+                Icons.play_arrow_rounded,
+                color: Colors.white,
+                size: 14,
               ),
-            );
-          }
-          final resolvedUrl = snapshot.data ?? rawDisplayUrl;
-          final isHttp = resolvedUrl.startsWith('http');
-          final isLocal =
-              !isHttp &&
-              (resolvedUrl.startsWith('/') ||
-                  resolvedUrl.startsWith('file:') ||
-                  (resolvedUrl.length > 2 && resolvedUrl[1] == ':'));
-
-          Widget mediaContent;
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            mediaContent = Container(
-              color: Colors.grey.withValues(alpha: 0.15),
-              child: const Center(
-                child: FuturisticLoadingIndicator(radius: 12),
-              ),
-            );
-          } else if (item.isVideo) {
-            mediaContent = _GalleryVideoThumbnailTile(
-              videoPathOrUrl: resolvedUrl,
-              isLocal: isLocal,
-              thumbnailUrl: item.thumbnailUrl,
-            );
-          } else if (isLocal) {
-            final cleanPath = resolvedUrl.startsWith('file://')
-                ? resolvedUrl.substring(7)
-                : resolvedUrl;
-            final file = File(cleanPath);
-            if (file.existsSync() && file.lengthSync() > 0) {
-              mediaContent = Image.file(
-                file,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) => Container(
-                  color: Colors.grey.withValues(alpha: 0.2),
-                  child: const Icon(
-                    Icons.broken_image_outlined,
-                    size: 24,
-                    color: Colors.grey,
-                  ),
-                ),
-              );
-            } else {
-              mediaContent = Container(
-                color: Colors.grey.withValues(alpha: 0.2),
-                child: const Icon(
-                  Icons.broken_image_outlined,
-                  size: 24,
-                  color: Colors.grey,
-                ),
-              );
-            }
-          } else if (isHttp) {
-            mediaContent = CachedNetworkImage(
-              imageUrl: resolvedUrl,
-              fit: BoxFit.cover,
-              placeholder: (context, url) => Container(
-                color: Colors.grey.withValues(alpha: 0.15),
-                child: const Center(
-                  child: FuturisticLoadingIndicator(radius: 12),
-                ),
-              ),
-              errorWidget: (context, url, error) => Container(
-                color: Colors.grey.withValues(alpha: 0.2),
-                child: const Icon(
-                  Icons.broken_image_outlined,
-                  size: 24,
-                  color: Colors.grey,
-                ),
-              ),
-            );
-          } else {
-            // Relative storage path or offline un-prefixed path
-            final cleanPath = resolvedUrl.startsWith('file://')
-                ? resolvedUrl.substring(7)
-                : resolvedUrl;
-            final file = File(cleanPath);
-            if (file.existsSync() && file.lengthSync() > 0) {
-              mediaContent = Image.file(file, fit: BoxFit.cover);
-            } else {
-              mediaContent = Container(
-                color: Colors.grey.withValues(alpha: 0.2),
-                child: const Icon(
-                  Icons.broken_image_outlined,
-                  size: 24,
-                  color: Colors.grey,
-                ),
-              );
-            }
-          }
-
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              // Image / Video Thumbnail
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: mediaContent,
-              ),
-
-              // Dark gradient overlay for bottom label
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: Container(
-                  height: 32,
-                  decoration: BoxDecoration(
-                    borderRadius: const BorderRadius.vertical(
-                      bottom: Radius.circular(4),
-                    ),
-                    gradient: LinearGradient(
-                      begin: Alignment.bottomCenter,
-                      end: Alignment.topCenter,
-                      colors: [
-                        Colors.black.withValues(alpha: 0.75),
-                        Colors.transparent,
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-
-              // Date tag on bottom left
-              if (item.shortDate.isNotEmpty)
-                Positioned(
-                  left: 5,
-                  bottom: 4,
-                  child: Text(
-                    item.shortDate,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
-                    ),
-                  ),
-                ),
-
-              // Video Play Badge on Top Right
-              if (item.isVideo)
-                Positioned(
-                  top: 5,
-                  right: 5,
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.65),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.play_arrow_rounded,
-                      color: Colors.white,
-                      size: 14,
-                    ),
-                  ),
-                ),
-            ],
-          );
-        },
-      ),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -942,12 +1217,17 @@ class _GalleryVideoThumbnailTileState
           (cleanPath.length >= 3 && cleanPath[1] == ':')) {
         final file = File(cleanPath);
         if (!file.existsSync() || file.lengthSync() == 0) {
-          setState(() => _hasError = true);
+          _hasError = true;
           return;
         }
         _controller = VideoPlayerController.file(file);
       } else {
-        _controller = VideoPlayerController.networkUrl(Uri.parse(rawPath));
+        final uri = Uri.tryParse(rawPath);
+        if (uri == null || !uri.hasScheme) {
+          _hasError = true;
+          return;
+        }
+        _controller = VideoPlayerController.networkUrl(uri);
       }
 
       _controller!
@@ -1026,6 +1306,93 @@ class _GalleryVideoThumbnailTileState
                 color: Colors.white70,
               )
             : const FuturisticLoadingIndicator(radius: 10),
+      ),
+    );
+  }
+}
+
+class _MemoizedResolvedMediaTile extends StatefulWidget {
+  final String rawDisplayUrl;
+  final MediaBucket bucket;
+  final FeedbackMediaItem item;
+  final VoidCallback onTap;
+  final Widget Function(
+    BuildContext context,
+    String resolvedUrl,
+    bool isLoading,
+  )
+  contentBuilder;
+
+  const _MemoizedResolvedMediaTile({
+    required this.rawDisplayUrl,
+    required this.bucket,
+    required this.item,
+    required this.onTap,
+    required this.contentBuilder,
+  });
+
+  @override
+  State<_MemoizedResolvedMediaTile> createState() =>
+      _MemoizedResolvedMediaTileState();
+}
+
+class _MemoizedResolvedMediaTileState
+    extends State<_MemoizedResolvedMediaTile> {
+  late Future<String?> _resolveFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _initResolve();
+  }
+
+  void _initResolve() {
+    if (widget.item.isDocument) {
+      _resolveFuture = Future<String?>.value(widget.rawDisplayUrl);
+    } else {
+      _resolveFuture = UniversalMediaService().resolveUrl(
+        widget.rawDisplayUrl,
+        widget.bucket,
+      );
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _MemoizedResolvedMediaTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.rawDisplayUrl != widget.rawDisplayUrl ||
+        oldWidget.bucket != widget.bucket ||
+        oldWidget.item.isDocument != widget.item.isDocument) {
+      _initResolve();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.item.isDocument) {
+      return GestureDetector(
+        onTap: widget.onTap,
+        child: widget.contentBuilder(context, widget.rawDisplayUrl, false),
+      );
+    }
+    return GestureDetector(
+      onTap: widget.onTap,
+      child: FutureBuilder<String?>(
+        future: _resolveFuture,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Container(
+              color: Colors.grey.withValues(alpha: 0.2),
+              child: const Icon(
+                Icons.broken_image_outlined,
+                color: Colors.grey,
+              ),
+            );
+          }
+          final resolvedUrl = snapshot.data ?? widget.rawDisplayUrl;
+          final isLoading = snapshot.connectionState == ConnectionState.waiting;
+          return widget.contentBuilder(context, resolvedUrl, isLoading);
+        },
       ),
     );
   }

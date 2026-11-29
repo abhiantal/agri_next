@@ -9,8 +9,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
-import 'package:time_chart/features/analytics/dashboard/services/pages/certificate_service.dart';
 import 'package:time_chart/widgets/logger.dart';
 
 import '../../../../widgets/app_snackbar.dart';
@@ -54,9 +54,21 @@ class _CompetitionDetailScreenState extends State<CompetitionDetailScreen>
     _bgController = AnimationController(
       duration: const Duration(seconds: 20),
       vsync: this,
-    )..repeat();
+    );
 
     initCompetitionAnimations(enableFloat: true, enableGlow: true);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      if (_bgController.isAnimating) _bgController.stop();
+    } else if (!_bgController.isAnimating) {
+      _bgController.repeat();
+    }
   }
 
   @override
@@ -103,15 +115,28 @@ class _CompetitionDetailScreenState extends State<CompetitionDetailScreen>
     );
   }
 
-  void _removeCompetitor() {
+  Future<void> _removeCompetitor() async {
     try {
       final provider = context.read<BattleChallengeProvider>();
-      unawaited(provider.removeCompetitor(widget.competitorId));
-      Navigator.pop(context);
-      SnackbarService().showSuccess('Removing competitor...');
+      final ok = await provider.removeCompetitor(widget.competitorId);
+      if (!mounted) return;
+      if (ok) {
+        SnackbarService().showSuccess('Competitor removed');
+        if (GoRouter.maybeOf(context) != null) {
+          context.pop();
+        } else {
+          Navigator.maybePop(context);
+        }
+      } else {
+        SnackbarService().showError(
+          provider.error ?? 'Failed to remove competitor',
+        );
+      }
     } catch (e) {
       logE('❌ Error removing competitor: $e');
-      SnackbarService().showError('Failed to remove competitor');
+      if (mounted) {
+        SnackbarService().showError('Failed to remove competitor');
+      }
     }
   }
 
@@ -136,7 +161,11 @@ class _CompetitionDetailScreenState extends State<CompetitionDetailScreen>
             onTap: () {
               HapticFeedback.lightImpact();
               context.read<BattleChallengeProvider>().clearSelectedBattle();
-              Navigator.pop(context);
+              if (GoRouter.maybeOf(context) != null) {
+                context.pop();
+              } else {
+                Navigator.maybePop(context);
+              }
             },
             child: Container(
               decoration: BoxDecoration(
@@ -817,13 +846,14 @@ class _CompetitionDetailScreenState extends State<CompetitionDetailScreen>
 
     final userStats = provider.userStats!;
 
-    // Find competitor stats
-    final competitorWithProfile = provider.competitorsWithProfiles.firstWhere(
+    // Find competitor stats safely (avoid throwing inside build)
+    final matches = provider.competitorsWithProfiles.where(
       (c) => c.competitor.id == widget.competitorId,
-      orElse: () => throw Exception('Competitor not found'),
     );
-
-    final competitorStats = competitorWithProfile.score!;
+    if (matches.isEmpty) return null;
+    final competitorMatch = matches.first;
+    final competitorStats = competitorMatch.score;
+    if (competitorStats == null) return null;
 
     return CompetitionDetailData(
       user: CompetitorData(
@@ -861,8 +891,8 @@ class _CompetitionDetailScreenState extends State<CompetitionDetailScreen>
       ),
       competitor: CompetitorData(
         id: competitorStats.profile.id,
-        name: competitorWithProfile.displayName,
-        profileUrl: competitorWithProfile.profileUrl,
+        name: competitorMatch.displayName,
+        profileUrl: competitorMatch.profileUrl,
         totalScore: competitorStats.totalPoints,
         globalRank: competitorStats.globalRank,
         currentStreak: competitorStats.currentStreak,

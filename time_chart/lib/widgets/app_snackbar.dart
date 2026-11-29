@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:pausable_timer/pausable_timer.dart';
@@ -187,7 +187,17 @@ class AppSnackbarState extends State<AppSnackbar>
       ),
     );
     if (message.isError) shake();
-    if (message.isLoading) {
+    final disableAnimations =
+        context
+            .getInheritedWidgetOfExactType<MediaQuery>()
+            ?.data
+            .disableAnimations ??
+        WidgetsBinding
+            .instance
+            .platformDispatcher
+            .accessibilityFeatures
+            .disableAnimations;
+    if (message.isLoading && !disableAnimations) {
       _loadingAnimationController.repeat();
     } else {
       _loadingAnimationController.stop();

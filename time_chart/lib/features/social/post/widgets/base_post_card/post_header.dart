@@ -1,10 +1,11 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:timeago/timeago.dart' as timeago;
 import 'package:time_chart/features/social/post/models/post_model.dart';
 import 'package:time_chart/media_utility/universal_media_service.dart';
 import 'package:time_chart/media_utility/media_display.dart';
 import 'package:time_chart/features/social/follow/widgets/follow_button.dart';
+import 'package:time_chart/services/powersync_service.dart';
 import 'package:time_chart/user_profile/create_edit_profile/profile_repository.dart';
 
 class PostHeader extends StatefulWidget {
@@ -15,6 +16,7 @@ class PostHeader extends StatefulWidget {
   final DateTime createdAt;
   final bool isEdited;
   final bool isOwnPost;
+  final bool isVerified;
   final PostVisibility visibility;
   final bool isSponsored;
   final String contentType;
@@ -33,6 +35,7 @@ class PostHeader extends StatefulWidget {
     required this.createdAt,
     required this.isEdited,
     required this.isOwnPost,
+    this.isVerified = false,
     required this.visibility,
     required this.isSponsored,
     required this.contentType,
@@ -101,7 +104,8 @@ class _PostHeaderState extends State<PostHeader> {
 
     if ((needsUsername || needsDisplayName || needsAvatar) &&
         widget.userId.isNotEmpty &&
-        !_isResolvingProfile) {
+        !_isResolvingProfile &&
+        PowerSyncService().isInitialized) {
       _isResolvingProfile = true;
       try {
         final profile = await ProfileRepository().getProfileById(widget.userId);
@@ -228,13 +232,10 @@ class _PostHeaderState extends State<PostHeader> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerLeft,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
                                       _resolvedDisplayName?.isNotEmpty == true
                                           ? _resolvedDisplayName!
                                           : (_resolvedUsername?.isNotEmpty ==
@@ -248,6 +249,8 @@ class _PostHeaderState extends State<PostHeader> {
                                             fontWeight: FontWeight.w700,
                                           ),
                                     ),
+                                  ),
+                                  if (widget.isVerified) ...[
                                     const SizedBox(width: 4),
                                     const Icon(
                                       Icons.verified_rounded,
@@ -255,7 +258,7 @@ class _PostHeaderState extends State<PostHeader> {
                                       color: Color(0xFF38BDF8),
                                     ),
                                   ],
-                                ),
+                                ],
                               ),
                               const SizedBox(height: 2),
                               FittedBox(
@@ -281,11 +284,17 @@ class _PostHeaderState extends State<PostHeader> {
                           ),
                         ),
                         if (!widget.isOwnPost) ...[
-                          const SizedBox(width: 8),
-                          FollowButton(
-                            targetUserId: widget.userId,
-                            size: FollowButtonSize.small,
-                            showIcon: false,
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: FollowButton(
+                                targetUserId: widget.userId,
+                                size: FollowButtonSize.small,
+                                showIcon: false,
+                              ),
+                            ),
                           ),
                         ],
                       ],

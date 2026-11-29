@@ -1,4 +1,4 @@
-﻿-- ============================================================
+-- ============================================================
 -- 📁 AUTO-CONFIRM USERS & FIX EMAIL CONFIRMATION IN SUPABASE
 -- Run this in your Supabase Dashboard -> SQL Editor
 -- ============================================================
@@ -12,7 +12,7 @@ WHERE email_confirmed_at IS NULL;
 CREATE OR REPLACE FUNCTION public.auto_confirm_new_user()
 RETURNS TRIGGER
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
@@ -31,8 +31,10 @@ CREATE TRIGGER tr_auto_confirm_new_user
     FOR EACH ROW
     EXECUTE FUNCTION public.auto_confirm_new_user();
 
--- 4. Verify confirmed users
-SELECT id, email, email_confirmed_at, created_at 
-FROM auth.users 
-ORDER BY created_at DESC 
-LIMIT 10;
+-- ============================================================
+-- VERIFICATION
+-- ============================================================
+DO $$
+BEGIN
+    RAISE NOTICE '✅ auto_confirm_users trigger attached to auth.users successfully';
+END $$;

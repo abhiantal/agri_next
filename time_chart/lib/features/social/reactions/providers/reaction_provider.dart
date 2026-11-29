@@ -11,7 +11,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../repositories/reaction_repository.dart';
 import '../models/reactions_model.dart';
-import 'package:time_chart/widgets/error_handler.dart';
 import 'package:time_chart/widgets/app_snackbar.dart';
 
 class ReactionProvider extends ChangeNotifier {
@@ -211,8 +210,12 @@ class ReactionProvider extends ChangeNotifier {
         // Only update user reaction, keep existing counts
         final existing = _reactionStates[key];
         if (existing != null) {
+          final resolvedReaction = ReactionType.tryFromString(
+            userReactions[postId],
+          );
           _reactionStates[key] = existing.copyWith(
-            currentReaction: ReactionType.tryFromString(userReactions[postId]),
+            currentReaction: resolvedReaction,
+            clearReaction: resolvedReaction == null,
           );
         } else {
           _reactionStates[key] = ReactionState(
@@ -299,7 +302,7 @@ class ReactionProvider extends ChangeNotifier {
 
       return users;
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to load reactions');
+      AppSnackbar.error('Failed to load reactions');
       return const ReactionUsersList();
     }
   }
@@ -326,7 +329,7 @@ class ReactionProvider extends ChangeNotifier {
       _reactionUsersCache[key] = current.appendUsers(more);
       notifyListeners();
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to load more');
+      AppSnackbar.error('Failed to load more');
     }
   }
   // ============================================================
@@ -871,7 +874,7 @@ class ReactionProvider extends ChangeNotifier {
       _reactionStates[key] = state;
       notifyListeners();
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to refresh');
+      AppSnackbar.error('Failed to refresh');
     }
   }
 

@@ -7,8 +7,8 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../../widgets/error_handler.dart';
 import 'package:time_chart/core/theme/card_color_helper.dart';
+import '../../../../../widgets/app_snackbar.dart';
 import '../../../../../widgets/logger.dart';
 import '../providers/diary_provider.dart';
 import '../models/diary_entry_model.dart';
@@ -24,22 +24,18 @@ class DiaryListScreen extends StatefulWidget {
   State<DiaryListScreen> createState() => _DiaryListScreenState();
 }
 
-class _DiaryListScreenState extends State<DiaryListScreen>
-    with TickerProviderStateMixin {
+class _DiaryListScreenState extends State<DiaryListScreen> {
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode();
   final _scrollController = ScrollController();
 
   List<DiaryEntryModel> _allEntries = [];
   List<DiaryEntryModel> _filteredEntries = [];
-  bool _isLoading = true;
   bool _isSearching = false;
   String _searchQuery = '';
   String _selectedFilter = 'all';
   DateTimeRange? _dateRange;
   String? _selectedMood;
-
-  late AnimationController _listAnimationController;
 
   final List<String> _filterOptions = [
     'all',
@@ -51,20 +47,12 @@ class _DiaryListScreenState extends State<DiaryListScreen>
     'pinned',
   ];
 
-  final List<String> _moodOptions = [
-    'Great',
-    'Good',
-    'Okay',
-    'Bad',
-    'Terrible',
-  ];
+  final List<String> _moodOptions = ['Amazing', 'Good', 'Okay', 'Sad', 'Rough'];
 
   @override
   void initState() {
     super.initState();
     logI('📚 Initializing DiaryListScreen');
-
-    _initAnimations();
 
     _searchController.addListener(_onSearchChanged);
   }
@@ -75,30 +63,15 @@ class _DiaryListScreenState extends State<DiaryListScreen>
     final provider = Provider.of<DiaryProvider>(context);
 
     _allEntries = List.from(provider.entries);
-    _isLoading = provider.isLoading;
-    _applyFilters();
-
-    if (!_listAnimationController.isAnimating &&
-        !_listAnimationController.isCompleted &&
-        !_isLoading) {
-      _listAnimationController.forward();
-    }
+    _filteredEntries = _computeFilteredEntries(_allEntries);
   }
 
   @override
   void dispose() {
-    _listAnimationController.dispose();
     _searchController.dispose();
     _searchFocusNode.dispose();
     _scrollController.dispose();
     super.dispose();
-  }
-
-  void _initAnimations() {
-    _listAnimationController = AnimationController(
-      duration: const Duration(milliseconds: 800),
-      vsync: this,
-    );
   }
 
   void _onSearchChanged() {
@@ -135,26 +108,31 @@ class _DiaryListScreenState extends State<DiaryListScreen>
 
     // Apply time filter
     final now = DateTime.now();
+    final todayMidnight = DateTime(now.year, now.month, now.day);
     switch (_selectedFilter) {
       case 'this_week':
-        final startOfWeek = now.subtract(Duration(days: now.weekday - 1));
-        result = result
-            .where(
-              (e) => e.entryDate.isAfter(
-                startOfWeek.subtract(const Duration(days: 1)),
-              ),
-            )
-            .toList();
+        final startOfWeek = todayMidnight.subtract(
+          Duration(days: todayMidnight.weekday - 1),
+        );
+        result = result.where((e) {
+          final entryDay = DateTime(
+            e.entryDate.year,
+            e.entryDate.month,
+            e.entryDate.day,
+          );
+          return !entryDay.isBefore(startOfWeek);
+        }).toList();
         break;
       case 'this_month':
         final startOfMonth = DateTime(now.year, now.month, 1);
-        result = result
-            .where(
-              (e) => e.entryDate.isAfter(
-                startOfMonth.subtract(const Duration(days: 1)),
-              ),
-            )
-            .toList();
+        result = result.where((e) {
+          final entryDay = DateTime(
+            e.entryDate.year,
+            e.entryDate.month,
+            e.entryDate.day,
+          );
+          return !entryDay.isBefore(startOfMonth);
+        }).toList();
         break;
       case 'with_mood':
         result = result.where((e) => e.hasMood).toList();
@@ -217,7 +195,9 @@ class _DiaryListScreenState extends State<DiaryListScreen>
       _isSearching = !_isSearching;
       if (_isSearching) {
         Future.delayed(const Duration(milliseconds: 60), () {
-          _searchFocusNode.requestFocus();
+          if (mounted) {
+            _searchFocusNode.requestFocus();
+          }
         });
       } else {
         _searchController.clear();
@@ -229,8 +209,16 @@ class _DiaryListScreenState extends State<DiaryListScreen>
     HapticFeedback.lightImpact();
   }
 
+  User? get _tryCurrentUser {
+    try {
+      return Supabase.instance.client.auth.currentUser;
+    } catch (_) {
+      return null;
+    }
+  }
+
   void _openCalendar() {
-    final user = Supabase.instance.client.auth.currentUser;
+    final user = _tryCurrentUser;
     final signupDate = user?.createdAt != null
         ? DateTime.tryParse(user!.createdAt)
         : null;
@@ -252,7 +240,7 @@ class _DiaryListScreenState extends State<DiaryListScreen>
   void _navigateToEntry(DiaryEntryModel entry) {
     if (entry.id.isEmpty) {
       logE('❌ Cannot navigate to entry: ID is empty');
-      ErrorHandler.showErrorSnackbar('Cannot open entry: Invalid ID');
+      AppSnackbar.error('Cannot open entry: Invalid ID');
       return;
     }
 
@@ -265,9 +253,7 @@ class _DiaryListScreenState extends State<DiaryListScreen>
       );
     } catch (e) {
       logE('❌ Navigation error', error: e);
-      ErrorHandler.showErrorSnackbar(
-        'Unable to open diary entry. Please try again.',
-      );
+      AppSnackbar.error('Unable to open diary entry. Please try again.');
     }
   }
 
@@ -461,8 +447,8 @@ class _DiaryListScreenState extends State<DiaryListScreen>
                   Flexible(
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
+                        horizontal: 10,
+                        vertical: 5,
                       ),
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
@@ -476,17 +462,19 @@ class _DiaryListScreenState extends State<DiaryListScreen>
                           ),
                         ],
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.auto_stories_rounded,
-                            color: Colors.white,
-                            size: 14,
-                          ),
-                          const SizedBox(width: 6),
-                          const Flexible(
-                            child: Text(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.auto_stories_rounded,
+                              color: Colors.white,
+                              size: 14,
+                            ),
+                            const SizedBox(width: 6),
+                            const Text(
                               'Diary Entries',
                               style: TextStyle(
                                 color: Colors.white,
@@ -496,31 +484,31 @@ class _DiaryListScreenState extends State<DiaryListScreen>
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              '$filteredCount / $totalCount',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                '$filteredCount / $totalCount',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                  const Spacer(),
+                  if (hasActiveFilter) const Spacer(),
                   if (hasActiveFilter) ...[
                     TextButton.icon(
                       onPressed: () {
@@ -663,34 +651,38 @@ class _DiaryListScreenState extends State<DiaryListScreen>
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
               child: Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          theme.colorScheme.primary,
-                          theme.colorScheme.secondary,
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            theme.colorScheme.primary,
+                            theme.colorScheme.secondary,
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: [
+                          BoxShadow(
+                            color: theme.colorScheme.primary.withValues(
+                              alpha: 0.3,
+                            ),
+                            blurRadius: 8,
+                            offset: const Offset(0, 4),
+                          ),
                         ],
                       ),
-                      borderRadius: BorderRadius.circular(20),
-                      boxShadow: [
-                        BoxShadow(
-                          color: theme.colorScheme.primary.withValues(
-                            alpha: 0.3,
-                          ),
-                          blurRadius: 8,
-                          offset: const Offset(0, 4),
+                      child: Text(
+                        monthKey,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: theme.colorScheme.onPrimary,
+                          fontWeight: FontWeight.bold,
                         ),
-                      ],
-                    ),
-                    child: Text(
-                      monthKey,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: theme.colorScheme.onPrimary,
-                        fontWeight: FontWeight.bold,
                       ),
                     ),
                   ),
@@ -752,7 +744,8 @@ class _DiaryListScreenState extends State<DiaryListScreen>
 
     String status = 'pending';
     if (entry.mood != null) {
-      final rating = entry.mood!.rating;
+      final raw = entry.mood!.rating;
+      final rating = raw > 5 ? (raw / 2).round() : raw;
       if (rating >= 4) {
         status = 'completed';
       } else if (rating >= 3) {
@@ -784,11 +777,15 @@ class _DiaryListScreenState extends State<DiaryListScreen>
     Color? fallbackColor,
   }) {
     if (entry.mood != null) {
-      if (entry.mood?.score != null && entry.mood!.score > 0) {
-        return CardColorHelper.moodColorForValue(entry.mood!.score * 10);
+      if (entry.mood!.rating > 0) {
+        final rawRating = entry.mood!.rating.toDouble();
+        final scale10 = rawRating <= 5.0 ? rawRating * 2.0 : rawRating;
+        return CardColorHelper.moodColorForValue(scale10);
       }
-      if (entry.mood?.rating != null && entry.mood!.rating > 0) {
-        return CardColorHelper.moodColorForValue(entry.mood!.rating * 2.0);
+      if (entry.mood!.score > 0) {
+        final rawScore = entry.mood!.score;
+        final scale10 = rawScore <= 1.0 ? rawScore * 10.0 : rawScore;
+        return CardColorHelper.moodColorForValue(scale10);
       }
       if (entry.mood?.label != null) {
         return CardColorHelper.getPriorityColor(entry.mood!.label);
@@ -822,10 +819,15 @@ class _DiaryListScreenState extends State<DiaryListScreen>
     final hasAi = entry.insights != null || entry.aiSummary != null;
     final hasLinks = entry.linkedItems != null && entry.linkedItems!.hasLinks;
 
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
     return TweenAnimationBuilder<double>(
       key: ValueKey(entry.id),
-      tween: Tween(begin: 0, end: 1),
-      duration: Duration(milliseconds: 280 + (index * 40).clamp(0, 300)),
+      tween: Tween(begin: disableAnimations ? 1.0 : 0.0, end: 1.0),
+      duration: disableAnimations
+          ? Duration.zero
+          : Duration(milliseconds: 280 + (index * 40).clamp(0, 300)),
       curve: Curves.easeOutCubic,
       builder: (context, value, child) {
         return Transform.translate(
@@ -978,79 +980,110 @@ class _DiaryListScreenState extends State<DiaryListScreen>
                               // Meta Badges (AI / Quality / Pins)
                               Row(
                                 children: [
-                                  if (hasAi)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 7,
-                                        vertical: 2.5,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: const Color(
-                                          0xFF06B6D4,
-                                        ).withValues(alpha: 0.15),
-                                        borderRadius: BorderRadius.circular(6),
-                                        border: Border.all(
-                                          color: const Color(
-                                            0xFF06B6D4,
-                                          ).withValues(alpha: 0.35),
-                                          width: 0.8,
-                                        ),
-                                      ),
-                                      child: const Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            Icons.auto_awesome,
-                                            size: 10,
-                                            color: Color(0xFF06B6D4),
-                                          ),
-                                          SizedBox(width: 3),
-                                          Text(
-                                            'NOVA AI',
-                                            style: TextStyle(
-                                              fontSize: 9.5,
-                                              fontWeight: FontWeight.w800,
-                                              color: Color(0xFF06B6D4),
-                                              letterSpacing: 0.4,
+                                  Expanded(
+                                    child: Wrap(
+                                      spacing: 6,
+                                      runSpacing: 4,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        if (hasAi)
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 7,
+                                              vertical: 2.5,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: const Color(
+                                                0xFF06B6D4,
+                                              ).withValues(alpha: 0.15),
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
+                                              border: Border.all(
+                                                color: const Color(
+                                                  0xFF06B6D4,
+                                                ).withValues(alpha: 0.35),
+                                                width: 0.8,
+                                              ),
+                                            ),
+                                            child: FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(
+                                                    Icons.auto_awesome,
+                                                    size: 10,
+                                                    color: isDark
+                                                        ? const Color(
+                                                            0xFF22D3EE,
+                                                          )
+                                                        : const Color(
+                                                            0xFF0E7490,
+                                                          ),
+                                                  ),
+                                                  const SizedBox(width: 3),
+                                                  Text(
+                                                    'NOVA AI',
+                                                    style: TextStyle(
+                                                      fontSize: 9.5,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      color: isDark
+                                                          ? const Color(
+                                                              0xFF22D3EE,
+                                                            )
+                                                          : const Color(
+                                                              0xFF0E7490,
+                                                            ),
+                                                      letterSpacing: 0.4,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
                                             ),
                                           ),
-                                        ],
-                                      ),
-                                    ),
-                                  if ((entry.metadata?.submissionQuality ?? '')
-                                      .isNotEmpty) ...[
-                                    if (hasAi) const SizedBox(width: 6),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 7,
-                                        vertical: 2.5,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: Colors.amber.withValues(
-                                          alpha: 0.15,
-                                        ),
-                                        borderRadius: BorderRadius.circular(6),
-                                        border: Border.all(
-                                          color: Colors.amber.withValues(
-                                            alpha: 0.35,
+                                        if ((entry
+                                                    .metadata
+                                                    ?.submissionQuality ??
+                                                '')
+                                            .isNotEmpty)
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 7,
+                                              vertical: 2.5,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: Colors.amber.withValues(
+                                                alpha: 0.15,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
+                                              border: Border.all(
+                                                color: Colors.amber.withValues(
+                                                  alpha: 0.35,
+                                                ),
+                                                width: 0.8,
+                                              ),
+                                            ),
+                                            child: Text(
+                                              entry.metadata!.submissionQuality!
+                                                  .toUpperCase(),
+                                              style: TextStyle(
+                                                fontSize: 9,
+                                                fontWeight: FontWeight.w800,
+                                                color: isDark
+                                                    ? Colors.amber.shade300
+                                                    : Colors.amber.shade900,
+                                                letterSpacing: 0.4,
+                                              ),
+                                            ),
                                           ),
-                                          width: 0.8,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        entry.metadata!.submissionQuality!
-                                            .toUpperCase(),
-                                        style: TextStyle(
-                                          fontSize: 9,
-                                          fontWeight: FontWeight.w800,
-                                          color: Colors.amber.shade400,
-                                          letterSpacing: 0.4,
-                                        ),
-                                      ),
+                                      ],
                                     ),
-                                  ],
-                                  const Spacer(),
-                                  if (entry.isPinned)
+                                  ),
+                                  if (entry.isPinned) ...[
+                                    const SizedBox(width: 6),
                                     Container(
                                       padding: const EdgeInsets.all(3.5),
                                       decoration: BoxDecoration(
@@ -1065,6 +1098,7 @@ class _DiaryListScreenState extends State<DiaryListScreen>
                                         color: moodAccent,
                                       ),
                                     ),
+                                  ],
                                   if (entry.isFavorite) ...[
                                     const SizedBox(width: 4),
                                     Container(
@@ -1210,146 +1244,153 @@ class _DiaryListScreenState extends State<DiaryListScreen>
                     // Footer Row: Metadata Pills + Circular HUD Progress + Chevron Lens
                     Row(
                       children: [
-                        // QnA Pill
-                        if (entry.hasQnA)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? const Color(
-                                      0xFF0F172A,
-                                    ).withValues(alpha: 0.8)
-                                  : Colors.white,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: isDark
-                                    ? const Color(0xFF334155)
-                                    : const Color(0xFFE2E8F0),
-                                width: 0.8,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.chat_bubble_outline_rounded,
-                                  size: 11.5,
-                                  color: moodAccent,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  '${entry.shotQna!.length} Q&A',
-                                  style: TextStyle(
+                        Expanded(
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              // QnA Pill
+                              if (entry.hasQnA)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3.5,
+                                  ),
+                                  decoration: BoxDecoration(
                                     color: isDark
-                                        ? const Color(0xFFCBD5E1)
-                                        : const Color(0xFF334155),
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
+                                        ? const Color(
+                                            0xFF0F172A,
+                                          ).withValues(alpha: 0.8)
+                                        : Colors.white,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: isDark
+                                          ? const Color(0xFF334155)
+                                          : const Color(0xFFE2E8F0),
+                                      width: 0.8,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.chat_bubble_outline_rounded,
+                                        size: 11.5,
+                                        color: moodAccent,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        '${entry.shotQna!.length} Q&A',
+                                        style: TextStyle(
+                                          color: isDark
+                                              ? const Color(0xFFCBD5E1)
+                                              : const Color(0xFF334155),
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ],
-                            ),
-                          ),
 
-                        // Word Count Pill
-                        if (entry.wordCount > 0) ...[
-                          if (entry.hasQnA) const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? const Color(
-                                      0xFF0F172A,
-                                    ).withValues(alpha: 0.8)
-                                  : Colors.white,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: isDark
-                                    ? const Color(0xFF334155)
-                                    : const Color(0xFFE2E8F0),
-                                width: 0.8,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.notes_rounded,
-                                  size: 11.5,
-                                  color: isDark
-                                      ? const Color(0xFF94A3B8)
-                                      : const Color(0xFF64748B),
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  '${entry.wordCount} words',
-                                  style: TextStyle(
+                              // Word Count Pill
+                              if (entry.wordCount > 0)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3.5,
+                                  ),
+                                  decoration: BoxDecoration(
                                     color: isDark
-                                        ? const Color(0xFF94A3B8)
-                                        : const Color(0xFF64748B),
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
+                                        ? const Color(
+                                            0xFF0F172A,
+                                          ).withValues(alpha: 0.8)
+                                        : Colors.white,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: isDark
+                                          ? const Color(0xFF334155)
+                                          : const Color(0xFFE2E8F0),
+                                      width: 0.8,
+                                    ),
+                                  ),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.notes_rounded,
+                                          size: 11.5,
+                                          color: isDark
+                                              ? const Color(0xFF94A3B8)
+                                              : const Color(0xFF64748B),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          '${entry.wordCount} words',
+                                          style: TextStyle(
+                                            color: isDark
+                                                ? const Color(0xFF94A3B8)
+                                                : const Color(0xFF64748B),
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
-                              ],
-                            ),
-                          ),
-                        ],
 
-                        // Media Attachments Pill
-                        if (entry.hasAttachments &&
-                            (entry.attachments?.length ?? 0) > 0) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 3.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? const Color(
-                                      0xFF0F172A,
-                                    ).withValues(alpha: 0.8)
-                                  : Colors.white,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: isDark
-                                    ? const Color(0xFF334155)
-                                    : const Color(0xFFE2E8F0),
-                                width: 0.8,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(
-                                  Icons.photo_library_outlined,
-                                  size: 11.5,
-                                  color: Color(0xFF38BDF8),
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  '${entry.attachments!.length}',
-                                  style: TextStyle(
+                              // Media Attachments Pill
+                              if (entry.hasAttachments &&
+                                  (entry.attachments?.length ?? 0) > 0)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 3.5,
+                                  ),
+                                  decoration: BoxDecoration(
                                     color: isDark
-                                        ? const Color(0xFFCBD5E1)
-                                        : const Color(0xFF334155),
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
+                                        ? const Color(
+                                            0xFF0F172A,
+                                          ).withValues(alpha: 0.8)
+                                        : Colors.white,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: isDark
+                                          ? const Color(0xFF334155)
+                                          : const Color(0xFFE2E8F0),
+                                      width: 0.8,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.photo_library_outlined,
+                                        size: 11.5,
+                                        color: Color(0xFF38BDF8),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        '${entry.attachments!.length}',
+                                        style: TextStyle(
+                                          color: isDark
+                                              ? const Color(0xFFCBD5E1)
+                                              : const Color(0xFF334155),
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ],
-                            ),
+                            ],
                           ),
-                        ],
-
-                        const Spacer(),
+                        ),
+                        const SizedBox(width: 8),
 
                         // HUD Quantum Circular Progress Indicator
                         Stack(

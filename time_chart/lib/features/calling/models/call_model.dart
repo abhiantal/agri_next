@@ -1,3 +1,8 @@
+// ==============================================================================
+// FILE: lib/features/calling/models/call_model.dart
+// PURPOSE: Unified VoIP Call Data Model with Authoritative Status Definitions
+// ==============================================================================
+
 import 'dart:convert';
 
 enum CallType { voice, video }
@@ -6,11 +11,15 @@ enum CallStatus {
   idle,
   calling, // Caller initiated, waiting for response
   ringing, // Receiver device is ringing
-  connected, // Both parties connected, call in progress
+  connecting, // Establishing peer connection & ICE exchange
+  connected, // Both parties connected, media active
+  reconnecting, // Network change / temporary ICE disconnect
   ended, // Normal hangup
   rejected, // Receiver declined
   busy, // Receiver already in another call
-  missed, // Timed out without answer
+  missed, // Timed out without answer (45s)
+  failed, // Connection failed or ICE failed
+  cancelled, // Caller cancelled before answer
 }
 
 class CallModel {
@@ -31,6 +40,11 @@ class CallModel {
   final bool isMuted;
   final bool isCameraOff;
   final bool isSpeakerOn;
+  final Map<String, dynamic> metadata;
+  final String? offerSdp;
+  final String? answerSdp;
+  final List<dynamic>? callerCandidates;
+  final List<dynamic>? receiverCandidates;
 
   const CallModel({
     required this.callId,
@@ -50,16 +64,69 @@ class CallModel {
     this.isMuted = false,
     this.isCameraOff = false,
     this.isSpeakerOn = false,
+    this.metadata = const {},
+    this.offerSdp,
+    this.answerSdp,
+    this.callerCandidates,
+    this.receiverCandidates,
   });
+
+  String get id => callId;
 
   bool get isVideo => type == CallType.video;
   bool get isVoice => type == CallType.voice;
   bool get isConnected => status == CallStatus.connected;
-  bool get isEnded =>
+  bool get isReconnecting => status == CallStatus.reconnecting;
+  bool get isConnecting =>
+      status == CallStatus.connecting ||
+      status == CallStatus.ringing ||
+      status == CallStatus.calling;
+
+  /// True when the call has reached a final immutable state
+  bool get isTerminated =>
       status == CallStatus.ended ||
       status == CallStatus.rejected ||
       status == CallStatus.busy ||
-      status == CallStatus.missed;
+      status == CallStatus.missed ||
+      status == CallStatus.failed ||
+      status == CallStatus.cancelled;
+
+  bool get isEnded => isTerminated;
+
+  String get statusDisplay {
+    switch (status) {
+      case CallStatus.idle:
+        return 'Idle';
+      case CallStatus.calling:
+        return 'Calling...';
+      case CallStatus.ringing:
+        return 'Ringing...';
+      case CallStatus.connecting:
+        return 'Connecting...';
+      case CallStatus.connected:
+        return 'Connected';
+      case CallStatus.reconnecting:
+        return 'Reconnecting...';
+      case CallStatus.ended:
+        return 'Call Ended';
+      case CallStatus.rejected:
+        return 'Declined';
+      case CallStatus.busy:
+        return 'User busy';
+      case CallStatus.missed:
+        return 'No answer';
+      case CallStatus.failed:
+        return 'Call failed';
+      case CallStatus.cancelled:
+        return 'Cancelled';
+    }
+  }
+
+  String get formattedDuration {
+    final minutes = (durationSeconds ~/ 60).toString().padLeft(2, '0');
+    final seconds = (durationSeconds % 60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
+  }
 
   CallModel copyWith({
     String? callId,
@@ -79,6 +146,11 @@ class CallModel {
     bool? isMuted,
     bool? isCameraOff,
     bool? isSpeakerOn,
+    Map<String, dynamic>? metadata,
+    String? offerSdp,
+    String? answerSdp,
+    List<dynamic>? callerCandidates,
+    List<dynamic>? receiverCandidates,
   }) {
     return CallModel(
       callId: callId ?? this.callId,
@@ -98,29 +170,13 @@ class CallModel {
       isMuted: isMuted ?? this.isMuted,
       isCameraOff: isCameraOff ?? this.isCameraOff,
       isSpeakerOn: isSpeakerOn ?? this.isSpeakerOn,
+      metadata: metadata ?? this.metadata,
+      offerSdp: offerSdp ?? this.offerSdp,
+      answerSdp: answerSdp ?? this.answerSdp,
+      callerCandidates: callerCandidates ?? this.callerCandidates,
+      receiverCandidates: receiverCandidates ?? this.receiverCandidates,
     );
   }
-
-  Map<String, dynamic> toRow() => {
-    'id': callId,
-    'chat_id': chatId.isNotEmpty ? chatId : null,
-    'caller_id': callerId,
-    'receiver_id': receiverId,
-    'is_video': isVideo ? 1 : 0,
-    'status': status.name,
-    'started_at': (startedAt ?? DateTime.now()).toIso8601String(),
-    'connected_at': connectedAt?.toIso8601String(),
-    'ended_at': endedAt?.toIso8601String(),
-    'duration_seconds': durationSeconds,
-    'metadata': jsonEncode({
-      'caller_name': callerName,
-      'caller_avatar': callerAvatar,
-      'receiver_name': receiverName,
-      'receiver_avatar': receiverAvatar,
-    }),
-    'created_at': (startedAt ?? DateTime.now()).toIso8601String(),
-    'updated_at': DateTime.now().toIso8601String(),
-  };
 
   Map<String, dynamic> toJson() {
     return {
@@ -134,13 +190,35 @@ class CallModel {
       'chatId': chatId,
       'type': type.name,
       'status': status.name,
-      'startedAt': startedAt?.toIso8601String(),
-      'connectedAt': connectedAt?.toIso8601String(),
-      'endedAt': endedAt?.toIso8601String(),
+      'startedAt': startedAt?.toUtc().toIso8601String(),
+      'connectedAt': connectedAt?.toUtc().toIso8601String(),
+      'endedAt': endedAt?.toUtc().toIso8601String(),
       'durationSeconds': durationSeconds,
       'isMuted': isMuted,
       'isCameraOff': isCameraOff,
       'isSpeakerOn': isSpeakerOn,
+      'metadata': metadata,
+    };
+  }
+
+  Map<String, dynamic> toRow() {
+    return {
+      'id': callId,
+      'caller_id': callerId,
+      'caller_name': callerName,
+      'caller_avatar': callerAvatar,
+      'receiver_id': receiverId,
+      'receiver_name': receiverName,
+      'receiver_avatar': receiverAvatar,
+      'chat_id': chatId,
+      'is_video': isVideo ? 1 : 0,
+      'status': status.name,
+      'started_at': startedAt?.toUtc().toIso8601String(),
+      'connected_at': connectedAt?.toUtc().toIso8601String(),
+      'ended_at': endedAt?.toUtc().toIso8601String(),
+      'duration_seconds': durationSeconds,
+      if (offerSdp != null) 'offer_sdp': offerSdp,
+      if (answerSdp != null) 'answer_sdp': answerSdp,
     };
   }
 
@@ -166,6 +244,7 @@ class CallModel {
     final isVideoVal =
         json['is_video'] == 1 ||
         json['is_video'] == true ||
+        json['is_video'] == 'true' ||
         json['type'] == 'video';
     final typeStr = json['type']?.toString();
     final callType = isVideoVal
@@ -185,49 +264,82 @@ class CallModel {
           )
         : CallStatus.calling;
 
+    DateTime? parseDate(dynamic val) {
+      if (val == null) return null;
+      final s = val.toString().trim();
+      if (s.isEmpty) return null;
+      final parsed = DateTime.tryParse(s);
+      return parsed?.toUtc();
+    }
+
+    final durRaw = json['durationSeconds'] ?? json['duration_seconds'];
+    final durInt = (durRaw is num)
+        ? durRaw.toInt()
+        : (int.tryParse(durRaw?.toString() ?? '') ?? 0);
+
+    String resolveNonEmptyName(List<dynamic> candidates, String fallback) {
+      for (final candidate in candidates) {
+        final text = candidate?.toString().trim();
+        if (text != null && text.isNotEmpty) return text;
+      }
+      return fallback;
+    }
+
+    String? resolveNullableString(List<dynamic> candidates) {
+      for (final candidate in candidates) {
+        final text = candidate?.toString().trim();
+        if (text != null && text.isNotEmpty) return text;
+      }
+      return null;
+    }
+
+    bool parseBoolFlag(dynamic v) =>
+        v == true || v == 1 || v == 'true' || v == '1';
+
     return CallModel(
       callId: id,
       callerId: callerId,
-      callerName:
-          json['callerName']?.toString() ??
-          parsedMeta['caller_name']?.toString() ??
-          json['caller_name']?.toString() ??
-          'User',
-      callerAvatar:
-          json['callerAvatar']?.toString() ??
-          parsedMeta['caller_avatar']?.toString() ??
-          json['caller_avatar']?.toString(),
+      callerName: resolveNonEmptyName([
+        json['callerName'],
+        parsedMeta['caller_name'],
+        json['caller_name'],
+      ], 'User'),
+      callerAvatar: resolveNullableString([
+        json['callerAvatar'],
+        parsedMeta['caller_avatar'],
+        json['caller_avatar'],
+      ]),
       receiverId: receiverId,
-      receiverName:
-          json['receiverName']?.toString() ??
-          parsedMeta['receiver_name']?.toString() ??
-          json['receiver_name']?.toString() ??
-          'User',
-      receiverAvatar:
-          json['receiverAvatar']?.toString() ??
-          parsedMeta['receiver_avatar']?.toString() ??
-          json['receiver_avatar']?.toString(),
+      receiverName: resolveNonEmptyName([
+        json['receiverName'],
+        parsedMeta['receiver_name'],
+        json['receiver_name'],
+      ], 'User'),
+      receiverAvatar: resolveNullableString([
+        json['receiverAvatar'],
+        parsedMeta['receiver_avatar'],
+        json['receiver_avatar'],
+      ]),
       chatId: chatId,
       type: callType,
       status: callStatus,
-      startedAt: DateTime.tryParse(
-        json['startedAt']?.toString() ?? json['started_at']?.toString() ?? '',
-      ),
-      connectedAt: DateTime.tryParse(
-        json['connectedAt']?.toString() ??
-            json['connected_at']?.toString() ??
-            '',
-      ),
-      endedAt: DateTime.tryParse(
-        json['endedAt']?.toString() ?? json['ended_at']?.toString() ?? '',
-      ),
-      durationSeconds:
-          (json['durationSeconds'] ?? json['duration_seconds'] as num?)
-              ?.toInt() ??
-          0,
-      isMuted: json['isMuted'] as bool? ?? false,
-      isCameraOff: json['isCameraOff'] as bool? ?? false,
-      isSpeakerOn: json['isSpeakerOn'] as bool? ?? false,
+      startedAt: parseDate(json['startedAt'] ?? json['started_at']),
+      connectedAt: parseDate(json['connectedAt'] ?? json['connected_at']),
+      endedAt: parseDate(json['endedAt'] ?? json['ended_at']),
+      durationSeconds: durInt,
+      isMuted: parseBoolFlag(json['isMuted'] ?? json['is_muted']),
+      isCameraOff: parseBoolFlag(json['isCameraOff'] ?? json['is_camera_off']),
+      isSpeakerOn: parseBoolFlag(json['isSpeakerOn'] ?? json['is_speaker_on']),
+      metadata: parsedMeta,
+      offerSdp: json['offerSdp']?.toString() ?? json['offer_sdp']?.toString(),
+      answerSdp:
+          json['answerSdp']?.toString() ?? json['answer_sdp']?.toString(),
+      callerCandidates:
+          (json['callerCandidates'] ?? json['caller_candidates'])
+              as List<dynamic>?,
+      receiverCandidates:
+          (json['receiverCandidates'] ?? json['receiver_candidates'])
+              as List<dynamic>?,
     );
   }
 

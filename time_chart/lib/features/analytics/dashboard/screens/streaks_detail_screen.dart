@@ -6,6 +6,7 @@
 // • Keeps: StreakCalendarWidget (as-is), mood_streak_activity_widgets
 // ============================================================
 
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:time_chart/core/theme/app_layout.dart';
@@ -40,6 +41,8 @@ class _StreaksDetailScreenState extends State<StreaksDetailScreen>
   late Animation<double> _heroFade;
   late Animation<Offset> _heroSlide;
   late Animation<double> _bodyFade;
+  Timer? _heroTimer;
+  Timer? _bodyTimer;
 
   @override
   void initState() {
@@ -60,9 +63,9 @@ class _StreaksDetailScreenState extends State<StreaksDetailScreen>
     ).animate(CurvedAnimation(parent: _heroCtrl, curve: Curves.easeOut));
     _bodyFade = CurvedAnimation(parent: _bodyCtrl, curve: Curves.easeOut);
 
-    Future.delayed(const Duration(milliseconds: 80), () {
+    _heroTimer = Timer(const Duration(milliseconds: 80), () {
       if (mounted) _heroCtrl.forward();
-      Future.delayed(const Duration(milliseconds: 260), () {
+      _bodyTimer = Timer(const Duration(milliseconds: 260), () {
         if (mounted) _bodyCtrl.forward();
       });
     });
@@ -70,6 +73,8 @@ class _StreaksDetailScreenState extends State<StreaksDetailScreen>
 
   @override
   void dispose() {
+    _heroTimer?.cancel();
+    _bodyTimer?.cancel();
     _heroCtrl.dispose();
     _bodyCtrl.dispose();
     super.dispose();
@@ -1411,18 +1416,26 @@ class _InsightRow extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Row(
-          children: [
-            Text(emoji, style: const TextStyle(fontSize: 14)),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.65),
+        Flexible(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(emoji, style: const TextStyle(fontSize: 14)),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.65),
+                  ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
+        const SizedBox(width: 8),
         Text(
           value,
           style: theme.textTheme.labelLarge?.copyWith(
@@ -1459,18 +1472,28 @@ class _InsightBar extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Row(
-              children: [
-                Text(emoji, style: const TextStyle(fontSize: 13)),
-                const SizedBox(width: 6),
-                Text(
-                  label,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.65),
+            Flexible(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(emoji, style: const TextStyle(fontSize: 13)),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.65,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
+            const SizedBox(width: 8),
             Text(
               value,
               style: theme.textTheme.labelMedium?.copyWith(

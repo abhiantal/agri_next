@@ -129,9 +129,9 @@ class RewardPackage {
         orElse: () => RewardSource.dayTask,
       ),
       suggestion: json['suggestion'] as String? ?? '',
-      calculatedAt: json['calculatedAt'] != null
-          ? DateTime.parse(json['calculatedAt'] as String)
-          : DateTime.now().toUtc(),
+      calculatedAt:
+          DateTime.tryParse(json['calculatedAt']?.toString() ?? '') ??
+          DateTime.now().toUtc(),
     );
   }
 
@@ -489,12 +489,13 @@ class RewardManager {
 
     for (final day in dailyProgress) {
       final m = day.metrics;
-      totalPoints += m.pointsEarned as int;
-      totalProgressSum += m.progress as int;
-      totalRatingSum += (m.rating as num).toDouble();
-      if (day.isComplete as bool) {
+      totalPoints += (m.pointsEarned as num?)?.toInt() ?? 0;
+      totalProgressSum += (m.progress as num?)?.toInt() ?? 0;
+      totalRatingSum += (m.rating as num?)?.toDouble() ?? 0.0;
+      if ((day.isComplete as bool?) ?? false) {
         completed++;
-        totalHours += (((day.feedbacks as List).length * 20) ~/ 60) + 1;
+        final fbLen = (day.feedbacks as List?)?.length ?? 0;
+        totalHours += ((fbLen * 20) ~/ 60) + 1;
       }
     }
 
@@ -750,20 +751,22 @@ class RewardManager {
     final momentumBonus = todayPointsBonus + weekPointsBonus;
 
     // 8. Global rank score (0-30 bonus)
-    // Top performers get bonus points
+    // Top performers get bonus points (ranks <= 0 mean unranked)
     double rankBonus = 0.0;
-    if (globalRank == 1) {
-      rankBonus = 30.0;
-    } else if (globalRank <= 3) {
-      rankBonus = 25.0;
-    } else if (globalRank <= 5) {
-      rankBonus = 20.0;
-    } else if (globalRank <= 10) {
-      rankBonus = 15.0;
-    } else if (globalRank <= 20) {
-      rankBonus = 10.0;
-    } else if (globalRank <= 50) {
-      rankBonus = 5.0;
+    if (globalRank > 0) {
+      if (globalRank == 1) {
+        rankBonus = 30.0;
+      } else if (globalRank <= 3) {
+        rankBonus = 25.0;
+      } else if (globalRank <= 5) {
+        rankBonus = 20.0;
+      } else if (globalRank <= 10) {
+        rankBonus = 15.0;
+      } else if (globalRank <= 20) {
+        rankBonus = 10.0;
+      } else if (globalRank <= 50) {
+        rankBonus = 5.0;
+      }
     }
 
     // ── Weighted composite score ───────────────────────────────────────────

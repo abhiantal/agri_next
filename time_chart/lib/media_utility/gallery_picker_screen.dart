@@ -43,8 +43,11 @@ class _GalleryPickerScreenState extends State<GalleryPickerScreen> {
   final List<AssetEntity> _selectedMedia = [];
 
   bool _isLoading = true;
+  bool _isLoadingMore = false;
+  bool _hasMore = true;
   bool _isProcessing = false;
   int _currentPage = 0;
+  int _tempFileSeq = 0;
   final int _pageSize = 50;
 
   final ScrollController _scrollController = ScrollController();
@@ -64,6 +67,9 @@ class _GalleryPickerScreenState extends State<GalleryPickerScreen> {
 
   void _onScroll() {
     if (_scrollController.hasClients &&
+        !_isLoading &&
+        !_isLoadingMore &&
+        _hasMore &&
         _scrollController.position.extentAfter < 500) {
       _loadMedia(loadMore: true);
     }
@@ -127,6 +133,7 @@ class _GalleryPickerScreenState extends State<GalleryPickerScreen> {
         ),
       );
 
+      if (!mounted) return;
       if (albums.isNotEmpty) {
         setState(() {
           _albums = albums;
@@ -138,21 +145,25 @@ class _GalleryPickerScreenState extends State<GalleryPickerScreen> {
       }
     } catch (e) {
       logE('Error loading albums: $e');
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
   Future<void> _loadMedia({bool loadMore = false}) async {
     if (_currentAlbum == null) return;
-
     if (loadMore) {
-      _currentPage++;
+      if (_isLoadingMore || !_hasMore) return;
+      _isLoadingMore = true;
     } else {
       _currentPage = 0;
+      _hasMore = true;
       _mediaList.clear();
     }
 
     try {
+      if (loadMore) {
+        _currentPage++;
+      }
       final List<AssetEntity> media = await _currentAlbum!.getAssetListPaged(
         page: _currentPage,
         size: _pageSize,
@@ -165,12 +176,16 @@ class _GalleryPickerScreenState extends State<GalleryPickerScreen> {
       if (mounted) {
         setState(() {
           _mediaList.addAll(filtered);
+          _hasMore = media.length >= _pageSize;
           _isLoading = false;
         });
       }
     } catch (e) {
       logE('Error loading media: $e');
+      if (loadMore && _currentPage > 0) _currentPage--;
       if (mounted) setState(() => _isLoading = false);
+    } finally {
+      _isLoadingMore = false;
     }
   }
 
@@ -240,7 +255,9 @@ class _GalleryPickerScreenState extends State<GalleryPickerScreen> {
                   ? p.extension(asset.title!).toLowerCase()
                   : '.mp4';
               final validExt = videoExt.isNotEmpty ? videoExt : '.mp4';
-              final targetPath = '${tempDir.path}/video_${DateTime.now().millisecondsSinceEpoch}$validExt';
+              final seq = ++_tempFileSeq;
+              final targetPath =
+                  '${tempDir.path}/video_${DateTime.now().microsecondsSinceEpoch}_$seq$validExt';
               finalFile = await file.copy(targetPath);
             } else {
               finalFile = file;
@@ -258,7 +275,7 @@ class _GalleryPickerScreenState extends State<GalleryPickerScreen> {
         }
       }
 
-      if (rejectedCount > 0) {
+      if (rejectedCount > 0 && mounted) {
         AppSnackbar.warning(
           'File(s) Exceeded Size Limit',
           description:
@@ -284,8 +301,9 @@ class _GalleryPickerScreenState extends State<GalleryPickerScreen> {
     try {
       final isPng = file.path.toLowerCase().endsWith('.png');
       final tempDir = await getTemporaryDirectory();
+      final seq = ++_tempFileSeq;
       final outputPath =
-          '${tempDir.path}/fixed_${DateTime.now().millisecondsSinceEpoch}.${isPng ? 'png' : 'jpg'}';
+          '${tempDir.path}/fixed_${DateTime.now().microsecondsSinceEpoch}_$seq.${isPng ? 'png' : 'jpg'}';
       
       final format = isPng ? CompressFormat.png : CompressFormat.jpeg;
 
@@ -310,7 +328,7 @@ class _GalleryPickerScreenState extends State<GalleryPickerScreen> {
           final decoded = img.decodeImage(bytes);
           if (decoded != null) {
             final fallbackPath =
-                '${tempDir.path}/transcoded_${DateTime.now().millisecondsSinceEpoch}.jpg';
+                '${tempDir.path}/transcoded_${DateTime.now().microsecondsSinceEpoch}_$seq.jpg';
             final fallbackFile = File(fallbackPath);
             await fallbackFile.writeAsBytes(img.encodeJpg(decoded, quality: 90));
             return fallbackFile;

@@ -56,13 +56,18 @@ class _StoriesTrayState extends State<StoriesTray> {
     }
 
     // 2. Immediate direct fetch (combines SQLite + Supabase)
-    ActionStoryRepository().fetchActiveStoryGroups(effectiveUid).then((loaded) {
-      if (mounted && loaded.isNotEmpty) {
-        setState(() {
-          _groups = loaded;
+    ActionStoryRepository()
+        .fetchActiveStoryGroups(effectiveUid)
+        .then((loaded) {
+          if (mounted && loaded.isNotEmpty) {
+            setState(() {
+              _groups = loaded;
+            });
+          }
+        })
+        .catchError((err) {
+          logW('StoriesTray initial fetch warning: $err');
         });
-      }
-    });
 
     // 3. Listen to stream for real-time updates
     _subscription = ActionStoryRepository()
@@ -221,8 +226,10 @@ class _StoriesTrayState extends State<StoriesTray> {
       );
     }
 
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final trayHeight = 112.0 + ((textScale - 1.0).clamp(0.0, 0.8) * 32.0);
     return Container(
-      height: 110,
+      height: trayHeight,
       padding: const EdgeInsets.symmetric(vertical: 6),
       decoration: BoxDecoration(
         color: theme.scaffoldBackgroundColor,

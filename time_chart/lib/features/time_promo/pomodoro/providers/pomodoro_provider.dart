@@ -11,10 +11,29 @@ import 'package:time_chart/notifiations_alarm/tts_service.dart';
 import '../models/pomodoro_session_model.dart';
 
 class PomodoroProvider extends ChangeNotifier {
-  static final PomodoroProvider _instance = PomodoroProvider._internal();
-  factory PomodoroProvider() => _instance;
+  static PomodoroProvider? _instance;
+  static bool _disposed = false;
+
+  factory PomodoroProvider() {
+    if (_disposed || _instance == null || _instance!._isDisposed) {
+      _disposed = false;
+      _instance = PomodoroProvider._internal();
+    }
+    return _instance!;
+  }
+
   PomodoroProvider._internal() {
     _initDefaults();
+  }
+
+  bool _isDisposed = false;
+  bool get isDisposed => _isDisposed;
+
+  @override
+  void notifyListeners() {
+    if (!_isDisposed) {
+      super.notifyListeners();
+    }
   }
 
   final TtsService _ttsService = TtsService();
@@ -151,15 +170,39 @@ class PomodoroProvider extends ChangeNotifier {
 
     _ticker?.cancel();
     _ticker = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (_remainingSeconds > 0) {
-        _remainingSeconds--;
+      if (_isDisposed) {
+        timer.cancel();
+        return;
+      }
+      final target = _targetEndDateTime;
+      final remaining = target != null
+          ? target.difference(DateTime.now()).inSeconds
+          : (_remainingSeconds - 1);
+      if (remaining > 0) {
+        _remainingSeconds = remaining;
         notifyListeners();
       } else {
+        _remainingSeconds = 0;
         _onSessionCompleted();
       }
     });
 
     notifyListeners();
+  }
+
+  /// Reconciles countdown against wall-clock [_targetEndDateTime] after app resume.
+  void syncWithClock() {
+    if (!_isRunning || _targetEndDateTime == null) return;
+    final remaining = _targetEndDateTime!.difference(DateTime.now()).inSeconds;
+    if (remaining > 0) {
+      if (_remainingSeconds != remaining) {
+        _remainingSeconds = remaining;
+        notifyListeners();
+      }
+    } else {
+      _remainingSeconds = 0;
+      _onSessionCompleted();
+    }
   }
 
   void pauseTimer() {
@@ -245,8 +288,6 @@ class PomodoroProvider extends ChangeNotifier {
     _zenModeActive = !_zenModeActive;
     notifyListeners();
   }
-
-  /// Snoozes the alarm for [minutes] or default [_snoozeMinutes], restarting the timer
 
   Future<void> _onSessionCompleted() async {
     _ticker?.cancel();
@@ -340,6 +381,8 @@ class PomodoroProvider extends ChangeNotifier {
   @override
   void dispose() {
     _ticker?.cancel();
+    _isDisposed = true;
+    _disposed = true;
     super.dispose();
   }
 }

@@ -1,5 +1,6 @@
 // lib/features/personal/post_shared/task_model/week_task/screens_widgets/weekly_schedule_screen.dart
 
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -117,8 +118,18 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen>
     HapticFeedback.lightImpact();
   }
 
+  final List<Timer> _animTimers = [];
+
+  String? _safeCurrentUserId() {
+    try {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
   void _initController() {
-    final userId = Supabase.instance.client.auth.currentUser?.id;
+    final userId = _safeCurrentUserId();
     final provider = Provider.of<WeekTaskProvider>(context, listen: false);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -131,10 +142,17 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen>
   }
 
   void _initAnimations() {
+    final disableAnimations = WidgetsBinding
+        .instance
+        .platformDispatcher
+        .accessibilityFeatures
+        .disableAnimations;
+
     // FAB Animation
     _fabAnimationController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 600),
+      value: disableAnimations ? 1.0 : 0.0,
     );
     _fabScaleAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
@@ -147,6 +165,7 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen>
     _headerAnimationController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 800),
+      value: disableAnimations ? 1.0 : 0.0,
     );
     _headerSlideAnimation = Tween<double>(begin: -50.0, end: 0.0).animate(
       CurvedAnimation(
@@ -159,6 +178,7 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen>
     _statsAnimationController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1000),
+      value: disableAnimations ? 1.0 : 0.0,
     );
     _statsScaleAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
@@ -167,22 +187,48 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen>
       ),
     );
 
-    // Start animations
-    Future.delayed(const Duration(milliseconds: 200), () {
-      if (mounted) _headerAnimationController.forward();
-    });
-    Future.delayed(const Duration(milliseconds: 400), () {
-      if (mounted) _statsAnimationController.forward();
-    });
-    Future.delayed(const Duration(milliseconds: 600), () {
-      if (mounted) _fabAnimationController.forward();
-    });
+    if (disableAnimations) return;
+
+    // Start animations with cancellable timers
+    _animTimers.add(
+      Timer(const Duration(milliseconds: 200), () {
+        if (mounted) _headerAnimationController.forward();
+      }),
+    );
+    _animTimers.add(
+      Timer(const Duration(milliseconds: 400), () {
+        if (mounted) _statsAnimationController.forward();
+      }),
+    );
+    _animTimers.add(
+      Timer(const Duration(milliseconds: 600), () {
+        if (mounted) _fabAnimationController.forward();
+      }),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      for (final t in _animTimers) {
+        t.cancel();
+      }
+      _animTimers.clear();
+      _headerAnimationController.value = 1.0;
+      _statsAnimationController.value = 1.0;
+      _fabAnimationController.value = 1.0;
+    }
   }
 
   Future<void> _loadTimeSlots() async {
+    if (!mounted) return;
     setState(() => _isLoadingSlots = true);
     final slots = await TimeSlotPreferences.loadTimeSlots();
     final sortedSlots = _sortTimeSlots(slots);
+    if (!mounted) return;
     setState(() {
       timeSlots = sortedSlots;
       _isLoadingSlots = false;
@@ -232,6 +278,10 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen>
 
   @override
   void dispose() {
+    for (final t in _animTimers) {
+      t.cancel();
+    }
+    _animTimers.clear();
     _mainHorizontalController.dispose();
     _mainVerticalController.dispose();
     _timeSlotVerticalController.dispose();
@@ -267,15 +317,17 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen>
     );
 
     for (final task in provider.tasks) {
+      final timeline = task.timeline;
+      if (timeline == null) continue;
       final taskStartDay = DateTime(
-        task.timeline!.startingDate.year,
-        task.timeline!.startingDate.month,
-        task.timeline!.startingDate.day,
+        timeline.startingDate.year,
+        timeline.startingDate.month,
+        timeline.startingDate.day,
       );
       final taskEndDay = DateTime(
-        task.timeline!.expectedEndingDate.year,
-        task.timeline!.expectedEndingDate.month,
-        task.timeline!.expectedEndingDate.day,
+        timeline.expectedEndingDate.year,
+        timeline.expectedEndingDate.month,
+        timeline.expectedEndingDate.day,
         23,
         59,
         59,
@@ -286,8 +338,8 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen>
 
       if (!overlapsWithWeek && task.indicators?.status != 'completed') continue;
 
-      final taskStartStr = _formatTime(task.timeline!.startingTime);
-      final taskEndStr = _formatTime(task.timeline!.endingTime);
+      final taskStartStr = _formatTime(timeline.startingTime);
+      final taskEndStr = _formatTime(timeline.endingTime);
 
       final taskStart = _parseTime(taskStartStr);
       final taskEnd = _parseTime(taskEndStr);
@@ -319,7 +371,7 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen>
     )) {
       return;
     }
-    await context.push('/personalNav/addWeeklyTask');
+    await context.pushNamed('addWeeklyTask');
     if (mounted) {
       Provider.of<WeekTaskProvider>(context, listen: false).loadTasks();
     }
@@ -345,7 +397,6 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen>
         }
 
         final effectiveSlots = _getEffectiveTimeSlots(provider);
-        _viewDate.subtract(Duration(days: _viewDate.weekday - 1));
 
         if (provider.tasks.isEmpty) {
           return SafeArea(
@@ -1090,7 +1141,8 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen>
               foregroundColor: colorScheme.primary,
               gradientColors: [colorScheme.primary, colorScheme.secondary],
               labelStyle: ProgressLabelStyle.none,
-              animated: true,
+              animated:
+                  !(MediaQuery.maybeDisableAnimationsOf(context) ?? false),
               showGlow: true,
             ),
           ),

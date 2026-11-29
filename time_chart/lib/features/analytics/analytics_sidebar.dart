@@ -360,42 +360,19 @@ class _DashboardSidebarContent extends StatefulWidget {
 
 class _DashboardSidebarContentState extends State<_DashboardSidebarContent>
     with TickerProviderStateMixin {
-  late AnimationController _shimmerController;
-  late AnimationController _pulseController;
-  late AnimationController _floatingController;
   late AnimationController _waveController;
-  late AnimationController _glowController;
 
   late Animation<double> _waveAnimation;
+  bool _animationsEnabled = true;
 
   @override
   void initState() {
     super.initState();
 
-    _shimmerController = AnimationController(
-      duration: const Duration(seconds: 2),
-      vsync: this,
-    )..repeat();
-
-    _pulseController = AnimationController(
-      duration: const Duration(seconds: 2),
-      vsync: this,
-    )..repeat(reverse: true);
-
-    _floatingController = AnimationController(
-      duration: const Duration(seconds: 3),
-      vsync: this,
-    )..repeat(reverse: true);
-
     _waveController = AnimationController(
       duration: const Duration(seconds: 4),
       vsync: this,
-    )..repeat();
-
-    _glowController = AnimationController(
-      duration: const Duration(milliseconds: 1500),
-      vsync: this,
-    )..repeat(reverse: true);
+    );
 
     _waveAnimation = Tween<double>(
       begin: 0,
@@ -404,12 +381,23 @@ class _DashboardSidebarContentState extends State<_DashboardSidebarContent>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    _animationsEnabled = !disableAnimations;
+    if (_animationsEnabled) {
+      if (!_waveController.isAnimating) {
+        _waveController.repeat();
+      }
+    } else if (_waveController.isAnimating) {
+      _waveController.stop();
+    }
+  }
+
+  @override
   void dispose() {
-    _shimmerController.dispose();
-    _pulseController.dispose();
-    _floatingController.dispose();
     _waveController.dispose();
-    _glowController.dispose();
     super.dispose();
   }
 
@@ -449,7 +437,7 @@ class _DashboardSidebarContentState extends State<_DashboardSidebarContent>
         child: Column(
           children: [
             // Enhanced Animated Header
-            SolarSystem3DHeader(isDark: true),
+            SolarSystem3DHeader(isDark: isDark),
 
             // Animated Divider
             _buildAnimatedDivider(isDark),

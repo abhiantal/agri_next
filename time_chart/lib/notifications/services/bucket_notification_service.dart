@@ -25,7 +25,7 @@ class BucketNotificationService {
   final FlutterLocalNotificationsPlugin _localNotifications =
       FlutterLocalNotificationsPlugin();
 
-  static const String _channelId = 'bucket';
+  static const String _channelId = 'bucket_list';
   static const String _channelName = 'Bucket List';
   static const String _channelDescription =
       'Notifications for morning dream reflections, year-end alerts, and completed bucket achievements.';
@@ -356,11 +356,23 @@ class BucketNotificationService {
     }
   }
 
+  Future<bool> _canNotify(String type) async {
+    if (!SettingsProvider().isInitialized) {
+      try {
+        await SettingsProvider().initialize();
+      } catch (e) {
+        logW('⚠️ SettingsProvider init skipped: $e');
+      }
+    }
+    return SettingsProvider().shouldSendNotification('goals', type: type);
+  }
+
   Future<void> triggerMilestoneNotification(
     BucketModel bucket,
     int milestone,
   ) async {
     try {
+      if (!await _canNotify('bucket_milestone')) return;
       final details = _getNotificationDetails();
       final baseHash = bucket.id.hashCode;
 
@@ -378,6 +390,8 @@ class BucketNotificationService {
         payload: jsonEncode({
           'type': 'bucket_milestone',
           'screen': 'bucketDetail',
+          'targetId': bucket.id,
+          'bucket_id': bucket.id,
           'bucketId': bucket.id,
           'milestone': milestone,
         }),
@@ -396,6 +410,7 @@ class BucketNotificationService {
     String tier,
   ) async {
     try {
+      if (!await _canNotify('bucket_reward_tier_earned')) return;
       final details = _getNotificationDetails();
       final baseHash = bucket.id.hashCode;
 
@@ -413,6 +428,8 @@ class BucketNotificationService {
         payload: jsonEncode({
           'type': 'bucket_reward_tier_earned',
           'screen': 'bucketDetail',
+          'targetId': bucket.id,
+          'bucket_id': bucket.id,
           'bucketId': bucket.id,
           'tier': tier,
         }),
@@ -428,6 +445,7 @@ class BucketNotificationService {
 
   Future<void> triggerCompletionNotification(BucketModel bucket) async {
     try {
+      if (!await _canNotify('bucket_completed')) return;
       final details = _getNotificationDetails();
       final baseHash = bucket.id.hashCode;
 
@@ -445,6 +463,8 @@ class BucketNotificationService {
         payload: jsonEncode({
           'type': 'bucket_completed',
           'screen': 'bucket_list',
+          'targetId': bucket.id,
+          'bucket_id': bucket.id,
           'bucketId': bucket.id,
         }),
       );
@@ -461,6 +481,7 @@ class BucketNotificationService {
 
   Future<void> triggerMissedNotification(BucketModel bucket) async {
     try {
+      if (!await _canNotify('bucket_status')) return;
       final details = _getNotificationDetails();
       final baseHash = bucket.id.hashCode;
 
@@ -478,6 +499,8 @@ class BucketNotificationService {
         payload: jsonEncode({
           'type': 'bucket_status',
           'screen': 'bucketDetail',
+          'targetId': bucket.id,
+          'bucket_id': bucket.id,
           'bucketId': bucket.id,
         }),
       );

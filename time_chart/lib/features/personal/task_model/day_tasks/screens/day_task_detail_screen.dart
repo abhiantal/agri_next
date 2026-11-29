@@ -1,4 +1,5 @@
 import 'package:time_chart/features/personal/shared_widgets/personal_widgets/share_info_section.dart';
+import '../../../shared_widgets/helper_widgets/futuristic_detail_card.dart';
 // FILE: lib/features/day_task/create_post_screens/day_task_detail_screen.dart
 // v2 — Full redesign: custom widgets, richer data, consistent day_feedback_card language
 // with the Bucket / LongGoal / WeekTask detail create_post_screens.
@@ -8,6 +9,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:time_chart/features/personal/shared_widgets/helper_widgets/mini_charts.dart';
 import 'package:time_chart/features/personal/shared_widgets/helper_widgets/section_view_data.dart';
+import 'package:time_chart/features/personal/shared_widgets/personal_widgets/feedback_note_document_card.dart';
 import 'package:time_chart/features/personal/shared_widgets/personal_widgets/feedback_section.dart';
 import 'package:time_chart/widgets/metric_indicators.dart';
 import '../models/day_task_model.dart';
@@ -16,7 +18,6 @@ import 'package:time_chart/reward_tags/reward_manager.dart';
 import 'package:time_chart/reward_tags/reward_scratch_card.dart';
 import 'package:time_chart/media_utility/media_display.dart';
 import 'package:time_chart/media_utility/universal_media_service.dart';
-import 'package:time_chart/widgets/custom_text_field.dart';
 import 'package:time_chart/features/personal/shared_widgets/personal_widgets/social_info_section.dart';
 import 'package:time_chart/features/personal/shared_widgets/helper_widgets/quality_tier_banner.dart';
 import 'package:time_chart/user_profile/create_edit_profile/profile_provider.dart';
@@ -232,6 +233,14 @@ class _DayTaskDetailScreenState extends State<DayTaskDetailScreen>
   RewardPackage get _rewardPackage =>
       _task.metadata.rewardPackage ?? _task.calculateRewardPackage();
 
+  String? _safeCurrentUserId() {
+    try {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     context.watch<DayTaskProvider>();
@@ -239,20 +248,21 @@ class _DayTaskDetailScreenState extends State<DayTaskDetailScreen>
     final isDark = theme.brightness == Brightness.dark;
     final accent = _task.indicators.statusColor;
 
-    final authUserId = Supabase.instance.client.auth.currentUser?.id;
-    final isOwner = _task.userId == authUserId;
-    final v = _task.socialInfo.visibilitySettings ?? const SectionVisibilitySettings();
+    final authUserId = _safeCurrentUserId();
+    final isOwner = authUserId != null && _task.userId == authUserId;
+    final canAddFeedback = _canAddFeedbackForOwner(isOwner);
+    final v =
+        _task.socialInfo.visibilitySettings ??
+        const SectionVisibilitySettings();
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      floatingActionButton: isOwner && !_task.metadata.isComplete
+      floatingActionButton: canAddFeedback
           ? FloatingActionButton.extended(
               onPressed: () => DayTaskFeedbackAddDialog.show(
                 context,
                 task: _task,
-                selectedDate:
-                    DateTime.tryParse(_task.timeline.taskDate) ??
-                    _task.timeline.startingTime,
+                selectedDate: _task.scheduledDate,
               ),
               icon: const Icon(Icons.rate_review_rounded),
               label: Text(
@@ -374,31 +384,190 @@ class _DayTaskDetailScreenState extends State<DayTaskDetailScreen>
     );
   }
 
+  bool _canAddFeedbackForOwner(bool isOwner) {
+    final statusLower = _task.indicators.status.toLowerCase();
+    return isOwner &&
+        !_task.metadata.isComplete &&
+        !const {
+          'completed',
+          'cancelled',
+          'skipped',
+          'failed',
+          'missed',
+          'hold',
+          'onhold',
+          'on_hold',
+        }.contains(statusLower);
+  }
+
   Widget _buildFeedbackTab(BuildContext context, Color accent, bool isOwner) {
-    final feedbackEntries = _task.feedback.comments.items.map((item) {
+    final canAddFeedback = _canAddFeedbackForOwner(isOwner);
+    final items = _task.feedback.comments.items;
+    final ti = _task.metadata.taskInsights;
+    final bd = _task.metadata.breakdown;
+    final achievementsText = _task.metadata.achievements
+        .map((a) => a.title.trim())
+        .where((t) => t.isNotEmpty)
+        .join(' • ');
+
+    final breakdownMap = <String, int>{};
+    if (bd != null) {
+      if (bd.feedbackPoints > 0) breakdownMap['Check-in'] = bd.feedbackPoints;
+      if (bd.textPoints > 0) breakdownMap['Text'] = bd.textPoints;
+      if (bd.mediaPoints > 0) breakdownMap['Media'] = bd.mediaPoints;
+      if (bd.onTimeBonus > 0) breakdownMap['On-Time'] = bd.onTimeBonus;
+      if (bd.durationPoints > 0) breakdownMap['Duration'] = bd.durationPoints;
+      if (bd.priorityPoints > 0) breakdownMap['Priority'] = bd.priorityPoints;
+      if (bd.slotPenalty > 0) breakdownMap['Slot Penalty'] = -bd.slotPenalty;
+      if (bd.overduePenalty > 0) {
+        breakdownMap['Overdue Penalty'] = -bd.overduePenalty;
+      }
+    }
+    if (_task.metadata.penalty?.aiPenaltyApplied == true) {
+      breakdownMap['AI Penalty'] = -50;
+    }
+
+    final metaSignals = <String, String>{};
+    if (ti != null) {
+      final p = ti.patterns;
+      if ((p.completionTime ?? '').isNotEmpty) {
+        metaSignals['Completed At'] = p.completionTime!;
+      }
+      if ((p.timeBeforeDeadline ?? '').isNotEmpty) {
+        metaSignals['Before Deadline'] = p.timeBeforeDeadline!;
+      }
+      if (p.averageFeedbackQuality.isNotEmpty) {
+        metaSignals['Feedback Quality'] = p.averageFeedbackQuality;
+      }
+      if (p.consistencyRating.isNotEmpty) {
+        metaSignals['Consistency'] = p.consistencyRating;
+      }
+      if (p.engagementLevel.isNotEmpty) {
+        metaSignals['Engagement'] = p.engagementLevel;
+      }
+      if (p.mediaTypesProvided.isNotEmpty) {
+        metaSignals['Media'] = p.mediaTypesProvided.join(', ');
+      }
+    }
+
+    final scheduled = _task.scheduledDate;
+    final durationHours = (_task.timeline.duration.inMinutes / 60.0).clamp(
+      0.0,
+      24.0,
+    );
+
+    final feedbackEntries = items.asMap().entries.map((entry) {
+      final idx = entry.key;
+      final item = entry.value;
+      final isPrimary = idx == items.length - 1;
+      final parsedAt = DateTime.tryParse(item.timestamp)?.toLocal();
+      final endDt = _task.timeline.endingTime;
+      final bool? isOnTime = parsedAt != null
+          ? !parsedAt.isAfter(endDt)
+          : (_task.timeline.completionTime != null
+                ? !_task.timeline.completionTime!.isAfter(endDt)
+                : null);
+      final int? delayMins = (parsedAt != null && parsedAt.isAfter(endDt))
+          ? parsedAt.difference(endDt).inMinutes
+          : null;
+
       return FeedbackEntryViewData(
-        date: DateTime.tryParse(item.timestamp),
+        date: parsedAt ?? scheduled,
+        submittedAt: parsedAt,
+        feedbackNumber: item.feedbackNumber.isNotEmpty
+            ? item.feedbackNumber
+            : 'FB-${idx + 1}',
+        dayOfWeek: DateFormat('EEEE').format(scheduled),
+        dailyTask: _task.aboutTask.taskName,
         feedbackText: item.text,
         media: item.mediaUrls.isNotEmpty
-            ? item.mediaUrls
-                  .map((url) => FeedbackMediaViewData(type: 'image', url: url))
-                  .toList()
-            : [],
+            ? item.mediaUrls.map((url) {
+                final resolvedType =
+                    switch (EnhancedMediaFile.detectMediaType(url)) {
+                      MediaFileType.video => 'video',
+                      MediaFileType.audio => 'audio',
+                      MediaFileType.document => 'document',
+                      _ => 'image',
+                    };
+                return FeedbackMediaViewData(type: resolvedType, url: url);
+              }).toList()
+            : const [],
         feedbackCount: 1,
         submissionQuality:
             item.submissionQuality ?? _task.metadata.submissionQuality,
         aiVerified: item.isPass,
         aiFeedback: item.verificationReason,
+        specialRecognition: isPrimary && achievementsText.isNotEmpty
+            ? achievementsText
+            : null,
+        performanceScore: isPrimary && ti != null && ti.performanceScore > 0
+            ? ti.performanceScore.toDouble()
+            : null,
+        comparedToPlan:
+            isPrimary && ti != null && ti.comparedToAverage.isNotEmpty
+            ? ti.comparedToAverage
+            : null,
         status: _task.indicators.status,
-        progress: _task.metadata.progress,
-        pointsEarned: _task.metadata.pointsEarned,
-        netPoints: _task.metadata.netPoints,
-        penaltyPoints: _task.metadata.penaltyPoints,
-        penaltyReason: _task.metadata.penalty?.reason,
-        rating: _task.metadata.rating,
+        isOnTime: isOnTime,
+        submissionDelayMinutes: delayMins,
+        timeSpentHours: isPrimary ? durationHours : 0.0,
+        progress: isPrimary ? _task.metadata.progress : 0,
+        pointsEarned: isPrimary ? _task.metadata.pointsEarned : 0,
+        netPoints: isPrimary ? _task.metadata.netPoints : 0,
+        penaltyPoints: isPrimary ? _task.metadata.penaltyPoints : 0,
+        penaltyReason: isPrimary ? _task.metadata.penalty?.reason : null,
+        rating: isPrimary ? _task.metadata.rating : 0.0,
+        pointsBreakdown: isPrimary ? breakdownMap : const {},
+        insightsMetadata: isPrimary ? metaSignals : const {},
+        strengths: isPrimary ? (ti?.strengths ?? const []) : const [],
+        recommendations: isPrimary
+            ? (ti?.recommendations ?? const [])
+            : const [],
+        areasForImprovement: isPrimary
+            ? (ti?.areasForImprovement ?? const [])
+            : const [],
         isVisibleToPublic: _task.metadata.isVisibleToPublic,
       );
     }).toList();
+
+    final statusLower = _task.indicators.status.toLowerCase();
+    if (feedbackEntries.isEmpty &&
+        (_task.metadata.penaltyPoints > 0 ||
+            statusLower == 'overdue' ||
+            statusLower == 'missed' ||
+            statusLower == 'failed')) {
+      final penaltyPts = _task.metadata.penaltyPoints;
+      feedbackEntries.add(
+        FeedbackEntryViewData(
+          date: scheduled,
+          dayOfWeek: DateFormat('EEEE').format(scheduled),
+          dailyTask: _task.aboutTask.taskName,
+          feedbackText: '',
+          feedbackCount: 0,
+          status: _task.indicators.status,
+          isOnTime: false,
+          progress: _task.metadata.progress,
+          pointsEarned: _task.metadata.pointsEarned,
+          penaltyPoints: penaltyPts,
+          netPoints: _task.metadata.netPoints,
+          penaltyReason:
+              (_task.metadata.penalty?.reason ?? '').isNotEmpty
+              ? _task.metadata.penalty!.reason
+              : (statusLower == 'overdue'
+                    ? 'Task session overdue (-5 pts/hr penalty)'
+                    : 'Scheduled task missed without feedback'),
+          submissionQuality: _task.metadata.submissionQuality,
+          pointsBreakdown: breakdownMap.isNotEmpty
+              ? breakdownMap
+              : (penaltyPts > 0 ? {'Penalty': -penaltyPts} : const {}),
+          insightsMetadata: metaSignals,
+          strengths: ti?.strengths ?? const [],
+          recommendations: ti?.recommendations ?? const [],
+          areasForImprovement: ti?.areasForImprovement ?? const [],
+          isVisibleToPublic: _task.metadata.isVisibleToPublic,
+        ),
+      );
+    }
 
     return CustomScrollView(
       slivers: [
@@ -416,8 +585,15 @@ class _DayTaskDetailScreenState extends State<DayTaskDetailScreen>
                   accent: accent,
                   isOwner: isOwner,
                   mediaBucket: MediaBucket.dailyTaskMedia,
+                  onAddFeedback: canAddFeedback
+                      ? (entry) => DayTaskFeedbackAddDialog.show(
+                          context,
+                          task: _task,
+                          selectedDate: entry.date ?? scheduled,
+                        )
+                      : null,
                 ),
-                if (isOwner && !_task.metadata.isComplete) ...[
+                if (canAddFeedback) ...[
                   const SizedBox(height: 16),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -427,9 +603,7 @@ class _DayTaskDetailScreenState extends State<DayTaskDetailScreen>
                         onPressed: () => DayTaskFeedbackAddDialog.show(
                           context,
                           task: _task,
-                          selectedDate:
-                              DateTime.tryParse(_task.timeline.taskDate) ??
-                              _task.timeline.startingTime,
+                          selectedDate: _task.scheduledDate,
                         ),
                         icon: const Icon(Icons.rate_review_rounded),
                         label: const Text('Add Feedback & Proof'),
@@ -448,7 +622,11 @@ class _DayTaskDetailScreenState extends State<DayTaskDetailScreen>
                   ),
                 ],
               ] else ...[
-                _buildEmptyFeedbackCard(context, accent),
+                _buildEmptyFeedbackCard(
+                  context,
+                  accent,
+                  canAddFeedback: canAddFeedback,
+                ),
               ],
             ]),
           ),
@@ -457,7 +635,11 @@ class _DayTaskDetailScreenState extends State<DayTaskDetailScreen>
     );
   }
 
-  Widget _buildEmptyFeedbackCard(BuildContext context, Color accent) {
+  Widget _buildEmptyFeedbackCard(
+    BuildContext context,
+    Color accent, {
+    required bool canAddFeedback,
+  }) {
     final theme = Theme.of(context);
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -499,14 +681,12 @@ class _DayTaskDetailScreenState extends State<DayTaskDetailScreen>
             ),
           ),
           const SizedBox(height: 20),
-          if (!_task.metadata.isComplete)
+          if (canAddFeedback)
             ElevatedButton.icon(
               onPressed: () => DayTaskFeedbackAddDialog.show(
                 context,
                 task: _task,
-                selectedDate:
-                    DateTime.tryParse(_task.timeline.taskDate) ??
-                    _task.timeline.startingTime,
+                selectedDate: _task.scheduledDate,
               ),
               icon: const Icon(Icons.rate_review_rounded),
               label: const Text('Submit Feedback Now'),
@@ -690,7 +870,11 @@ class _DayTaskDetailScreenState extends State<DayTaskDetailScreen>
                       color: Colors.white,
                     ),
                     tooltip: 'Options',
-                    onPressed: () => showTaskOptionsMenu(context, _task),
+                    onPressed: () => showTaskOptionsMenu(
+                      context,
+                      _task,
+                      popScreenOnDelete: true,
+                    ),
                   ),
               ],
             ),
@@ -795,15 +979,24 @@ class _DayTaskDetailScreenState extends State<DayTaskDetailScreen>
             color: _task.indicators.priorityColor,
             icon: Icons.flag_rounded,
           ),
-          const Spacer(),
-          Text(
-            _DF.date(DateTime.tryParse(_task.timeline.taskDate)),
-            style: TextStyle(
-              color: Theme.of(
-                context,
-              ).colorScheme.onSurface.withValues(alpha: 0.6),
-              fontWeight: FontWeight.w700,
-              fontSize: 13,
+          const SizedBox(width: 8),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  _DF.date(_task.scheduledDate),
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withValues(alpha: 0.6),
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
             ),
           ),
         ],
@@ -821,40 +1014,44 @@ class _DayTaskDetailScreenState extends State<DayTaskDetailScreen>
       color: accent,
       children: [
         if (about.mediaUrl != null && about.mediaUrl!.isNotEmpty) ...[
-          ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: SizedBox(
-              height: 160,
-              width: double.infinity,
-              child: EnhancedMediaDisplay(
-                mediaFiles: [
-                  EnhancedMediaFile.fromUrl(id: 'banner', url: about.mediaUrl!),
-                ],
-                config: const MediaDisplayConfig(
-                  layoutMode: MediaLayoutMode.single,
-                  mediaBucket: MediaBucket.dailyTaskMedia,
-                  allowDelete: false,
-                  allowFullScreen: true,
-                  borderRadius: 16,
-                  imageFit: BoxFit.cover,
-                  maxHeight: 160,
+          if (FeedbackNoteDocumentCard.isStudyNotePdf(about.mediaUrl!))
+            FeedbackNoteDocumentCard(
+              documentUrl: about.mediaUrl!,
+              isReadOnly: true,
+            )
+          else
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: SizedBox(
+                height: 160,
+                width: double.infinity,
+                child: EnhancedMediaDisplay(
+                  mediaFiles: [
+                    EnhancedMediaFile.fromUrl(
+                      id: 'banner',
+                      url: about.mediaUrl!,
+                    ),
+                  ],
+                  config: const MediaDisplayConfig(
+                    layoutMode: MediaLayoutMode.single,
+                    mediaBucket: MediaBucket.dailyTaskMedia,
+                    allowDelete: false,
+                    allowFullScreen: true,
+                    borderRadius: 16,
+                    imageFit: BoxFit.cover,
+                    maxHeight: 160,
+                  ),
                 ),
               ),
             ),
-          ),
           const SizedBox(height: 8),
         ],
         if (about.taskDescription?.isNotEmpty ?? false)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: CustomTextField(
-              readOnly: true,
-              maxLines: null,
-              label: 'Description',
-              labelIcon: Icons.description_rounded,
-              controller: TextEditingController(text: about.taskDescription!),
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
+          FuturisticDetailCard(
+            label: 'Task Description & Objective',
+            content: about.taskDescription!,
+            icon: Icons.description_rounded,
+            accent: accent,
           ),
         if (_task.location != null && _task.location!.isNotEmpty) ...[
           _InfoRow(
@@ -972,7 +1169,7 @@ class _DayTaskDetailScreenState extends State<DayTaskDetailScreen>
               gradientColors: [accent.withValues(alpha: 0.55), accent],
               backgroundColor: accent.withValues(alpha: 0.12),
               showGlow: true,
-              animated: true,
+              animated: !MediaQuery.disableAnimationsOf(context),
             ),
           ),
           const SizedBox(width: 18),
@@ -1462,35 +1659,44 @@ class _DayTaskDetailScreenState extends State<DayTaskDetailScreen>
             children: [
               const Icon(Icons.stars_rounded, color: Colors.white, size: 26),
               const SizedBox(width: 10),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'POINTS EARNED',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 0.6,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'POINTS EARNED',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.6,
+                      ),
                     ),
-                  ),
-                  Text(
-                    '${_task.metadata.pointsEarned} Pts',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w900,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        '${_task.metadata.pointsEarned} Pts',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              const Spacer(),
-              if (_task.metadata.netPoints != _task.metadata.pointsEarned)
+              if (_task.metadata.netPoints != _task.metadata.pointsEarned) ...[
+                const SizedBox(width: 8),
                 ChipTag(
                   'Net ${_task.metadata.netPoints}',
                   color: Colors.white,
                   icon: Icons.calculate_outlined,
                 ),
+              ],
             ],
           ),
         ),
@@ -1725,54 +1931,26 @@ class _DayTaskDetailScreenState extends State<DayTaskDetailScreen>
       color: _C.indigo,
       children: [
         if (insights.strengths.isNotEmpty)
-          CustomTextField(
-            controller: TextEditingController(
-              text: insights.strengths.map((e) => '• $e').join('\n'),
-            ),
-            readOnly: true,
-            label: 'Strengths',
-            labelIcon: Icons.star_rounded,
-            fillColor: _C.completed.withValues(alpha: 0.05),
-            borderColor: _C.completed.withValues(alpha: 0.3),
-            labelStyle: const TextStyle(color: _C.completed),
-            style: TextStyle(color: theme.colorScheme.onSurface),
-            maxLines: null,
-            minLines: 2,
+          FuturisticDetailCard(
+            label: 'Key Strengths',
+            items: insights.strengths,
+            icon: Icons.star_rounded,
+            accent: _C.completed,
           ),
-        if (insights.areasForImprovement.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          CustomTextField(
-            controller: TextEditingController(
-              text: insights.areasForImprovement.map((e) => '• $e').join('\n'),
-            ),
-            readOnly: true,
+        if (insights.areasForImprovement.isNotEmpty)
+          FuturisticDetailCard(
             label: 'Areas for Improvement',
-            labelIcon: Icons.build_rounded,
-            fillColor: _C.pending.withValues(alpha: 0.05),
-            borderColor: _C.pending.withValues(alpha: 0.3),
-            labelStyle: const TextStyle(color: _C.pending),
-            style: TextStyle(color: theme.colorScheme.onSurface),
-            maxLines: null,
-            minLines: 2,
+            items: insights.areasForImprovement,
+            icon: Icons.build_rounded,
+            accent: _C.pending,
           ),
-        ],
-        if (insights.recommendations.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          CustomTextField(
-            controller: TextEditingController(
-              text: insights.recommendations.map((e) => '• $e').join('\n'),
-            ),
-            readOnly: true,
-            label: 'Recommendations',
-            labelIcon: Icons.lightbulb_rounded,
-            fillColor: _C.indigo.withValues(alpha: 0.05),
-            borderColor: _C.indigo.withValues(alpha: 0.3),
-            labelStyle: const TextStyle(color: _C.indigo),
-            style: TextStyle(color: theme.colorScheme.onSurface),
-            maxLines: null,
-            minLines: 2,
+        if (insights.recommendations.isNotEmpty)
+          FuturisticDetailCard(
+            label: 'AI Recommendations',
+            items: insights.recommendations,
+            icon: Icons.lightbulb_rounded,
+            accent: _C.indigo,
           ),
-        ],
         if (p.consistencyRating.isNotEmpty ||
             p.engagementLevel.isNotEmpty ||
             p.averageFeedbackQuality.isNotEmpty ||
@@ -1839,7 +2017,7 @@ class _DayTaskDetailScreenState extends State<DayTaskDetailScreen>
     final profile = context.watch<ProfileProvider>().currentProfile;
     final si = _task.socialInfo;
     final sh = _task.shareInfo;
-    final authUserId = Supabase.instance.client.auth.currentUser?.id;
+    final authUserId = _safeCurrentUserId();
     final isOwner = _task.userId == authUserId;
 
     return Padding(
@@ -2058,22 +2236,33 @@ class _MetaStatPill extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.6,
-                color: color.withValues(alpha: 0.7),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.6,
+                  color: color.withValues(alpha: 0.7),
+                ),
               ),
             ),
             const SizedBox(height: 2),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w900,
-                color: color,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900,
+                  color: color,
+                ),
               ),
             ),
           ],

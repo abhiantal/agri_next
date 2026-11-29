@@ -387,8 +387,11 @@ class _PublicPostTelemetryBottomSheetState
                     vertical: 2,
                   ),
                   decoration: BoxDecoration(
-                    color: (deltaPercent >= 0 ? Colors.green : Colors.red)
-                        .withValues(alpha: 0.15),
+                    color:
+                        (deltaPercent >= 0
+                                ? colorScheme.primary
+                                : colorScheme.error)
+                            .withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
@@ -396,7 +399,9 @@ class _PublicPostTelemetryBottomSheetState
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
-                      color: deltaPercent >= 0 ? Colors.green : Colors.red,
+                      color: deltaPercent >= 0
+                          ? colorScheme.primary
+                          : colorScheme.error,
                     ),
                   ),
                 ),

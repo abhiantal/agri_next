@@ -5,7 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:time_chart/core/theme/app_layout.dart';
 import '../../providers/chat_ui_provider.dart';
 import '../../widgets/conversation/bubbles/message_bubble_base.dart';
-import '../../../../widgets/error_handler.dart';
+import '../../../../widgets/app_snackbar.dart';
 
 class ChatThemeScreen extends StatefulWidget {
   final String chatId;
@@ -43,7 +43,7 @@ class _ChatThemeScreenState extends State<ChatThemeScreen>
     _animationController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 4),
-    )..repeat(reverse: true);
+    );
 
     // Initial instant read from provider
     final uiProvider = context.read<ChatUIProvider>();
@@ -64,6 +64,16 @@ class _ChatThemeScreenState extends State<ChatThemeScreen>
         });
       }
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _animationController.stop();
+    } else if (!_animationController.isAnimating) {
+      _animationController.repeat(reverse: true);
+    }
   }
 
   @override
@@ -951,7 +961,7 @@ class _ChatThemeScreenState extends State<ChatThemeScreen>
       global: _applyToAllChats,
     );
 
-    ErrorHandler.showSuccessSnackbar(
+    AppSnackbar.success(
       _applyToAllChats
           ? 'Theme applied as default for all chats!'
           : 'Theme applied to this chat!',
@@ -970,7 +980,7 @@ class _ChatThemeScreenState extends State<ChatThemeScreen>
     final uiProvider = context.read<ChatUIProvider>();
     uiProvider.resetChatTheme(chatId: widget.chatId, global: _applyToAllChats);
 
-    ErrorHandler.showSuccessSnackbar(
+    AppSnackbar.success(
       _applyToAllChats
           ? 'Reset defaults for all chats'
           : 'Reset theme for this chat',

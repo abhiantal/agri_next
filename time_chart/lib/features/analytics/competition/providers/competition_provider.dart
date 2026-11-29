@@ -9,6 +9,7 @@ import '../../../../widgets/logger.dart';
 import '../models/competition_model.dart';
 import '../repositories/competitions_repository.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../../services/supabase_service.dart';
 
 /// View model for a competitor with their profile and latest stats.
 class CompetitorWithProfile {
@@ -51,7 +52,7 @@ class BattleChallengeProvider extends ChangeNotifier {
   // ── Subscriptions & Timers ────────────────────────────────────
   StreamSubscription<List<BattleChallenge>>? _listSub;
   StreamSubscription<BattleChallenge?>? _detailSub;
-  RealtimeChannel? _realtimeChannel;
+  ManagedRealtimeSubscription? _realtimeSub;
   Timer? _debounce;
 
   // ============================================================
@@ -214,6 +215,7 @@ class BattleChallengeProvider extends ChangeNotifier {
   }
 
   final Map<String, DateTime> _lastToggleTime = {};
+  Timer? _realtimeDebounce;
 
   /// Internal helper to toggle competitor using the new RPC.
   Future<bool> _toggleCompetitor(String targetUserId) async {
@@ -495,6 +497,7 @@ class BattleChallengeProvider extends ChangeNotifier {
               endsAt: endsAt,
             );
 
+            if (_disposed) return;
             if (battle != null) {
               _removeBattleFromList(tempId);
               _addBattleToList(battle);
@@ -506,6 +509,7 @@ class BattleChallengeProvider extends ChangeNotifier {
               _setError('Failed to create battle');
             }
           } catch (e, s) {
+            if (_disposed) return;
             _removeBattleFromList(tempId);
             _notify();
             logE(
@@ -631,26 +635,28 @@ class BattleChallengeProvider extends ChangeNotifier {
 
       unawaited(
         (() async {
-          try {
-            final ok = await _repo.updateStatus(battleId, status);
-            if (!ok) {
-              if (originalBattle != null) {
-                _battles[originalBattleIndex] = originalBattle;
-              }
-              if (_selected?.id == battleId) {
-                _selected = originalBattle;
-              }
-              _notify();
-              _setError('Failed to update status');
-            }
-          } catch (e, s) {
+          void rollback() {
+            if (_disposed) return;
             if (originalBattle != null) {
-              _battles[originalBattleIndex] = originalBattle;
+              final curIdx = _battles.indexWhere((b) => b.id == battleId);
+              if (curIdx != -1) {
+                _battles[curIdx] = originalBattle;
+              }
             }
             if (_selected?.id == battleId) {
               _selected = originalBattle;
             }
             _notify();
+          }
+
+          try {
+            final ok = await _repo.updateStatus(battleId, status);
+            if (!ok) {
+              rollback();
+              if (!_disposed) _setError('Failed to update status');
+            }
+          } catch (e, s) {
+            rollback();
             logE(
               '❌ [Battle Provider] updateStatus error',
               error: e,
@@ -813,26 +819,48 @@ class BattleChallengeProvider extends ChangeNotifier {
           logE('❌ [Battle Provider] list stream error', error: e),
     );
 
-    // Supabase Realtime channel subscription for instant updates
-    _realtimeChannel?.unsubscribe();
-    try {
-      _realtimeChannel = Supabase.instance.client
+    // Supabase Realtime channel subscription for instant updates (auto-refreshes expired JWT)
+    _realtimeSub?.disposeSync();
+    _realtimeSub = null;
+    final supabase = SupabaseService();
+    if (!supabase.isInitialized) return;
+    _realtimeSub = ManagedRealtimeSubscription(
+      tag: 'BattleProvider',
+      clientResolver: () => supabase.isInitialized ? supabase.client : null,
+      buildChannel: (client) => client
           .channel('public:battle_challenges:$userId')
           .onPostgresChanges(
             event: PostgresChangeEvent.all,
             schema: 'public',
             table: 'battle_challenges',
             callback: (payload) {
+              if (_disposed) return;
               logI(
                 '⚡ [Battle Provider] Realtime battle change: ${payload.eventType}',
               );
-              refresh(silent: true);
+              _realtimeDebounce?.cancel();
+              _realtimeDebounce = Timer(const Duration(milliseconds: 350), () {
+                if (_disposed || _userId.isEmpty) return;
+                _repo
+                    .getBattlesForUser(_userId)
+                    .then((fresh) {
+                      if (_disposed) return;
+                      _battles = fresh;
+                      if (_selected != null) {
+                        final match = fresh
+                            .where((b) => b.id == _selected!.id)
+                            .firstOrNull;
+                        if (match != null) _selected = match;
+                      }
+                      _notify();
+                    })
+                    .catchError((Object e) {
+                      logW('⚠️ [Battle Provider] Realtime reload error: $e');
+                    });
+              });
             },
-          )
-          .subscribe();
-    } catch (e) {
-      logW('⚠️ [Battle Provider] Realtime subscription error: $e');
-    }
+          ),
+    )..start();
   }
 
   void _startDetailStream(String battleId) {
@@ -914,11 +942,13 @@ class BattleChallengeProvider extends ChangeNotifier {
     _listSub?.cancel();
     _detailSub?.cancel();
     _debounce?.cancel();
+    _realtimeDebounce?.cancel();
     _listSub = null;
     _detailSub = null;
     _debounce = null;
-    _realtimeChannel?.unsubscribe();
-    _realtimeChannel = null;
+    _realtimeDebounce = null;
+    _realtimeSub?.disposeSync();
+    _realtimeSub = null;
     _battles = [];
     _selected = null;
     _loading = false;
@@ -934,13 +964,22 @@ class BattleChallengeProvider extends ChangeNotifier {
   // ============================================================
 
   @override
+  void notifyListeners() {
+    if (!_disposed) {
+      super.notifyListeners();
+    }
+  }
+
+  @override
   void dispose() {
     logI('🗑 [Battle Provider] disposing');
     _disposed = true;
     _listSub?.cancel();
     _detailSub?.cancel();
     _debounce?.cancel();
-    _realtimeChannel?.unsubscribe();
+    _realtimeDebounce?.cancel();
+    _realtimeSub?.disposeSync();
+    _realtimeSub = null;
     super.dispose();
   }
 }

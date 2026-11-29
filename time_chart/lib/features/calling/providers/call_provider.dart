@@ -1,24 +1,36 @@
-// ============================================================
+// ==============================================================================
 // FILE: lib/features/calling/providers/call_provider.dart
-// PURPOSE: State provider managing active VoIP WebRTC calls, signaling, synchronized duration, and chat bubbles
-// ============================================================
+// PURPOSE: Strict VoIP State Machine & Monitored Call Lifecycle Manager
+// ==============================================================================
 
 import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
-import 'package:time_chart/services/powersync_service.dart';
 import 'package:time_chart/widgets/logger.dart';
+import 'package:time_chart/services/powersync_service.dart';
+import 'package:time_chart/services/supabase_service.dart';
 import '../models/call_model.dart';
-import '../repositories/call_session_repository.dart';
 import '../services/webrtc_call_service.dart';
+import '../services/call_api_service.dart';
 import '../services/call_ringtone_service.dart';
+import '../services/incoming_call_coordinator.dart';
 
 class CallProvider extends ChangeNotifier {
   final WebRTCCallService _webrtcService = WebRTCCallService();
-  final CallSessionRepository _callSessionRepo = CallSessionRepository();
+  final CallApiService _callApi = CallApiService();
   final CallRingtoneService _ringtoneService = CallRingtoneService();
+  final SupabaseClient? _injectedSupabaseClient;
+  final Future<bool> Function(SupabaseClient client, {bool forceRefresh})?
+  _ensureFreshSessionOverride;
+
+  CallProvider({
+    SupabaseClient? supabaseClient,
+    Future<bool> Function(SupabaseClient client, {bool forceRefresh})?
+    ensureFreshSession,
+  }) : _injectedSupabaseClient = supabaseClient,
+       _ensureFreshSessionOverride = ensureFreshSession;
 
   CallModel? _activeCall;
   CallModel? get activeCall => _activeCall;
@@ -26,9 +38,10 @@ class CallProvider extends ChangeNotifier {
   CallModel? _incomingCall;
   CallModel? get incomingCall => _incomingCall;
 
-  String? _incomingSdpOffer;
-
   bool _isDisposed = false;
+  bool get isDisposed => _isDisposed;
+  bool _isEnding = false;
+
   bool _isMuted = false;
   bool get isMuted => _isMuted;
 
@@ -38,120 +51,226 @@ class CallProvider extends ChangeNotifier {
   bool _isSpeakerOn = false;
   bool get isSpeakerOn => _isSpeakerOn;
 
-  int _callDurationSeconds = 0;
-  int get callDurationSeconds => _callDurationSeconds;
+  bool _isRemoteMuted = false;
+  bool get isRemoteMuted => _isRemoteMuted;
 
-  Timer? _durationTimer;
-  StreamSubscription<List<CallModel>>? _incomingCallStreamSub;
+  bool _isRemoteCameraOff = false;
+  bool get isRemoteCameraOff => _isRemoteCameraOff;
+
+  final Stopwatch _callStopwatch = Stopwatch();
+  Timer? _tickerTimer;
+  Timer? _heartbeatTimer;
+  Timer? _outgoingRingTimeoutTimer;
+  Timer? _autoExitTimer;
+
   String? _currentUserId;
   String? get currentUserId => _currentUserId;
+
+  ManagedRealtimeSubscription? _incomingRealtimeSub;
+  StreamSubscription? _powerSyncIncomingCallSub;
+
+  @visibleForTesting
+  bool get isIncomingRealtimeSubscribed =>
+      _incomingRealtimeSub?.isSubscribed ?? false;
+
+  @visibleForTesting
+  bool get hasActiveIncomingChannel => _incomingRealtimeSub?.channel != null;
+
+  final Set<String> _handledCallIds = {};
+  final List<Timer> _pendingTimers = [];
 
   WebRTCCallService get webrtcService => _webrtcService;
   RTCVideoRenderer get localRenderer => _webrtcService.localRenderer;
   RTCVideoRenderer get remoteRenderer => _webrtcService.remoteRenderer;
 
+  int get callDurationSeconds => _callStopwatch.elapsed.inSeconds;
+
   String get formattedDuration {
-    final minutes = (_callDurationSeconds ~/ 60).toString().padLeft(2, '0');
-    final seconds = (_callDurationSeconds % 60).toString().padLeft(2, '0');
+    final s = callDurationSeconds;
+    final minutes = (s ~/ 60).toString().padLeft(2, '0');
+    final seconds = (s % 60).toString().padLeft(2, '0');
     return '$minutes:$seconds';
   }
 
   /// Initialize listener for current user
   void initialize({required String userId}) {
-    if (_currentUserId == userId) return;
+    if (_currentUserId == userId && _incomingRealtimeSub != null) return;
     _currentUserId = userId;
 
-    // 1. WebRTC Signaling listener via Supabase Realtime Broadcast
-    _webrtcService.listenForIncomingCalls(
-      currentUserId: userId,
-      onIncomingCall: (call, sdpOffer) {
-        // If already in an active call, reject incoming call as busy
-        if (_activeCall != null && !_activeCall!.isEnded) {
-          _webrtcService.rejectCall(call: call, reason: 'User is busy');
-          return;
-        }
+    _setupIncomingCallSubscription(userId);
 
-        _incomingCall = call;
-        _incomingSdpOffer = sdpOffer;
-        _ringtoneService.playIncomingRingtone();
-        notifyListeners();
-        logI('🔔 CallProvider: Incoming call from ${call.callerName}');
-      },
-      onCallCancelled: (callId) {
-        if (_incomingCall?.callId == callId) {
-          logI(
-            '📞 CallProvider: Incoming call $callId was cancelled by caller',
-          );
-          final call = _incomingCall!;
-          _incomingCall = null;
-          _incomingSdpOffer = null;
-          _ringtoneService.stop();
-          notifyListeners();
+    _webrtcService.onRemoteStreamReceived = (_) {
+      logI('🎥 [CallProvider] Remote media stream attached');
+      notifyListeners();
+    };
 
-          // Record missed call bubble in recipient's conversation screen
-          _recordCallMessage(
-            call: call,
-            status: CallStatus.missed,
-            durationSeconds: 0,
-          );
-        }
-      },
-    );
+    _webrtcService.onRemoteMuteChanged = (muted) {
+      _isRemoteMuted = muted;
+      notifyListeners();
+    };
 
-    // 2. Dual fallback listener via PowerSync database
-    _incomingCallStreamSub?.cancel();
-    _incomingCallStreamSub = _callSessionRepo
-        .watchActiveIncomingCalls(userId)
-        .listen((activeCalls) {
-          if (activeCalls.isNotEmpty) {
-            final incoming = activeCalls.first;
-            final startedAt = incoming.startedAt ?? DateTime.now();
-            final age = DateTime.now().difference(startedAt).inSeconds;
-
-            if (age < 45 && _activeCall == null) {
-              if (_incomingCall?.callId != incoming.callId) {
-                _incomingCall = incoming;
-                _ringtoneService.playIncomingRingtone();
-                notifyListeners();
-                logI(
-                  '🔔 CallProvider: Incoming call detected via PowerSync from ${incoming.callerName}',
-                );
-              }
-            }
-          } else if (_incomingCall != null && _activeCall == null) {
-            // Do NOT prematurely kill the incoming call or ringtone during PowerSync sync debounce!
-            // Only dismiss if the call has exceeded the 45-second timeout window.
-            final startedAt = _incomingCall!.startedAt ?? DateTime.now();
-            final elapsed = DateTime.now().difference(startedAt).inSeconds;
-            if (elapsed >= 45) {
-              final call = _incomingCall!;
-              _incomingCall = null;
-              _incomingSdpOffer = null;
-              _ringtoneService.stop();
-              notifyListeners();
-
-              // Record missed call bubble in recipient's conversation screen
-              _recordCallMessage(
-                call: call,
-                status: CallStatus.missed,
-                durationSeconds: 0,
-              );
-            }
-          }
-        });
+    _webrtcService.onRemoteCameraChanged = (camOff) {
+      _isRemoteCameraOff = camOff;
+      notifyListeners();
+    };
   }
 
-  /// Handle incoming call triggered directly by FCM notification banner tap or payload
-  void handleIncomingCallFromNotification(CallModel call) {
-    if (_activeCall != null) return;
-    if (_incomingCall?.callId == call.callId) return;
+  void _setupIncomingCallSubscription(String userId) {
+    _incomingRealtimeSub?.disposeSync();
+    _incomingRealtimeSub = null;
 
-    _incomingCall = call;
-    _ringtoneService.playIncomingRingtone();
-    notifyListeners();
     logI(
-      '🔔 CallProvider: Incoming call activated from notification banner from ${call.callerName}',
+      '📡 [CallProvider] Registering Realtime & PowerSync incoming call listeners for $userId',
     );
+
+    _incomingRealtimeSub = ManagedRealtimeSubscription(
+      tag: 'CallProvider',
+      clientResolver: () =>
+          _injectedSupabaseClient ?? Supabase.instance.client,
+      ensureFreshSession: _ensureFreshSessionOverride,
+      buildChannel: (client) => client
+          .channel('user_incoming_calls_$userId')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'call_sessions',
+            callback: (payload) {
+              try {
+                final newRow = payload.newRecord;
+                final receiverId = newRow['receiver_id']?.toString();
+                final callerId = newRow['caller_id']?.toString();
+
+                // Only process records relevant to this user
+                if (receiverId != userId && callerId != userId) return;
+
+                final callId = newRow['id']?.toString();
+                final status = newRow['status']?.toString();
+
+                if (receiverId == userId && status == 'calling') {
+                  logI(
+                    '📞 [CallProvider] Realtime incoming call received for $userId (callId: $callId)',
+                  );
+                  final call = CallModel.fromJson(newRow);
+                  handleIncomingCall(call);
+                } else if (callId != null &&
+                    (status == 'cancelled' ||
+                        status == 'ended' ||
+                        status == 'rejected' ||
+                        status == 'busy' ||
+                        status == 'missed' ||
+                        status == 'failed')) {
+                  if (_incomingCall?.callId == callId) {
+                    logI(
+                      '📞 [CallProvider] Realtime incoming call $callId terminated ($status)',
+                    );
+                    _incomingCall = null;
+                    _ringtoneService.stop();
+                    unawaited(IncomingCallCoordinator().endIncomingCall(callId));
+                    notifyListeners();
+                  } else if (_activeCall?.callId == callId &&
+                      !_activeCall!.isTerminated) {
+                    logI(
+                      '📞 [CallProvider] Realtime active call $callId terminated ($status)',
+                    );
+                    _transitionToTerminal(
+                      status == 'cancelled'
+                          ? CallStatus.cancelled
+                          : (status == 'missed'
+                                ? CallStatus.missed
+                                : (status == 'rejected'
+                                      ? CallStatus.rejected
+                                      : (status == 'busy'
+                                            ? CallStatus.busy
+                                            : (status == 'failed'
+                                                  ? CallStatus.failed
+                                                  : CallStatus.ended)))),
+                    );
+                  }
+                }
+              } catch (e) {
+                logE(
+                  '❌ [CallProvider] Error processing Realtime call event',
+                  error: e,
+                );
+              }
+            },
+          ),
+      onStatusChanged: (status, [error]) {
+        logI('📡 [CallProvider] Realtime channel status: $status');
+      },
+    )..start();
+
+    _watchPowerSyncIncomingCalls(userId);
+  }
+
+  void _watchPowerSyncIncomingCalls(String userId) {
+    _powerSyncIncomingCallSub?.cancel();
+    try {
+      final powerSync = PowerSyncService();
+      if (powerSync.isReady) {
+        _powerSyncIncomingCallSub = powerSync.db
+            .watch(
+              'SELECT * FROM call_sessions WHERE receiver_id = ? AND status = ? ORDER BY created_at DESC LIMIT 1',
+              parameters: [userId, 'calling'],
+            )
+            .listen((rows) {
+              if (rows.isNotEmpty) {
+                final row = rows.first;
+                final call = CallModel.fromJson(row);
+                logI(
+                  '📞 [CallProvider] PowerSync detected incoming call: ${call.callId}',
+                );
+                handleIncomingCall(call);
+              }
+            });
+      }
+    } catch (e) {
+      logW('⚠️ [CallProvider] PowerSync incoming call watcher note: $e');
+    }
+  }
+
+  /// Handle incoming call offered via PushKit / FCM Data / Realtime
+  Future<void> handleIncomingCall(CallModel call) async {
+    final callId = call.callId;
+    if (_handledCallIds.contains(callId)) {
+      logI('🛡️ [CallProvider] Ignoring already handled call: $callId');
+      return;
+    }
+
+    // If currently engaged in an active call, immediately respond as busy
+    if (_activeCall != null && !_activeCall!.isTerminated) {
+      logI('⚠️ [CallProvider] Busy in call, responding with busy to $callId');
+      unawaited(_callApi.endCall(callId, reason: 'busy'));
+      return;
+    }
+
+    _handledCallIds.add(callId);
+    // Evict old entries after 2 minutes
+    final evictTimer = Timer(const Duration(minutes: 2), () {
+      _handledCallIds.remove(callId);
+    });
+    _pendingTimers.add(evictTimer);
+
+    // Expose incoming call synchronously before profile enrichment so immediate
+    // CallKit/notification Accept actions never see a null incomingCall window.
+    _incomingCall = call;
+    _ringtoneService.playIncomingRingtone(callId: callId);
+    notifyListeners();
+
+    // Trigger native OS CallKit / full-screen incoming UI
+    unawaited(IncomingCallCoordinator().showIncomingCall(call));
+
+    // Acknowledge ringing state to backend
+    unawaited(_callApi.markRinging(callId));
+
+    final enriched = await _enrichCallWithCallerProfile(call);
+    if (_isDisposed) return;
+    if (_incomingCall?.callId == callId &&
+        (enriched.callerName != call.callerName ||
+            enriched.callerAvatar != call.callerAvatar)) {
+      _incomingCall = enriched;
+      notifyListeners();
+    }
   }
 
   /// Start an outgoing call
@@ -166,6 +285,8 @@ class CallProvider extends ChangeNotifier {
     required CallType type,
   }) async {
     final callId = const Uuid().v4();
+    _handledCallIds.add(callId);
+
     _activeCall = CallModel(
       callId: callId,
       callerId: callerId,
@@ -177,203 +298,302 @@ class CallProvider extends ChangeNotifier {
       chatId: chatId,
       type: type,
       status: CallStatus.calling,
-      startedAt: DateTime.now(),
+      startedAt: DateTime.now().toUtc(),
       isSpeakerOn: type == CallType.video,
     );
 
     _isMuted = false;
     _isCameraOff = false;
+    _isRemoteMuted = false;
+    _isRemoteCameraOff = false;
     _isSpeakerOn = type == CallType.video;
-    _callDurationSeconds = 0;
+    _callStopwatch.reset();
+    _isEnding = false;
     notifyListeners();
 
-    // Start outgoing ringback tone
-    _ringtoneService.playOutgoingRingtone();
+    // Play outgoing dialing ringback tone
+    _ringtoneService.playOutgoingRingtone(callId: callId);
 
-    // Persist to call_sessions table
-    _callSessionRepo.createCallSession(_activeCall!);
-
+    // Create session in Supabase DB via authoritative RPC
     try {
-      await _webrtcService.initiateCall(
-        call: _activeCall!,
-        onConnected: ([connectedAtMs]) {
-          _onCallConnected(connectedAtMs);
-        },
-        onEnded: () {
-          endCall();
-        },
-        onRejected: (reason) {
-          _onCallRejected(reason);
+      await _callApi.createCall(
+        callId: callId,
+        receiverId: receiverId,
+        chatId: chatId,
+        isVideo: type == CallType.video,
+        metadata: {
+          'caller_name': callerName,
+          'caller_avatar': callerAvatar,
+          'receiver_name': receiverName,
+          'receiver_avatar': receiverAvatar,
         },
       );
     } catch (e) {
-      logE('❌ CallProvider: Failed to initiate call: $e');
-      endCall();
+      logE('❌ [CallProvider] Failed to register call on server', error: e);
+      _transitionToTerminal(CallStatus.failed);
+      return;
+    }
+
+    if (_isDisposed ||
+        _activeCall == null ||
+        _activeCall!.callId != callId ||
+        _activeCall!.isTerminated) {
+      return;
+    }
+
+    // 45s safety timeout for unanswered outgoing call
+    _outgoingRingTimeoutTimer?.cancel();
+    _outgoingRingTimeoutTimer = Timer(const Duration(seconds: 45), () {
+      if (_activeCall?.callId == callId &&
+          _activeCall?.status == CallStatus.calling) {
+        logI('⏱️ [CallProvider] Outgoing call timed out (45s)');
+        endCall(reason: 'missed');
+      }
+    });
+
+    // Initiate WebRTC peer negotiation
+    final success = await _webrtcService.initiateCall(
+      call: _activeCall!,
+      onConnected: () {
+        _onCallConnected();
+      },
+      onEnded: () {
+        endCall(reason: 'ended');
+      },
+      onRejected: (reason) {
+        final termStatus = reason.contains('busy')
+            ? CallStatus.busy
+            : CallStatus.rejected;
+        _transitionToTerminal(termStatus);
+      },
+      onFailed: (error) {
+        _transitionToTerminal(CallStatus.failed);
+      },
+    );
+
+    if (!_isDisposed &&
+        _activeCall != null &&
+        !_activeCall!.isTerminated &&
+        !success) {
+      _transitionToTerminal(CallStatus.failed);
     }
   }
 
-  /// Accept incoming call immediately
+  /// Accept incoming call
   Future<void> acceptIncomingCall() async {
     if (_incomingCall == null) return;
     final call = _incomingCall!;
-    final offer = _incomingSdpOffer ?? '';
-
-    _activeCall = call.copyWith(status: CallStatus.connected);
     _incomingCall = null;
-    _incomingSdpOffer = null;
+
+    _ringtoneService.stop();
+    unawaited(IncomingCallCoordinator().endIncomingCall(call.callId));
+
+    _activeCall = call.copyWith(status: CallStatus.connecting);
     _isMuted = false;
     _isCameraOff = false;
     _isSpeakerOn = call.isVideo;
-    _callDurationSeconds = 0;
-
-    // Stop ringtone immediately upon accept
-    _ringtoneService.stop();
+    _isEnding = false;
     notifyListeners();
 
-    try {
-      await _webrtcService.acceptCall(
-        call: call,
-        sdpOffer: offer,
-        onConnected: ([connectedAtMs]) {
-          _onCallConnected(connectedAtMs);
-        },
-        onEnded: () {
-          endCall();
-        },
-      );
-    } catch (e) {
-      logE('❌ CallProvider: Failed to accept call: $e');
-      endCall();
+    // Notify backend that user answered (connecting)
+    await _callApi.answerCall(call.callId);
+
+    if (_isDisposed ||
+        _activeCall == null ||
+        _activeCall!.callId != call.callId ||
+        _activeCall!.isTerminated) {
+      return;
+    }
+
+    final success = await _webrtcService.acceptCall(
+      call: call,
+      onConnected: () {
+        _onCallConnected();
+      },
+      onEnded: () {
+        endCall(reason: 'ended');
+      },
+      onFailed: (error) {
+        logE('❌ [CallProvider] Accept call failed: $error');
+        _transitionToTerminal(CallStatus.failed);
+      },
+    );
+
+    if (!_isDisposed &&
+        _activeCall != null &&
+        !_activeCall!.isTerminated &&
+        !success) {
+      _transitionToTerminal(CallStatus.failed);
     }
   }
 
-  /// Alias for acceptIncomingCall
-  Future<void> answerCall() => acceptIncomingCall();
-
-  /// Reject incoming call immediately
+  /// Reject incoming call
   Future<void> rejectIncomingCall() async {
     if (_incomingCall == null) return;
     final call = _incomingCall!;
+    final callId = call.callId;
     _incomingCall = null;
-    _incomingSdpOffer = null;
-
-    // Stop ringtone immediately upon reject
     _ringtoneService.stop();
+    unawaited(IncomingCallCoordinator().endIncomingCall(callId));
     notifyListeners();
 
-    // Record rejected call bubble in conversation
-    _recordCallMessage(
-      call: call,
-      status: CallStatus.rejected,
-      durationSeconds: 0,
-    );
-
-    _callSessionRepo.updateCallStatus(
-      call.callId,
-      CallStatus.rejected,
-      receiverId: call.receiverId,
-    );
-    unawaited(
-      _webrtcService.rejectCall(call: call, reason: 'Declined by user'),
+    await _callApi.endCall(
+      callId,
+      reason: 'rejected',
+      receiverId: call.callerId,
     );
   }
 
-  /// Handle call connection with authoritative synchronized timestamp
-  void _onCallConnected([int? connectedAtMs]) {
-    if (_activeCall == null) return;
+  /// Internal handler when RTCPeerConnection enters connected state and media flows
+  void _onCallConnected() {
+    if (_activeCall == null || _activeCall!.isTerminated) return;
+    _outgoingRingTimeoutTimer?.cancel();
+    _outgoingRingTimeoutTimer = null;
     _ringtoneService.stop();
 
-    final connectedAt = connectedAtMs != null
-        ? DateTime.fromMillisecondsSinceEpoch(connectedAtMs)
-        : DateTime.now();
+    _callStopwatch.reset();
+    _callStopwatch.start();
+
+    _startTicker();
+    _startHeartbeat();
 
     _activeCall = _activeCall!.copyWith(
       status: CallStatus.connected,
-      startedAt: _activeCall!.startedAt ?? connectedAt,
-      connectedAt: connectedAt,
+      connectedAt: DateTime.now().toUtc(),
     );
-    _startDurationTimer();
     notifyListeners();
-    _callSessionRepo.updateCallStatus(
-      _activeCall!.callId,
-      CallStatus.connected,
-      connectedAt: connectedAt,
-    );
     logI(
-      '🎉 CallProvider: Call connected with synchronized timestamp: $connectedAt',
+      '🎉 [CallProvider] Call ${_activeCall!.callId} connected & stopwatch started',
     );
   }
 
-  void _onCallRejected(String reason) {
-    if (_activeCall == null) return;
-    _ringtoneService.stop();
-    final call = _activeCall!;
-    _activeCall = call.copyWith(status: CallStatus.rejected);
-    _stopDurationTimer();
-    notifyListeners();
-
-    _recordCallMessage(
-      call: call,
-      status: CallStatus.rejected,
-      durationSeconds: 0,
-    );
-    _callSessionRepo.updateCallStatus(
-      call.callId,
-      CallStatus.rejected,
-      receiverId: call.receiverId,
-    );
-    logI('⚠️ CallProvider: Call rejected: $reason');
-
-    // Auto-dismiss screen after brief moment so caller sees rejection status
-    Future.delayed(const Duration(milliseconds: 600), () {
-      if (_activeCall?.callId == call.callId) {
-        endCall();
+  void _startTicker() {
+    _tickerTimer?.cancel();
+    _tickerTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_callStopwatch.isRunning) {
+        notifyListeners();
       }
     });
   }
 
-  /// Synchronized drift-free call duration timer
-  void _startDurationTimer() {
-    _durationTimer?.cancel();
-    _updateDuration();
-    _durationTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      _updateDuration();
+  void _startHeartbeat() {
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (_activeCall?.isConnected == true) {
+        _callApi.sendHeartbeat(_activeCall!.callId);
+      }
     });
   }
 
-  void _updateDuration() {
-    final connectedAt = _activeCall?.connectedAt;
-    if (connectedAt != null) {
-      final diff = DateTime.now().difference(connectedAt).inSeconds;
-      _callDurationSeconds = diff > 0 ? diff : 0;
-    } else {
-      _callDurationSeconds = 0;
+  void _transitionToTerminal(CallStatus terminalStatus) {
+    _outgoingRingTimeoutTimer?.cancel();
+    _outgoingRingTimeoutTimer = null;
+    _tickerTimer?.cancel();
+    _tickerTimer = null;
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
+    _callStopwatch.stop();
+    _ringtoneService.stop();
+
+    if (!_isDisposed && _activeCall != null && !_activeCall!.isTerminated) {
+      final terminatedCallId = _activeCall!.callId;
+      _activeCall = _activeCall!.copyWith(
+        status: terminalStatus,
+        endedAt: DateTime.now().toUtc(),
+        durationSeconds: callDurationSeconds,
+      );
+      notifyListeners();
+
+      // Auto-exit screen after 1.5 seconds so user can see final status
+      _autoExitTimer?.cancel();
+      _autoExitTimer = Timer(const Duration(milliseconds: 1500), () {
+        if (!_isDisposed &&
+            _activeCall?.callId == terminatedCallId &&
+            _activeCall?.isTerminated == true) {
+          _activeCall = null;
+          notifyListeners();
+        }
+      });
     }
-    notifyListeners();
   }
 
-  void _stopDurationTimer() {
-    _durationTimer?.cancel();
-    _durationTimer = null;
+  /// End active call idempotently
+  Future<void> endCall({String reason = 'ended'}) async {
+    if (_isEnding) return;
+    _isEnding = true;
+
+    _outgoingRingTimeoutTimer?.cancel();
+    _outgoingRingTimeoutTimer = null;
+    _tickerTimer?.cancel();
+    _tickerTimer = null;
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
+    _ringtoneService.stop();
+
+    if (_incomingCall != null) {
+      final incId = _incomingCall!.callId;
+      _incomingCall = null;
+      unawaited(IncomingCallCoordinator().endIncomingCall(incId));
+    }
+
+    final call = _activeCall;
+    if (call != null) {
+      _callStopwatch.stop();
+      final targetUserId = _currentUserId == call.callerId
+          ? call.receiverId
+          : call.callerId;
+
+      unawaited(IncomingCallCoordinator().endIncomingCall(call.callId));
+
+      // WebRTC teardown FIRST (sends 'bye' signal while session is still active in DB!)
+      try {
+        await _webrtcService.endCall(targetUserId: targetUserId);
+      } catch (e) {
+        logW('⚠️ [CallProvider] WebRTC endCall note: $e');
+      }
+
+      // Authoritative DB termination AFTER WebRTC teardown
+      await _callApi.endCall(
+        call.callId,
+        reason: reason,
+        receiverId: targetUserId,
+      );
+
+      _transitionToTerminal(
+        reason == 'cancelled'
+            ? CallStatus.cancelled
+            : (reason == 'missed' ? CallStatus.missed : CallStatus.ended),
+      );
+    }
+
+    _incomingCall = null;
+    _isEnding = false;
   }
 
-  /// Toggle microphone mute
   void toggleMute() {
     _isMuted = !_isMuted;
-    _webrtcService.toggleMute(_isMuted);
+    final otherId = _activeCall != null
+        ? (_currentUserId == _activeCall!.callerId
+              ? _activeCall!.receiverId
+              : _activeCall!.callerId)
+        : null;
+    _webrtcService.toggleMute(_isMuted, targetUserId: otherId);
     _activeCall = _activeCall?.copyWith(isMuted: _isMuted);
     notifyListeners();
   }
 
-  /// Toggle video camera on/off
   void toggleCamera() {
     _isCameraOff = !_isCameraOff;
-    _webrtcService.toggleCamera(_isCameraOff);
+    final otherId = _activeCall != null
+        ? (_currentUserId == _activeCall!.callerId
+              ? _activeCall!.receiverId
+              : _activeCall!.callerId)
+        : null;
+    _webrtcService.toggleCamera(_isCameraOff, targetUserId: otherId);
     _activeCall = _activeCall?.copyWith(isCameraOff: _isCameraOff);
     notifyListeners();
   }
 
-  /// Toggle speakerphone
   void toggleSpeaker() {
     _isSpeakerOn = !_isSpeakerOn;
     _webrtcService.setSpeakerphoneOn(_isSpeakerOn);
@@ -381,210 +601,98 @@ class CallProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Switch front/back camera
   Future<void> switchCamera() async {
     await _webrtcService.switchCamera();
     notifyListeners();
   }
 
-  bool get isScreenSharing => _webrtcService.isScreenSharing;
-
-  /// Toggle OS screen share
-  Future<bool> toggleScreenShare() async {
-    final result = await _webrtcService.toggleScreenShare();
-    notifyListeners();
-    return result;
-  }
-
-  /// End active call with immediate responsive UI transition
-  Future<void> endCall() async {
-    _stopDurationTimer();
-    _ringtoneService.stop();
-
-    final active = _activeCall;
-    if (active == null) return;
-
-    final now = DateTime.now();
-    final int finalDuration = active.connectedAt != null
-        ? now.difference(active.connectedAt!).inSeconds.clamp(0, 86400)
-        : _callDurationSeconds;
-
-    final finalStatus = active.connectedAt != null
-        ? CallStatus.ended
-        : CallStatus.missed;
-
-    // 1. Record call log bubble to chat conversation
-    _recordCallMessage(
-      call: active,
-      status: finalStatus,
-      durationSeconds: finalDuration,
-    );
-
-    // 2. Persist status and final duration in call_sessions table
-    _callSessionRepo.updateCallStatus(
-      active.callId,
-      CallStatus.ended,
-      endedAt: now,
-      durationSeconds: finalDuration,
-      receiverId: active.receiverId,
-    );
-
-    // 3. Immediately reset state so UI dismisses without freezing
-    _activeCall = null;
-    _incomingCall = null;
-    _incomingSdpOffer = null;
-    _callDurationSeconds = 0;
-    notifyListeners();
-
-    // 4. Teardown WebRTC media and network in background asynchronously
-    unawaited(
-      _webrtcService.endCall(
-        receiverId: active.receiverId,
-        callId: active.callId,
-      ),
-    );
-  }
-
-  /// Insert a dedicated call event message into the chat_messages stream
-  Future<void> _recordCallMessage({
-    required CallModel call,
-    required CallStatus status,
-    required int durationSeconds,
-  }) async {
-    String resolvedChatId = call.chatId;
-    if (resolvedChatId.isEmpty) {
-      try {
-        final rows = await PowerSyncService().db.getAll(
-          '''
-          SELECT c.id FROM chats c
-          JOIN chat_members m1 ON m1.chat_id = c.id AND m1.user_id = ?
-          JOIN chat_members m2 ON m2.chat_id = c.id AND m2.user_id = ?
-          WHERE c.type = 'direct'
-          LIMIT 1
-          ''',
-          [call.callerId, call.receiverId],
+  Future<CallModel> _enrichCallWithCallerProfile(CallModel call) async {
+    if (call.callerName.isNotEmpty &&
+        call.callerName != 'User' &&
+        call.callerAvatar != null &&
+        call.callerAvatar!.isNotEmpty) {
+      return call;
+    }
+    try {
+      final powerSync = PowerSyncService();
+      if (powerSync.isReady) {
+        final rows = await powerSync.db.getAll(
+          'SELECT username, display_name, profile_url FROM user_profiles WHERE user_id = ? OR id = ? LIMIT 1',
+          [call.callerId, call.callerId],
         );
         if (rows.isNotEmpty) {
-          resolvedChatId = rows.first['id'].toString();
+          final row = rows.first;
+          final name = (row['display_name'] as String?)?.trim();
+          final username = (row['username'] as String?)?.trim();
+          final avatar = row['profile_url'] as String?;
+          final resolved = (name != null && name.isNotEmpty)
+              ? name
+              : ((username != null && username.isNotEmpty)
+                    ? username
+                    : call.callerName);
+          return call.copyWith(
+            callerName: resolved,
+            callerAvatar: avatar ?? call.callerAvatar,
+          );
         }
-      } catch (e) {
-        logW('⚠️ CallProvider: Failed to query direct chatId for call: $e');
       }
-    }
-    if (resolvedChatId.isEmpty) {
-      logW('⚠️ CallProvider: No chatId found for call ${call.callId}, skipping message bubble');
-      return;
-    }
-
-    try {
-      final messageId = const Uuid().v4();
-      final now = DateTime.now().toUtc();
-      final isVideo = call.isVideo;
-
-      String textDescription;
-      if (status == CallStatus.connected || status == CallStatus.ended) {
-        if (durationSeconds > 0) {
-          final m = durationSeconds ~/ 60;
-          final s = durationSeconds % 60;
-          final durStr = m > 0 ? '${m}m ${s}s' : '${s}s';
-          textDescription = isVideo
-              ? 'Video call • $durStr'
-              : 'Voice call • $durStr';
-        } else {
-          textDescription = isVideo ? 'Video call' : 'Voice call';
-        }
-      } else if (status == CallStatus.rejected) {
-        textDescription = isVideo
-            ? 'Declined video call'
-            : 'Declined voice call';
-      } else if (status == CallStatus.missed) {
-        textDescription = isVideo ? 'Missed video call' : 'Missed voice call';
-      } else {
-        textDescription = isVideo ? 'Video call' : 'Voice call';
-      }
-
-      final meta = {
-        'call_id': call.callId,
-        'caller_id': call.callerId,
-        'caller_name': call.callerName,
-        'receiver_id': call.receiverId,
-        'receiver_name': call.receiverName,
-        'is_video': isVideo,
-        'call_status': status.name,
-        'status': status.name,
-        'duration_seconds': durationSeconds,
-      };
-
-      await PowerSyncService().db.writeTransaction((tx) async {
-        await tx.execute(
-          '''
-          INSERT INTO chat_messages (
-            id, chat_id, sender_id, type, text_content, metadata,
-            status, is_edited, is_deleted, is_pinned,
-            created_at, sent_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ''',
-          [
-            messageId,
-            resolvedChatId,
-            call.callerId,
-            'call',
-            textDescription,
-            jsonEncode(meta),
-            'sent',
-            0,
-            0,
-            0,
-            now.toIso8601String(),
-            now.toIso8601String(),
-            now.toIso8601String(),
-          ],
-        );
-
-        await tx.execute(
-          'UPDATE chats SET last_message_at = ?, updated_at = ? WHERE id = ?',
-          [now.toIso8601String(), now.toIso8601String(), resolvedChatId],
-        );
-      });
-
-      logI(
-        '📞 Recorded call message bubble in chat $resolvedChatId ($textDescription)',
-      );
-    } catch (e) {
-      logW('⚠️ CallProvider: Could not insert call message bubble: $e');
-    }
+    } catch (_) {}
+    return call;
   }
 
+  /// Clear all state and stop services
   void clear() {
-    _stopDurationTimer();
+    _outgoingRingTimeoutTimer?.cancel();
+    _tickerTimer?.cancel();
+    _heartbeatTimer?.cancel();
+    _autoExitTimer?.cancel();
+    _autoExitTimer = null;
     _ringtoneService.stop();
-    _incomingCallStreamSub?.cancel();
-    _incomingCallStreamSub = null;
-    _webrtcService.endCall(
-      receiverId: _activeCall?.receiverId,
-      callId: _activeCall?.callId,
-    );
-    _webrtcService.stopListeningForIncomingCalls();
+    for (final t in _pendingTimers) {
+      t.cancel();
+    }
+    _pendingTimers.clear();
+    _incomingRealtimeSub?.disposeSync();
+    _incomingRealtimeSub = null;
+    _powerSyncIncomingCallSub?.cancel();
+    _powerSyncIncomingCallSub = null;
+    _webrtcService.endCall();
     _activeCall = null;
     _incomingCall = null;
-    _incomingSdpOffer = null;
+    _isEnding = false;
     _currentUserId = null;
     notifyListeners();
   }
 
+  /// Legacy alias for notification handlers
+  Future<void> handleIncomingCallFromNotification(CallModel call) async {
+    await handleIncomingCall(call);
+  }
+
   @override
   void notifyListeners() {
-    if (_isDisposed) return;
-    super.notifyListeners();
+    if (!_isDisposed) {
+      super.notifyListeners();
+    }
   }
 
   @override
   void dispose() {
     _isDisposed = true;
-    _stopDurationTimer();
+    _outgoingRingTimeoutTimer?.cancel();
+    _tickerTimer?.cancel();
+    _heartbeatTimer?.cancel();
+    _autoExitTimer?.cancel();
+    _autoExitTimer = null;
     _ringtoneService.stop();
-    _incomingCallStreamSub?.cancel();
-    _incomingCallStreamSub = null;
+    for (final t in _pendingTimers) {
+      t.cancel();
+    }
+    _pendingTimers.clear();
+    _incomingRealtimeSub?.disposeSync();
+    _incomingRealtimeSub = null;
+    _powerSyncIncomingCallSub?.cancel();
+    _powerSyncIncomingCallSub = null;
     _webrtcService.dispose();
     super.dispose();
   }

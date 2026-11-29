@@ -110,12 +110,23 @@ class _LongGoalsHomeScreenState extends State<LongGoalsHomeScreen>
       parent: _fabAnimationController,
       curve: Curves.easeInOut,
     );
-    _fabAnimationController.forward();
 
     _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _initializeController(),
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      _fabAnimationController.value = 1.0;
+    } else if (_fabAnimationController.status == AnimationStatus.dismissed) {
+      _fabAnimationController.forward();
+    }
   }
 
   @override
@@ -128,8 +139,8 @@ class _LongGoalsHomeScreenState extends State<LongGoalsHomeScreen>
   }
 
   void _onScroll() {
-    final showTitle =
-        _scrollController.hasClients && _scrollController.offset > 150;
+    if (!mounted || !_scrollController.hasClients) return;
+    final showTitle = _scrollController.offset > 150;
     if (showTitle != _showTitle) {
       setState(() => _showTitle = showTitle);
     }
@@ -141,14 +152,23 @@ class _LongGoalsHomeScreenState extends State<LongGoalsHomeScreen>
     }
   }
 
-  Future<void> _initializeController() async {
+  String? _safeCurrentUserId() {
     try {
-      final userId = Supabase.instance.client.auth.currentUser?.id;
-      if (userId == null) {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _initializeController({bool forceRefresh = false}) async {
+    try {
+      final provider = context.read<LongGoalsProvider>();
+      final userId = provider.userId ?? _safeCurrentUserId();
+      if (userId == null || userId.trim().isEmpty) {
         if (mounted) AppSnackbar.error('Authentication Required');
         return;
       }
-      await context.read<LongGoalsProvider>().initialize(userId);
+      await provider.initialize(userId, forceRefresh: forceRefresh);
     } catch (e) {
       ErrorHandler.handleError(e, null, 'Init error');
       if (mounted) AppSnackbar.error('Initialization Failed');
@@ -321,7 +341,38 @@ class _LongGoalsHomeScreenState extends State<LongGoalsHomeScreen>
                 elevation: 0,
                 scrolledUnderElevation: 8,
               ),
-              body: _buildEmptyState(),
+              body: provider.error != null
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.error_outline_rounded,
+                              size: 48,
+                              color: colorScheme.error,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              provider.error!,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            FilledButton.icon(
+                              onPressed: () =>
+                                  _initializeController(forceRefresh: true),
+                              icon: const Icon(Icons.refresh_rounded, size: 18),
+                              label: const Text('Retry'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : _buildEmptyState(),
               floatingActionButton: _buildFloatingButtons(),
             ),
           );
@@ -512,14 +563,19 @@ class _LongGoalsHomeScreenState extends State<LongGoalsHomeScreen>
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            'Long Goals',
-            style: theme.textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: colorScheme.onSurface,
+          Expanded(
+            child: Text(
+              'Long Goals',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: colorScheme.onSurface,
+              ),
             ),
           ),
-          if (provider.goals.isNotEmpty)
+          if (provider.goals.isNotEmpty) ...[
+            const SizedBox(width: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
@@ -529,12 +585,14 @@ class _LongGoalsHomeScreenState extends State<LongGoalsHomeScreen>
               child: Text(
                 '${provider.goals.length} '
                 '${provider.goals.length == 1 ? 'goal' : 'goals'}',
+                maxLines: 1,
                 style: theme.textTheme.labelMedium?.copyWith(
                   color: colorScheme.primary,
                   fontWeight: FontWeight.w700,
                 ),
               ),
             ),
+          ],
         ],
       ),
     );
@@ -557,6 +615,8 @@ class _LongGoalsHomeScreenState extends State<LongGoalsHomeScreen>
     final pending = provider.pendingGoals.length;
     final streak = _bestStreak(provider.goals);
     final tier = _highestTier(provider.goals);
+    final isNarrow = MediaQuery.sizeOf(context).width < 360;
+    final dialSize = isNarrow ? 94.0 : 118.0;
 
     return Column(
       mainAxisAlignment: MainAxisAlignment.start,
@@ -566,8 +626,8 @@ class _LongGoalsHomeScreenState extends State<LongGoalsHomeScreen>
             // Gauge dial
             AdvancedProgressIndicator(
               progress: progress,
-              size: 118,
-              strokeWidth: 12,
+              size: dialSize,
+              strokeWidth: isNarrow ? 10 : 12,
               shape: ProgressShape.arc,
               arcStartAngle: 135,
               arcSweepAngle: 270,
@@ -582,10 +642,11 @@ class _LongGoalsHomeScreenState extends State<LongGoalsHomeScreen>
                 fontWeight: FontWeight.w900,
                 color: colorScheme.onSurface,
               ),
-              animated: true,
+              animated:
+                  !(MediaQuery.maybeDisableAnimationsOf(context) ?? false),
               animationDuration: const Duration(milliseconds: 1200),
             ),
-            const SizedBox(width: 18),
+            SizedBox(width: isNarrow ? 12 : 18),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -593,6 +654,8 @@ class _LongGoalsHomeScreenState extends State<LongGoalsHomeScreen>
                 children: [
                   Text(
                     '$completed of $total complete',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                       color: colorScheme.onSurface,
@@ -626,11 +689,15 @@ class _LongGoalsHomeScreenState extends State<LongGoalsHomeScreen>
                             color: Colors.deepOrange,
                           ),
                           const SizedBox(width: 4),
-                          Text(
-                            '$tier Tier',
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: Colors.deepOrange,
+                          Flexible(
+                            child: Text(
+                              '$tier Tier',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: Colors.deepOrange,
+                              ),
                             ),
                           ),
                         ],
@@ -639,6 +706,8 @@ class _LongGoalsHomeScreenState extends State<LongGoalsHomeScreen>
                   else
                     Text(
                       'Keep going to unlock reward tiers',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                       ),
@@ -654,10 +723,14 @@ class _LongGoalsHomeScreenState extends State<LongGoalsHomeScreen>
                           color: colorScheme.secondary,
                         ),
                         const SizedBox(width: 4),
-                        Text(
-                          'Best streak: $streak days',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
+                        Expanded(
+                          child: Text(
+                            'Best streak: $streak days',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
                           ),
                         ),
                       ],
@@ -850,7 +923,7 @@ class _LongGoalsHomeScreenState extends State<LongGoalsHomeScreen>
                       HapticFeedback.lightImpact();
                       setState(() => _isSearching = true);
                       Future.delayed(const Duration(milliseconds: 60), () {
-                        _searchFocusNode.requestFocus();
+                        if (mounted) _searchFocusNode.requestFocus();
                       });
                     },
                     icon: const Icon(Icons.search_rounded, size: 20),
@@ -1246,8 +1319,8 @@ class _LongGoalsHomeScreenState extends State<LongGoalsHomeScreen>
     )) {
       return;
     }
-    final result = await context.push('/personalNav/AddEditLongGoalScreen');
-    if (result == true) await _initializeController();
+    final result = await context.pushNamed('AddEditLongGoalScreen');
+    if (result == true && mounted) await _initializeController();
   }
 
   void _navigateToAddFeedback(LongGoalModel goal, {DateTime? date}) =>
@@ -1255,10 +1328,13 @@ class _LongGoalsHomeScreenState extends State<LongGoalsHomeScreen>
 
   String _formatDate(DateTime d) => '${d.day}/${d.month}';
   String _formatStatusLabel(String s) {
+    if (s.isEmpty) return '';
     switch (s.toLowerCase()) {
       case 'inprogress':
+      case 'in_progress':
         return 'In Progress';
       case 'onhold':
+      case 'on_hold':
         return 'On Hold';
       default:
         return s[0].toUpperCase() + s.substring(1);
@@ -1271,6 +1347,7 @@ class _LongGoalsHomeScreenState extends State<LongGoalsHomeScreen>
         return Colors.red;
       case 'high':
         return Colors.orange;
+      case 'medium':
       case 'normal':
         return Colors.blue;
       case 'low':

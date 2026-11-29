@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // FILE: recent_activity_detail_screen.dart
 // RECENT ACTIVITY DETAIL SCREEN — Full activity feed + analytics
 // Uses: AdvancedProgressIndicator, CustomProgressIndicator,
@@ -6,6 +6,7 @@
 //       ActivityFeedSection from mood_streak_activity_widgets.dart
 // ============================================================
 
+import 'dart:async';
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -41,6 +42,8 @@ class _RecentActivityDetailScreenState extends State<RecentActivityDetailScreen>
   late Animation<double> _heroFade;
   late Animation<Offset> _heroSlide;
   late Animation<double> _bodyFade;
+  Timer? _heroTimer;
+  Timer? _bodyTimer;
 
   @override
   void initState() {
@@ -60,9 +63,9 @@ class _RecentActivityDetailScreenState extends State<RecentActivityDetailScreen>
     ).animate(CurvedAnimation(parent: _heroCtrl, curve: Curves.easeOut));
     _bodyFade = CurvedAnimation(parent: _bodyCtrl, curve: Curves.easeOut);
 
-    Future.delayed(const Duration(milliseconds: 80), () {
+    _heroTimer = Timer(const Duration(milliseconds: 80), () {
       if (mounted) _heroCtrl.forward();
-      Future.delayed(const Duration(milliseconds: 260), () {
+      _bodyTimer = Timer(const Duration(milliseconds: 260), () {
         if (mounted) _bodyCtrl.forward();
       });
     });
@@ -70,6 +73,8 @@ class _RecentActivityDetailScreenState extends State<RecentActivityDetailScreen>
 
   @override
   void dispose() {
+    _heroTimer?.cancel();
+    _bodyTimer?.cancel();
     _heroCtrl.dispose();
     _bodyCtrl.dispose();
     super.dispose();
@@ -548,19 +553,28 @@ class _ActionBreakdownCard extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        Text(emoji, style: const TextStyle(fontSize: 14)),
-                        const SizedBox(width: 6),
-                        Text(
-                          _capitalize(label),
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
+                    Flexible(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(emoji, style: const TextStyle(fontSize: 14)),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              _capitalize(label),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
                           entry.value.toString(),
@@ -688,38 +702,43 @@ class _PointsByTypeCard extends StatelessWidget {
               final pts = entry.value.value;
               final frac = totalPoints > 0 ? pts / totalPoints : 0.0;
 
-              return Column(
-                children: [
-                  AdvancedProgressIndicator(
-                    progress: frac.clamp(0.0, 1.0),
-                    size: 76,
-                    strokeWidth: 7,
-                    shape: ProgressShape.arc,
-                    arcStartAngle: 180,
-                    arcSweepAngle: 180,
-                    gradientColors: [color, color.withValues(alpha: 0.5)],
-                    backgroundColor: isDark
-                        ? Colors.white.withValues(alpha: 0.07)
-                        : Colors.grey.shade200,
-                    labelStyle: ProgressLabelStyle.custom,
-                    customLabel: pts.toString(),
-                    labelTextStyle: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w900,
-                      color: color,
+              return Expanded(
+                child: Column(
+                  children: [
+                    AdvancedProgressIndicator(
+                      progress: frac.clamp(0.0, 1.0),
+                      size: 76,
+                      strokeWidth: 7,
+                      shape: ProgressShape.arc,
+                      arcStartAngle: 180,
+                      arcSweepAngle: 180,
+                      gradientColors: [color, color.withValues(alpha: 0.5)],
+                      backgroundColor: isDark
+                          ? Colors.white.withValues(alpha: 0.07)
+                          : Colors.grey.shade200,
+                      labelStyle: ProgressLabelStyle.custom,
+                      customLabel: pts.toString(),
+                      labelTextStyle: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w900,
+                        color: color,
+                      ),
+                      animationDuration: const Duration(milliseconds: 1300),
                     ),
-                    animationDuration: const Duration(milliseconds: 1300),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _capitalize(label),
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                      fontSize: 9,
+                    const SizedBox(height: 4),
+                    Text(
+                      _capitalize(label),
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.6,
+                        ),
+                        fontSize: 9,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               );
             }).toList(),
           ),
@@ -781,10 +800,14 @@ class _MilestoneSpotlightCard extends StatelessWidget {
             children: [
               const Text('🏆', style: TextStyle(fontSize: 16)),
               const SizedBox(width: 6),
-              Text(
-                '${milestones.length} Milestones Achieved',
-                style: theme.textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
+              Expanded(
+                child: Text(
+                  '${milestones.length} Milestones Achieved',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ],

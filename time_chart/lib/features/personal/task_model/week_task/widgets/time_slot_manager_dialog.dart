@@ -284,7 +284,7 @@ class _TimeSlotManagerDialogState extends State<TimeSlotManagerDialog> {
 
         if (mounted) {
           Navigator.pop(context);
-          snackbarService.showSuccess(
+          AppSnackbar.success(
             'Time slots saved',
             description: '${_slots.length} time slots saved successfully',
           );
@@ -295,7 +295,7 @@ class _TimeSlotManagerDialogState extends State<TimeSlotManagerDialog> {
     } catch (e) {
       logE('Error saving time slots', error: e);
       if (mounted) {
-        snackbarService.showError(
+        AppSnackbar.error(
           'Save failed',
           description: 'Failed to save your time slots',
         );
@@ -314,10 +314,11 @@ class _TimeSlotManagerDialogState extends State<TimeSlotManagerDialog> {
       builder: (context) => _TimeSlotAddDialog(
         existingSlots: _slots,
         onAdd: (newSlot) {
+          if (!mounted) return;
           setState(() {
             _slots = _sortSlotsByStartTime([..._slots, newSlot]);
           });
-          snackbarService.showSuccess(
+          AppSnackbar.success(
             'Time slot added',
             description: '${newSlot.startTime} - ${newSlot.endTime}',
           );
@@ -335,11 +336,12 @@ class _TimeSlotManagerDialogState extends State<TimeSlotManagerDialog> {
         slotIndex: index,
         existingSlots: _slots,
         onSave: (newSlot) {
+          if (!mounted) return;
           setState(() {
             _slots[index] = newSlot;
             _slots = _sortSlotsByStartTime(_slots);
           });
-          snackbarService.showSuccess(
+          AppSnackbar.success(
             'Time slot updated',
             description: '${newSlot.startTime} - ${newSlot.endTime}',
           );
@@ -352,7 +354,7 @@ class _TimeSlotManagerDialogState extends State<TimeSlotManagerDialog> {
     HapticFeedback.lightImpact();
 
     if (_slots.length <= 1) {
-      snackbarService.showWarning(
+      AppSnackbar.warning(
         'Cannot delete',
         description: 'You must have at least one time slot',
       );
@@ -366,12 +368,13 @@ class _TimeSlotManagerDialogState extends State<TimeSlotManagerDialog> {
       builder: (context) => _DeleteConfirmationDialog(
         slot: slotToDelete,
         onConfirm: () {
+          if (!mounted) return;
           setState(() {
             _slots.removeAt(index);
           });
-          snackbarService.showInfo(
-            'Time slot deleted',
-            description: '${slotToDelete.startTime} - ${slotToDelete.endTime}',
+          AppSnackbar.info(
+            title: 'Time slot deleted',
+            message: '${slotToDelete.startTime} - ${slotToDelete.endTime}',
           );
         },
       ),
@@ -382,11 +385,14 @@ class _TimeSlotManagerDialogState extends State<TimeSlotManagerDialog> {
     HapticFeedback.lightImpact();
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
-            Icon(Icons.restore, color: Theme.of(context).colorScheme.primary),
+            Icon(
+              Icons.restore,
+              color: Theme.of(dialogContext).colorScheme.primary,
+            ),
             const SizedBox(width: 8),
             const Flexible(child: Text('Reset to Default')),
           ],
@@ -396,18 +402,19 @@ class _TimeSlotManagerDialogState extends State<TimeSlotManagerDialog> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text('Cancel'),
           ),
           FilledButton(
             onPressed: () async {
-              Navigator.pop(context);
+              Navigator.pop(dialogContext);
               await TimeSlotPreferences.clearTimeSlots();
               final defaultSlots = await TimeSlotPreferences.loadTimeSlots();
+              if (!mounted) return;
               setState(() {
                 _slots = defaultSlots;
               });
-              snackbarService.showSuccess(
+              AppSnackbar.success(
                 'Reset complete',
                 description: 'Time slots restored to default',
               );
@@ -444,25 +451,28 @@ class _TimeSlotManagerDialogState extends State<TimeSlotManagerDialog> {
     }
 
     return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: Container(
         width: MediaQuery.sizeOf(context).width * 0.9,
         constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.7,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
           maxWidth: 400,
         ),
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildHeader(colorScheme),
-            const SizedBox(height: 12),
-            _buildSlotCountBadge(colorScheme),
-            const SizedBox(height: 12),
-            Flexible(child: _buildSlotsList(colorScheme)),
-            const SizedBox(height: 12),
-            _buildActionButtons(colorScheme),
-          ],
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildHeader(colorScheme),
+              const SizedBox(height: 12),
+              _buildSlotCountBadge(colorScheme),
+              const SizedBox(height: 12),
+              _buildSlotsList(colorScheme),
+              const SizedBox(height: 12),
+              _buildActionButtons(colorScheme),
+            ],
+          ),
         ),
       ),
     );
@@ -600,6 +610,7 @@ class _TimeSlotManagerDialogState extends State<TimeSlotManagerDialog> {
 
     return ListView.builder(
       shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
       itemCount: _slots.length,
       itemBuilder: (context, index) {
         return _buildTimeSlotItem(_slots[index], index, colorScheme);

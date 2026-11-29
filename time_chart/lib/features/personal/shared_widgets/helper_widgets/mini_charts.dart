@@ -23,35 +23,44 @@ class MiniBarChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (bars.isEmpty) return const SizedBox.shrink();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return SizedBox(
       height: height + 50,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: bars.asMap().entries.map((e) {
           final bar = e.value;
-          final val = bar.value.clamp(0, 100);
-          final barH = height * val / 100;
+          final rawVal = bar.value.isFinite ? bar.value : 0.0;
+          final val = rawVal.clamp(0.0, 100.0).toDouble();
+          final barH = height * val / 100.0;
           return Expanded(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 3),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  Text(
-                    '${val.toInt()}%',
-                    style: TextStyle(
-                      fontSize: 8,
-                      fontWeight: FontWeight.bold,
-                      color: bar.color,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '${val.toInt()}%',
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 8,
+                        fontWeight: FontWeight.bold,
+                        color: bar.color,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 2),
                   TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: barH.toDouble()),
-                    duration: Duration(milliseconds: 400 + e.key * 70),
+                    tween: Tween(begin: 0, end: barH),
+                    duration: disableAnimations
+                        ? Duration.zero
+                        : Duration(milliseconds: 400 + e.key * 70),
                     curve: Curves.easeOutBack,
                     builder: (_, h, _) => Container(
-                      height: h,
+                      height: h.clamp(0.0, height),
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           begin: Alignment.bottomCenter,
@@ -75,11 +84,11 @@ class MiniBarChart extends StatelessWidget {
                   const SizedBox(height: 5),
                   Text(
                     bar.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 8,
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.onSurface.withValues(alpha: 0.55),
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ],
@@ -130,31 +139,48 @@ class _DonutPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final total = slices.fold<double>(0, (s, e) => s + e.value);
-    if (total == 0) return;
+    final safeTotal = slices.fold<double>(
+      0,
+      (s, e) => s + (e.value.isFinite && e.value > 0 ? e.value : 0.0),
+    );
+    if (safeTotal <= 0) return;
     final cx = size.width / 2, cy = size.height / 2;
     final r = math.min(cx, cy) - 4;
     final stroke = r * 0.32;
     double start = -math.pi / 2;
+    final gap = slices.length > 1 ? 0.04 : 0.0;
     for (final sl in slices) {
-      final sweep = (sl.value / total) * 2 * math.pi;
-      canvas.drawArc(
-        Rect.fromCircle(center: Offset(cx, cy), radius: r - stroke / 2),
-        start,
-        sweep - 0.04,
-        false,
-        Paint()
-          ..color = sl.color
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = stroke
-          ..strokeCap = StrokeCap.round,
-      );
+      final safeVal = sl.value.isFinite && sl.value > 0 ? sl.value : 0.0;
+      final sweep = (safeVal / safeTotal) * 2 * math.pi;
+      final drawSweep = (sweep - gap).clamp(0.0, 2 * math.pi).toDouble();
+      if (drawSweep > 0) {
+        canvas.drawArc(
+          Rect.fromCircle(center: Offset(cx, cy), radius: r - stroke / 2),
+          start,
+          drawSweep,
+          false,
+          Paint()
+            ..color = sl.color
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = stroke
+            ..strokeCap = StrokeCap.round,
+        );
+      }
       start += sweep;
     }
   }
 
   @override
-  bool shouldRepaint(covariant _DonutPainter old) => true;
+  bool shouldRepaint(covariant _DonutPainter old) {
+    if (old.slices.length != slices.length) return true;
+    for (int i = 0; i < slices.length; i++) {
+      if (old.slices[i].value != slices[i].value ||
+          old.slices[i].color != slices[i].color) {
+        return true;
+      }
+    }
+    return false;
+  }
 }
 
 // ── SPARKLINE ────────────────────────────────────────────────────────────
@@ -230,7 +256,13 @@ class _SparkPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _SparkPainter old) => true;
+  bool shouldRepaint(covariant _SparkPainter old) {
+    if (old.color != color || old.data.length != data.length) return true;
+    for (int i = 0; i < data.length; i++) {
+      if (old.data[i] != data[i]) return true;
+    }
+    return false;
+  }
 }
 
 // ── RADAR CHART ──────────────────────────────────────────────────────────
@@ -271,13 +303,15 @@ class MiniRadarChart extends StatelessWidget {
                 final lx = cx + labelR * math.cos(a);
                 final ly = cy + labelR * math.sin(a);
                 return Positioned(
-                  left: lx - 30,
-                  top: ly - 10,
+                  left: (lx - 30).clamp(0.0, math.max(0.0, w - 60)).toDouble(),
+                  top: (ly - 10).clamp(0.0, math.max(0.0, h - 24)).toDouble(),
                   child: SizedBox(
                     width: 60,
                     child: Text(
                       e.value.label,
                       textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 9,
                         fontWeight: FontWeight.w700,
@@ -363,7 +397,16 @@ class _RadarPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _RadarPainter old) => false;
+  bool shouldRepaint(covariant _RadarPainter old) {
+    if (old.color != color || old.points.length != points.length) return true;
+    for (int i = 0; i < points.length; i++) {
+      if (old.points[i].value != points[i].value ||
+          old.points[i].label != points[i].label) {
+        return true;
+      }
+    }
+    return false;
+  }
 }
 
 // ── SMALL SHARED UI ATOMS ──────────────────────────────────────────────
@@ -388,12 +431,16 @@ class ChipTag extends StatelessWidget {
           Icon(icon, size: 11, color: color),
           const SizedBox(width: 4),
         ],
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-            color: color,
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
           ),
         ),
       ],

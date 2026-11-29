@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:time_chart/core/theme/card_color_helper.dart';
 import 'package:time_chart/media_utility/media_display.dart';
 import 'package:time_chart/media_utility/universal_media_service.dart';
 import 'package:time_chart/widgets/metric_indicators.dart';
@@ -45,7 +46,23 @@ class _BucketCardWidgetState extends State<BucketCardWidget>
     _scaleAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(parent: _animationController, curve: Curves.elasticOut),
     );
-    _animationController.forward();
+  }
+
+  bool _didStartAnimation = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_didStartAnimation) {
+      _didStartAnimation = true;
+      final reduceMotion =
+          MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+      if (reduceMotion) {
+        _animationController.value = 1.0;
+      } else {
+        _animationController.forward();
+      }
+    }
   }
 
   @override
@@ -57,27 +74,26 @@ class _BucketCardWidgetState extends State<BucketCardWidget>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final verticalMargin = widget.isListView ? 0.0 : 0.0;
     final isCompact = !widget.isListView;
+    final cardRadius = widget.isListView ? 20.0 : 16.0;
 
-    return ScaleTransition(
-      scale: _scaleAnimation,
-      child: Container(
-        margin: EdgeInsets.symmetric(vertical: verticalMargin),
+    return RepaintBoundary(
+      child: ScaleTransition(
+        scale: _scaleAnimation,
         child: Material(
           elevation: widget.isListView ? 2.0 : 3.0,
-          borderRadius: BorderRadius.circular(widget.isListView ? 20 : 16),
+          borderRadius: BorderRadius.circular(cardRadius),
           shadowColor: Colors.black.withValues(alpha: 0.1),
           child: Container(
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(widget.isListView ? 20 : 10),
+              borderRadius: BorderRadius.circular(cardRadius),
               border: Border.all(
                 color: theme.colorScheme.outline.withValues(alpha: 0.2),
                 width: 2.0,
               ),
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(widget.isListView ? 20 : 16),
+              borderRadius: BorderRadius.circular(cardRadius),
               child: widget.isListView
                   ? LayoutBuilder(
                       builder: (context, constraints) {
@@ -132,6 +148,13 @@ class _BucketCardWidgetState extends State<BucketCardWidget>
       isDarkMode: isDarkMode,
     );
 
+    final gradientTextColor = CardColorHelper.getGradientTextColor(
+      bucketGradient,
+    );
+    final gradientSubtitleColor = CardColorHelper.getGradientSubtitleColor(
+      bucketGradient,
+    );
+
     // Handle "null" string title gracefully
     final displayTitle =
         widget.bucket.title == 'null' || widget.bucket.title.isEmpty
@@ -176,7 +199,7 @@ class _BucketCardWidgetState extends State<BucketCardWidget>
                     Text(
                       displayTitle,
                       style: theme.textTheme.titleMedium?.copyWith(
-                        color: Colors.white,
+                        color: gradientTextColor,
                         fontWeight: FontWeight.bold,
                         fontSize: isCompact ? 14.0 : 16.0,
                         letterSpacing: 0.2,
@@ -189,7 +212,7 @@ class _BucketCardWidgetState extends State<BucketCardWidget>
                       Text(
                         displayDescription,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: Colors.white.withValues(alpha: 0.75),
+                          color: gradientSubtitleColor,
                           fontWeight: FontWeight.w400,
                           fontSize: isCompact ? 10.0 : 12.0,
                         ),
@@ -247,10 +270,10 @@ class _BucketCardWidgetState extends State<BucketCardWidget>
                 icon: Container(
                   padding: EdgeInsets.all(isCompact ? 6.0 : 8.0),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.15),
+                    color: gradientTextColor.withValues(alpha: 0.15),
                     shape: BoxShape.circle,
                     border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.25),
+                      color: gradientTextColor.withValues(alpha: 0.25),
                       width: 1.0,
                     ),
                   ),
@@ -261,7 +284,7 @@ class _BucketCardWidgetState extends State<BucketCardWidget>
                 ),
                 style: IconButton.styleFrom(
                   backgroundColor: Colors.transparent,
-                  foregroundColor: Colors.white,
+                  foregroundColor: gradientTextColor,
                   shadowColor: Colors.transparent,
                 ),
               ),
@@ -446,12 +469,16 @@ class _BucketCardWidgetState extends State<BucketCardWidget>
             color: theme.colorScheme.secondary,
           ),
           const SizedBox(width: 4),
-          Text(
-            widget.bucket.tagName.toUpperCase(),
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: theme.colorScheme.secondary,
-              fontWeight: FontWeight.w600,
-              fontSize: isCompact ? 10 : 11,
+          Flexible(
+            child: Text(
+              widget.bucket.tagName.toUpperCase(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.secondary,
+                fontWeight: FontWeight.w600,
+                fontSize: isCompact ? 10 : 11,
+              ),
             ),
           ),
         ],
@@ -512,23 +539,31 @@ class _BucketCardWidgetState extends State<BucketCardWidget>
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.trending_up_rounded,
-                  size: isCompact ? 16.0 : 18.0,
-                  color: cardColor,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  'Progress',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    fontSize: isCompact ? 12.0 : 14.0,
+            Expanded(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.trending_up_rounded,
+                    size: isCompact ? 16.0 : 18.0,
+                    color: cardColor,
                   ),
-                ),
-              ],
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      'Progress',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        fontSize: isCompact ? 12.0 : 14.0,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
+            const SizedBox(width: 6),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
@@ -614,13 +649,13 @@ class _BucketCardWidgetState extends State<BucketCardWidget>
                     Icon(
                       Icons.calendar_today_rounded,
                       size: isCompact ? 12.0 : 14.0,
-                      color: Colors.white,
+                      color: CardColorHelper.getContrastTextColor(cardColor),
                     ),
                     const SizedBox(width: 6),
                     Text(
                       _getTimeLeftText(),
                       style: theme.textTheme.labelSmall?.copyWith(
-                        color: Colors.white,
+                        color: CardColorHelper.getContrastTextColor(cardColor),
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -639,16 +674,18 @@ class _BucketCardWidgetState extends State<BucketCardWidget>
     if (dueDate == null) return 'No deadline';
 
     final now = DateTime.now();
-    final difference = dueDate.difference(now);
+    final today = DateTime(now.year, now.month, now.day);
+    final target = DateTime(dueDate.year, dueDate.month, dueDate.day);
+    final days = target.difference(today).inDays;
 
-    if (difference.isNegative) return 'Overdue';
-    if (difference.inDays == 0) return 'Today';
-    if (difference.inDays == 1) return '1 day';
-    if (difference.inDays < 7) return '${difference.inDays} days';
-    if (difference.inDays < 30) {
-      return '${(difference.inDays / 7).ceil()} weeks';
+    if (days < 0) return 'Overdue';
+    if (days == 0) return 'Today';
+    if (days == 1) return '1 day';
+    if (days < 7) return '$days days';
+    if (days < 30) {
+      return '${(days / 7).ceil()} weeks';
     }
-    return '${(difference.inDays / 30).ceil()} months';
+    return '${(days / 30).ceil()} months';
   }
 
   /// Builds the action buttons for interacting with the bucket
@@ -657,6 +694,9 @@ class _BucketCardWidgetState extends State<BucketCardWidget>
     // Use model's getCardGradient method
     final bucketGradient = widget.bucket.getCardGradient(
       isDarkMode: isDarkMode,
+    );
+    final buttonTextColor = CardColorHelper.getGradientTextColor(
+      bucketGradient,
     );
 
     return Row(
@@ -683,21 +723,21 @@ class _BucketCardWidgetState extends State<BucketCardWidget>
               icon: Icon(
                 Icons.visibility_rounded,
                 size: isCompact ? 16.0 : (widget.isListView ? 20.0 : 18.0),
-                color: Colors.white,
+                color: buttonTextColor,
               ),
               label: Text(
                 isCompact
                     ? 'View'
                     : (widget.isListView ? 'View Details' : 'Details'),
                 style: TextStyle(
-                  color: Colors.white,
+                  color: buttonTextColor,
                   fontWeight: FontWeight.w600,
                   fontSize: isCompact ? 13.0 : 14.0,
                 ),
               ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.transparent,
-                foregroundColor: Colors.white,
+                foregroundColor: buttonTextColor,
                 shadowColor: Colors.transparent,
                 padding: EdgeInsets.symmetric(
                   vertical: isCompact ? 6.0 : (widget.isListView ? 12.0 : 8.0),

@@ -4,9 +4,12 @@
 // Allows viewing status and canceling pending requests
 // ============================================================
 
+import 'dart:math' as math;
+
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../models/mentorship_model.dart';
@@ -817,7 +820,7 @@ class _OutgoingRequestsScreenState extends State<OutgoingRequestsScreen>
 
     String fallbackName =
         relLabel ??
-        '${request.relationshipType.ownerLabel} (${request.ownerId.substring(0, 6)})';
+        '${request.relationshipType.ownerLabel} (${request.ownerId.substring(0, math.min(6, request.ownerId.length))})';
 
     return _TargetDisplayData(
       name:
@@ -891,6 +894,14 @@ class _OutgoingRequestsScreenState extends State<OutgoingRequestsScreen>
     if (!isOnline) return;
 
     if (!mounted) return;
+    if (GoRouter.maybeOf(context) != null) {
+      context.pushNamed(
+        'viewMenteeScreen',
+        pathParameters: {'connectionId': request.id},
+        extra: request,
+      );
+      return;
+    }
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => ViewMenteeScreen(connection: request)),

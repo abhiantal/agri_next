@@ -169,24 +169,23 @@ class LocationService {
 
   /// Searches for places/addresses matching the query string.
   Future<List<TaskLocationModel>> searchPlaces(String query) async {
-    if (query.trim().isEmpty) return [];
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return [];
 
     try {
-      final locations = await Geocoding().locationFromAddress(query.trim());
-      final List<TaskLocationModel> results = [];
-
-      for (final loc in locations.take(5)) {
-        final model = await getLocationFromCoordinates(
-          latitude: loc.latitude,
-          longitude: loc.longitude,
-          customName: query.trim(),
-        );
-        if (model != null) {
-          results.add(model);
-        }
-      }
-
-      return results;
+      final locations = await Geocoding().locationFromAddress(trimmed);
+      final models = await Future.wait(
+        locations
+            .take(5)
+            .map(
+              (loc) => getLocationFromCoordinates(
+                latitude: loc.latitude,
+                longitude: loc.longitude,
+                customName: trimmed,
+              ),
+            ),
+      );
+      return models.whereType<TaskLocationModel>().toList();
     } catch (e) {
       logW('Place search query failed: $query ($e)');
       return [];

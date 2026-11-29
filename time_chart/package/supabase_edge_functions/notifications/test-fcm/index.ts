@@ -1,6 +1,8 @@
 // supabase/functions/notifications/test-fcm/index.ts
 // Tests FCM config end-to-end: secret → decode → fields → key import → JWT → OAuth token.
 
+import { isAuthorizedServiceRole } from "../_shared/fcm.ts";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -17,6 +19,13 @@ interface TestResult {
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
+  }
+
+  if (!(await isAuthorizedServiceRole(req))) {
+    return new Response(
+      JSON.stringify({ error: "Forbidden: service_role authorization required" }),
+      { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
   }
 
   console.log("========== test-fcm invoked ==========");

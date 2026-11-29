@@ -7,7 +7,6 @@ import 'package:flutter/foundation.dart';
 
 import '../repositories/save_repository.dart';
 import '../models/saves_model.dart';
-import 'package:time_chart/widgets/error_handler.dart';
 import 'package:time_chart/widgets/app_snackbar.dart';
 
 class SaveProvider extends ChangeNotifier {
@@ -75,7 +74,7 @@ class SaveProvider extends ChangeNotifier {
       _isInitialized = true;
     } catch (e) {
       _error = 'Failed to initialize saves';
-      ErrorHandler.showErrorSnackbar(_error!);
+      AppSnackbar.error(_error!);
     }
 
     _isLoading = false;
@@ -164,7 +163,7 @@ class SaveProvider extends ChangeNotifier {
         hasMore: false,
       );
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Search failed');
+      AppSnackbar.error('Search failed');
     }
 
     _isLoading = false;
@@ -224,7 +223,7 @@ class SaveProvider extends ChangeNotifier {
     } catch (e) {
       // Revert on error
       _buttonStates[postId] = currentState.copyWith(isLoading: false);
-      ErrorHandler.showErrorSnackbar('Failed to save post');
+      AppSnackbar.error('Failed to save post');
       notifyListeners();
       return null;
     }
@@ -262,7 +261,7 @@ class SaveProvider extends ChangeNotifier {
       return result;
     } catch (e) {
       _buttonStates[postId] = currentState.copyWith(isLoading: false);
-      ErrorHandler.showErrorSnackbar('Failed to save to collection');
+      AppSnackbar.error('Failed to save to collection');
       notifyListeners();
       return null;
     }
@@ -310,7 +309,7 @@ class SaveProvider extends ChangeNotifier {
       }
     } catch (e) {
       _error = 'Failed to load saved posts';
-      ErrorHandler.showErrorSnackbar(_error!);
+      AppSnackbar.error(_error!);
     }
 
     _isLoading = false;
@@ -341,7 +340,7 @@ class SaveProvider extends ChangeNotifier {
         );
       }
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to load more');
+      AppSnackbar.error('Failed to load more');
     }
 
     _isLoading = false;
@@ -358,7 +357,7 @@ class SaveProvider extends ChangeNotifier {
       _collections = await _repository.getCollections();
       notifyListeners();
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to load collections');
+      AppSnackbar.error('Failed to load collections');
     }
   }
 
@@ -393,7 +392,7 @@ class SaveProvider extends ChangeNotifier {
 
       return true;
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to create collection');
+      AppSnackbar.error('Failed to create collection');
       return false;
     }
   }
@@ -433,7 +432,7 @@ class SaveProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to rename collection');
+      AppSnackbar.error('Failed to rename collection');
       return false;
     }
   }
@@ -478,7 +477,7 @@ class SaveProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to delete collection');
+      AppSnackbar.error('Failed to delete collection');
       return false;
     }
   }
@@ -509,7 +508,7 @@ class SaveProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to move');
+      AppSnackbar.error('Failed to move');
       return false;
     }
   }
@@ -542,7 +541,7 @@ class SaveProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to update note');
+      AppSnackbar.error('Failed to update note');
       return false;
     }
   }

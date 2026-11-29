@@ -5,7 +5,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:time_chart/features/personal/task_model/long_goal/providers/long_goals_provider.dart';
 
 import 'package:time_chart/widgets/app_snackbar.dart';
-import '../../../../../../widgets/error_handler.dart';
 import '../models/long_goal_model.dart';
 import 'long_goal_calendar_widget.dart';
 import '../../../../chats/bottom_sheets/chat_picker_bottom_sheet.dart';
@@ -19,12 +18,21 @@ import '../../../../../../features/social/post/repositories/post_repository.dart
 class LongGoalsOptionsMenu {
   LongGoalsOptionsMenu._();
 
+  static String? _safeCurrentUserId() {
+    try {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<void> show({
     required BuildContext context,
     required LongGoalModel goal,
     Offset? position,
+    bool popScreenOnDelete = false,
   }) async {
-    final currentUserId = Supabase.instance.client.auth.currentUser?.id;
+    final currentUserId = _safeCurrentUserId();
     if (currentUserId == null || goal.userId != currentUserId) {
       return; // Only owner can access long goal options menu
     }
@@ -79,13 +87,19 @@ class LongGoalsOptionsMenu {
     );
 
     if (value != null && context.mounted) {
-      await _handleMenuAction(context, value, updatedGoal);
+      await _handleMenuAction(
+        context,
+        value,
+        updatedGoal,
+        popScreenOnDelete: popScreenOnDelete,
+      );
     }
   }
 
   static Future<void> showFromContext({
     required BuildContext context,
     required LongGoalModel goal,
+    bool popScreenOnDelete = false,
   }) async {
     final ro = context.findRenderObject();
     if (ro is RenderBox) {
@@ -95,16 +109,30 @@ class LongGoalsOptionsMenu {
         offset.dx + size.width / 2,
         offset.dy + size.height / 2,
       );
-      await show(context: context, goal: goal, position: position);
+      await show(
+        context: context,
+        goal: goal,
+        position: position,
+        popScreenOnDelete: popScreenOnDelete,
+      );
       return;
     }
     final RenderBox? overlay =
         Overlay.maybeOf(context)?.context.findRenderObject() as RenderBox?;
     if (overlay != null) {
       final center = Offset(overlay.size.width / 2, overlay.size.height / 2);
-      await show(context: context, goal: goal, position: center);
+      await show(
+        context: context,
+        goal: goal,
+        position: center,
+        popScreenOnDelete: popScreenOnDelete,
+      );
     } else {
-      await show(context: context, goal: goal);
+      await show(
+        context: context,
+        goal: goal,
+        popScreenOnDelete: popScreenOnDelete,
+      );
     }
   }
 
@@ -114,9 +142,8 @@ class LongGoalsOptionsMenu {
     ThemeData theme,
   ) {
     final isPosted = goal.socialInfo?.isPosted ?? false;
-    final authUserId = Supabase.instance.client.auth.currentUser?.id;
-    final isOwner =
-        goal.userId == null || goal.userId!.isEmpty || goal.userId == authUserId;
+    final authUserId = _safeCurrentUserId();
+    final isOwner = authUserId != null && goal.userId == authUserId;
 
     return [
       PopupMenuItem<String>(
@@ -260,8 +287,9 @@ class LongGoalsOptionsMenu {
   static Future<void> _handleMenuAction(
     BuildContext context,
     String action,
-    LongGoalModel goal,
-  ) async {
+    LongGoalModel goal, {
+    bool popScreenOnDelete = false,
+  }) async {
     switch (action) {
       case 'add_feedback':
         navigateToAddFeedback(context, goal);
@@ -284,7 +312,7 @@ class LongGoalsOptionsMenu {
         break;
 
       case 'analysis':
-        ErrorHandler.showInfoSnackbar('Analysis is coming soon', title: 'Info');
+        AppSnackbar.info(title: 'Info', message: 'Analysis is coming soon');
         break;
       case 'post':
         _handlePost(context, goal);
@@ -305,7 +333,11 @@ class LongGoalsOptionsMenu {
         }
         break;
       case 'delete':
-        _handleDeleteGoal(context, goal);
+        await _handleDeleteGoal(
+          context,
+          goal,
+          popScreenOnDelete: popScreenOnDelete,
+        );
         break;
 
       case 'how_it_works':
@@ -322,16 +354,18 @@ class LongGoalsOptionsMenu {
     BuildContext context,
     LongGoalModel goal,
   ) async {
-    final authUserId = Supabase.instance.client.auth.currentUser?.id;
+    final authUserId = _safeCurrentUserId();
     final isOwner =
-        goal.userId == null || goal.userId!.isEmpty || goal.userId == authUserId;
+        goal.userId == null ||
+        goal.userId!.isEmpty ||
+        goal.userId == authUserId;
 
     await showDialog(
       context: context,
-      builder: (context) => LongGoalCalendarWidget(
+      builder: (dialogContext) => LongGoalCalendarWidget(
         goal: goal,
         onAddFeedback: (isOwner && goal.isWithinActivePeriod)
-            ? (date) => navigateToAddFeedback(context, goal, date: date)
+            ? (date) => navigateToAddFeedback(dialogContext, goal, date: date)
             : null,
       ),
     );
@@ -401,7 +435,9 @@ class LongGoalsOptionsMenu {
         AppSnackbar.error('Failed to complete day session');
       }
     } catch (e) {
-      AppSnackbar.error('Error completing session: $e');
+      AppSnackbar.error(
+        'An error occurred while completing the session. Please try again.',
+      );
     }
   }
 
@@ -414,9 +450,8 @@ class LongGoalsOptionsMenu {
     LongGoalModel goal, {
     DateTime? date,
   }) {
-    final authUserId = Supabase.instance.client.auth.currentUser?.id;
-    final isOwner =
-        goal.userId == null || goal.userId!.isEmpty || goal.userId == authUserId;
+    final authUserId = _safeCurrentUserId();
+    final isOwner = authUserId != null && goal.userId == authUserId;
     if (!isOwner) {
       AppSnackbar.error('Only the owner can add feedback to this goal');
       return;
@@ -501,17 +536,17 @@ class LongGoalsOptionsMenu {
       }
 
       if (allSuccess) {
-        ErrorHandler.showSuccessSnackbar(
-          'Goal shared to ${chatIds.length} chat(s)',
-          title: 'Shared',
+        AppSnackbar.success(
+          'Shared',
+          description: 'Goal shared to ${chatIds.length} chat(s)',
         );
         if (context.mounted) {
           await provider.refresh();
         }
       } else {
-        ErrorHandler.showErrorSnackbar(
-          'Failed to share to some chats',
-          title: 'Error',
+        AppSnackbar.error(
+          'Error',
+          description: 'Failed to share to some chats',
         );
         if (context.mounted) {
           await provider.refresh();
@@ -528,9 +563,9 @@ class LongGoalsOptionsMenu {
     BuildContext context,
     LongGoalModel goal,
   ) async {
-    final currentUserId = Supabase.instance.client.auth.currentUser?.id;
+    final currentUserId = _safeCurrentUserId();
     if (currentUserId == null) {
-      ErrorHandler.showErrorSnackbar('Login required to post', title: 'Auth');
+      AppSnackbar.error('Auth', description: 'Login required to post');
       return;
     }
 
@@ -552,9 +587,9 @@ class LongGoalsOptionsMenu {
     LongGoalModel goal,
   ) async {
     String? postId = goal.socialInfo?.postId;
-    final currentUserId = Supabase.instance.client.auth.currentUser?.id;
+    final currentUserId = _safeCurrentUserId();
     if (currentUserId == null) {
-      ErrorHandler.showErrorSnackbar('User not authenticated', title: 'Error');
+      AppSnackbar.error('Error', description: 'User not authenticated');
       return;
     }
     if ((postId == null || postId.isEmpty) && goal.id != null) {
@@ -570,7 +605,7 @@ class LongGoalsOptionsMenu {
         extra: {'userId': currentUserId, 'initialPostId': postId},
       );
     } else if (context.mounted) {
-      ErrorHandler.showErrorSnackbar('Post not found', title: 'Error');
+      AppSnackbar.error('Error', description: 'Post not found');
     }
   }
 
@@ -581,7 +616,7 @@ class LongGoalsOptionsMenu {
     final provider = context.read<LongGoalsProvider>();
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Row(
           children: [
@@ -594,20 +629,24 @@ class LongGoalsOptionsMenu {
               child: const Icon(Icons.warning_rounded, color: Colors.orange),
             ),
             const SizedBox(width: 12),
-            const Text('Remove Post'),
+            const Expanded(
+              child: Text('Remove Post', overflow: TextOverflow.ellipsis),
+            ),
           ],
         ),
         content: Text(
           'Are you sure you want to remove this post from your goal feed?',
-          style: TextStyle(color: Colors.grey.shade700),
+          style: Theme.of(dialogContext).textTheme.bodyMedium?.copyWith(
+            color: Theme.of(dialogContext).colorScheme.onSurfaceVariant,
+          ),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () => Navigator.pop(dialogContext, true),
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.orange,
               foregroundColor: Colors.white,
@@ -637,11 +676,12 @@ class LongGoalsOptionsMenu {
 
   static Future<void> _handleDeleteGoal(
     BuildContext context,
-    LongGoalModel goal,
-  ) async {
+    LongGoalModel goal, {
+    bool popScreenOnDelete = false,
+  }) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Row(
           children: [
@@ -654,7 +694,9 @@ class LongGoalsOptionsMenu {
               child: const Icon(Icons.delete_outline, color: Colors.red),
             ),
             const SizedBox(width: 12),
-            const Text('Delete Goal'),
+            const Expanded(
+              child: Text('Delete Goal', overflow: TextOverflow.ellipsis),
+            ),
           ],
         ),
         content: const Text(
@@ -662,11 +704,11 @@ class LongGoalsOptionsMenu {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () => Navigator.pop(dialogContext, true),
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.red,
               foregroundColor: Colors.white,
@@ -687,9 +729,13 @@ class LongGoalsOptionsMenu {
       if (context.mounted) {
         if (success) {
           AppSnackbar.success('Goal deleted successfully');
-          if (ModalRoute.of(context)?.settings.name != null ||
-              Navigator.canPop(context)) {
-            Navigator.popUntil(context, (route) => route.isFirst);
+          if (popScreenOnDelete) {
+            final router = GoRouter.maybeOf(context);
+            if (router != null && router.canPop()) {
+              router.pop();
+            } else if (Navigator.canPop(context)) {
+              Navigator.of(context).pop();
+            }
           }
         } else {
           AppSnackbar.error('Failed to delete goal');

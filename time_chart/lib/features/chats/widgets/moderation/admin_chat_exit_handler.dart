@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../widgets/app_snackbar.dart';
-import '../../../../widgets/error_handler.dart';
+import '../../../../widgets/logger.dart';
 import '../../providers/chat_provider.dart';
 import '../../repositories/chat_repository.dart';
 import '../common/user_avatar_cached.dart';
@@ -11,6 +10,41 @@ import 'package:time_chart/widgets/standard_bottom_sheet_header.dart';
 
 /// Comprehensive handler for leaving, transferring ownership, and dissolving/deleting groups & communities.
 class AdminChatExitHandler {
+  static Future<bool> _showConfirmDialog(
+    BuildContext context, {
+    required String title,
+    required String message,
+    required String confirmText,
+    bool isDangerous = false,
+  }) async {
+    if (!context.mounted) return false;
+    final colorScheme = Theme.of(context).colorScheme;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogCtx, true),
+            style: isDangerous
+                ? FilledButton.styleFrom(
+                    backgroundColor: colorScheme.error,
+                    foregroundColor: colorScheme.onError,
+                  )
+                : null,
+            child: Text(confirmText),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
+  }
+
   /// Handles smart leaving for both regular members and admins/owners
   static Future<void> handleLeaveChat({
     required BuildContext context,
@@ -22,19 +56,19 @@ class AdminChatExitHandler {
     HapticFeedback.mediumImpact();
     final repo = context.read<ChatRepository>();
     final chatProvider = context.read<ChatProvider>();
-    final currentUserId = Supabase.instance.client.auth.currentUser?.id;
+    final currentUserId = chatProvider.currentUserId ?? repo.currentUserId;
 
-    ErrorHandler.showLoading('Checking status...');
+    AppSnackbar.loading(title: 'Checking status...');
     List<Map<String, dynamic>> allMembers = [];
     bool isAdmin = false;
 
     try {
       allMembers = await repo.getChatMembers(chatId);
       isAdmin = await repo.isCurrentUserAdmin(chatId);
-    } catch (_) {
-      // Fallback
+    } catch (e) {
+      logW('Leave status lookup failed: $e');
     } finally {
-      ErrorHandler.hideLoading();
+      AppSnackbar.hideLoading();
     }
 
     final activeMembers = allMembers.where((m) {
@@ -55,8 +89,9 @@ class AdminChatExitHandler {
 
     // ── SCENARIO A: Regular Member (Not an Admin/Owner) ───────────────────────
     if (!isAdmin) {
-      final confirmed = await ErrorHandler.showConfirmationDialog(
-        context, // ignore: use_build_context_synchronously
+      if (!context.mounted) return;
+      final confirmed = await _showConfirmDialog(
+        context,
         title: 'Leave $targetType',
         message: 'Are you sure you want to leave $chatName?',
         confirmText: 'Leave',
@@ -64,14 +99,20 @@ class AdminChatExitHandler {
       );
 
       if (confirmed && context.mounted) {
-        ErrorHandler.showLoading('Leaving $targetType...');
-        await chatProvider.deleteChat(chatId);
-        ErrorHandler.hideLoading();
-        AppSnackbar.success('Left $chatName');
-        if (onCompleted != null) {
-          onCompleted();
-        } else if (context.mounted) {
-          Navigator.pop(context);
+        AppSnackbar.loading(title: 'Leaving $targetType...');
+        try {
+          await chatProvider.deleteChat(chatId);
+          AppSnackbar.hideLoading();
+          AppSnackbar.success('Left $chatName');
+          if (onCompleted != null) {
+            onCompleted();
+          } else if (context.mounted) {
+            Navigator.pop(context);
+          }
+        } catch (e) {
+          AppSnackbar.hideLoading();
+          logE('Failed leaving $targetType', error: e);
+          AppSnackbar.error('Failed to leave $targetType');
         }
       }
       return;
@@ -79,8 +120,9 @@ class AdminChatExitHandler {
 
     // ── SCENARIO B: Admin/Owner with Other Active Admins ──────────────────────
     if (otherAdmins.isNotEmpty) {
-      final confirmed = await ErrorHandler.showConfirmationDialog(
-        context, // ignore: use_build_context_synchronously
+      if (!context.mounted) return;
+      final confirmed = await _showConfirmDialog(
+        context,
         title: 'Leave $targetType as Admin',
         message:
             'You are an Admin of $chatName. Other active Admins will continue managing it. Are you sure you want to leave?',
@@ -89,24 +131,30 @@ class AdminChatExitHandler {
       );
 
       if (confirmed && context.mounted) {
-        ErrorHandler.showLoading('Leaving $targetType...');
-
-        // Ensure primary owner role transfers to first active admin
+        AppSnackbar.loading(title: 'Leaving $targetType...');
         try {
-          final nextAdminId = otherAdmins.first['user_id'] as String;
-          await chatProvider.transferOwnership(
-            chatId: chatId,
-            newOwnerUserId: nextAdminId,
-          );
-        } catch (_) {}
+          try {
+            final nextAdminId = otherAdmins.first['user_id'] as String;
+            await chatProvider.transferOwnership(
+              chatId: chatId,
+              newOwnerUserId: nextAdminId,
+            );
+          } catch (e) {
+            logW('Admin ownership handoff warning: $e');
+          }
 
-        await chatProvider.deleteChat(chatId);
-        ErrorHandler.hideLoading();
-        AppSnackbar.success('Left $chatName. Admin privileges transferred.');
-        if (onCompleted != null) {
-          onCompleted();
-        } else if (context.mounted) {
-          Navigator.pop(context);
+          await chatProvider.deleteChat(chatId);
+          AppSnackbar.hideLoading();
+          AppSnackbar.success('Left $chatName. Admin privileges transferred.');
+          if (onCompleted != null) {
+            onCompleted();
+          } else if (context.mounted) {
+            Navigator.pop(context);
+          }
+        } catch (e) {
+          AppSnackbar.hideLoading();
+          logE('Admin leave error', error: e);
+          AppSnackbar.error('Failed to leave $targetType');
         }
       }
       return;
@@ -115,8 +163,9 @@ class AdminChatExitHandler {
     // ── SCENARIO C: Sole Remaining Admin/Owner ─────────────────────────────────
     // If no other members at all: auto-dissolve & delete
     if (otherMembers.isEmpty) {
-      final confirmed = await ErrorHandler.showConfirmationDialog(
-        context, // ignore: use_build_context_synchronously
+      if (!context.mounted) return;
+      final confirmed = await _showConfirmDialog(
+        context,
         title: 'Delete & Abandon $targetType',
         message:
             'You are the only member in $chatName. Leaving will permanently delete and dissolve this $targetType for good.',
@@ -125,14 +174,20 @@ class AdminChatExitHandler {
       );
 
       if (confirmed && context.mounted) {
-        ErrorHandler.showLoading('Deleting $targetType...');
-        await chatProvider.dissolveOrDeleteChat(chatId);
-        ErrorHandler.hideLoading();
-        AppSnackbar.success('$chatName has been deleted');
-        if (onCompleted != null) {
-          onCompleted();
-        } else if (context.mounted) {
-          Navigator.pop(context);
+        AppSnackbar.loading(title: 'Deleting $targetType...');
+        try {
+          await chatProvider.dissolveOrDeleteChat(chatId);
+          AppSnackbar.hideLoading();
+          AppSnackbar.success('$chatName has been deleted');
+          if (onCompleted != null) {
+            onCompleted();
+          } else if (context.mounted) {
+            Navigator.pop(context);
+          }
+        } catch (e) {
+          AppSnackbar.hideLoading();
+          logE('Sole admin dissolve error', error: e);
+          AppSnackbar.error('Failed to delete $targetType');
         }
       }
       return;
@@ -163,7 +218,7 @@ class AdminChatExitHandler {
     HapticFeedback.heavyImpact();
     final targetType = isCommunity ? 'Community' : 'Group';
 
-    final confirmed = await ErrorHandler.showConfirmationDialog(
+    final confirmed = await _showConfirmDialog(
       context,
       title: 'Delete & Dissolve $targetType?',
       message:
@@ -173,11 +228,11 @@ class AdminChatExitHandler {
     );
 
     if (confirmed && context.mounted) {
-      ErrorHandler.showLoading('Dissolving & deleting $targetType...');
+      AppSnackbar.loading(title: 'Dissolving & deleting $targetType...');
       final chatProv = context.read<ChatProvider>();
       try {
         await chatProv.dissolveOrDeleteChat(chatId);
-        ErrorHandler.hideLoading();
+        AppSnackbar.hideLoading();
         AppSnackbar.success('$chatName was permanently deleted');
         if (onCompleted != null) {
           onCompleted();
@@ -185,7 +240,8 @@ class AdminChatExitHandler {
           Navigator.pop(context);
         }
       } catch (e) {
-        ErrorHandler.hideLoading();
+        AppSnackbar.hideLoading();
+        logE('Delete/dissolve error', error: e);
         AppSnackbar.error('Failed to delete $targetType');
       }
     }
@@ -403,12 +459,12 @@ class AdminChatExitHandler {
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
                                           children: [
-                                            const Text(
-                                              'Delete & Abandon Group',
+                                            Text(
+                                              'Delete & Abandon $targetType',
                                               style: TextStyle(
                                                 fontWeight: FontWeight.w800,
                                                 fontSize: 15,
-                                                color: Colors.redAccent,
+                                                color: colorScheme.error,
                                               ),
                                             ),
                                             const SizedBox(height: 2),
@@ -584,19 +640,19 @@ class AdminChatExitHandler {
                                 ),
                                 onTap: () async {
                                   Navigator.pop(pickerCtx);
-                                  final confirmed =
-                                      await ErrorHandler.showConfirmationDialog(
-                                        context,
-                                        title: 'Transfer & Leave',
-                                        message:
-                                            'Transfer Ownership to $displayName and leave "$chatName"?',
-                                        confirmText: 'Transfer & Leave',
-                                        isDangerous: false,
-                                      );
+                                  if (!context.mounted) return;
+                                  final confirmed = await _showConfirmDialog(
+                                    context,
+                                    title: 'Transfer & Leave',
+                                    message:
+                                        'Transfer Ownership to $displayName and leave "$chatName"?',
+                                    confirmText: 'Transfer & Leave',
+                                    isDangerous: false,
+                                  );
 
                                   if (confirmed && context.mounted) {
-                                    ErrorHandler.showLoading(
-                                      'Transferring and leaving...',
+                                    AppSnackbar.loading(
+                                      title: 'Transferring and leaving...',
                                     );
                                     final chatProvider = context
                                         .read<ChatProvider>();
@@ -606,7 +662,7 @@ class AdminChatExitHandler {
                                         newOwnerUserId: userId,
                                       );
                                       await chatProvider.deleteChat(chatId);
-                                      ErrorHandler.hideLoading();
+                                      AppSnackbar.hideLoading();
                                       AppSnackbar.success(
                                         'Ownership transferred to $displayName. You left $chatName.',
                                       );
@@ -616,7 +672,11 @@ class AdminChatExitHandler {
                                         Navigator.pop(context);
                                       }
                                     } catch (e) {
-                                      ErrorHandler.hideLoading();
+                                      AppSnackbar.hideLoading();
+                                      logE(
+                                        'Ownership transfer failed',
+                                        error: e,
+                                      );
                                       AppSnackbar.error(
                                         'Failed to transfer ownership',
                                       );

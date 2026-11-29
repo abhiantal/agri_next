@@ -39,20 +39,19 @@ class AiChatMessage {
     String? mediaType,
     bool? isLiked,
     String? replyToText,
-  }) =>
-      AiChatMessage(
-        id: id ?? this.id,
-        text: text ?? this.text,
-        isUser: isUser ?? this.isUser,
-        timestamp: timestamp ?? this.timestamp,
-        provider: provider ?? this.provider,
-        fromMemPalace: fromMemPalace ?? this.fromMemPalace,
-        isError: isError ?? this.isError,
-        mediaPath: mediaPath ?? this.mediaPath,
-        mediaType: mediaType ?? this.mediaType,
-        isLiked: isLiked ?? this.isLiked,
-        replyToText: replyToText ?? this.replyToText,
-      );
+  }) => AiChatMessage(
+    id: id ?? this.id,
+    text: text ?? this.text,
+    isUser: isUser ?? this.isUser,
+    timestamp: timestamp ?? this.timestamp,
+    provider: provider ?? this.provider,
+    fromMemPalace: fromMemPalace ?? this.fromMemPalace,
+    isError: isError ?? this.isError,
+    mediaPath: mediaPath ?? this.mediaPath,
+    mediaType: mediaType ?? this.mediaType,
+    isLiked: isLiked ?? this.isLiked,
+    replyToText: replyToText ?? this.replyToText,
+  );
 
   Map<String, dynamic> toMap() => {
     'id': id,
@@ -80,7 +79,8 @@ class AiChatMessage {
     isError: map['isError'] as bool? ?? (map['is_error'] == 1),
     mediaPath: map['mediaPath'] as String? ?? map['media_path'] as String?,
     mediaType: map['mediaType'] as String? ?? map['media_type'] as String?,
-    isLiked: map['isLiked'] as bool? ??
+    isLiked:
+        map['isLiked'] as bool? ??
         (map['is_liked'] == null ? null : (map['is_liked'] == 1)),
     replyToText:
         map['replyToText'] as String? ?? map['reply_to_text'] as String?,

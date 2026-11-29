@@ -1,6 +1,7 @@
 // FILE: lib/features/personal/diary_model/services/diary_ai_service.dart
 
 import 'package:flutter/foundation.dart';
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:time_chart/widgets/error_handler.dart';
@@ -13,6 +14,7 @@ import 'package:time_chart/ai_services/services/token_manager_service.dart';
 import 'package:time_chart/subscription/models/subscription_models.dart';
 import 'package:time_chart/features/personal/diary_model/repositories/diary_repository.dart';
 import 'package:time_chart/features/personal/diary_model/models/diary_entry_model.dart';
+import 'package:time_chart/widgets/app_snackbar.dart';
 
 class DiaryAIService extends ChangeNotifier {
   bool _isDisposed = false;
@@ -46,10 +48,22 @@ class DiaryAIService extends ChangeNotifier {
   bool _isGeneratingRecommendations = false;
   String? _error;
 
+  SupabaseClient? get _trySupabase {
+    try {
+      return Supabase.instance.client;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Resolves the user's active subscription entitlements from user_profiles
   Future<UserEntitlements> _resolveEntitlements(String userId) async {
     try {
-      final res = await Supabase.instance.client
+      final supabase = _trySupabase;
+      if (supabase == null) {
+        return const UserEntitlements(tier: SubscriptionTier.free);
+      }
+      final res = await supabase
           .from('user_profiles')
           .select('subscription_tier, subscription_expires_at')
           .eq('user_id', userId)
@@ -115,7 +129,10 @@ class DiaryAIService extends ChangeNotifier {
       }
       if (!hasInternet) {
         if (showLoadingIndicator) ErrorHandler.hideLoading();
-        throw Exception('No internet connection available.');
+        logI('Device is offline: using instant intelligent questions bank');
+        _isGeneratingQuestions = false;
+        notifyListeners();
+        return _getFallbackIntelligentQuestions(date, targetQuestionCount);
       }
 
       final ent = await _resolveEntitlements(userId);
@@ -252,17 +269,22 @@ Always return valid JSON only, no additional text or markdown.
 Ensure exactly $targetQuestionCount questions with proper formatting.
 ''';
 
-      final result = await _aiService.generateResponse(
-        prompt: prompt,
-        systemPrompt: systemPrompt,
-        taskCategory: NovaTaskCategory.reflectionCoach,
-        useCache: true,
-        contextType: 'generation',
-        aiUsageSource: 'diary_questions_advanced',
-        sourceTable: 'diary_entries',
-        maxTokens: 950,
-        temperature: 0.85,
-      );
+      final result = await _aiService
+          .generateResponse(
+            prompt: prompt,
+            systemPrompt: systemPrompt,
+            taskCategory: NovaTaskCategory.reflectionCoach,
+            useCache: true,
+            contextType: 'generation',
+            aiUsageSource: 'diary_questions_advanced',
+            sourceTable: 'diary_entries',
+            maxTokens: 850,
+            temperature: 0.85,
+          )
+          .timeout(
+            const Duration(seconds: 4),
+            onTimeout: () => throw TimeoutException('AI response timed out'),
+          );
 
       if (!result.isSuccess) {
         throw Exception(result.error ?? 'Failed to generate questions');
@@ -303,9 +325,9 @@ Ensure exactly $targetQuestionCount questions with proper formatting.
 
       if (showLoadingIndicator) {
         ErrorHandler.hideLoading();
-        ErrorHandler.showSuccessSnackbar(
-          '${questions.length} personalized questions ready',
-          title: 'Questions Generated',
+        AppSnackbar.success(
+          'Questions Generated',
+          description: '${questions.length} personalized questions ready',
         );
       }
 
@@ -313,26 +335,17 @@ Ensure exactly $targetQuestionCount questions with proper formatting.
       notifyListeners();
 
       return questions.take(targetQuestionCount).toList();
-    } catch (e, stackTrace) {
-      logE(
-        '❌ Error generating diary questions',
-        error: e,
-        stackTrace: stackTrace,
+    } catch (e) {
+      logW(
+        '⚠️ AI question generation fallback -> using instant smart questions: $e',
       );
 
-      _error = e.toString();
       _isGeneratingQuestions = false;
       notifyListeners();
 
       if (showLoadingIndicator) {
         ErrorHandler.hideLoading();
       }
-
-      ErrorHandler.handleError(e, stackTrace, 'Generate diary questions');
-      ErrorHandler.showWarningSnackbar(
-        'Using intelligent fallback questions',
-        title: 'AI Unavailable',
-      );
 
       return _getFallbackIntelligentQuestions(date, targetQuestionCount);
     }
@@ -380,9 +393,10 @@ Ensure exactly $targetQuestionCount questions with proper formatting.
         );
         if (showLoadingIndicator) {
           ErrorHandler.hideLoading();
-          ErrorHandler.showWarningSnackbar(
-            'AI Psychological Insights & Reflection require Ultimate Elite (₹99/mo) or Creator VIP.',
-            title: 'Ultimate Tier Required',
+          AppSnackbar.warning(
+            'Ultimate Tier Required',
+            description:
+                'AI Psychological Insights & Reflection require Ultimate Elite (₹99/mo) or Creator VIP.',
           );
         }
         _isGeneratingInsights = false;
@@ -553,9 +567,9 @@ Return ONLY valid JSON.
 
       if (showLoadingIndicator) {
         ErrorHandler.hideLoading();
-        ErrorHandler.showSuccessSnackbar(
-          'Detailed insights generated',
-          title: 'Analysis Complete',
+        AppSnackbar.success(
+          'Analysis Complete',
+          description: 'Detailed insights generated',
         );
       }
 
@@ -612,6 +626,11 @@ Return ONLY valid JSON.
       }
       if (!hasInternet) {
         if (showLoadingIndicator) ErrorHandler.hideLoading();
+        AppSnackbar.warning(
+          'No Internet Connection',
+          description:
+              'Please connect to Wi-Fi or mobile data to use AI services.',
+        );
         throw Exception('No internet connection available.');
       }
 
@@ -763,9 +782,9 @@ Write concise, high-density 2-3 sentence summaries (maximum 75 words) capturing 
 
       if (showLoadingIndicator) {
         ErrorHandler.hideLoading();
-        ErrorHandler.showSuccessSnackbar(
-          'AI summary has been generated',
-          title: 'Summary Created',
+        AppSnackbar.success(
+          'Summary Created',
+          description: 'AI summary has been generated',
         );
       }
 
@@ -789,9 +808,9 @@ Write concise, high-density 2-3 sentence summaries (maximum 75 words) capturing 
       }
 
       ErrorHandler.handleError(e, stackTrace, 'Generate diary summary');
-      ErrorHandler.showErrorSnackbar(
-        'Could not create AI summary',
-        title: 'Summary Failed',
+      AppSnackbar.error(
+        'Summary Failed',
+        description: 'Could not create AI summary',
       );
 
       return null;
@@ -942,7 +961,7 @@ $content
     try {
       logI('💡 Starting growth recommendations generation for entry: $entryId');
 
-      final uid = Supabase.instance.client.auth.currentUser?.id;
+      final uid = _trySupabase?.auth.currentUser?.id;
       if (uid != null) {
         final ent = await _resolveEntitlements(uid);
         if (!ent.hasDiaryVoiceOrAi) {
@@ -1047,9 +1066,9 @@ Return ONLY a valid JSON array of strings.
 
       if (showLoadingIndicator) {
         ErrorHandler.hideLoading();
-        ErrorHandler.showSuccessSnackbar(
-          '${recommendations.length} personalized tips generated',
-          title: 'Growth Plan Ready',
+        AppSnackbar.success(
+          'Growth Plan Ready',
+          description: '${recommendations.length} personalized tips generated',
         );
       }
 
@@ -1089,7 +1108,7 @@ Return ONLY a valid JSON array of strings.
     DateTime? entryDate,
   }) async {
     logI('🔄 Regenerating questions...');
-    ErrorHandler.showInfoSnackbar('Creating new questions...');
+    AppSnackbar.info(title: 'Creating new questions...');
 
     return generateDailyQuestions(
       userId: userId,
@@ -1113,7 +1132,7 @@ Return ONLY a valid JSON array of strings.
     List<DiaryEntryModel>? recentEntries,
   }) async {
     logI('🔄 Regenerating insights...');
-    ErrorHandler.showInfoSnackbar('Creating new analysis...');
+    AppSnackbar.info(title: 'Creating new analysis...');
 
     return generateAdvancedInsights(
       userId: userId,
@@ -1342,20 +1361,158 @@ Return ONLY a valid JSON array of strings.
     return 'Night';
   }
 
+  /// Generates instant, high-quality questions for 0ms startup without blocking network calls
+  static List<DiaryQnA> getInstantQuestions({DateTime? date}) {
+    final d = date ?? DateTime.now();
+    final weekday = d.weekday;
+    final isWeekend =
+        weekday == DateTime.saturday || weekday == DateTime.sunday;
+
+    if (isWeekend) {
+      return [
+        DiaryQnA(
+          qnaNumber: '1',
+          type: 'mcq',
+          question:
+              'How fulfilled do you feel with how you spent your weekend?',
+          options:
+              'Extremely refreshed|Relaxed and peaceful|Partially productive|Tired and drained',
+          answer: '',
+        ),
+        DiaryQnA(
+          qnaNumber: '2',
+          type: 'mcq',
+          question: 'What is your primary mindset heading into the new week?',
+          options:
+              'Determined and excited|Calm and prepared|Slightly anxious|Need more rest',
+          answer: '',
+        ),
+        DiaryQnA(
+          qnaNumber: '3',
+          type: 'short_answer',
+          question:
+              'What was your favorite memory, conversation, or moment of peace today?',
+          answer: '',
+        ),
+        DiaryQnA(
+          qnaNumber: '4',
+          type: 'short_answer',
+          question:
+              'What is one lesson from the past week you want to carry forward?',
+          answer: '',
+        ),
+        DiaryQnA(
+          qnaNumber: '5',
+          type: 'short_answer',
+          question: 'What is your single most important priority for tomorrow?',
+          answer: '',
+        ),
+      ];
+    }
+
+    final bool isStartOfWeek =
+        weekday == DateTime.monday || weekday == DateTime.tuesday;
+    if (isStartOfWeek) {
+      return [
+        DiaryQnA(
+          qnaNumber: '1',
+          type: 'mcq',
+          question:
+              'How effectively did you manage your focus and energy today?',
+          options:
+              'Laser focused|Steady & consistent|Felt scattered|Struggled with distractions',
+          answer: '',
+        ),
+        DiaryQnA(
+          qnaNumber: '2',
+          type: 'mcq',
+          question: 'How did you handle today\'s most demanding task?',
+          options:
+              'Tackled it early|Made solid progress|Postponed it|Delegated / resolved it',
+          answer: '',
+        ),
+        DiaryQnA(
+          qnaNumber: '3',
+          type: 'short_answer',
+          question:
+              'What was your biggest win or breakthrough today, even if small?',
+          answer: '',
+        ),
+        DiaryQnA(
+          qnaNumber: '4',
+          type: 'short_answer',
+          question:
+              'What friction or obstacle challenged you today, and how did you respond?',
+          answer: '',
+        ),
+        DiaryQnA(
+          qnaNumber: '5',
+          type: 'short_answer',
+          question:
+              'What are you genuinely grateful for at the end of this day?',
+          answer: '',
+        ),
+      ];
+    }
+
+    return [
+      DiaryQnA(
+        qnaNumber: '1',
+        type: 'mcq',
+        question:
+            'How would you rate your emotional balance and presence today?',
+        options:
+            'Grounded and positive|Calm and neutral|Rushed and stressed|Emotionally heavy',
+        answer: '',
+      ),
+      DiaryQnA(
+        qnaNumber: '2',
+        type: 'mcq',
+        question:
+            'How close did today\'s actions align with your long-term goals?',
+        options:
+            'Strong alignment|Decent alignment|Minor deviation|Got completely sidetracked',
+        answer: '',
+      ),
+      DiaryQnA(
+        qnaNumber: '3',
+        type: 'short_answer',
+        question:
+            'What did you create, accomplish, or learn that gave you satisfaction today?',
+        answer: '',
+      ),
+      DiaryQnA(
+        qnaNumber: '4',
+        type: 'short_answer',
+        question:
+            'If you could redo one decision or reaction from today, what would it be?',
+        answer: '',
+      ),
+      DiaryQnA(
+        qnaNumber: '5',
+        type: 'short_answer',
+        question: 'Who supported or inspired you today, or who can you thank?',
+        answer: '',
+      ),
+    ];
+  }
+
   List<Map<String, String>> _getFallbackIntelligentQuestions([
     DateTime? date,
-    int count = 8,
+    int count = 5,
   ]) {
-    final d = date ?? DateTime.now();
-    final dayOfWeek = _getDayOfWeek(d.weekday);
-    final monthName = _getMonthName(d.month);
-    return _aiService.offlineEngine
-        .generateDailyQuestions(
-          dayOfWeek: dayOfWeek,
-          day: d.day,
-          month: monthName,
-        )
+    final list = getInstantQuestions(date: date);
+    return list
         .take(count)
+        .map(
+          (q) => {
+            'qna_number': q.qnaNumber,
+            'type': q.type,
+            'question': q.question,
+            if (q.options != null) 'options': q.options!,
+            'answer': q.answer,
+          },
+        )
         .toList();
   }
 

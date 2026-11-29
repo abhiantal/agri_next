@@ -1,6 +1,7 @@
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:time_chart/features/personal/category_model/models/category_model.dart';
 import 'package:time_chart/features/personal/category_model/widgets/category_picker_popup.dart';
 import '../../task_model/week_task/models/week_task_model.dart';
 import 'package:time_chart/core/utils/time_picker_helper.dart';
@@ -183,14 +184,6 @@ class TaskCategoryTile extends StatelessWidget {
     required this.onSelected,
   });
 
-  Color _color(String hex) {
-    try {
-      return Color(int.parse('FF${hex.replaceAll('#', '')}', radix: 16));
-    } catch (_) {
-      return Colors.blue;
-    }
-  }
-
   Future<void> _pick(BuildContext ctx) async {
     final result = await CategoryPickerPopup.show(
       context: ctx,
@@ -207,7 +200,9 @@ class TaskCategoryTile extends StatelessWidget {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final s = selected;
-    final accent = s != null ? _color(s.categoryColor) : cs.outline;
+    final accent = s != null
+        ? Category.parseHexColor(s.categoryColor, fallback: Colors.blue)
+        : cs.outline;
     return InkWell(
       onTap: () => _pick(context),
       borderRadius: BorderRadius.circular(14),
@@ -295,8 +290,8 @@ class TaskCategoryTile extends StatelessWidget {
 class TaskDateTile extends StatelessWidget {
   final String label;
   final DateTime? date;
-  final DateTime firstDate;
-  final DateTime lastDate;
+  final DateTime? firstDate;
+  final DateTime? lastDate;
   final ValueChanged<DateTime> onPicked;
   final bool clearable;
   const TaskDateTile({
@@ -304,18 +299,23 @@ class TaskDateTile extends StatelessWidget {
     required this.label,
     required this.date,
     required this.onPicked,
-    this.firstDate = const EpochSentinel(),
-    this.lastDate = const FarFutureSentinel(),
+    this.firstDate,
+    this.lastDate,
     this.clearable = false,
   });
 
   Future<void> _pick(BuildContext ctx) async {
     HapticFeedback.lightImpact();
+    final effectiveFirst = firstDate ?? DateTime(2020);
+    final effectiveLast = lastDate ?? DateTime(2100);
+    var initial = date ?? DateTime.now();
+    if (initial.isBefore(effectiveFirst)) initial = effectiveFirst;
+    if (initial.isAfter(effectiveLast)) initial = effectiveLast;
     final picked = await showDatePicker(
       context: ctx,
-      initialDate: date ?? DateTime.now(),
-      firstDate: firstDate,
-      lastDate: lastDate,
+      initialDate: initial,
+      firstDate: effectiveFirst,
+      lastDate: effectiveLast,
     );
     if (picked != null) onPicked(picked);
   }
@@ -499,9 +499,13 @@ class TaskPrimaryButton extends StatelessWidget {
                 ),
               )
             : Icon(icon),
-        label: Text(
-          label,
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        label: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            label,
+            maxLines: 1,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
         ),
         style: FilledButton.styleFrom(
           backgroundColor: cs.primary,
@@ -533,17 +537,4 @@ class TaskTimeline extends Timeline {
            endTime: TimePickerHelper.format24Hour(endingTime),
          ),
        );
-}
-
-// Sentinel values for TaskDateTile
-class EpochSentinel implements DateTime {
-  const EpochSentinel();
-  @override
-  dynamic noSuchMethod(Invocation invocation) => DateTime(2020);
-}
-
-class FarFutureSentinel implements DateTime {
-  const FarFutureSentinel();
-  @override
-  dynamic noSuchMethod(Invocation invocation) => DateTime(2100);
 }

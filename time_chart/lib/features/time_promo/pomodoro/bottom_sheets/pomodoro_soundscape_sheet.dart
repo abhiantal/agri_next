@@ -80,7 +80,9 @@ class _PomodoroSoundscapeSheetState extends State<PomodoroSoundscapeSheet> {
     HapticFeedback.selectionClick();
     if (_currentlyPlayingPath == path) {
       await _audioPlayer.stop();
-      setState(() => _currentlyPlayingPath = null);
+      if (mounted) {
+        setState(() => _currentlyPlayingPath = null);
+      }
       return;
     }
 
@@ -414,12 +416,19 @@ class _PomodoroSoundscapeSheetState extends State<PomodoroSoundscapeSheet> {
             borderRadius: BorderRadius.circular(10),
           ),
           child: Center(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                color: isSelected ? Colors.black : colorScheme.onSurfaceVariant,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                  color: isSelected
+                      ? colorScheme.onPrimary
+                      : colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
           ),
@@ -604,12 +613,12 @@ class _PomodoroSoundscapeSheetState extends State<PomodoroSoundscapeSheet> {
                               color: colorScheme.primary,
                               borderRadius: BorderRadius.circular(4),
                             ),
-                            child: const Text(
+                            child: Text(
                               'ACTIVE',
                               style: TextStyle(
                                 fontSize: 9,
                                 fontWeight: FontWeight.w900,
-                                color: Colors.black,
+                                color: colorScheme.onPrimary,
                               ),
                             ),
                           ),
@@ -706,7 +715,7 @@ class _PomodoroSoundscapeSheetState extends State<PomodoroSoundscapeSheet> {
                   ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: colorScheme.primary,
-                    foregroundColor: Colors.black,
+                    foregroundColor: colorScheme.onPrimary,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -821,16 +830,20 @@ class _PomodoroSoundscapeSheetState extends State<PomodoroSoundscapeSheet> {
           padding: const EdgeInsets.only(left: 4, bottom: 8),
           child: Row(
             children: [
-              Text(
-                'MOTIVATIONAL COMPLETION SENTENCE',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.8,
-                  color: colorScheme.onSurfaceVariant,
+              Expanded(
+                child: Text(
+                  'MOTIVATIONAL COMPLETION SENTENCE',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.8,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               InkWell(
                 onTap: () {
                   HapticFeedback.selectionClick();
@@ -1166,10 +1179,11 @@ class _PomodoroSoundscapeSheetState extends State<PomodoroSoundscapeSheet> {
                       Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: (isSelected
-                                  ? colorScheme.primary
-                                  : colorScheme.surfaceContainerHighest)
-                              .withValues(alpha: 0.2),
+                          color:
+                              (isSelected
+                                      ? colorScheme.primary
+                                      : colorScheme.surfaceContainerHighest)
+                                  .withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Icon(
@@ -1187,13 +1201,17 @@ class _PomodoroSoundscapeSheetState extends State<PomodoroSoundscapeSheet> {
                           children: [
                             Row(
                               children: [
-                                Text(
-                                  s.title,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                    color: isSelected
-                                        ? colorScheme.primary
-                                        : colorScheme.onSurface,
+                                Flexible(
+                                  child: Text(
+                                    s.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: isSelected
+                                          ? colorScheme.primary
+                                          : colorScheme.onSurface,
+                                    ),
                                   ),
                                 ),
                                 if (!isFreeTierOption) ...[
@@ -1204,7 +1222,9 @@ class _PomodoroSoundscapeSheetState extends State<PomodoroSoundscapeSheet> {
                                       vertical: 2,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: Colors.amber.withValues(alpha: 0.2),
+                                      color: Colors.amber.withValues(
+                                        alpha: 0.2,
+                                      ),
                                       borderRadius: BorderRadius.circular(6),
                                     ),
                                     child: const Text(

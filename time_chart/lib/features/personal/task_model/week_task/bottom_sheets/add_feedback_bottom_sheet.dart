@@ -31,12 +31,20 @@ class WeeklyFeedbackAddDialog extends StatefulWidget {
     required this.selectedDate,
   });
 
+  static String? _safeCurrentUserId() {
+    try {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<bool?> show(
     BuildContext context, {
     required WeekTaskModel task,
     required DateTime selectedDate,
   }) {
-    final currentUid = Supabase.instance.client.auth.currentUser?.id;
+    final currentUid = _safeCurrentUserId();
     if (task.userId != null &&
         task.userId!.isNotEmpty &&
         currentUid != null &&
@@ -640,14 +648,16 @@ class _WeeklyFeedbackAddDialogState extends State<WeeklyFeedbackAddDialog> {
         ),
         maxFiles: 10 - _selectedFiles.length,
       );
-      if (newFiles.isNotEmpty) {
+      if (newFiles.isNotEmpty && mounted) {
         setState(() {
           _selectedFiles.addAll(newFiles.map((x) => File(x.path)));
         });
       }
     } catch (e) {
       logE('Error picking media', error: e);
-      snackbarService.showError('Failed to pick media');
+      if (mounted) {
+        AppSnackbar.error('Failed to pick media');
+      }
     }
   }
 
@@ -664,14 +674,16 @@ class _WeeklyFeedbackAddDialogState extends State<WeeklyFeedbackAddDialog> {
       }
     } catch (e) {
       logE('Error attaching study note', error: e);
-      snackbarService.showError('Failed to attach note');
+      if (mounted) {
+        AppSnackbar.error('Failed to attach note');
+      }
     }
   }
 
   Future<void> _submitFeedback() async {
     if (!_formKey.currentState!.validate()) return;
     if (!_isSubmissionAllowed()) {
-      snackbarService.showError('Feedback not allowed');
+      AppSnackbar.error('Feedback not allowed');
       return;
     }
 
@@ -693,7 +705,7 @@ class _WeeklyFeedbackAddDialogState extends State<WeeklyFeedbackAddDialog> {
       }
 
       final provider = context.read<WeekTaskProvider>();
-      final userId = Supabase.instance.client.auth.currentUser?.id;
+      final userId = WeeklyFeedbackAddDialog._safeCurrentUserId();
 
       Map<File, String> uploadMap = {};
       if (_selectedFiles.isNotEmpty && userId != null) {
@@ -749,7 +761,7 @@ class _WeeklyFeedbackAddDialogState extends State<WeeklyFeedbackAddDialog> {
               (_selectedFiles.length * 5) +
               (combinedFeedback.isNotEmpty ? 10 : 0);
 
-          snackbarService.showSuccess(
+          AppSnackbar.success(
             _markDayCompleted
                 ? 'Session completed & verified! 🎉'
                 : 'Feedback checkpoint added! 📝',
@@ -770,7 +782,7 @@ class _WeeklyFeedbackAddDialogState extends State<WeeklyFeedbackAddDialog> {
             }
           }
         } else {
-          snackbarService.showError(
+          AppSnackbar.error(
             'Failed to add feedback',
             description:
                 provider.error ?? 'Please check schedule and try again',
@@ -780,7 +792,7 @@ class _WeeklyFeedbackAddDialogState extends State<WeeklyFeedbackAddDialog> {
     } catch (e) {
       logE('Error submitting feedback', error: e);
       if (mounted) {
-        snackbarService.showError('Failed to add feedback');
+        AppSnackbar.error('Failed to add feedback');
       }
     } finally {
       if (mounted) {

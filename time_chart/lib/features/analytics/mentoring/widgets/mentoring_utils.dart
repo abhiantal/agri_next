@@ -587,12 +587,12 @@ class MentoringHelpers {
   /// Format screen for display
   static String formatScreensList(List<AccessibleScreen> screens) {
     if (hasAllScreens(screens)) return 'All Screens';
-    if (screens.isEmpty) return 'No screen';
+    if (screens.isEmpty) return 'No screens';
     if (screens.length == 1) return screens.first.label;
     if (screens.length == 2) {
       return '${screens[0].label} & ${screens[1].label}';
     }
-    return '${screens.length} screen';
+    return '${screens.length} screens';
   }
 
   // ============================================================
@@ -654,9 +654,13 @@ class MentoringHelpers {
 
   /// Get initials from name
   static String getInitials(String? name) {
-    if (name == null || name.isEmpty) return '?';
+    if (name == null) return '?';
 
-    final parts = name.trim().split(' ');
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
     if (parts.isEmpty) return '?';
     if (parts.length == 1) {
       return parts[0].substring(0, 1).toUpperCase();

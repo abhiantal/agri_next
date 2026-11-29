@@ -6,10 +6,12 @@
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+import 'package:time_chart/widgets/app_snackbar.dart';
 import 'package:time_chart/widgets/standard_bottom_sheet_header.dart';
 
 import '../model/chat_model.dart';
-import '../screens/moderation/blocked_chats_screen.dart';
+import '../providers/chat_provider.dart';
 
 // ============================================================
 // MORE OPTIONS BOTTOM SHEET — Hub 3-Dots Menu
@@ -64,7 +66,29 @@ class MoreOptionsSheet extends StatelessWidget {
         iconColor: colorScheme.tertiary,
         title: 'Mark all as read',
         subtitle: 'Clear all unread messages',
-        onTap: () => Navigator.pop(context),
+        onTap: () async {
+          ChatProvider? chatProvider;
+          try {
+            chatProvider = context.read<ChatProvider>();
+          } catch (_) {}
+          Navigator.pop(context);
+          if (chatProvider == null) return;
+
+          final unreadChats = [
+            ...chatProvider.chats.where((c) => c.unreadCount > 0),
+            ...chatProvider.archivedChats.where((c) => c.unreadCount > 0),
+          ];
+          if (unreadChats.isEmpty) {
+            AppSnackbar.info(title: 'All chats are already read');
+            return;
+          }
+          await Future.wait(
+            unreadChats.map((c) => chatProvider!.markChatAsRead(c.id)),
+          );
+          AppSnackbar.success(
+            'Marked ${unreadChats.length} chat${unreadChats.length == 1 ? '' : 's'} as read',
+          );
+        },
       ),
       _OptionData(
         icon: Icons.archive_rounded,
@@ -103,10 +127,7 @@ class MoreOptionsSheet extends StatelessWidget {
         subtitle: 'Manage blocked users, groups & communities',
         onTap: () {
           Navigator.pop(context);
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const BlockedChatsScreen()),
-          );
+          context.pushNamed('blockedChatsScreen');
         },
       ),
     ];

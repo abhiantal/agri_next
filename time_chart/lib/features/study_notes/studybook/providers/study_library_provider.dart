@@ -10,26 +10,42 @@ import '../models/study_subject_model.dart';
 import '../repositories/study_subject_repository.dart';
 
 class StudyLibraryProvider extends BaseProvider {
-  final StudySubjectRepository _repository = StudySubjectRepository();
+  final StudySubjectRepository _repository;
   StreamSubscription<List<StudySubjectModel>>? _subscription;
 
   List<StudySubjectModel> _subjects = [];
   String _selectedCourse = 'All';
   String _searchQuery = '';
   StudySubjectModel? _selectedSubject;
+  bool _isDisposed = false;
 
   List<StudySubjectModel> get subjects => _subjects;
   String get selectedCourse => _selectedCourse;
   String get searchQuery => _searchQuery;
   StudySubjectModel? get selectedSubject => _selectedSubject;
 
-  StudyLibraryProvider() {
-    init();
+  StudyLibraryProvider({
+    StudySubjectRepository? repository,
+    bool autoInit = true,
+  }) : _repository = repository ?? StudySubjectRepository() {
+    if (autoInit) {
+      init();
+    }
+  }
+
+  @override
+  void notifyListeners() {
+    if (!_isDisposed) {
+      super.notifyListeners();
+    }
   }
 
   /// Initialize real-time watch subscription
-  void init() {
-    final userId = _repository.currentUserId;
+  void init({String? userIdOverride}) {
+    if (_isDisposed) return;
+    final userId = (userIdOverride != null && userIdOverride.isNotEmpty)
+        ? userIdOverride
+        : _repository.currentUserId;
     if (userId.isEmpty) return;
 
     setLoading(true);
@@ -38,6 +54,7 @@ class StudyLibraryProvider extends BaseProvider {
         .watchSubjects(userId)
         .listen(
           (list) {
+            if (_isDisposed) return;
             _subjects = list;
             // Keep selectedSubject reference in sync
             if (_selectedSubject != null) {
@@ -49,6 +66,7 @@ class StudyLibraryProvider extends BaseProvider {
             setLoading(false);
           },
           onError: (e) {
+            if (_isDisposed) return;
             setError(e.toString());
             setLoading(false);
           },
@@ -471,6 +489,7 @@ class StudyLibraryProvider extends BaseProvider {
 
   @override
   void dispose() {
+    _isDisposed = true;
     _subscription?.cancel();
     super.dispose();
   }

@@ -45,13 +45,13 @@ class _TimekeeperRingScreenState extends State<TimekeeperRingScreen>
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2400),
-    )..repeat();
+    );
 
     // Wiggle animation for ringing alarm bell
     _bellWiggleController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 500),
-    )..repeat(reverse: true);
+    );
 
     _bellRotationAnimation = Tween<double>(begin: -0.15, end: 0.15).animate(
       CurvedAnimation(parent: _bellWiggleController, curve: Curves.easeInOut),
@@ -69,6 +69,22 @@ class _TimekeeperRingScreenState extends State<TimekeeperRingScreen>
 
     // Ensure audio is actively ringing with fallback check
     _ensureAudioPlaying();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      if (_pulseController.isAnimating) _pulseController.stop();
+      if (_bellWiggleController.isAnimating) _bellWiggleController.stop();
+    } else {
+      if (!_pulseController.isAnimating) _pulseController.repeat();
+      if (!_bellWiggleController.isAnimating) {
+        _bellWiggleController.repeat(reverse: true);
+      }
+    }
   }
 
   @override
@@ -234,59 +250,82 @@ class _TimekeeperRingScreenState extends State<TimekeeperRingScreen>
 
               // 3. Main Screen Content
               SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 16,
-                  ),
-                  child: Column(
-                    children: [
-                      const SizedBox(height: 12),
-
-                      // Module Capsule & Sound Info
-                      _buildHeaderCapsule(primaryAccent),
-
-                      const SizedBox(height: 28),
-
-                      // Bell Icon with animated wiggle
-                      _buildAnimatedBell(primaryAccent),
-
-                      const SizedBox(height: 24),
-
-                      // Giant Hero Clock Display
-                      _buildClockDisplay(
-                        timeFormat,
-                        secondsFormat,
-                        periodFormat,
-                        dateFormat,
-                        primaryAccent,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    return SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 24,
+                        vertical: 16,
                       ),
-
-                      const SizedBox(height: 18),
-
-                      // Alarm Label Badge
-                      _buildAlarmLabelBadge(primaryAccent),
-
-                      const Spacer(),
-
-                      // Wake-up Challenge or Slider Dismissal
-                      if (_isChallengeActive) ...[
-                        _buildChallengeCard(),
-                      ] else ...[
-                        _SlideToDismissWidget(
-                          accentColor: primaryAccent,
-                          onDismiss: _handleDismiss,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: (constraints.maxHeight - 32).clamp(
+                            0.0,
+                            double.infinity,
+                          ),
                         ),
-                      ],
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const SizedBox(height: 12),
 
-                      const SizedBox(height: 14),
+                                // Module Capsule & Sound Info
+                                _buildHeaderCapsule(primaryAccent),
 
-                      // Snooze Button
-                      _buildSnoozeButton(primaryAccent),
+                                const SizedBox(height: 24),
 
-                      const SizedBox(height: 12),
-                    ],
-                  ),
+                                // Bell Icon with animated wiggle
+                                _buildAnimatedBell(primaryAccent),
+
+                                const SizedBox(height: 20),
+
+                                // Giant Hero Clock Display
+                                _buildClockDisplay(
+                                  timeFormat,
+                                  secondsFormat,
+                                  periodFormat,
+                                  dateFormat,
+                                  primaryAccent,
+                                ),
+
+                                const SizedBox(height: 16),
+
+                                // Alarm Label Badge
+                                _buildAlarmLabelBadge(primaryAccent),
+                              ],
+                            ),
+
+                            Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const SizedBox(height: 20),
+
+                                // Wake-up Challenge or Slider Dismissal
+                                if (_isChallengeActive) ...[
+                                  _buildChallengeCard(),
+                                ] else ...[
+                                  _SlideToDismissWidget(
+                                    accentColor: primaryAccent,
+                                    onDismiss: _handleDismiss,
+                                  ),
+                                ],
+
+                                const SizedBox(height: 14),
+
+                                // Snooze Button
+                                _buildSnoozeButton(primaryAccent),
+
+                                const SizedBox(height: 12),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ),
             ],
@@ -303,62 +342,68 @@ class _TimekeeperRingScreenState extends State<TimekeeperRingScreen>
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         // Alarm Tag
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          decoration: BoxDecoration(
-            color: accent.withValues(alpha: 0.18),
-            borderRadius: BorderRadius.circular(30),
-            border: Border.all(
-              color: accent.withValues(alpha: 0.45),
-              width: 1.2,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: accent.withValues(alpha: 0.25),
-                blurRadius: 16,
-                spreadRadius: 1,
+        Flexible(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(30),
+              border: Border.all(
+                color: accent.withValues(alpha: 0.45),
+                width: 1.2,
               ),
-            ],
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.alarm_rounded, color: accent, size: 18),
-              const SizedBox(width: 8),
-              const Text(
-                'TIMEKEEPER ALARM',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 12,
-                  letterSpacing: 1.5,
-                ),
-              ),
-              if (isSnoozed) ...[
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.amber.withValues(alpha: 0.3),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: Colors.amber.withValues(alpha: 0.6),
-                    ),
-                  ),
-                  child: Text(
-                    'Snooze #${widget.alarm.snoozeCount}',
-                    style: const TextStyle(
-                      color: Colors.amberAccent,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
+              boxShadow: [
+                BoxShadow(
+                  color: accent.withValues(alpha: 0.25),
+                  blurRadius: 16,
+                  spreadRadius: 1,
                 ),
               ],
-            ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.alarm_rounded, color: accent, size: 18),
+                const SizedBox(width: 8),
+                const Flexible(
+                  child: Text(
+                    'TIMEKEEPER ALARM',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12,
+                      letterSpacing: 1.5,
+                    ),
+                  ),
+                ),
+                if (isSnoozed) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.withValues(alpha: 0.3),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: Colors.amber.withValues(alpha: 0.6),
+                      ),
+                    ),
+                    child: Text(
+                      'Snooze #${widget.alarm.snoozeCount}',
+                      style: const TextStyle(
+                        color: Colors.amberAccent,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ],
@@ -411,56 +456,62 @@ class _TimekeeperRingScreenState extends State<TimekeeperRingScreen>
     return Column(
       children: [
         // Main Time
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            Text(
-              timeFormat.format(_currentTime),
-              style: TextStyle(
-                fontSize: 76,
-                fontWeight: FontWeight.w900,
-                color: Colors.white,
-                letterSpacing: 2.0,
-                height: 1.0,
-                shadows: [
-                  Shadow(
-                    color: accent.withValues(alpha: 0.4),
-                    blurRadius: 24,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 4),
-            Text(
-              secondsFormat.format(_currentTime),
-              style: TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.w700,
-                color: accent,
-                letterSpacing: 1.0,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.25),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: accent.withValues(alpha: 0.5)),
-              ),
-              child: Text(
-                periodFormat.format(_currentTime),
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                timeFormat.format(_currentTime),
+                style: TextStyle(
+                  fontSize: 76,
+                  fontWeight: FontWeight.w900,
                   color: Colors.white,
+                  letterSpacing: 2.0,
+                  height: 1.0,
+                  shadows: [
+                    Shadow(
+                      color: accent.withValues(alpha: 0.4),
+                      blurRadius: 24,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ],
+              const SizedBox(width: 4),
+              Text(
+                secondsFormat.format(_currentTime),
+                style: TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w700,
+                  color: accent,
+                  letterSpacing: 1.0,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.25),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: accent.withValues(alpha: 0.5)),
+                ),
+                child: Text(
+                  periodFormat.format(_currentTime),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
 
         const SizedBox(height: 8),

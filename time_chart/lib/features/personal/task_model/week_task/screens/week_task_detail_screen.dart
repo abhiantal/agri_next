@@ -1,4 +1,5 @@
 import 'package:time_chart/features/personal/shared_widgets/personal_widgets/share_info_section.dart';
+import '../../../shared_widgets/helper_widgets/futuristic_detail_card.dart';
 // lib/features/personal/task_model/week_task/create_post_screens/week_task_detail_screen.dart
 //
 // 5-Tab Detail Screen for WeekTaskModel
@@ -27,13 +28,13 @@ import '../models/week_task_model.dart' hide RewardTier;
 import 'package:time_chart/reward_tags/reward_scratch_card.dart';
 import 'package:time_chart/reward_tags/reward_manager.dart';
 
+import '../../../shared_widgets/personal_widgets/feedback_note_document_card.dart';
 import '../../../shared_widgets/personal_widgets/feedback_section.dart';
 import '../../../shared_widgets/personal_widgets/social_info_section.dart';
 import '../../../shared_widgets/personal_widgets/weekly_info_section.dart';
 import '../../../shared_widgets/helper_widgets/section_view_data.dart';
 import 'package:time_chart/user_profile/create_edit_profile/profile_provider.dart';
 import 'package:time_chart/features/chats/providers/chat_message_provider.dart';
-import '../../../../../widgets/custom_text_field.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../shared_widgets/helper_widgets/section_visibility_toggle.dart';
 import '../../../../../widgets/circular_progress_indicator.dart';
@@ -855,12 +856,21 @@ class _WeekTaskDetailScreenState extends State<WeekTaskDetailScreen>
     return t.getCardGradient(isDarkMode: isDark);
   }
 
+  String? _safeCurrentUserId() {
+    try {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     context.watch<WeekTaskProvider>();
-    final authUserId = Supabase.instance.client.auth.currentUser?.id;
-    final isOwner = t.userId == authUserId;
-    final v = t.socialInfo?.visibilitySettings ?? const SectionVisibilitySettings();
+    final authUserId = _safeCurrentUserId();
+    final isOwner = authUserId != null && t.userId == authUserId;
+    final v =
+        t.socialInfo?.visibilitySettings ?? const SectionVisibilitySettings();
 
     return SafeArea(
       top: false,
@@ -991,7 +1001,7 @@ class _Header extends StatelessWidget {
                     color: Colors.white,
                     size: 20,
                   ),
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () => Navigator.of(context).maybePop(),
                 ),
                 Expanded(
                   child: Text(
@@ -1018,6 +1028,7 @@ class _Header extends StatelessWidget {
                       WeeklyTaskOptionsMenu.showFromContext(
                         context: context,
                         task: t,
+                        popScreenOnDelete: true,
                       );
                     },
                   ),
@@ -1152,47 +1163,60 @@ class _Tab1About extends StatelessWidget {
           sliver: SliverList(
             delegate: SliverChildListDelegate([
               // ── Media banner (if any)
-              if (about?.mediaUrl != null && about!.mediaUrl!.isNotEmpty)
-                Container(
-                  margin: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  height: 160,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: [
-                      BoxShadow(
-                        color: accent.withValues(alpha: 0.2),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(20),
-                    child: EnhancedMediaDisplay(
-                      mediaFiles: [
-                        EnhancedMediaFile.fromUrl(
-                          id: 'banner',
-                          url: about.mediaUrl!,
+              if (about?.mediaUrl != null && about!.mediaUrl!.isNotEmpty) ...[
+                if (FeedbackNoteDocumentCard.isStudyNotePdf(about.mediaUrl!))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    child: FeedbackNoteDocumentCard(
+                      documentUrl: about.mediaUrl!,
+                      isReadOnly: true,
+                    ),
+                  )
+                else
+                  Container(
+                    margin: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    height: 160,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: accent.withValues(alpha: 0.2),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
                         ),
                       ],
-                      config: const MediaDisplayConfig(
-                        layoutMode: MediaLayoutMode.single,
-                        mediaBucket: MediaBucket.weeklyTaskMedia,
-                        showDate: false,
-                        showFileName: false,
-                        showFileSize: false,
-                        allowDelete: false,
-                        allowFullScreen: true,
-                        enableAnimations: false,
-                        borderRadius: 0,
-                        maxHeight: 160,
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: EnhancedMediaDisplay(
+                        mediaFiles: [
+                          EnhancedMediaFile.fromUrl(
+                            id: 'banner',
+                            url: about.mediaUrl!,
+                          ),
+                        ],
+                        config: const MediaDisplayConfig(
+                          layoutMode: MediaLayoutMode.single,
+                          mediaBucket: MediaBucket.weeklyTaskMedia,
+                          showDate: false,
+                          showFileName: false,
+                          showFileSize: false,
+                          allowDelete: false,
+                          allowFullScreen: true,
+                          enableAnimations: false,
+                          borderRadius: 0,
+                          maxHeight: 160,
+                        ),
                       ),
                     ),
                   ),
-                ),
+              ],
 
               // ── About Task
               _Card(
@@ -1207,18 +1231,11 @@ class _Tab1About extends StatelessWidget {
                     color: accent,
                   ),
                   if (about?.taskDescription?.isNotEmpty == true)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: CustomTextField(
-                        readOnly: true,
-                        maxLines: null,
-                        label: 'Description',
-                        labelIcon: Icons.description_rounded,
-                        controller: TextEditingController(
-                          text: about!.taskDescription!,
-                        ),
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
+                    FuturisticDetailCard(
+                      label: 'Task Description & Objective',
+                      content: about!.taskDescription!,
+                      icon: Icons.description_rounded,
+                      accent: accent,
                     ),
                   _Tile(
                     icon: Icons.category_rounded,
@@ -1560,63 +1577,263 @@ class _Tab3Feedback extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final entries = (t.feedback?.dailyProgressList?.dailyFeedbacks ?? []).map((
-      f,
-    ) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final taskTitle = (t.aboutTask?.taskName ?? '').trim();
+    final seenDateKeys = <String>{};
+    String fmtKey(DateTime d) =>
+        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+    final entries = <FeedbackEntryViewData>[];
+    for (final f in (t.feedback?.dailyProgressList?.dailyFeedbacks ?? const <DailyFeedback>[])) {
       final c = f.content;
       final m = f.metrics;
-      return FeedbackEntryViewData(
-        date: f.scheduledDate != null
-            ? DateTime.tryParse(f.scheduledDate!)
-            : null,
-        dayOfWeek: f.dayOfWeek,
-        feedbackText: c?.feedbackText ?? '',
-        keyLearnings: c?.keyLearnings ?? [],
-        challengesFaced: c?.challengesFaced ?? [],
-        media: (c?.mediaUrls ?? [])
-            .map((m) => FeedbackMediaViewData(type: 'image', url: m.url ?? ''))
-            .toList(),
-        progress: m?.progress ?? 0,
-        pointsEarned: m?.pointsEarned ?? 0,
-        netPoints: m?.netPoints ?? 0,
-        penaltyPoints: m?.penaltyPoints ?? 0,
-        penaltyReason: m?.penaltyReason,
-        rating: m?.rating ?? 0.0,
-        timeSpentHours: m?.timeSpentHours ?? 0.0,
-        status: m?.status ?? 'pending',
-        isOnTime: null,
-        submissionDelayMinutes: null,
-        submissionQuality: m?.submissionQuality,
-        aiVerified: () {
-          final q = m?.submissionQuality;
-          if (q != null && q.isNotEmpty) {
-            return q != 'verified:fail' && q != 'insufficient';
+      DateTime? resolvedDate;
+      if (f.scheduledDate != null) {
+        resolvedDate = DateTime.tryParse(f.scheduledDate!);
+      }
+      if (resolvedDate == null && f.feedbackTimestamps?.isNotEmpty == true) {
+        resolvedDate = DateTime.tryParse(f.feedbackTimestamps!.last);
+      }
+      if (resolvedDate == null && f.dayId != null && f.dayId!.isNotEmpty) {
+        final clean = f.dayId!.replaceAll('day_', '');
+        final parts = clean.split('_');
+        if (parts.length >= 3) {
+          final y = int.tryParse(parts[0]);
+          final mo = int.tryParse(parts[1]);
+          final d = int.tryParse(parts[2]);
+          if (y != null && mo != null && d != null) {
+            resolvedDate = DateTime(y, mo, d);
           }
-          if (f.dayInsights != null) return true;
-          final words = (c?.feedbackText ?? '')
-              .trim()
-              .split(RegExp(r'\s+'))
-              .where((w) => w.isNotEmpty)
-              .length;
-          final media = c?.mediaUrls?.length ?? 0;
-          if (words == 0 && media == 0) return null;
-          final qScore = WeeklyTaskAIService.calculateFeedbackQualityScore(
-            wordCount: words,
-            mediaCount: media,
-            isOnTime: true,
-          );
-          return qScore >= 35 && (words >= 8 || media >= 1);
-        }(),
-        aiFeedback: null,
-        specialRecognition: null,
-        feedbackCount: f.feedbackCount ?? 1,
-        strengths: f.dayInsights?.strengths ?? [],
-        recommendations: f.dayInsights?.recommendations ?? [],
-        areasForImprovement: f.dayInsights?.areasForImprovement ?? [],
-        tomorrowFocus: f.dayInsights?.tomorrowFocus,
-        isVisibleToPublic: m?.isVisibleToPublic ?? true,
+        } else if (clean.length == 8) {
+          final y = int.tryParse(clean.substring(0, 4));
+          final mo = int.tryParse(clean.substring(4, 6));
+          final d = int.tryParse(clean.substring(6, 8));
+          if (y != null && mo != null && d != null) {
+            resolvedDate = DateTime(y, mo, d);
+          }
+        } else if (int.tryParse(clean) != null) {
+          final offset = int.parse(clean);
+          final start = t.timeline?.startingDate;
+          if (start != null) {
+            resolvedDate = start.add(Duration(days: offset));
+          }
+        }
+      }
+
+      if (resolvedDate != null) {
+        seenDateKeys.add(fmtKey(resolvedDate));
+      }
+
+      final tsList = f.feedbackTimestamps ?? const <String>[];
+      final submittedAt = tsList.isNotEmpty
+          ? DateTime.tryParse(tsList.last)?.toLocal()
+          : null;
+      final DateTime? sessionEnd = resolvedDate != null
+          ? t.getSessionEndTime(resolvedDate)
+          : null;
+      final bool? isOnTime = (submittedAt != null && sessionEnd != null)
+          ? !submittedAt.isAfter(sessionEnd)
+          : null;
+      final int? delayMins =
+          (submittedAt != null &&
+              sessionEnd != null &&
+              submittedAt.isAfter(sessionEnd))
+          ? submittedAt.difference(sessionEnd).inMinutes
+          : null;
+
+      final words = (c?.feedbackText ?? '')
+          .trim()
+          .split(RegExp(r'\s+'))
+          .where((w) => w.isNotEmpty)
+          .length;
+      final mediaLen = c?.mediaUrls?.length ?? 0;
+      final int? qScore = (words > 0 || mediaLen > 0)
+          ? WeeklyTaskAIService.calculateFeedbackQualityScore(
+              wordCount: words,
+              mediaCount: mediaLen,
+              isOnTime: isOnTime ?? true,
+            )
+          : null;
+
+      final earned = m?.pointsEarned ?? 0;
+      final penalty = m?.penaltyPoints ?? 0;
+      final net = m?.netPoints ?? (earned - penalty);
+      final breakdown = <String, int>{};
+      if (earned > 0) breakdown['Earned'] = earned;
+      if (penalty > 0) breakdown['Penalty'] = -penalty;
+
+      final patterns = f.dayInsights?.patterns;
+      final metaSignals = <String, String>{};
+      if ((patterns?.energyLevel ?? '').isNotEmpty) {
+        metaSignals['Energy'] = patterns!.energyLevel!;
+      }
+      if ((patterns?.focusQuality ?? '').isNotEmpty) {
+        metaSignals['Focus'] = patterns!.focusQuality!;
+      }
+      if ((patterns?.completionTime ?? '').isNotEmpty) {
+        metaSignals['Completed At'] = patterns!.completionTime!;
+      }
+      if ((patterns?.learningStyleEffectiveness ?? '').isNotEmpty) {
+        metaSignals['Learning Style'] = patterns!.learningStyleEffectiveness!;
+      }
+      if ((patterns?.learningProgress ?? '').isNotEmpty) {
+        metaSignals['Progress Note'] = patterns!.learningProgress!;
+      }
+      if ((patterns?.breakthroughMoment ?? '').isNotEmpty) {
+        metaSignals['Breakthrough'] = patterns!.breakthroughMoment!;
+      }
+      if ((patterns?.weeklyGrowth ?? '').isNotEmpty) {
+        metaSignals['Weekly Growth'] = patterns!.weeklyGrowth!;
+      }
+
+      entries.add(
+        FeedbackEntryViewData(
+          date: resolvedDate,
+          submittedAt: submittedAt,
+          feedbackNumber: f.dayId,
+          dayOfWeek:
+              f.dayOfWeek ??
+              (resolvedDate != null
+                  ? DateFormat('EEEE').format(resolvedDate)
+                  : null),
+          dailyTask: taskTitle.isNotEmpty ? taskTitle : null,
+          feedbackText: c?.feedbackText ?? '',
+          keyLearnings: c?.keyLearnings ?? const [],
+          challengesFaced: c?.challengesFaced ?? const [],
+          checkInTimestamps: tsList,
+          media: (c?.mediaUrls ?? const <MediaUrl>[]).map((mItem) {
+            final url = mItem.url ?? '';
+            final resolvedType = (mItem.type != null && mItem.type!.isNotEmpty)
+                ? mItem.type!
+                : switch (EnhancedMediaFile.detectMediaType(url)) {
+                    MediaFileType.video => 'video',
+                    MediaFileType.audio => 'audio',
+                    MediaFileType.document => 'document',
+                    _ => 'image',
+                  };
+            return FeedbackMediaViewData(type: resolvedType, url: url);
+          }).toList(),
+          progress: m?.progress ?? 0,
+          pointsEarned: earned,
+          netPoints: net,
+          penaltyPoints: penalty,
+          penaltyReason:
+              m?.penaltyReason ??
+              (penalty > 0 && (m?.status?.toLowerCase() == 'missed')
+                  ? 'Missed scheduled session without feedback (-100 pts)'
+                  : null),
+          rating: m?.rating ?? 0.0,
+          timeSpentHours: m?.timeSpentHours ?? 0.0,
+          status: m?.status ?? 'pending',
+          isOnTime: isOnTime,
+          submissionDelayMinutes: delayMins,
+          submissionQuality: m?.submissionQuality,
+          qualityScore: qScore,
+          aiVerified: () {
+            final q = m?.submissionQuality;
+            if (q != null && q.isNotEmpty) {
+              return q != 'verified:fail' && q != 'insufficient';
+            }
+            if (f.dayInsights != null) return true;
+            if (words == 0 && mediaLen == 0) return null;
+            return (qScore ?? 0) >= 35 && (words >= 8 || mediaLen >= 1);
+          }(),
+          aiFeedback: null,
+          specialRecognition: patterns?.breakthroughMoment,
+          pointsBreakdown: breakdown,
+          insightsMetadata: metaSignals,
+          feedbackCount: f.feedbackCount ?? 1,
+          strengths: f.dayInsights?.strengths ?? const [],
+          recommendations: f.dayInsights?.recommendations ?? const [],
+          areasForImprovement: f.dayInsights?.areasForImprovement ?? const [],
+          tomorrowFocus: f.dayInsights?.tomorrowFocus,
+          isVisibleToPublic: m?.isVisibleToPublic ?? true,
+        ),
       );
-    }).toList();
+    }
+
+    // Synthesize scheduled past missed / active today dates missing from persisted list
+    final rawStart = t.timeline?.startingDate;
+    final rawEnd = t.timeline?.endDate != null
+        ? DateTime.tryParse(t.timeline!.endDate!)
+        : null;
+    if (rawStart != null && rawEnd != null) {
+      final startDay = DateTime(rawStart.year, rawStart.month, rawStart.day);
+      final endDay = DateTime(rawEnd.year, rawEnd.month, rawEnd.day);
+      final scanLimit = endDay.isBefore(today) ? endDay : today;
+      var cursor = startDay;
+      var guard = 0;
+      while (!cursor.isAfter(scanLimit) && guard < 366) {
+        guard++;
+        final key = fmtKey(cursor);
+        if (t.isDateScheduled(cursor) && !seenDateKeys.contains(key)) {
+          seenDateKeys.add(key);
+          final sessionEnded =
+              now.isAfter(t.getSessionEndTime(cursor)) || t.isEndDatePassed();
+          if (sessionEnded) {
+            entries.add(
+              FeedbackEntryViewData(
+                date: cursor,
+                feedbackNumber: key,
+                dayOfWeek: DateFormat('EEEE').format(cursor),
+                dailyTask: taskTitle.isNotEmpty ? taskTitle : null,
+                feedbackText: '',
+                feedbackCount: 0,
+                status: 'missed',
+                isOnTime: false,
+                penaltyPoints: 100,
+                netPoints: -100,
+                penaltyReason:
+                    'Missed — scheduled daily session ended without feedback',
+                submissionQuality: 'insufficient',
+                pointsBreakdown: const {'Missed Penalty': -100},
+              ),
+            );
+          } else if (cursor == today && !t.isTaskLocked()) {
+            entries.add(
+              FeedbackEntryViewData(
+                date: cursor,
+                feedbackNumber: key,
+                dayOfWeek: DateFormat('EEEE').format(cursor),
+                dailyTask: taskTitle.isNotEmpty ? taskTitle : null,
+                feedbackText: '',
+                feedbackCount: 0,
+                status: 'pending',
+              ),
+            );
+          }
+        }
+        cursor = DateTime(cursor.year, cursor.month, cursor.day + 1);
+      }
+    }
+
+    for (final md in (t.metadata?.missedDates ?? const <String>[])) {
+      final parsed = DateTime.tryParse(md);
+      if (parsed == null) continue;
+      final d = DateTime(parsed.year, parsed.month, parsed.day);
+      final key = fmtKey(d);
+      if (seenDateKeys.contains(key)) continue;
+      seenDateKeys.add(key);
+      entries.add(
+        FeedbackEntryViewData(
+          date: d,
+          feedbackNumber: key,
+          dayOfWeek: DateFormat('EEEE').format(d),
+          dailyTask: taskTitle.isNotEmpty ? taskTitle : null,
+          feedbackText: '',
+          feedbackCount: 0,
+          status: 'missed',
+          isOnTime: false,
+          penaltyPoints: 100,
+          netPoints: -100,
+          penaltyReason:
+              'Missed — scheduled daily session ended without feedback',
+          submissionQuality: 'insufficient',
+          pointsBreakdown: const {'Missed Penalty': -100},
+        ),
+      );
+    }
 
     return CustomScrollView(
       slivers: [
@@ -1629,6 +1846,22 @@ class _Tab3Feedback extends StatelessWidget {
             accent: _C.orange,
             isOwner: isOwner,
             mediaBucket: MediaBucket.weeklyTaskMedia,
+            onAddFeedback: (isOwner && !t.isTaskLocked())
+                ? (entry) {
+                    final target = entry.date ?? DateTime.now();
+                    if (t.isDateOpenForFeedback(target) ||
+                        (target.year == today.year &&
+                            target.month == today.month &&
+                            target.day == today.day &&
+                            !t.isDayPastEndTime(target))) {
+                      WeeklyFeedbackAddDialog.show(
+                        context,
+                        task: t,
+                        selectedDate: target,
+                      );
+                    }
+                  }
+                : null,
           ),
         ),
       ],
@@ -1907,65 +2140,26 @@ class _Tab4Metadata extends StatelessWidget {
                   color: _C.indigo,
                   children: [
                     if ((meta.taskInsights!.strengths ?? []).isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: CustomTextField(
-                          readOnly: true,
-                          maxLines: null,
-                          label: 'Strengths',
-                          controller: TextEditingController(
-                            text:
-                                '• ${meta.taskInsights!.strengths!.join('\n• ')}',
-                          ),
-                          labelIcon: Icons.fitness_center_rounded,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: _C.completed,
-                          ),
-                          borderColor: _C.completed.withAlpha(80),
-                          fillColor: _C.completed.withAlpha(15),
-                        ),
+                      FuturisticDetailCard(
+                        label: 'Key Strengths',
+                        items: meta.taskInsights!.strengths,
+                        icon: Icons.fitness_center_rounded,
+                        accent: _C.completed,
                       ),
                     if ((meta.taskInsights!.areasForImprovement ?? [])
                         .isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: CustomTextField(
-                          readOnly: true,
-                          maxLines: null,
-                          label: 'Areas for Improvement',
-                          controller: TextEditingController(
-                            text:
-                                '• ${meta.taskInsights!.areasForImprovement!.join('\n• ')}',
-                          ),
-                          labelIcon: Icons.trending_up_rounded,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: _C.deepOrange,
-                          ),
-                          borderColor: _C.deepOrange.withAlpha(80),
-                          fillColor: _C.deepOrange.withAlpha(15),
-                        ),
+                      FuturisticDetailCard(
+                        label: 'Areas for Improvement',
+                        items: meta.taskInsights!.areasForImprovement,
+                        icon: Icons.trending_up_rounded,
+                        accent: _C.deepOrange,
                       ),
                     if ((meta.taskInsights!.recommendations ?? []).isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: CustomTextField(
-                          readOnly: true,
-                          maxLines: null,
-                          label: 'Recommendations',
-                          controller: TextEditingController(
-                            text:
-                                '• ${meta.taskInsights!.recommendations!.join('\n• ')}',
-                          ),
-                          labelIcon: Icons.lightbulb_rounded,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: _C.gold,
-                          ),
-                          borderColor: _C.gold.withAlpha(80),
-                          fillColor: _C.gold.withAlpha(15),
-                        ),
+                      FuturisticDetailCard(
+                        label: 'AI Recommendations',
+                        items: meta.taskInsights!.recommendations,
+                        icon: Icons.lightbulb_rounded,
+                        accent: _C.gold,
                       ),
                   ],
                 ),
@@ -1999,7 +2193,7 @@ class _Tab4Metadata extends StatelessWidget {
                                   ?.contains(capitalizedTier) ??
                               false;
 
-                          final dummyRp =
+                          final previewRp =
                               RewardManager.packageForCollectionTile(
                                 tier: tier,
                                 isEarned: isEarned,
@@ -2009,7 +2203,7 @@ class _Tab4Metadata extends StatelessWidget {
                             taskId: '${t.id}_$tier',
                             taskType: 'weeklyTask',
                             taskTitle: t.aboutTask?.taskName ?? 'Weekly Task',
-                            rewardPackage: dummyRp,
+                            rewardPackage: previewRp,
                             width: 80,
                             height: 80,
                             borderRadius: BorderRadius.circular(6),
@@ -2039,7 +2233,6 @@ class _RingWidget extends StatelessWidget {
   });
 
   @override
-  @override
   Widget build(BuildContext context) {
     return Column(
       children: [
@@ -2058,7 +2251,7 @@ class _RingWidget extends StatelessWidget {
               fontWeight: FontWeight.w900,
               color: color,
             ),
-            animated: true,
+            animated: !(MediaQuery.maybeDisableAnimationsOf(context) ?? false),
           ),
         ),
         const SizedBox(height: 7),
@@ -2223,15 +2416,19 @@ class _Tab5SocialState extends State<_Tab5Social> {
                         : '@creator',
                     sourceItem: widget.t,
                     postType: 'weekly_task',
-                    visibilitySettings: si?.visibilitySettings ??
+                    visibilitySettings:
+                        si?.visibilitySettings ??
                         const SectionVisibilitySettings(),
                     onVisibilityChanged: (newSettings) async {
                       final updated = widget.t.copyWith(
-                        socialInfo: (widget.t.socialInfo ??
-                                const WeeklyTaskSocialInfo())
-                            .copyWith(visibilitySettings: newSettings),
+                        socialInfo:
+                            (widget.t.socialInfo ??
+                                    const WeeklyTaskSocialInfo())
+                                .copyWith(visibilitySettings: newSettings),
                       );
-                      await context.read<WeekTaskProvider>().updateTask(updated);
+                      await context.read<WeekTaskProvider>().updateTask(
+                        updated,
+                      );
                     },
                     socialInfo: SharedSocialInfo(
                       isPosted: si?.isPosted ?? false,
@@ -2266,7 +2463,8 @@ class _Tab5SocialState extends State<_Tab5Social> {
                                   .toList(),
                             )
                           : null,
-                      visibilitySettings: si?.visibilitySettings ??
+                      visibilitySettings:
+                          si?.visibilitySettings ??
                           const SectionVisibilitySettings(),
                     ),
                   ),
@@ -2278,18 +2476,17 @@ class _Tab5SocialState extends State<_Tab5Social> {
                     postType: 'weekly_task',
                     chatShareCount: _chatShareCount,
                     onShareVisibilityChanged: (isVisible) async {
-                      final currentSh = widget.t.shareInfo;
-                      if (currentSh != null) {
-                        final updatedShareInfo = currentSh.copyWith(
-                          isVisibleToPublic: isVisible,
-                        );
-                        final updatedTask = widget.t.copyWith(
-                          shareInfo: updatedShareInfo,
-                        );
-                        await context.read<WeekTaskProvider>().updateTask(
-                          updatedTask,
-                        );
-                      }
+                      final currentSh =
+                          widget.t.shareInfo ?? const WeeklyTaskShareInfo();
+                      final updatedShareInfo = currentSh.copyWith(
+                        isVisibleToPublic: isVisible,
+                      );
+                      final updatedTask = widget.t.copyWith(
+                        shareInfo: updatedShareInfo,
+                      );
+                      await context.read<WeekTaskProvider>().updateTask(
+                        updatedTask,
+                      );
                     },
                     shareInfo: SharedShareInfo(
                       isShared: sh?.isShared ?? false,
@@ -2342,5 +2539,34 @@ class _EmptyState extends StatelessWidget {
     this.color,
   });
   @override
-  Widget build(BuildContext context) => Center(child: Text(sub));
+  Widget build(BuildContext context) {
+    final c = color ?? Theme.of(context).colorScheme.primary;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 48, color: c.withValues(alpha: 0.55)),
+            const SizedBox(height: 12),
+            Text(
+              title,
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              sub,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

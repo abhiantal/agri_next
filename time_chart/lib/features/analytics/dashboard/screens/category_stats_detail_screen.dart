@@ -6,6 +6,7 @@
 // • Uses: CustomProgressIndicator + AdvancedProgressIndicator
 // ============================================================
 
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:time_chart/core/theme/app_layout.dart';
@@ -39,6 +40,8 @@ class _CategoryStatsDetailScreenState extends State<CategoryStatsDetailScreen>
   late Animation<double> _heroFade;
   late Animation<Offset> _heroSlide;
   late Animation<double> _bodyFade;
+  Timer? _heroTimer;
+  Timer? _bodyTimer;
 
   @override
   void initState() {
@@ -59,9 +62,9 @@ class _CategoryStatsDetailScreenState extends State<CategoryStatsDetailScreen>
     ).animate(CurvedAnimation(parent: _heroCtrl, curve: Curves.easeOut));
     _bodyFade = CurvedAnimation(parent: _bodyCtrl, curve: Curves.easeOut);
 
-    Future.delayed(const Duration(milliseconds: 80), () {
+    _heroTimer = Timer(const Duration(milliseconds: 80), () {
       if (mounted) _heroCtrl.forward();
-      Future.delayed(const Duration(milliseconds: 260), () {
+      _bodyTimer = Timer(const Duration(milliseconds: 260), () {
         if (mounted) _bodyCtrl.forward();
       });
     });
@@ -69,6 +72,8 @@ class _CategoryStatsDetailScreenState extends State<CategoryStatsDetailScreen>
 
   @override
   void dispose() {
+    _heroTimer?.cancel();
+    _bodyTimer?.cancel();
     _heroCtrl.dispose();
     _bodyCtrl.dispose();
     super.dispose();
@@ -962,21 +967,33 @@ class _PointsDistributionCard extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        children: [
-                          Text(cat.icon, style: const TextStyle(fontSize: 14)),
-                          const SizedBox(width: 6),
-                          Text(
-                            cat.categoryName,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: theme.colorScheme.onSurface.withValues(
-                                alpha: 0.75,
+                      Flexible(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              cat.icon,
+                              style: const TextStyle(fontSize: 14),
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                cat.categoryName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: theme.colorScheme.onSurface.withValues(
+                                    alpha: 0.75,
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
+                      const SizedBox(width: 8),
                       Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
                             cat.points.toString(),
@@ -1333,32 +1350,41 @@ class _CategoryDetailedList extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        Text(cat.icon, style: const TextStyle(fontSize: 18)),
-                        const SizedBox(width: 8),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              cat.categoryName,
-                              style: theme.textTheme.labelLarge?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            Text(
-                              '${cat.tasksCompleted} / ${cat.totalTasks} tasks completed',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: theme.colorScheme.onSurface.withValues(
-                                  alpha: 0.5,
+                    Flexible(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(cat.icon, style: const TextStyle(fontSize: 18)),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  cat.categoryName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                                fontSize: 10,
-                              ),
+                                Text(
+                                  '${cat.tasksCompleted} / ${cat.totalTasks} tasks completed',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: theme.colorScheme.onSurface
+                                        .withValues(alpha: 0.5),
+                                    fontSize: 10,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                      ],
+                          ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [

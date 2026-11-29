@@ -1,4 +1,4 @@
-﻿import 'package:flutter_tts/flutter_tts.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:path_provider/path_provider.dart';
 import 'dart:io';
 
@@ -12,11 +12,11 @@ class TtsService {
 
   Future<void> _initTts() async {
     if (_isInitialized) return;
-    await _flutterTts.setLanguage("en-US");
-    await _flutterTts.setSpeechRate(0.5);
-    await _flutterTts.setVolume(1.0);
-    await _flutterTts.setPitch(1.0);
     try {
+      await _flutterTts.setLanguage("en-US");
+      await _flutterTts.setSpeechRate(0.5);
+      await _flutterTts.setVolume(1.0);
+      await _flutterTts.setPitch(1.0);
       await _flutterTts.awaitSpeakCompletion(true);
     } catch (_) {}
     _isInitialized = true;
@@ -175,7 +175,9 @@ class TtsService {
 
   /// Stop any ongoing speech
   Future<void> stop() async {
-    await _flutterTts.stop();
+    try {
+      await _flutterTts.stop();
+    } catch (_) {}
   }
 
   /// Generates an audio file from the given text and returns its absolute path.

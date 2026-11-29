@@ -75,7 +75,7 @@ END $$;
 CREATE OR REPLACE FUNCTION internal.generate_chat_invite_code()
 RETURNS TEXT
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -115,7 +115,7 @@ CREATE OR REPLACE FUNCTION public.create_chat_invite(
 )
 RETURNS JSONB
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -189,8 +189,8 @@ CREATE OR REPLACE FUNCTION public.join_chat_via_invite(
     p_invite_code TEXT DEFAULT NULL
 )
 RETURNS JSONB
-SECURITY INVOKER
-SET search_path = public
+SECURITY DEFINER
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -202,7 +202,7 @@ BEGIN
     v_effective_code := COALESCE(p_code, p_invite_code);
 
     -- Validate caller
-    IF auth.uid() IS NOT NULL AND auth.uid() != v_user_id THEN
+    IF v_user_id IS NULL OR (auth.uid() IS NOT NULL AND auth.uid() != v_user_id AND auth.role() != 'service_role') THEN
         RETURN jsonb_build_object(
             'success', false,
             'error', 'Unauthorized: You can only join for yourself'
@@ -216,19 +216,33 @@ BEGIN
         );
     END IF;
 
-    -- Find active invite
+    -- Lock active invite row to prevent concurrent max_uses race conditions
     SELECT * INTO v_invite
     FROM public.chat_invites
     WHERE code = v_effective_code
       AND is_active = true
       AND is_revoked = false
       AND (expires_at IS NULL OR expires_at > NOW())
-      AND (max_uses IS NULL OR uses_count < max_uses);
+      AND (max_uses IS NULL OR uses_count < max_uses)
+    FOR UPDATE;
 
     IF NOT FOUND THEN
         RETURN jsonb_build_object(
             'success', false,
             'error', 'Invite not found, expired, or fully used'
+        );
+    END IF;
+
+    -- Block banned/blocked users from rejoining via invite
+    IF EXISTS (
+        SELECT 1 FROM public.chat_members
+        WHERE chat_id = v_invite.chat_id
+          AND user_id = v_user_id
+          AND is_blocked = true
+    ) THEN
+        RETURN jsonb_build_object(
+            'success', false,
+            'error', 'You cannot join this chat'
         );
     END IF;
 
@@ -247,7 +261,7 @@ BEGIN
         );
     END IF;
 
-    -- Add member (reactivate if previously left)
+    -- Add member (reactivate if previously left; capacity trigger guards community limits)
     INSERT INTO public.chat_members (chat_id, user_id, role, invited_by)
     VALUES (v_invite.chat_id, v_user_id, v_invite.invited_role, v_invite.created_by)
     ON CONFLICT (chat_id, user_id) DO UPDATE SET
@@ -294,7 +308,7 @@ CREATE OR REPLACE FUNCTION public.revoke_chat_invite(
 )
 RETURNS BOOLEAN
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -350,8 +364,8 @@ CREATE OR REPLACE FUNCTION public.get_chat_invite_by_code(
     p_invite_code TEXT DEFAULT NULL
 )
 RETURNS JSONB
-SECURITY INVOKER
-SET search_path = public
+SECURITY DEFINER
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
 STABLE
 AS $$
@@ -361,11 +375,19 @@ DECLARE
     v_chat RECORD;
 BEGIN
     v_effective_code := COALESCE(p_code, p_invite_code);
+    IF v_effective_code IS NULL THEN
+        RETURN NULL;
+    END IF;
 
-    -- Find invite
+    -- Only return active, unrevoked, unexpired, under-limit invites
     SELECT * INTO v_invite
     FROM public.chat_invites
-    WHERE code = v_effective_code;
+    WHERE code = v_effective_code
+      AND is_active = true
+      AND is_revoked = false
+      AND (expires_at IS NULL OR expires_at > NOW())
+      AND (max_uses IS NULL OR uses_count < max_uses)
+    LIMIT 1;
 
     IF NOT FOUND THEN
         RETURN NULL;
@@ -381,7 +403,11 @@ BEGIN
         'id', v_invite.id,
         'chat_id', v_invite.chat_id,
         'code', v_invite.code,
-        'type', 'multi_use',
+        'type', CASE
+            WHEN v_invite.max_uses = 1 THEN 'one_time'
+            WHEN v_invite.expires_at IS NOT NULL THEN 'temporary'
+            ELSE 'multi_use'
+        END,
         'created_by', v_invite.created_by,
         'max_uses', v_invite.max_uses,
         'used_count', v_invite.uses_count,
@@ -408,9 +434,10 @@ $$;
 -- ============================================================
 CREATE OR REPLACE FUNCTION public.get_invite_info(p_invite_code TEXT)
 RETURNS JSONB
-SECURITY INVOKER
-SET search_path = public
+SECURITY DEFINER
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
+STABLE
 AS $$
 DECLARE
     v_invite RECORD;

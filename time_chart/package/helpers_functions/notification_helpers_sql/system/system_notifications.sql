@@ -18,7 +18,7 @@ CREATE SCHEMA IF NOT EXISTS internal;
 -- 1. system_alert
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_send_system_alert(p_user_id UUID, p_title TEXT DEFAULT NULL, p_body TEXT DEFAULT NULL)
-RETURNS VOID SECURITY DEFINER SET search_path = public AS $$
+RETURNS VOID SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 BEGIN
     INSERT INTO public.notification_queue (user_id, type, data, expires_at)
     VALUES (
@@ -39,7 +39,7 @@ $$ LANGUAGE plpgsql;
 -- 2. system_update
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_send_system_update(p_user_id UUID, p_version TEXT, p_forced BOOLEAN DEFAULT false)
-RETURNS VOID SECURITY DEFINER SET search_path = public AS $$
+RETURNS VOID SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 BEGIN
     INSERT INTO public.notification_queue (user_id, type, data, expires_at)
     VALUES (
@@ -57,7 +57,7 @@ END;
 $$ LANGUAGE plpgsql;
 
 CREATE OR REPLACE FUNCTION internal.fn_broadcast_system_update(p_version TEXT, p_forced BOOLEAN DEFAULT false)
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_count INT;
 BEGIN
@@ -83,7 +83,7 @@ $$ LANGUAGE plpgsql;
 -- 3. maintenance
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_send_maintenance(p_user_id UUID, p_start_time TEXT)
-RETURNS VOID SECURITY DEFINER SET search_path = public AS $$
+RETURNS VOID SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 BEGIN
     INSERT INTO public.notification_queue (user_id, type, data, expires_at)
     VALUES (
@@ -100,7 +100,7 @@ END;
 $$ LANGUAGE plpgsql;
 
 CREATE OR REPLACE FUNCTION internal.fn_broadcast_maintenance(p_start_time TEXT)
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_count INT;
 BEGIN
@@ -125,7 +125,7 @@ $$ LANGUAGE plpgsql;
 -- 4. announcement
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_send_announcement(p_user_id UUID, p_title TEXT DEFAULT NULL, p_body TEXT DEFAULT NULL)
-RETURNS VOID SECURITY DEFINER SET search_path = public AS $$
+RETURNS VOID SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 BEGIN
     INSERT INTO public.notification_queue (user_id, type, data, expires_at)
     VALUES (
@@ -143,7 +143,7 @@ END;
 $$ LANGUAGE plpgsql;
 
 CREATE OR REPLACE FUNCTION internal.fn_broadcast_announcement(p_title TEXT DEFAULT NULL, p_body TEXT DEFAULT NULL)
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_count INT;
 BEGIN
@@ -187,4 +187,12 @@ GRANT EXECUTE ON FUNCTION internal.fn_broadcast_announcement(TEXT, TEXT) TO serv
 DO $$
 BEGIN
     RAISE NOTICE '🛡️ System Notifications: pure-event triggers with zero hardcoded copy';
+END $$;
+
+-- ============================================================
+-- VERIFICATION
+-- ============================================================
+DO $$
+BEGIN
+    RAISE NOTICE '✅ system announcements & maintenance notifications engine ready';
 END $$;

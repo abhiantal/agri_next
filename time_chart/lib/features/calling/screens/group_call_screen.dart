@@ -1,6 +1,8 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:time_chart/core/theme/app_layout.dart';
 import '../../../../widgets/app_snackbar.dart';
 
 /// Model representing a participant in the spatial mesh group call.
@@ -96,8 +98,11 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
   }
 
   void _initializeParticipants() {
-    if (widget.initialParticipants != null && widget.initialParticipants!.isNotEmpty) {
-      _participants = List<GroupCallParticipant>.from(widget.initialParticipants!);
+    if (widget.initialParticipants != null &&
+        widget.initialParticipants!.isNotEmpty) {
+      _participants = List<GroupCallParticipant>.from(
+        widget.initialParticipants!,
+      );
       return;
     }
 
@@ -140,14 +145,36 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
     );
   }
 
+  bool _isCurrentParticipant(GroupCallParticipant p) {
+    final myId = widget.currentUserId;
+    if (myId != null && myId.isNotEmpty) {
+      return p.id == myId;
+    }
+    return p.id == 'user_0' || p.name.contains('(Host)');
+  }
+
+  void _safePop() {
+    if (!mounted) return;
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+      return;
+    }
+    try {
+      if (GoRouter.of(context).canPop()) {
+        context.pop();
+      }
+    } catch (_) {}
+  }
+
   void _toggleHandRaise() {
     HapticFeedback.mediumImpact();
     setState(() {
       _isHandRaised = !_isHandRaised;
-      final myId = widget.currentUserId ?? 'user_0';
       for (int i = 0; i < _participants.length; i++) {
-        if (_participants[i].id == myId || _participants[i].name.contains('(Host)')) {
-          _participants[i] = _participants[i].copyWith(hasHandRaised: _isHandRaised);
+        if (_isCurrentParticipant(_participants[i])) {
+          _participants[i] = _participants[i].copyWith(
+            hasHandRaised: _isHandRaised,
+          );
         }
       }
     });
@@ -172,7 +199,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
           ? 'Screen Sharing Active'
           : 'Screen Sharing Stopped',
       message: _isScreenSharing
-          ? 'Live screen streaming to all 32 mesh participants.'
+          ? 'Live screen streaming active.'
           : 'Reverted to camera stream.',
     );
   }
@@ -180,8 +207,10 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
   void _muteAll() {
     HapticFeedback.heavyImpact();
     setState(() {
-      for (int i = 1; i < _participants.length; i++) {
-        _participants[i] = _participants[i].copyWith(isMuted: true);
+      for (int i = 0; i < _participants.length; i++) {
+        if (!_isCurrentParticipant(_participants[i])) {
+          _participants[i] = _participants[i].copyWith(isMuted: true);
+        }
       }
     });
     AppSnackbar.success('All participants muted by host');
@@ -192,11 +221,10 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    final totalPages = (_participants.length / _pageSize).ceil();
-    final startIndex = _currentPage * _pageSize;
-    final endIndex = (startIndex + _pageSize < _participants.length)
-        ? startIndex + _pageSize
-        : _participants.length;
+    final totalPages = math.max(1, (_participants.length / _pageSize).ceil());
+    final safePage = _currentPage.clamp(0, totalPages - 1);
+    final startIndex = safePage * _pageSize;
+    final endIndex = math.min(startIndex + _pageSize, _participants.length);
     final currentTileList = _participants.sublist(startIndex, endIndex);
 
     return Scaffold(
@@ -207,13 +235,15 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
         systemOverlayStyle: SystemUiOverlayStyle.light,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
-          onPressed: () => context.pop(),
+          onPressed: _safePop,
         ),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               widget.callTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.bold,
@@ -231,11 +261,15 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
                   ),
                 ),
                 const SizedBox(width: 6),
-                Text(
-                  '${_participants.length} connected • 32 max mesh',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.7),
-                    fontSize: 12,
+                Flexible(
+                  child: Text(
+                    '${_participants.length} connected',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.7),
+                      fontSize: 12,
+                    ),
                   ),
                 ),
               ],
@@ -301,15 +335,15 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
             // Mesh Video Grid
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.all(8.0),
+                padding: const EdgeInsets.all(AppLayout.spaceSm),
                 child: GridView.builder(
-                  physics: const NeverScrollableScrollPhysics(),
+                  physics: const AlwaysScrollableScrollPhysics(),
                   itemCount: currentTileList.length,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: context.isTablet ? 3 : 2,
                     childAspectRatio: 0.95,
-                    crossAxisSpacing: 8,
-                    mainAxisSpacing: 8,
+                    crossAxisSpacing: AppLayout.spaceSm,
+                    mainAxisSpacing: AppLayout.spaceSm,
                   ),
                   itemBuilder: (context, index) {
                     final participant = currentTileList[index];
@@ -330,7 +364,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: List.generate(totalPages, (index) {
-                    final isCurrent = index == _currentPage;
+                    final isCurrent = index == safePage;
                     return GestureDetector(
                       onTap: () => setState(() => _currentPage = index),
                       child: Container(
@@ -362,8 +396,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
     ThemeData theme,
     ColorScheme colorScheme,
   ) {
-    final isMe = participant.id == (widget.currentUserId ?? 'user_0') ||
-        participant.name.contains('(Host)');
+    final isMe = _isCurrentParticipant(participant);
     final isTileVideoOff = isMe ? _isVideoOff : !participant.isVideoOn;
     final isTileSpeaking = isMe
         ? (!_isMicMuted && participant.isSpeaking)
@@ -454,16 +487,20 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
                       color: Colors.white70,
                     ),
                     const SizedBox(width: 3),
-                    Text(
-                      participant.spatialPan < -0.2
-                          ? 'L ${(-participant.spatialPan * 100).toInt()}%'
-                          : (participant.spatialPan > 0.2
-                                ? 'R ${(participant.spatialPan * 100).toInt()}%'
-                                : 'Center'),
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 9,
-                        fontWeight: FontWeight.bold,
+                    Flexible(
+                      child: Text(
+                        participant.spatialPan < -0.2
+                            ? 'L ${(-participant.spatialPan * 100).toInt()}%'
+                            : (participant.spatialPan > 0.2
+                                  ? 'R ${(participant.spatialPan * 100).toInt()}%'
+                                  : 'Center'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ],
@@ -535,13 +572,20 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
 
   Widget _buildBottomControls(ColorScheme colorScheme) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF14171E),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppLayout.spaceLg,
+        vertical: AppLayout.spaceLg,
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      decoration: const BoxDecoration(
+        color: Color(0xFF14171E),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.spaceEvenly,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: AppLayout.spaceSm,
+        runSpacing: AppLayout.spaceSm,
         children: [
           // Mic Toggle
           _buildControlButton(
@@ -608,7 +652,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
             iconColor: Colors.white,
             onTap: () {
               HapticFeedback.heavyImpact();
-              context.pop();
+              _safePop();
             },
           ),
         ],

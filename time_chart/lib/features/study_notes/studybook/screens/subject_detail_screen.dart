@@ -116,32 +116,41 @@ class SubjectDetailScreen extends StatelessWidget {
                 children: [
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (subject.code.isNotEmpty)
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (subject.code.isNotEmpty)
+                              Text(
+                                subject.code,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: accentColor,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12,
+                                ),
+                              ),
                             Text(
-                              subject.code,
+                              [
+                                if (subject.courseName.isNotEmpty)
+                                  subject.courseName,
+                                if (subject.semester.isNotEmpty)
+                                  subject.semester,
+                              ].join(' • '),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: accentColor,
-                                fontWeight: FontWeight.bold,
+                                color: isDark ? Colors.white60 : Colors.black54,
                                 fontSize: 12,
                               ),
                             ),
-                          Text(
-                            [
-                              if (subject.courseName.isNotEmpty)
-                                subject.courseName,
-                              if (subject.semester.isNotEmpty) subject.semester,
-                            ].join(' • '),
-                            style: TextStyle(
-                              color: isDark ? Colors.white60 : Colors.black54,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
+                      const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
@@ -178,18 +187,27 @@ class SubjectDetailScreen extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        '${subject.completedTopicsCount} of ${subject.totalTopicsCount} Topics Completed',
-                        style: TextStyle(
-                          color: isDark ? Colors.white70 : Colors.black54,
-                          fontSize: 12,
+                      Expanded(
+                        child: Text(
+                          '${subject.completedTopicsCount} of ${subject.totalTopicsCount} Topics Completed',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: isDark ? Colors.white70 : Colors.black54,
+                            fontSize: 12,
+                          ),
                         ),
                       ),
-                      Text(
-                        '${(subject.totalStudyMinutes / 60).toStringAsFixed(1)}h studied',
-                        style: TextStyle(
-                          color: isDark ? Colors.white70 : Colors.black54,
-                          fontSize: 12,
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          '${(subject.totalStudyMinutes / 60).toStringAsFixed(1)}h studied',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: isDark ? Colors.white70 : Colors.black54,
+                            fontSize: 12,
+                          ),
                         ),
                       ),
                     ],

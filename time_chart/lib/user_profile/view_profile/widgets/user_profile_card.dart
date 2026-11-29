@@ -606,48 +606,59 @@ class UserProfileCard extends StatelessWidget {
     required String title,
     required Color color,
   }) {
-    return Row(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(6),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: color.withValues(alpha: 0.12),
-            boxShadow: [
-              BoxShadow(
-                color: color.withValues(alpha: 0.25),
-                blurRadius: 6,
-                offset: const Offset(0, 1),
-              ),
-            ],
-          ),
-          child: Icon(icon, size: 15, color: color),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          title,
-          style: TextStyle(
-            fontWeight: FontWeight.w800,
-            fontSize: 11,
-            letterSpacing: 1.0,
-            color: color,
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Container(
-            height: 1.2,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  color.withValues(alpha: 0.5),
-                  Colors.transparent,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxTitleWidth =
+            (constraints.maxWidth - 52).clamp(40.0, constraints.maxWidth);
+        return Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: color.withValues(alpha: 0.12),
+                boxShadow: [
+                  BoxShadow(
+                    color: color.withValues(alpha: 0.25),
+                    blurRadius: 6,
+                    offset: const Offset(0, 1),
+                  ),
                 ],
               ),
+              child: Icon(icon, size: 15, color: color),
             ),
-          ),
-        ),
-      ],
+            const SizedBox(width: 8),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxTitleWidth),
+              child: Text(
+                title,
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 11,
+                  letterSpacing: 1.0,
+                  color: color,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Container(
+                height: 1.2,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      color.withValues(alpha: 0.5),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -694,18 +705,20 @@ class UserProfileCard extends StatelessWidget {
             isDark: isDark,
             canCopy: true,
           ),
-          _buildInnerDivider(context, isDark),
 
-          // Email
-          _buildDataRow(
-            context,
-            icon: Icons.email_outlined,
-            label: 'EMAIL ADDRESS',
-            value: profile.email,
-            accentColor: colorScheme.primary,
-            isDark: isDark,
-            canCopy: true,
-          ),
+          // Email (private: shown and copyable only on the owner's own profile)
+          if (isOwnProfile && profile.email.trim().isNotEmpty) ...[
+            _buildInnerDivider(context, isDark),
+            _buildDataRow(
+              context,
+              icon: Icons.email_outlined,
+              label: 'EMAIL ADDRESS',
+              value: profile.email,
+              accentColor: colorScheme.primary,
+              isDark: isDark,
+              canCopy: true,
+            ),
+          ],
           _buildInnerDivider(context, isDark),
 
           // Address / Location
@@ -750,6 +763,231 @@ class UserProfileCard extends StatelessWidget {
     final hasLoc = profile.organizationLocation != null &&
         profile.organizationLocation!.trim().isNotEmpty;
 
+    final rows = <Widget>[];
+
+    if (profile.isIndividual) {
+      // Independent / Individual User
+      rows.add(
+        _buildDataRow(
+          context,
+          icon: Icons.person_pin_rounded,
+          label: 'AFFILIATION STATUS',
+          value: 'Independent Member (No Org)',
+          accentColor: colorScheme.primary,
+          isDark: isDark,
+        ),
+      );
+
+      if (hasRole) {
+        rows.add(_buildInnerDivider(context, isDark));
+        rows.add(
+          _buildDataRow(
+            context,
+            icon: Icons.tag_rounded,
+            label: 'HEADLINE / FOCUS',
+            value: profile.organizationRole!,
+            accentColor: colorScheme.secondary,
+            isDark: isDark,
+          ),
+        );
+      } else if (isOwnProfile) {
+        rows.add(_buildInnerDivider(context, isDark));
+        rows.add(
+          _buildDataRow(
+            context,
+            icon: Icons.info_outline_rounded,
+            label: 'ACCOUNT TYPE',
+            value: 'Personal Account',
+            accentColor: colorScheme.tertiary,
+            isDark: isDark,
+          ),
+        );
+      }
+    } else if (profile.isFreelancer) {
+      // Freelancer / Self-Employed
+      rows.add(
+        _buildDataRow(
+          context,
+          icon: Icons.work_outline_rounded,
+          label: 'AFFILIATION STATUS',
+          value: 'Freelancer / Self-Employed',
+          accentColor: colorScheme.secondary,
+          isDark: isDark,
+        ),
+      );
+      rows.add(_buildInnerDivider(context, isDark));
+      rows.add(
+        _buildDataRow(
+          context,
+          icon: Icons.badge_outlined,
+          label: 'PROFESSIONAL SPECIALTY',
+          value: hasRole ? profile.organizationRole! : 'Independent Specialist',
+          accentColor: colorScheme.primary,
+          isDark: isDark,
+        ),
+      );
+      if (hasOrg) {
+        rows.add(_buildInnerDivider(context, isDark));
+        rows.add(
+          _buildDataRow(
+            context,
+            icon: Icons.business_outlined,
+            label: 'STUDIO / BRAND',
+            value: profile.organizationName!,
+            accentColor: colorScheme.secondary,
+            isDark: isDark,
+          ),
+        );
+      }
+      if (hasLoc) {
+        rows.add(_buildInnerDivider(context, isDark));
+        rows.add(
+          _buildDataRow(
+            context,
+            icon: Icons.near_me_outlined,
+            label: 'BASE LOCATION',
+            value: profile.organizationLocation!,
+            accentColor: colorScheme.tertiary,
+            isDark: isDark,
+          ),
+        );
+      }
+    } else if (profile.isCreator) {
+      // Solo Creator / Founder
+      rows.add(
+        _buildDataRow(
+          context,
+          icon: Icons.rocket_launch_rounded,
+          label: 'AFFILIATION STATUS',
+          value: 'Solo Creator / Founder',
+          accentColor: colorScheme.secondary,
+          isDark: isDark,
+        ),
+      );
+      rows.add(_buildInnerDivider(context, isDark));
+      rows.add(
+        _buildDataRow(
+          context,
+          icon: Icons.auto_awesome_rounded,
+          label: 'CREATOR FOCUS',
+          value: hasRole ? profile.organizationRole! : 'Indie Creator',
+          accentColor: colorScheme.primary,
+          isDark: isDark,
+        ),
+      );
+      if (hasOrg) {
+        rows.add(_buildInnerDivider(context, isDark));
+        rows.add(
+          _buildDataRow(
+            context,
+            icon: Icons.hub_rounded,
+            label: 'PROJECT / STUDIO',
+            value: profile.organizationName!,
+            accentColor: colorScheme.secondary,
+            isDark: isDark,
+          ),
+        );
+      }
+      if (hasLoc) {
+        rows.add(_buildInnerDivider(context, isDark));
+        rows.add(
+          _buildDataRow(
+            context,
+            icon: Icons.near_me_outlined,
+            label: 'LOCATION',
+            value: profile.organizationLocation!,
+            accentColor: colorScheme.tertiary,
+            isDark: isDark,
+          ),
+        );
+      }
+    } else if (profile.isStudent) {
+      // Student / Learner
+      rows.add(
+        _buildDataRow(
+          context,
+          icon: Icons.school_rounded,
+          label: 'AFFILIATION STATUS',
+          value: 'Student / Learner',
+          accentColor: colorScheme.secondary,
+          isDark: isDark,
+        ),
+      );
+      rows.add(_buildInnerDivider(context, isDark));
+      rows.add(
+        _buildDataRow(
+          context,
+          icon: Icons.menu_book_rounded,
+          label: 'FIELD OF STUDY',
+          value: hasRole ? profile.organizationRole! : 'Student',
+          accentColor: colorScheme.primary,
+          isDark: isDark,
+        ),
+      );
+      if (hasOrg) {
+        rows.add(_buildInnerDivider(context, isDark));
+        rows.add(
+          _buildDataRow(
+            context,
+            icon: Icons.account_balance_rounded,
+            label: 'INSTITUTION',
+            value: profile.organizationName!,
+            accentColor: colorScheme.secondary,
+            isDark: isDark,
+          ),
+        );
+      }
+      if (hasLoc) {
+        rows.add(_buildInnerDivider(context, isDark));
+        rows.add(
+          _buildDataRow(
+            context,
+            icon: Icons.near_me_outlined,
+            label: 'CAMPUS LOCATION',
+            value: profile.organizationLocation!,
+            accentColor: colorScheme.tertiary,
+            isDark: isDark,
+          ),
+        );
+      }
+    } else {
+      // Standard Company / Institution
+      rows.add(
+        _buildDataRow(
+          context,
+          icon: Icons.business_outlined,
+          label: 'ORGANIZATION',
+          value: hasOrg ? profile.organizationName! : 'Independent / None',
+          accentColor: colorScheme.secondary,
+          isDark: isDark,
+        ),
+      );
+      rows.add(_buildInnerDivider(context, isDark));
+      rows.add(
+        _buildDataRow(
+          context,
+          icon: Icons.badge_outlined,
+          label: 'ORGANIZATION ROLE',
+          value: hasRole ? profile.organizationRole! : (hasOrg ? 'Member' : 'Independent'),
+          accentColor: colorScheme.primary,
+          isDark: isDark,
+        ),
+      );
+      if (hasLoc || hasOrg) {
+        rows.add(_buildInnerDivider(context, isDark));
+        rows.add(
+          _buildDataRow(
+            context,
+            icon: Icons.near_me_outlined,
+            label: 'OFFICE / CAMPUS LOCATION',
+            value: hasLoc ? profile.organizationLocation! : 'Not Specified',
+            accentColor: colorScheme.secondary,
+            isDark: isDark,
+          ),
+        );
+      }
+    }
+
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
@@ -779,37 +1017,7 @@ class UserProfileCard extends StatelessWidget {
       ),
       child: Column(
         children: [
-          // Organization Name
-          _buildDataRow(
-            context,
-            icon: Icons.business_outlined,
-            label: 'ORGANIZATION',
-            value: hasOrg ? profile.organizationName! : 'Not Set',
-            accentColor: colorScheme.secondary,
-            isDark: isDark,
-          ),
-          _buildInnerDivider(context, isDark),
-
-          // Role
-          _buildDataRow(
-            context,
-            icon: Icons.badge_outlined,
-            label: 'ORGANIZATION ROLE',
-            value: hasRole ? profile.organizationRole! : 'Not Set',
-            accentColor: colorScheme.primary,
-            isDark: isDark,
-          ),
-          _buildInnerDivider(context, isDark),
-
-          // Location
-          _buildDataRow(
-            context,
-            icon: Icons.near_me_outlined,
-            label: 'OFFICE / CAMPUS LOCATION',
-            value: hasLoc ? profile.organizationLocation! : 'Not Set',
-            accentColor: colorScheme.secondary,
-            isDark: isDark,
-          ),
+          ...rows,
           _buildInnerDivider(context, isDark),
 
           // Verified Skills & Action Portfolio (Derived from real completed goals & tasks)
@@ -1400,12 +1608,16 @@ class _VerifiedActionSkillsSectionState
             color: accentColor,
           ),
           const SizedBox(width: 4),
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: isDark ? Colors.white : Colors.black87,
+          Flexible(
+            child: Text(
+              title,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: isDark ? Colors.white : Colors.black87,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
           const SizedBox(width: 6),

@@ -1,4 +1,5 @@
 import 'package:time_chart/features/personal/shared_widgets/personal_widgets/share_info_section.dart';
+import '../../shared_widgets/helper_widgets/futuristic_detail_card.dart';
 // lib/features/personal/bucket_model/screen/bucket_detail_screen.dart
 //
 // 5-Tab Bucket Detail Screen — May 2026
@@ -13,7 +14,7 @@ import 'package:time_chart/features/personal/shared_widgets/personal_widgets/sha
 // ---------------------------------------------------------------------------
 
 import 'package:flutter/material.dart';
-import 'package:time_chart/widgets/custom_text_field.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:time_chart/features/personal/bucket_model/models/bucket_model.dart';
@@ -30,6 +31,7 @@ import 'package:time_chart/features/personal/shared_widgets/helper_widgets/secti
 import 'package:time_chart/reward_tags/reward_manager.dart';
 import 'package:time_chart/reward_tags/reward_scratch_card.dart';
 
+import '../../shared_widgets/personal_widgets/feedback_note_document_card.dart';
 import '../../shared_widgets/personal_widgets/feedback_section.dart';
 import '../../shared_widgets/personal_widgets/social_info_section.dart';
 import '../../shared_widgets/helper_widgets/section_view_data.dart';
@@ -60,7 +62,10 @@ class _DF {
       d == null ? '—' : DateFormat('EEE, MMM dd yyyy').format(d);
   static String daysLeft(DateTime? end) {
     if (end == null) return '—';
-    final d = end.difference(DateTime.now()).inDays;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final target = DateTime(end.year, end.month, end.day);
+    final d = target.difference(today).inDays;
     if (d < 0) return '${-d}d overdue';
     if (d == 0) return 'Due today';
     return '${d}d left';
@@ -160,22 +165,53 @@ class _InfoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: CustomTextField(
-              readOnly: true,
-              label: label,
-              controller: TextEditingController(text: value),
-              prefixIcon: icon,
-              fillColor: color.withValues(alpha: 0.04),
-              borderColor: color.withValues(alpha: 0.15),
-              focusedBorderColor: color.withValues(alpha: 0.3),
-              isDense: true,
-              maxLines: null,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.04),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: color.withValues(alpha: 0.18)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Icon(icon, size: 18, color: color),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          label,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: color,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        SelectableText(
+                          value,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurface,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           if (trailing != null) ...[const SizedBox(width: 8), trailing!],
@@ -297,14 +333,24 @@ class _BucketDetailScreenState extends State<BucketDetailScreen>
     context.watch<BucketProvider>(); // Rebuild when provider updates
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final grad = b.getCardGradient(isDarkMode: isDark);
-    final authUserId = Supabase.instance.client.auth.currentUser?.id;
-    final isOwner = b.userId == authUserId;
-    final v = b.socialInfo.visibilitySettings ?? const SectionVisibilitySettings();
+    String? authUserId;
+    try {
+      authUserId = Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      authUserId = null;
+    }
+    final isOwner = authUserId != null && b.userId == authUserId;
+    final v =
+        b.socialInfo.visibilitySettings ?? const SectionVisibilitySettings();
 
     return SafeArea(
       top: false,
       child: Scaffold(
-        floatingActionButton: isOwner && b.status != 'completed'
+        floatingActionButton:
+            isOwner &&
+                b.status != 'completed' &&
+                !b.isMissed &&
+                b.checklist.isNotEmpty
             ? FloatingActionButton.extended(
                 onPressed: () {
                   final pendingIdx = b.checklist.indexWhere((i) => !i.done);
@@ -412,6 +458,7 @@ class _AppBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final top = MediaQuery.of(context).padding.top;
     final b = bucket;
+    final headerTextColor = CardColorHelper.getGradientTextColor(grad);
 
     return Container(
       decoration: BoxDecoration(
@@ -429,18 +476,24 @@ class _AppBar extends StatelessWidget {
             child: Row(
               children: [
                 IconButton(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.arrow_back_ios_new_rounded,
-                    color: Colors.white,
+                    color: headerTextColor,
                     size: 20,
                   ),
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () {
+                    if (Navigator.canPop(context)) {
+                      Navigator.pop(context);
+                    } else {
+                      context.goNamed('bucketListScreen');
+                    }
+                  },
                 ),
                 Expanded(
                   child: Text(
                     b.title,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: headerTextColor,
                       fontWeight: FontWeight.w800,
                       fontSize: 17,
                     ),
@@ -450,9 +503,9 @@ class _AppBar extends StatelessWidget {
                 ),
                 if (isOwner)
                   IconButton(
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.more_vert_rounded,
-                      color: Colors.white,
+                      color: headerTextColor,
                       size: 22,
                     ),
                     tooltip: 'Options',
@@ -545,36 +598,70 @@ class _Tab1Details extends StatelessWidget {
           padding: const EdgeInsets.only(top: 12, bottom: 100),
           sliver: SliverList.list(
             children: [
-              // Hero media (if any)
-              if (details.mediaUrl.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 6,
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(20),
-                    child: SizedBox(
-                      height: 200,
-                      child: EnhancedMediaDisplay(
-                        mediaFiles: convertUrlsToEnhancedMedia(
-                          details.mediaUrl,
+              // Hero media & attached Study Notes (if any)
+              if (details.mediaUrl.isNotEmpty) ...[
+                ...details.mediaUrl
+                    .where((u) => FeedbackNoteDocumentCard.isStudyNotePdf(u))
+                    .map(
+                      (noteUrl) => Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 4,
                         ),
-                        config: MediaDisplayConfig(
-                          layoutMode: details.mediaUrl.length == 1
-                              ? MediaLayoutMode.single
-                              : MediaLayoutMode.carousel,
-                          mediaBucket: MediaBucket.bucketMedia,
-                          allowDelete: false,
-                          allowFullScreen: true,
-                          borderRadius: 20,
-                          imageFit: BoxFit.cover,
-                          maxHeight: 200,
+                        child: FeedbackNoteDocumentCard(
+                          documentUrl: noteUrl,
+                          isReadOnly: true,
+                        ),
+                      ),
+                    ),
+                if (details.mediaUrl.any(
+                  (u) => !FeedbackNoteDocumentCard.isStudyNotePdf(u),
+                ))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 6,
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: SizedBox(
+                        height: 200,
+                        child: EnhancedMediaDisplay(
+                          mediaFiles: convertUrlsToEnhancedMedia(
+                            details.mediaUrl
+                                .where(
+                                  (u) =>
+                                      !FeedbackNoteDocumentCard.isStudyNotePdf(
+                                        u,
+                                      ),
+                                )
+                                .toList(),
+                          ),
+                          config: MediaDisplayConfig(
+                            layoutMode:
+                                details.mediaUrl
+                                        .where(
+                                          (u) =>
+                                              !FeedbackNoteDocumentCard.isStudyNotePdf(
+                                                u,
+                                              ),
+                                        )
+                                        .length ==
+                                    1
+                                ? MediaLayoutMode.single
+                                : MediaLayoutMode.carousel,
+                            mediaBucket: MediaBucket.bucketMedia,
+                            allowDelete: false,
+                            allowFullScreen: true,
+                            borderRadius: 20,
+                            imageFit: BoxFit.cover,
+                            maxHeight: 200,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
+              ],
 
               // Progress hero card
               Container(
@@ -711,9 +798,11 @@ class _Tab1Details extends StatelessWidget {
                     icon: Icons.flag_rounded,
                     label: 'Priority',
                     value: b.metadata.priority.toUpperCase(),
-                    color: b.metadata.priority == 'high'
+                    color:
+                        b.metadata.priority.toLowerCase() == 'high' ||
+                            b.metadata.priority.toLowerCase() == 'urgent'
                         ? _DC.missed
-                        : (b.metadata.priority == 'low'
+                        : (b.metadata.priority.toLowerCase() == 'low'
                               ? Colors.grey
                               : _DC.gold),
                   ),
@@ -768,64 +857,25 @@ class _Tab1Details extends StatelessWidget {
                       color: _DC.completed,
                     ),
                   if (details.description.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: CustomTextField(
-                        readOnly: true,
-                        maxLines: null,
-                        label: 'Description',
-                        labelIcon: Icons.description_rounded,
-                        controller: TextEditingController(
-                          text: details.description,
-                        ),
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                        labelStyle: TextStyle(
-                          color: accent,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        borderColor: accent.withValues(alpha: 0.3),
-                        fillColor: accent.withValues(alpha: 0.05),
-                      ),
+                    FuturisticDetailCard(
+                      label: 'Description & Goal Vision',
+                      content: details.description,
+                      icon: Icons.description_rounded,
+                      accent: accent,
                     ),
                   if (details.motivation.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: CustomTextField(
-                        readOnly: true,
-                        maxLines: null,
-                        label: 'Motivation',
-                        labelIcon: Icons.favorite_rounded,
-                        controller: TextEditingController(
-                          text: details.motivation,
-                        ),
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                        labelStyle: const TextStyle(
-                          color: _DC.pink,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        borderColor: _DC.pink.withValues(alpha: 0.3),
-                        fillColor: _DC.pink.withValues(alpha: 0.05),
-                      ),
+                    FuturisticDetailCard(
+                      label: 'Motivation & Purpose',
+                      content: details.motivation,
+                      icon: Icons.favorite_rounded,
+                      accent: _DC.pink,
                     ),
                   if (details.outCome.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: CustomTextField(
-                        readOnly: true,
-                        maxLines: null,
-                        label: 'Desired Outcome',
-                        labelIcon: Icons.emoji_events_rounded,
-                        controller: TextEditingController(
-                          text: details.outCome,
-                        ),
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                        labelStyle: const TextStyle(
-                          color: _DC.gold,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        borderColor: _DC.gold.withValues(alpha: 0.3),
-                        fillColor: _DC.gold.withValues(alpha: 0.05),
-                      ),
+                    FuturisticDetailCard(
+                      label: 'Desired Outcome & Milestones',
+                      content: details.outCome,
+                      icon: Icons.emoji_events_rounded,
+                      accent: _DC.gold,
                     ),
                   _InfoRow(
                     icon: Icons.calendar_today_rounded,
@@ -1256,32 +1306,153 @@ class _Tab3Checklist extends StatelessWidget {
           sliver: SliverList(
             delegate: SliverChildBuilderDelegate((context, index) {
               final item = b.checklist[index];
+              final dueDate = b.timeline.dueDate;
+              final dueEndOfDay = dueDate != null
+                  ? DateTime(
+                      dueDate.year,
+                      dueDate.month,
+                      dueDate.day,
+                      23,
+                      59,
+                      59,
+                      999,
+                    )
+                  : null;
+              final itemStatus = item.done
+                  ? 'completed'
+                  : (b.isMissed
+                        ? 'missed'
+                        : (b.isOverdue ? 'overdue' : 'pending'));
 
-              final entries = item.feedbacks.map((f) {
+              final entries = item.feedbacks.asMap().entries.map((fbEntry) {
+                final fIdx = fbEntry.key;
+                final f = fbEntry.value;
+                final isPrimary = fIdx == item.feedbacks.length - 1;
                 final c = f.content;
+                final fi = f.feedbackInsights;
+                final ii = item.itemInsights;
+
+                final metaSignals = <String, String>{};
+                if (fi != null) {
+                  final tq = fi.assessment.textQuality;
+                  final mq = fi.assessment.mediaQuality;
+                  final ga = fi.assessment.goalAlignment;
+                  metaSignals['Text Score'] = '${tq.score} (${tq.detailLevel})';
+                  if (c.wordCount > 0) metaSignals['Words'] = '${c.wordCount}';
+                  if ((tq.emotion ?? '').isNotEmpty) {
+                    metaSignals['Emotion'] = tq.emotion!;
+                  }
+                  if ((tq.reflectionQuality ?? '').isNotEmpty) {
+                    metaSignals['Reflection'] = tq.reflectionQuality!;
+                  }
+                  metaSignals['Media Score'] = '${mq.score} (${mq.relevance})';
+                  metaSignals['Alignment'] = '${ga.score} (${ga.alignment})';
+                  if (fi.aiVerification != null) {
+                    metaSignals['AI Confidence'] =
+                        '${fi.aiVerification!.confidence}%';
+                  }
+                }
+                if (isPrimary && ii != null) {
+                  if (ii.completionQuality.isNotEmpty) {
+                    metaSignals['Item Quality'] = ii.completionQuality;
+                  }
+                  if (ii.engagementScore > 0) {
+                    metaSignals['Engagement'] = '${ii.engagementScore}/100';
+                  }
+                  if (ii.timeToCompletion.isNotEmpty) {
+                    metaSignals['Completion Time'] = ii.timeToCompletion;
+                  }
+                  if ((ii.milestoneSignificance ?? '').isNotEmpty) {
+                    metaSignals['Milestone'] = ii.milestoneSignificance!;
+                  }
+                }
+
+                final earnedPts = isPrimary ? item.points : 0;
+                final breakdown = <String, int>{};
+                if (earnedPts > 0) breakdown['Item Score'] = earnedPts;
+
+                final localTs = f.timestamp.toLocal();
+                final resolvedAiFeedback = (f.aiFeedback ?? '').isNotEmpty
+                    ? f.aiFeedback
+                    : ((fi?.aiVerification?.verificationDetails ?? '')
+                              .isNotEmpty
+                          ? fi!.aiVerification!.verificationDetails
+                          : null);
+
                 return FeedbackEntryViewData(
-                  date: f.timestamp,
-                  dayOfWeek: null,
+                  date: localTs,
+                  submittedAt: localTs,
+                  feedbackNumber: f.id.isNotEmpty ? '#${fIdx + 1}' : null,
+                  dayOfWeek: DateFormat('EEEE').format(localTs),
+                  dailyTask: item.task,
                   feedbackText: c.feedbackText,
                   keyLearnings: c.keyLearnings,
                   challengesFaced: c.challengesFaced,
-                  media: c.mediaUrls
-                      .map(
-                        (m) => FeedbackMediaViewData(type: 'image', url: m.url),
-                      )
-                      .toList(),
-                  status: item.done ? 'completed' : 'pending',
-                  aiVerified: f.isAiVerified,
-                  aiFeedback: f.aiFeedback,
-                  specialRecognition: f.feedbackInsights?.specialRecognition,
+                  media: c.mediaUrls.map((m) {
+                    final resolvedType =
+                        switch (EnhancedMediaFile.detectMediaType(m.url)) {
+                          MediaFileType.video => 'video',
+                          MediaFileType.audio => 'audio',
+                          MediaFileType.document => 'document',
+                          _ => 'image',
+                        };
+                    return FeedbackMediaViewData(
+                      type: resolvedType,
+                      url: m.url,
+                    );
+                  }).toList(),
+                  progress: item.done ? 100 : (b.isCompleted ? 100 : 0),
+                  pointsEarned: earnedPts,
+                  netPoints: earnedPts,
+                  status: itemStatus,
+                  isOnTime: dueEndOfDay != null
+                      ? !localTs.isAfter(dueEndOfDay)
+                      : null,
+                  submissionQuality: fi?.submissionQuality,
+                  qualityScore: fi?.qualityScore,
+                  detailLevel: fi?.assessment.textQuality.detailLevel,
+                  aiVerified: f.isAiVerified ?? fi?.aiVerification?.verified,
+                  aiFeedback: resolvedAiFeedback,
+                  specialRecognition: fi?.specialRecognition,
+                  performanceScore:
+                      isPrimary && ii != null && ii.engagementScore > 0
+                      ? ii.engagementScore.toDouble()
+                      : null,
+                  pointsBreakdown: breakdown,
+                  insightsMetadata: metaSignals,
                   feedbackCount: 1,
-                  strengths: const [],
-                  recommendations: const [],
+                  strengths: isPrimary ? (ii?.strengths ?? const []) : const [],
+                  recommendations: isPrimary
+                      ? (ii?.recommendations ?? const [])
+                      : const [],
                   areasForImprovement: const [],
                   tomorrowFocus: null,
                   isVisibleToPublic: item.isVisibleToPublic,
                 );
               }).toList();
+
+              if (entries.isEmpty &&
+                  !item.done &&
+                  (b.isOverdue || b.isMissed)) {
+                final placeholderDate = dueDate ?? item.date;
+                entries.add(
+                  FeedbackEntryViewData(
+                    date: placeholderDate,
+                    dayOfWeek: placeholderDate != null
+                        ? DateFormat('EEEE').format(placeholderDate)
+                        : null,
+                    dailyTask: item.task,
+                    feedbackText: '',
+                    feedbackCount: 0,
+                    status: itemStatus,
+                    isOnTime: false,
+                    penaltyReason: b.isMissed
+                        ? 'Goal period ended without completing checklist item (-100 missed penalty)'
+                        : 'Target due date passed without completing checklist item (-2 pts/day overdue)',
+                    isVisibleToPublic: item.isVisibleToPublic,
+                  ),
+                );
+              }
 
               return Card(
                 margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -1358,102 +1529,48 @@ class _Tab3Checklist extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             if (item.itemInsights!.strengths.isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 12),
-                                child: CustomTextField(
-                                  readOnly: true,
-                                  maxLines: null,
-                                  label: 'Strengths',
-                                  controller: TextEditingController(
-                                    text:
-                                        '• ${item.itemInsights!.strengths.join('\n• ')}',
-                                  ),
-                                  labelIcon: Icons.fitness_center_rounded,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: _DC.completed,
-                                  ),
-                                  borderColor: _DC.completed.withAlpha(80),
-                                  fillColor: _DC.completed.withAlpha(15),
-                                ),
+                              FuturisticDetailCard(
+                                label: 'Strengths',
+                                items: item.itemInsights!.strengths,
+                                icon: Icons.fitness_center_rounded,
+                                accent: _DC.completed,
                               ),
                             if (item.itemInsights!.recommendations != null &&
                                 item.itemInsights!.recommendations!.isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 12),
-                                child: CustomTextField(
-                                  readOnly: true,
-                                  maxLines: null,
-                                  label: 'Recommendations',
-                                  controller: TextEditingController(
-                                    text:
-                                        '• ${item.itemInsights!.recommendations!.join('\n• ')}',
-                                  ),
-                                  labelIcon: Icons.lightbulb_rounded,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: _DC.indigo,
-                                  ),
-                                  borderColor: _DC.indigo.withAlpha(80),
-                                  fillColor: _DC.indigo.withAlpha(15),
-                                ),
+                              FuturisticDetailCard(
+                                label: 'Recommendations',
+                                items: item.itemInsights!.recommendations,
+                                icon: Icons.lightbulb_rounded,
+                                accent: _DC.indigo,
                               ),
                             Row(
                               children: [
                                 Expanded(
-                                  child: CustomTextField(
-                                    readOnly: true,
+                                  child: FuturisticMetaChip(
+                                    icon: Icons.star_rounded,
                                     label: 'Quality',
-                                    controller: TextEditingController(
-                                      text:
-                                          item.itemInsights!.completionQuality,
-                                    ),
-                                    labelIcon: Icons.star_rounded,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      color: _DC.gold,
-                                    ),
-                                    borderColor: _DC.gold.withAlpha(80),
-                                    fillColor: _DC.gold.withAlpha(15),
+                                    value: item.itemInsights!.completionQuality,
+                                    color: _DC.gold,
                                   ),
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
-                                  child: CustomTextField(
-                                    readOnly: true,
+                                  child: FuturisticMetaChip(
+                                    icon: Icons.score_rounded,
                                     label: 'Score',
-                                    controller: TextEditingController(
-                                      text:
-                                          '${item.itemInsights!.engagementScore}',
-                                    ),
-                                    labelIcon: Icons.score_rounded,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      color: _DC.inProgress,
-                                    ),
-                                    borderColor: _DC.inProgress.withAlpha(80),
-                                    fillColor: _DC.inProgress.withAlpha(15),
+                                    value:
+                                        '${item.itemInsights!.engagementScore}',
+                                    color: _DC.inProgress,
                                   ),
                                 ),
                               ],
                             ),
                             if (item.itemInsights!.timeToCompletion.isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 12),
-                                child: CustomTextField(
-                                  readOnly: true,
-                                  label: 'Time to Completion',
-                                  controller: TextEditingController(
-                                    text: item.itemInsights!.timeToCompletion,
-                                  ),
-                                  labelIcon: Icons.timer_rounded,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: _DC.teal,
-                                  ),
-                                  borderColor: _DC.teal.withAlpha(80),
-                                  fillColor: _DC.teal.withAlpha(15),
-                                ),
+                              FuturisticMetaChip(
+                                icon: Icons.timer_rounded,
+                                label: 'Time to Completion',
+                                value: item.itemInsights!.timeToCompletion,
+                                color: _DC.teal,
                               ),
                           ],
                         ),
@@ -1481,6 +1598,14 @@ class _Tab3Checklist extends StatelessWidget {
                           accent: accent,
                           isOwner: isOwner,
                           mediaBucket: MediaBucket.bucketMedia,
+                          onAddFeedback: (isOwner && b.isWithinActivePeriod)
+                              ? (_) => ChecklistFeedbackAddDialog.show(
+                                  context,
+                                  b,
+                                  item,
+                                  index,
+                                )
+                              : null,
                         ),
                       ),
                     ],
@@ -1584,148 +1709,60 @@ class _Tab4Analysis extends StatelessWidget {
                   accent: _DC.indigo,
                   children: [
                     if ((meta.bucketInsights!.strengths).isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: CustomTextField(
-                          readOnly: true,
-                          maxLines: null,
-                          label: 'Strengths',
-                          controller: TextEditingController(
-                            text:
-                                '• ${meta.bucketInsights!.strengths.join('\n• ')}',
-                          ),
-                          labelIcon: Icons.fitness_center_rounded,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: _DC.completed,
-                          ),
-                          borderColor: _DC.completed.withAlpha(80),
-                          fillColor: _DC.completed.withAlpha(15),
-                        ),
+                      FuturisticDetailCard(
+                        label: 'Key Strengths',
+                        items: meta.bucketInsights!.strengths,
+                        icon: Icons.fitness_center_rounded,
+                        accent: _DC.completed,
                       ),
                     if ((meta.bucketInsights!.areasForImprovement).isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: CustomTextField(
-                          readOnly: true,
-                          maxLines: null,
-                          label: 'Areas for Improvement',
-                          controller: TextEditingController(
-                            text:
-                                '• ${meta.bucketInsights!.areasForImprovement.join('\n• ')}',
-                          ),
-                          labelIcon: Icons.trending_up_rounded,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: _DC.deepOrange,
-                          ),
-                          borderColor: _DC.deepOrange.withAlpha(80),
-                          fillColor: _DC.deepOrange.withAlpha(15),
-                        ),
+                      FuturisticDetailCard(
+                        label: 'Areas for Improvement',
+                        items: meta.bucketInsights!.areasForImprovement,
+                        icon: Icons.trending_up_rounded,
+                        accent: _DC.deepOrange,
                       ),
                     if ((meta.bucketInsights!.achievementHighlights).isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: CustomTextField(
-                          readOnly: true,
-                          maxLines: null,
-                          label: 'Achievement Highlights',
-                          controller: TextEditingController(
-                            text:
-                                '• ${meta.bucketInsights!.achievementHighlights.join('\n• ')}',
-                          ),
-                          labelIcon: Icons.stars_rounded,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: _DC.gold,
-                          ),
-                          borderColor: _DC.gold.withAlpha(80),
-                          fillColor: _DC.gold.withAlpha(15),
-                        ),
+                      FuturisticDetailCard(
+                        label: 'Achievement Highlights',
+                        items: meta.bucketInsights!.achievementHighlights,
+                        icon: Icons.stars_rounded,
+                        accent: _DC.gold,
                       ),
                     if ((meta.bucketInsights!.recommendations).isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: CustomTextField(
-                          readOnly: true,
-                          maxLines: null,
-                          label: 'Recommendations',
-                          controller: TextEditingController(
-                            text:
-                                '• ${meta.bucketInsights!.recommendations.join('\n• ')}',
-                          ),
-                          labelIcon: Icons.lightbulb_rounded,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: _DC.indigo,
-                          ),
-                          borderColor: _DC.indigo.withAlpha(80),
-                          fillColor: _DC.indigo.withAlpha(15),
-                        ),
+                      FuturisticDetailCard(
+                        label: 'AI Recommendations',
+                        items: meta.bucketInsights!.recommendations,
+                        icon: Icons.lightbulb_rounded,
+                        accent: _DC.indigo,
                       ),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: CustomTextField(
-                        readOnly: true,
-                        maxLines: null,
-                        label: 'Personal Growth',
-                        controller: TextEditingController(
-                          text:
-                              'Confidence: ${meta.bucketInsights!.personalGrowth.confidenceIncrease}\n'
-                              'Fear Management: ${meta.bucketInsights!.personalGrowth.fearManagement}\n'
-                              'Planning Skills: ${meta.bucketInsights!.personalGrowth.planningSkills}\n'
-                              'Documentation: ${meta.bucketInsights!.personalGrowth.documentationAbility}\n'
-                              'Inspiration: ${meta.bucketInsights!.personalGrowth.inspirationToOthers}\n'
-                              'Self Awareness: ${meta.bucketInsights!.personalGrowth.selfAwareness}',
-                        ),
-                        labelIcon: Icons.psychology_rounded,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: _DC.teal,
-                        ),
-                        borderColor: _DC.teal.withAlpha(80),
-                        fillColor: _DC.teal.withAlpha(15),
-                      ),
+                    FuturisticDetailCard(
+                      label: 'Personal Growth Dimensions',
+                      items: [
+                        'Confidence: ${meta.bucketInsights!.personalGrowth.confidenceIncrease}',
+                        'Fear Management: ${meta.bucketInsights!.personalGrowth.fearManagement}',
+                        'Planning Skills: ${meta.bucketInsights!.personalGrowth.planningSkills}',
+                        'Documentation: ${meta.bucketInsights!.personalGrowth.documentationAbility}',
+                        'Inspiration: ${meta.bucketInsights!.personalGrowth.inspirationToOthers}',
+                        'Self Awareness: ${meta.bucketInsights!.personalGrowth.selfAwareness}',
+                      ],
+                      icon: Icons.psychology_rounded,
+                      accent: _DC.teal,
                     ),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: CustomTextField(
-                        readOnly: true,
-                        maxLines: null,
-                        label:
-                            'Peer Comparison (Top ${100 - meta.bucketInsights!.comparisonToPeers.percentile})%',
-                        controller: TextEditingController(
-                          text:
-                              '${meta.bucketInsights!.comparisonToPeers.message}\n\n'
-                              'Top Categories:\n• ${(meta.bucketInsights!.comparisonToPeers.topCategories).join('\n• ')}',
-                        ),
-                        labelIcon: Icons.people_alt_rounded,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: _DC.cyan,
-                        ),
-                        borderColor: _DC.cyan.withAlpha(80),
-                        fillColor: _DC.cyan.withAlpha(15),
-                      ),
+                    FuturisticDetailCard(
+                      label:
+                          'Peer Comparison (Top ${100 - meta.bucketInsights!.comparisonToPeers.percentile}%)',
+                      content:
+                          '${meta.bucketInsights!.comparisonToPeers.message}\n\nTop Categories: ${(meta.bucketInsights!.comparisonToPeers.topCategories).join(', ')}',
+                      icon: Icons.people_alt_rounded,
+                      accent: _DC.cyan,
                     ),
                     if (meta.bucketInsights!.milestoneSignificance.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: CustomTextField(
-                          readOnly: true,
-                          maxLines: null,
-                          label: 'Milestone Significance',
-                          controller: TextEditingController(
-                            text: meta.bucketInsights!.milestoneSignificance,
-                          ),
-                          labelIcon: Icons.emoji_events_rounded,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: _DC.inProgress,
-                          ),
-                          borderColor: _DC.inProgress.withAlpha(80),
-                          fillColor: _DC.inProgress.withAlpha(15),
-                        ),
+                      FuturisticDetailCard(
+                        label: 'Milestone Significance',
+                        content: meta.bucketInsights!.milestoneSignificance,
+                        icon: Icons.emoji_events_rounded,
+                        accent: _DC.inProgress,
                       ),
                   ],
                 ),
@@ -1773,7 +1810,7 @@ class _Tab4Analysis extends StatelessWidget {
                               borderRadius: BorderRadius.circular(6),
                             );
                           }
-                          final dummyRp =
+                          final previewRp =
                               RewardManager.packageForCollectionTile(
                                 tier: tier,
                                 isEarned: isEarned,
@@ -1783,7 +1820,7 @@ class _Tab4Analysis extends StatelessWidget {
                             taskId: '${b.id}_$tier',
                             taskType: 'bucket',
                             taskTitle: b.title,
-                            rewardPackage: dummyRp,
+                            rewardPackage: previewRp,
                             width: 80,
                             height: 80,
                             borderRadius: BorderRadius.circular(6),
@@ -1985,15 +2022,17 @@ class _PointsBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pct = maxVal > 0 ? (value / maxVal).clamp(0.0, 1.0) : 0.0;
+    final onSurface = Theme.of(context).colorScheme.onSurface;
     return Row(
       children: [
         SizedBox(
           width: 110,
           child: Text(
             label,
-            style: Theme.of(
-              context,
-            ).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w600),
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+              color: onSurface,
+            ),
           ),
         ),
         Expanded(
@@ -2074,9 +2113,7 @@ class _ChecklistBarChart extends StatelessWidget {
           const SizedBox(height: 14),
           ...items.map((item) {
             final pct = item.done ? 100.0 : 0.0;
-            final barColor = item.done
-                ? _DC.completed
-                : accent.withValues(alpha: 0.5);
+            final progressColor = item.done ? _DC.completed : accent;
             final shortLabel = item.task.length > 16
                 ? '${item.task.substring(0, 16)}…'
                 : item.task;
@@ -2090,7 +2127,7 @@ class _ChecklistBarChart extends StatelessWidget {
                       shortLabel,
                       style: theme.textTheme.labelSmall?.copyWith(
                         fontWeight: FontWeight.w600,
-                        color: barColor,
+                        color: theme.colorScheme.onSurface,
                       ),
                     ),
                   ),
@@ -2099,8 +2136,8 @@ class _ChecklistBarChart extends StatelessWidget {
                     child: CustomProgressIndicator(
                       progress: pct / 100,
                       progressBarName: '',
-                      progressColor: barColor,
-                      backgroundColor: barColor.withValues(alpha: 0.15),
+                      progressColor: progressColor,
+                      backgroundColor: accent.withValues(alpha: 0.15),
                       baseHeight: 10,
                       progressLabelDisplay: ProgressLabelDisplay.none,
                       borderRadius: 8,
@@ -2136,7 +2173,9 @@ class _ChecklistBarChart extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
-                            color: barColor,
+                            color: item.done
+                                ? _DC.completed
+                                : theme.colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ),
@@ -2303,7 +2342,8 @@ class _Tab5SocialState extends State<_Tab5Social> {
                         : '@creator',
                     sourceItem: widget.b,
                     postType: 'bucket_model',
-                    visibilitySettings: si.visibilitySettings ??
+                    visibilitySettings:
+                        si.visibilitySettings ??
                         const SectionVisibilitySettings(),
                     onVisibilityChanged: (newSettings) async {
                       final updated = widget.b.copyWith(
@@ -2311,7 +2351,9 @@ class _Tab5SocialState extends State<_Tab5Social> {
                           visibilitySettings: newSettings,
                         ),
                       );
-                      await context.read<BucketProvider>().updateBucket(updated);
+                      await context.read<BucketProvider>().updateBucket(
+                        updated,
+                      );
                     },
                     socialInfo: SharedSocialInfo(
                       isPosted: si.isPosted,
@@ -2344,7 +2386,8 @@ class _Tab5SocialState extends State<_Tab5Social> {
                                   .toList(),
                             )
                           : null,
-                      visibilitySettings: si.visibilitySettings ??
+                      visibilitySettings:
+                          si.visibilitySettings ??
                           const SectionVisibilitySettings(),
                     ),
                   ),

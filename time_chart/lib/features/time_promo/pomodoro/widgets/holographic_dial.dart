@@ -38,11 +38,23 @@ class _HolographicDialState extends State<HolographicDial>
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2400),
-    )..repeat(reverse: true);
+    );
 
     _pulseAnimation = Tween<double>(begin: 0.96, end: 1.04).animate(
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      if (_pulseController.isAnimating) _pulseController.stop();
+    } else if (!_pulseController.isAnimating) {
+      _pulseController.repeat(reverse: true);
+    }
   }
 
   @override
@@ -60,197 +72,214 @@ class _HolographicDialState extends State<HolographicDial>
     final primaryColor = widget.mode.primaryColor;
 
     return Center(
-      child: AnimatedBuilder(
-        animation: _pulseAnimation,
-        builder: (context, child) {
-          final scale = widget.isRunning ? _pulseAnimation.value : 1.0;
-          return Transform.scale(
-            scale: scale,
-            child: SizedBox(
-              width: 310,
-              height: 310,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  // Outer Glow Halo & Disc
-                  Container(
-                    width: 290,
-                    height: 290,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: isDark
-                          ? const Color(0xFF0F172A).withValues(alpha: 0.5)
-                          : colorScheme.surface,
-                      border: Border.all(
-                        color: primaryColor.withValues(
-                          alpha: isDark ? 0.2 : 0.15,
-                        ),
-                        width: 1,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: AnimatedBuilder(
+          animation: _pulseAnimation,
+          builder: (context, child) {
+            final scale = widget.isRunning ? _pulseAnimation.value : 1.0;
+            return Transform.scale(
+              scale: scale,
+              child: SizedBox(
+                width: 310,
+                height: 310,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    // Outer Glow Halo & Disc
+                    Container(
+                      width: 290,
+                      height: 290,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: isDark
+                            ? const Color(0xFF0F172A).withValues(alpha: 0.5)
+                            : colorScheme.surface,
+                        border: Border.all(
                           color: primaryColor.withValues(
-                            alpha: widget.isRunning
-                                ? (isDark ? 0.25 : 0.16)
-                                : 0.06,
+                            alpha: isDark ? 0.2 : 0.15,
                           ),
-                          blurRadius: 36,
-                          spreadRadius: widget.isRunning ? 8 : 1,
+                          width: 1,
                         ),
-                        if (!isDark)
+                        boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.05),
-                            blurRadius: 16,
-                            offset: const Offset(0, 4),
-                          ),
-                      ],
-                    ),
-                  ),
-
-                  // Custom Radial Dial Painter
-                  CustomPaint(
-                    size: const Size(290, 290),
-                    painter: _DialPainter(
-                      progress: widget.progress,
-                      gradientColors: colors,
-                      primaryColor: primaryColor,
-                      isRunning: widget.isRunning,
-                      isDark: isDark,
-                    ),
-                  ),
-
-                  // Center Information Column
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // Mode Pill
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: primaryColor.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: primaryColor.withValues(alpha: 0.4),
-                            width: 1,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              widget.mode.icon,
-                              color: primaryColor,
-                              size: 13,
+                            color: primaryColor.withValues(
+                              alpha: widget.isRunning
+                                  ? (isDark ? 0.25 : 0.16)
+                                  : 0.06,
                             ),
-                            const SizedBox(width: 5),
-                            Text(
-                              widget.mode.label.toUpperCase(),
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 1.2,
-                                color: primaryColor,
-                              ),
+                            blurRadius: 36,
+                            spreadRadius: widget.isRunning ? 8 : 1,
+                          ),
+                          if (!isDark)
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.05),
+                              blurRadius: 16,
+                              offset: const Offset(0, 4),
                             ),
-                          ],
-                        ),
+                        ],
                       ),
+                    ),
 
-                      const SizedBox(height: 12),
-
-                      // Giant Digital Readout
-                      Text(
-                        widget.formattedTime,
-                        style: TextStyle(
-                          fontSize: 54,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: -1.5,
-                          fontFamily: 'monospace',
-                          color: isDark ? Colors.white : colorScheme.onSurface,
-                          shadows: [
-                            Shadow(
-                              color: primaryColor.withValues(
-                                alpha: isDark ? 0.6 : 0.25,
-                              ),
-                              blurRadius: 18,
-                            ),
-                          ],
-                        ),
+                    // Custom Radial Dial Painter
+                    CustomPaint(
+                      size: const Size(290, 290),
+                      painter: _DialPainter(
+                        progress: widget.progress,
+                        gradientColors: colors,
+                        primaryColor: primaryColor,
+                        isRunning: widget.isRunning,
+                        isDark: isDark,
                       ),
+                    ),
 
-                      const SizedBox(height: 8),
-
-                      // Linked Task Badge or Status
-                      if (widget.linkedTaskName != null &&
-                          widget.linkedTaskName!.isNotEmpty)
-                        Container(
-                          constraints: const BoxConstraints(maxWidth: 190),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? Colors.white.withValues(alpha: 0.08)
-                                : colorScheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: isDark
-                                  ? Colors.white12
-                                  : colorScheme.outlineVariant.withValues(
-                                      alpha: 0.4,
-                                    ),
-                            ),
-                          ),
-                          child: Row(
+                    // Center Information Column (scaled cleanly inside ring for large text scales)
+                    SizedBox(
+                      width: 224,
+                      height: 224,
+                      child: Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(
-                                Icons.task_alt_rounded,
-                                color: Color(0xFF10B981),
-                                size: 12,
-                              ),
-                              const SizedBox(width: 4),
-                              Flexible(
-                                child: Text(
-                                  widget.linkedTaskName!,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: isDark
-                                        ? Colors.white70
-                                        : colorScheme.onSurface,
+                              // Mode Pill
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: primaryColor.withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: primaryColor.withValues(alpha: 0.4),
+                                    width: 1,
                                   ),
-                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      widget.mode.icon,
+                                      color: primaryColor,
+                                      size: 13,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      widget.mode.label.toUpperCase(),
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: 1.2,
+                                        color: primaryColor,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
+
+                              const SizedBox(height: 12),
+
+                              // Giant Digital Readout
+                              Text(
+                                widget.formattedTime,
+                                maxLines: 1,
+                                softWrap: false,
+                                style: TextStyle(
+                                  fontSize: 54,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: -1.5,
+                                  fontFamily: 'monospace',
+                                  color: isDark
+                                      ? Colors.white
+                                      : colorScheme.onSurface,
+                                  shadows: [
+                                    Shadow(
+                                      color: primaryColor.withValues(
+                                        alpha: isDark ? 0.6 : 0.25,
+                                      ),
+                                      blurRadius: 18,
+                                    ),
+                                  ],
+                                ),
+                              ),
+
+                              const SizedBox(height: 8),
+
+                              // Linked Task Badge or Status
+                              if (widget.linkedTaskName != null &&
+                                  widget.linkedTaskName!.isNotEmpty)
+                                Container(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 190,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? Colors.white.withValues(alpha: 0.08)
+                                        : colorScheme.surfaceContainerHighest,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: isDark
+                                          ? Colors.white12
+                                          : colorScheme.outlineVariant
+                                                .withValues(alpha: 0.4),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.task_alt_rounded,
+                                        color: Color(0xFF10B981),
+                                        size: 12,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Flexible(
+                                        child: Text(
+                                          widget.linkedTaskName!,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: isDark
+                                                ? Colors.white70
+                                                : colorScheme.onSurface,
+                                          ),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              else
+                                Text(
+                                  widget.isRunning
+                                      ? 'FLOW STATE ACTIVE'
+                                      : 'READY TO ENGAGE',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 1.5,
+                                    color: primaryColor.withValues(
+                                      alpha: isDark ? 0.8 : 0.95,
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
-                        )
-                      else
-                        Text(
-                          widget.isRunning
-                              ? 'FLOW STATE ACTIVE'
-                              : 'READY TO ENGAGE',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.5,
-                            color: primaryColor.withValues(
-                              alpha: isDark ? 0.8 : 0.95,
-                            ),
-                          ),
                         ),
-                    ],
-                  ),
-                ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }

@@ -35,6 +35,7 @@ CREATE INDEX IF NOT EXISTS idx_weekly_tasks_priority ON public.weekly_tasks((ind
 CREATE INDEX IF NOT EXISTS idx_weekly_tasks_status ON public.weekly_tasks((indicators->>'status'));
 CREATE INDEX IF NOT EXISTS idx_weekly_tasks_social_posted ON public.weekly_tasks((social_info->>'is_posted'));
 CREATE INDEX IF NOT EXISTS idx_weekly_tasks_share ON public.weekly_tasks((share_info->>'is_share'));
+CREATE INDEX IF NOT EXISTS idx_weekly_tasks_is_shared ON public.weekly_tasks((share_info->>'is_shared'));
 
 -- ============================================================
 -- RLS
@@ -43,41 +44,58 @@ ALTER TABLE public.weekly_tasks ENABLE ROW LEVEL SECURITY;
 
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'weekly_tasks' AND policyname = 'weekly_tasks_select_own') THEN
-        CREATE POLICY "weekly_tasks_select_own" ON public.weekly_tasks
-            FOR SELECT USING (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "weekly_tasks_select_own" ON public.weekly_tasks;
+    CREATE POLICY "weekly_tasks_select_own" ON public.weekly_tasks
+        FOR SELECT USING (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'weekly_tasks' AND policyname = 'weekly_tasks_insert_own') THEN
-        CREATE POLICY "weekly_tasks_insert_own" ON public.weekly_tasks
-            FOR INSERT WITH CHECK (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "weekly_tasks_insert_own" ON public.weekly_tasks;
+    CREATE POLICY "weekly_tasks_insert_own" ON public.weekly_tasks
+        FOR INSERT WITH CHECK (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'weekly_tasks' AND policyname = 'weekly_tasks_update_own') THEN
-        CREATE POLICY "weekly_tasks_update_own" ON public.weekly_tasks
-            FOR UPDATE USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "weekly_tasks_update_own" ON public.weekly_tasks;
+    CREATE POLICY "weekly_tasks_update_own" ON public.weekly_tasks
+        FOR UPDATE USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'weekly_tasks' AND policyname = 'weekly_tasks_delete_own') THEN
-        CREATE POLICY "weekly_tasks_delete_own" ON public.weekly_tasks
-            FOR DELETE USING (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "weekly_tasks_delete_own" ON public.weekly_tasks;
+    CREATE POLICY "weekly_tasks_delete_own" ON public.weekly_tasks
+        FOR DELETE USING (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'weekly_tasks' AND policyname = 'weekly_tasks_shared_read') THEN
-        CREATE POLICY "weekly_tasks_shared_read" ON public.weekly_tasks
-            FOR SELECT USING (
-                EXISTS (SELECT 1 FROM public.posts WHERE source_id = weekly_tasks.id)
-                OR internal.is_shared_in_my_chats(id, 'weekly_task')
-            );
-    END IF;
+    DROP POLICY IF EXISTS "weekly_tasks_shared_read" ON public.weekly_tasks;
+    CREATE POLICY "weekly_tasks_shared_read" ON public.weekly_tasks
+        FOR SELECT USING (
+            EXISTS (
+                SELECT 1
+                FROM public.posts p
+                WHERE p.source_id = weekly_tasks.id
+                  AND p.source_type = 'weekly_task'
+                  AND COALESCE(p.visibility, 'public') IN ('public', 'followers')
+            )
+            OR internal.is_shared_in_my_chats(id, 'weekly_task')
+        );
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'weekly_tasks' AND policyname = 'weekly_tasks_select_shared') THEN
-        CREATE POLICY "weekly_tasks_select_shared" ON public.weekly_tasks
-            FOR SELECT USING (
+    DROP POLICY IF EXISTS "weekly_tasks_select_shared" ON public.weekly_tasks;
+    CREATE POLICY "weekly_tasks_select_shared" ON public.weekly_tasks
+        FOR SELECT USING (
+            (
+                share_info->>'is_shared' = 'true'
+                AND EXISTS (
+                    SELECT 1
+                    FROM jsonb_array_elements(
+                        CASE
+                            WHEN jsonb_typeof(share_info->'share_analytics'->'shared_with_users') = 'array'
+                            THEN share_info->'share_analytics'->'shared_with_users'
+                            ELSE '[]'::jsonb
+                        END
+                    ) AS recipient
+                    WHERE recipient->>'user_id' = auth.uid()::text
+                      AND COALESCE((recipient->>'is_revoked')::boolean, false) = false
+                )
+            )
+            OR (
                 share_info->>'is_share' = 'true'
                 AND share_info->'posted'->>'with_id' = auth.uid()::text
-            );
-    END IF;
+            )
+        );
 END $$;
 
 -- ============================================================

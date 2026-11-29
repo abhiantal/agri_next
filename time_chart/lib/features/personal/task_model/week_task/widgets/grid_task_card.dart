@@ -126,164 +126,184 @@ class GridTaskCard extends StatelessWidget {
             width: 1,
           ),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            // Row 1: Media/Icon and Metrics
-            Row(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final content = Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                if (hasMedia)
-                  _buildCompactMedia()
-                else
-                  _buildCompactIcon(textColor),
+                // Row 1: Media/Icon and Metrics
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    if (hasMedia)
+                      _buildCompactMedia()
+                    else
+                      _buildCompactIcon(textColor),
 
-                // Row 2: Title and Rating
-                Flexible(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        task.aboutTask?.taskName ?? 'Weekly Task',
-                        style: TextStyle(
-                          color: textColor,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.2,
-                          height: 1.15,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      // Chips for Category, Points, Penalties
-                      Wrap(
-                        spacing: 4,
-                        runSpacing: 4,
+                    // Row 2: Title and Rating
+                    Flexible(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (task.categoryType != null &&
-                              task.categoryType!.isNotEmpty)
-                            _buildChip(
-                              task.categoryType!.toUpperCase(),
-                              Icons.label_rounded,
-                              textColor.withValues(alpha: 0.1),
-                              textColor,
+                          Text(
+                            task.aboutTask?.taskName ?? 'Weekly Task',
+                            style: TextStyle(
+                              color: textColor,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.2,
+                              height: 1.15,
                             ),
-                          if (task.location != null &&
-                              task.location!.isNotEmpty)
-                            _buildChip(
-                              '${task.location!.name} (±${task.location!.radiusMeters.toInt()}m)',
-                              Icons.location_on_rounded,
-                              textColor.withValues(alpha: 0.18),
-                              textColor,
-                            ),
-                          if (progress.netPoints != null &&
-                              progress.netPoints != 0)
-                            _buildChip(
-                              '${progress.netPoints! > 0 ? '+' : ''}${progress.netPoints}',
-                              Icons.insights_rounded,
-                              progress.netPoints! > 0
-                                  ? Colors.green.withValues(alpha: 0.8)
-                                  : Colors.redAccent.withValues(alpha: 0.9),
-                              Colors.white,
-                            )
-                          else ...[
-                            if ((progress.pointsEarned ?? 0) > 0)
-                              _buildChip(
-                                '+${progress.pointsEarned}',
-                                Icons.stars_rounded,
-                                Colors.black.withValues(alpha: 0.25),
-                                textColor,
-                              ),
-                            if ((progress.penaltyPoints ?? 0) > 0)
-                              _buildChip(
-                                '-${progress.penaltyPoints}',
-                                Icons.warning_rounded,
-                                Colors.redAccent.withValues(alpha: 0.9),
-                                Colors.white,
-                              ),
-                          ],
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          // Chips for Category, Points, Penalties
+                          Wrap(
+                            spacing: 4,
+                            runSpacing: 4,
+                            children: [
+                              if (task.categoryType != null &&
+                                  task.categoryType!.isNotEmpty)
+                                _buildChip(
+                                  task.categoryType!.toUpperCase(),
+                                  Icons.label_rounded,
+                                  textColor.withValues(alpha: 0.1),
+                                  textColor,
+                                ),
+                              if (task.location != null &&
+                                  task.location!.isNotEmpty)
+                                _buildChip(
+                                  '${task.location!.name} (±${task.location!.radiusMeters.toInt()}m)',
+                                  Icons.location_on_rounded,
+                                  textColor.withValues(alpha: 0.18),
+                                  textColor,
+                                ),
+                              if (progress.netPoints != null &&
+                                  progress.netPoints != 0)
+                                _buildChip(
+                                  '${progress.netPoints! > 0 ? '+' : ''}${progress.netPoints}',
+                                  Icons.insights_rounded,
+                                  progress.netPoints! > 0
+                                      ? Colors.green.withValues(alpha: 0.8)
+                                      : Colors.redAccent.withValues(alpha: 0.9),
+                                  Colors.white,
+                                )
+                              else ...[
+                                if ((progress.pointsEarned ?? 0) > 0)
+                                  _buildChip(
+                                    '+${progress.pointsEarned}',
+                                    Icons.stars_rounded,
+                                    Colors.black.withValues(alpha: 0.25),
+                                    textColor,
+                                  ),
+                                if ((progress.penaltyPoints ?? 0) > 0)
+                                  _buildChip(
+                                    '-${progress.penaltyPoints}',
+                                    Icons.warning_rounded,
+                                    Colors.redAccent.withValues(alpha: 0.9),
+                                    Colors.white,
+                                  ),
+                              ],
+                            ],
+                          ),
                         ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 4),
+
+                // Row 2: Title and Rating
+                Row(
+                  children: [
+                    Flexible(
+                      child: TaskMetricIndicatorRow(
+                        wrapInScroll: true,
+                        indicators: [
+                          TaskMetricIndicator(
+                            type: TaskMetricType.status,
+                            value: displayStatus,
+                            size: 14,
+                            showLabel: false,
+                          ),
+
+                          TaskMetricIndicator(
+                            type: TaskMetricType.priority,
+                            value: displayPriority,
+                            size: 14,
+                            showLabel: false,
+                          ),
+                          TaskMetricIndicator(
+                            type: TaskMetricType.rating,
+                            value: progress.rating,
+                            size: 14,
+                            showLabel: false,
+                          ),
+                          TaskMetricIndicator(
+                            type: TaskMetricType.feedbackCount,
+                            value: effectiveProgress?.feedbackCount ?? 0,
+                            size: 14,
+                            showLabel: false,
+                          ),
+                        ],
+                        spacing: 8.0,
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 4),
+
+                // Row 3: Progress percentage and Reward
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          '$progressVal%',
+                          style: TextStyle(
+                            color: textColor,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                // Row 4: Thick elegant Progress Bar
+                CustomProgressIndicator(
+                  progress: progressVal / 100,
+                  progressBarName: '',
+                  progressColor: textColor,
+                  backgroundColor: textColor.withValues(alpha: 0.15),
+                  baseHeight: 5,
+                  progressLabelDisplay: ProgressLabelDisplay.none,
+                  borderRadius: 6,
+                  padding: EdgeInsets.zero,
+                  margin: EdgeInsets.zero,
                 ),
               ],
-            ),
+            );
 
-            const SizedBox(height: 4),
-
-            // Row 2: Title and Rating
-            Row(
-              children: [
-                Flexible(
-                  child: TaskMetricIndicatorRow(
-                    wrapInScroll: true,
-                    indicators: [
-                      TaskMetricIndicator(
-                        type: TaskMetricType.status,
-                        value: displayStatus,
-                        size: 14,
-                        showLabel: false,
-                      ),
-
-                      TaskMetricIndicator(
-                        type: TaskMetricType.priority,
-                        value: displayPriority,
-                        size: 14,
-                        showLabel: false,
-                      ),
-                      TaskMetricIndicator(
-                        type: TaskMetricType.rating,
-                        value: progress.rating,
-                        size: 14,
-                        showLabel: false,
-                      ),
-                      TaskMetricIndicator(
-                        type: TaskMetricType.feedbackCount,
-                        value: effectiveProgress?.feedbackCount ?? 0,
-                        size: 14,
-                        showLabel: false,
-                      ),
-                    ],
-                    spacing: 8.0,
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 4),
-
-            // Row 3: Progress percentage and Reward
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  '$progressVal%',
-                  style: TextStyle(
-                    color: textColor,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ],
-            ),
-
-            // Row 4: Thick elegant Progress Bar
-            CustomProgressIndicator(
-              progress: progressVal / 100,
-              progressBarName: '',
-              progressColor: textColor,
-              backgroundColor: textColor.withValues(alpha: 0.15),
-              baseHeight: 5,
-              progressLabelDisplay: ProgressLabelDisplay.none,
-              borderRadius: 6,
-              padding: EdgeInsets.zero,
-              margin: EdgeInsets.zero,
-            ),
-          ],
+            if (!constraints.hasBoundedHeight) return content;
+            return SingleChildScrollView(
+              physics: const ClampingScrollPhysics(),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: content,
+              ),
+            );
+          },
         ),
       ),
     );
@@ -310,12 +330,16 @@ class GridTaskCard extends StatelessWidget {
         children: [
           Icon(icon, color: textColor, size: 10),
           const SizedBox(width: 3),
-          Text(
-            label,
-            style: TextStyle(
-              color: textColor,
-              fontSize: 9,
-              fontWeight: FontWeight.bold,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: textColor,
+                fontSize: 9,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
         ],

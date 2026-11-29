@@ -137,13 +137,9 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
 
   Future<void> _openPermissionsScreen() async {
     if (_isEditing) {
-      await Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => CommunityPermissionsScreen(
-            communityId: widget.existingCommunity!.id,
-          ),
-        ),
+      await context.pushNamed(
+        'communityRulesPage',
+        pathParameters: {'communityId': widget.existingCommunity!.id},
       );
       // If returning, we can re-fetch or assume changes are saved
     } else {
@@ -222,13 +218,13 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
         final oldAvatar = widget.existingCommunity!.avatar;
         final oldBanner = widget.existingCommunity!.banner;
 
-        if (_avatarFile != null && _avatarPath == null) {
+        if (_avatarFile != null) {
           finalAvatar = await UniversalMediaService().uploadAvatar(
             _avatarFile!,
             communityId: chatId,
           );
         }
-        if (_bannerFile != null && _bannerPath == null) {
+        if (_bannerFile != null) {
           finalBanner = await UniversalMediaService().uploadCommunityBackground(
             _bannerFile!,
             communityId: chatId,

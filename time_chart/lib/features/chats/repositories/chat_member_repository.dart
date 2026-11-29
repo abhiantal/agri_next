@@ -30,8 +30,17 @@ class ChatMemberRepository {
     _currentUserId = userId;
   }
 
-  String? get currentUserId =>
-      _currentUserId ?? Supabase.instance.client.auth.currentUser?.id;
+  String? get currentUserId => _currentUserId ?? _supabase.auth.currentUser?.id;
+
+  static const Set<String> _allowedSettingColumns = {
+    'mute_until',
+    'is_muted',
+    'is_pinned',
+    'is_archived',
+    'is_blocked',
+    'notification_level',
+    'nickname',
+  };
 
   // ---------------------------------------------------------------------------
   // QUERIES
@@ -129,20 +138,25 @@ class ChatMemberRepository {
     required String column,
     required dynamic value,
   }) async {
+    if (!_allowedSettingColumns.contains(column)) {
+      throw ArgumentError.value(column, 'column', 'Unsupported member setting');
+    }
     final userId = currentUserId;
     if (userId == null) throw Exception("User not authenticated");
+
+    final sqliteValue = value is bool ? (value ? 1 : 0) : value;
 
     // 1. Optimistic UI update in PowerSync
     try {
       await _powerSync.db.execute(
         'UPDATE chat_members SET $column = ?, updated_at = ? WHERE chat_id = ? AND user_id = ?',
-        [value, DateTime.now().toUtc().toIso8601String(), chatId, userId],
+        [sqliteValue, DateTime.now().toUtc().toIso8601String(), chatId, userId],
       );
     } catch (e) {
       logE('Error updating $column locally', error: e);
     }
 
-    // 2. Sync to Supabase
+    // 2. Sync to Supabase (native bools for Postgres boolean columns)
     try {
       await _supabase
           .from('chat_members')
@@ -162,8 +176,6 @@ class ChatMemberRepository {
     bool isMuted, {
     Duration? muteDuration,
   }) async {
-    // If muteDuration is provided, we should calculate the until timestamp
-    // For now, simple bool is fine, but we can store the until in metadata
     if (isMuted && muteDuration != null) {
       final until = DateTime.now().add(muteDuration).toUtc().toIso8601String();
       await updateMemberSetting(
@@ -181,7 +193,7 @@ class ChatMemberRepository {
     await updateMemberSetting(
       chatId: chatId,
       column: 'is_muted',
-      value: isMuted ? 1 : 0,
+      value: isMuted,
     );
   }
 
@@ -189,7 +201,7 @@ class ChatMemberRepository {
     await updateMemberSetting(
       chatId: chatId,
       column: 'is_pinned',
-      value: isPinned ? 1 : 0,
+      value: isPinned,
     );
   }
 
@@ -197,7 +209,7 @@ class ChatMemberRepository {
     await updateMemberSetting(
       chatId: chatId,
       column: 'is_archived',
-      value: isArchived ? 1 : 0,
+      value: isArchived,
     );
   }
 
@@ -205,7 +217,7 @@ class ChatMemberRepository {
     await updateMemberSetting(
       chatId: chatId,
       column: 'is_blocked',
-      value: isBlocked ? 1 : 0,
+      value: isBlocked,
     );
   }
 

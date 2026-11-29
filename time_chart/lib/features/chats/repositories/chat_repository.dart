@@ -179,8 +179,7 @@ class ChatRepository {
     }
   }
 
-  String? get currentUserId =>
-      _currentUserId ?? Supabase.instance.client.auth.currentUser?.id;
+  String? get currentUserId => _currentUserId ?? _supabase.auth.currentUser?.id;
 
   // ---------------------------------------------------------------------------
   // CHAT LIST
@@ -190,18 +189,25 @@ class ChatRepository {
     final userId = currentUserId;
 
     return _powerSync
-        .watchQuery(
-          r'''
+        .watchQuery(r'''
       SELECT 
         c.*, 
         cm.role as member_role,
-        cm.unread_count,
-        cm.unread_mentions,
-        cm.is_pinned,
-        cm.is_muted,
-        cm.is_archived,
-        cm.is_active,
-        COALESCE(cm2.user_id, json_extract(c.metadata, '$.other_user_id')) as other_user_id,
+        COALESCE(cm.unread_count, 0) as unread_count,
+        COALESCE(cm.unread_mentions, 0) as unread_mentions,
+        COALESCE(cm.is_pinned, 0) as is_pinned,
+        COALESCE(cm.is_muted, 0) as is_muted,
+        COALESCE(cm.is_archived, 0) as is_archived,
+        COALESCE(cm.is_active, 1) as is_active,
+        COALESCE(
+          cm2.user_id,
+          CASE 
+            WHEN c.created_by != ? THEN c.created_by
+            WHEN json_extract(c.metadata, '$.user1_id') != ? THEN json_extract(c.metadata, '$.user1_id')
+            WHEN json_extract(c.metadata, '$.user2_id') != ? THEN json_extract(c.metadata, '$.user2_id')
+            ELSE json_extract(c.metadata, '$.other_user_id')
+          END
+        ) as other_user_id,
         COALESCE(p.display_name, json_extract(c.metadata, '$.other_user_full_name')) as other_full_name,
         COALESCE(p.username, json_extract(c.metadata, '$.other_username')) as other_username,
         COALESCE(p.profile_url, json_extract(c.metadata, '$.other_avatar_url')) as other_avatar_url,
@@ -216,23 +222,53 @@ class ChatRepository {
         m.shared_content_type as lm_shared_content_type,
         m.shared_content_id as lm_shared_content_id
       FROM chats c
-      INNER JOIN chat_members cm ON cm.chat_id = c.id AND cm.user_id = ? AND (cm.is_active IS NULL OR cm.is_active = 1)
+      LEFT JOIN chat_members cm ON cm.chat_id = c.id AND cm.user_id = ?
       -- Join to find the 'other' participant in 1:1 chats
       LEFT JOIN chat_members cm2 ON c.id = cm2.chat_id AND cm2.user_id != ? AND c.type = 'one_on_one'
-      -- Robust join to user_profiles with fallback to metadata
-      LEFT JOIN user_profiles p ON p.user_id = COALESCE(cm2.user_id, json_extract(c.metadata, '$.other_user_id'))
-      -- Join to get the last message data directly
+      -- Robust join to user_profiles with fallback to metadata or created_by
+      LEFT JOIN user_profiles p ON (
+        p.user_id = COALESCE(
+          cm2.user_id,
+          CASE 
+            WHEN c.created_by != ? THEN c.created_by
+            WHEN json_extract(c.metadata, '$.user1_id') != ? THEN json_extract(c.metadata, '$.user1_id')
+            WHEN json_extract(c.metadata, '$.user2_id') != ? THEN json_extract(c.metadata, '$.user2_id')
+            ELSE json_extract(c.metadata, '$.other_user_id')
+          END
+        )
+        OR p.id = COALESCE(
+          cm2.user_id,
+          CASE 
+            WHEN c.created_by != ? THEN c.created_by
+            WHEN json_extract(c.metadata, '$.user1_id') != ? THEN json_extract(c.metadata, '$.user1_id')
+            WHEN json_extract(c.metadata, '$.user2_id') != ? THEN json_extract(c.metadata, '$.user2_id')
+            ELSE json_extract(c.metadata, '$.other_user_id')
+          END
+        )
+      )
+      -- Join to get the last message data directly with window function
       LEFT JOIN (
         SELECT id, chat_id, type, text_content, sender_id, created_at, sent_at, is_deleted, metadata, shared_content_type, shared_content_id
-        FROM chat_messages m1
-        WHERE m1.created_at = (
-          SELECT MAX(created_at) FROM chat_messages m2 WHERE m2.chat_id = m1.chat_id
+        FROM (
+          SELECT *, ROW_NUMBER() OVER (PARTITION BY chat_id ORDER BY COALESCE(sent_at, created_at) DESC) as rn
+          FROM chat_messages
+          WHERE is_deleted IS NULL OR is_deleted = 0
         )
+        WHERE rn = 1
       ) m ON c.id = m.chat_id
-      ORDER BY cm.is_pinned DESC, c.last_message_at DESC
-    ''',
-          parameters: [userId, userId],
+      WHERE (
+        (cm.user_id IS NOT NULL AND (cm.is_active IS NULL OR cm.is_active = 1 OR cm.is_active = '1' OR cm.is_active = 'true'))
+        OR (
+          c.type = 'one_on_one' AND (
+            c.created_by = ? 
+            OR json_extract(c.metadata, '$.user1_id') = ?
+            OR json_extract(c.metadata, '$.user2_id') = ?
+            OR json_extract(c.metadata, '$.other_user_id') = ?
+          )
         )
+      )
+      ORDER BY COALESCE(cm.is_pinned, 0) DESC, COALESCE(m.created_at, m.sent_at, c.last_message_at, c.created_at) DESC
+    ''', parameters: List.filled(15, userId))
         .map((rows) {
           logI('watchChatList returned ${rows.length} rows');
           for (var r in rows) {
@@ -303,6 +339,219 @@ class ChatRepository {
 
           return chats;
         });
+  }
+
+  /// Direct cloud synchronization bridge to ensure chats, memberships, and metadata
+  /// are instantly synchronized into local SQLite even on cold starts or delayed sync streams.
+  Future<void> syncRemoteChats() async {
+    final uid = currentUserId;
+    if (uid == null || !_powerSync.isReady || !_powerSync.isOnline) return;
+
+    try {
+      final supa = await _supaClient;
+
+      // 1. Fetch chat IDs where user is member or creator
+      final memberRows = await supa
+          .from('chat_members')
+          .select('chat_id')
+          .eq('user_id', uid)
+          .eq('is_active', true);
+
+      final List<String> memberChatIds = (memberRows as List)
+          .map((m) => m['chat_id']?.toString())
+          .whereType<String>()
+          .toList();
+
+      final createdRows = await supa
+          .from('chats')
+          .select('id')
+          .eq('created_by', uid);
+
+      final List<String> createdChatIds = (createdRows as List)
+          .map((c) => c['id']?.toString())
+          .whereType<String>()
+          .toList();
+
+      final Set<String> targetChatIds = {...memberChatIds, ...createdChatIds};
+
+      final Map<String, Map<String, dynamic>> chatMap = {};
+      final List<Map<String, dynamic>> allMembers = [];
+
+      void processChat(Map<String, dynamic> c) {
+        final id = c['id']?.toString();
+        if (id == null) return;
+        chatMap[id] = c;
+        if (c['chat_members'] is List) {
+          for (final m in (c['chat_members'] as List)) {
+            if (m is Map) allMembers.add(Map<String, dynamic>.from(m));
+          }
+        }
+      }
+
+      if (targetChatIds.isNotEmpty) {
+        try {
+          final remoteChats = await supa
+              .from('chats')
+              .select('*, chat_members(*)')
+              .inFilter('id', targetChatIds.toList());
+          for (final raw in (remoteChats as List)) {
+            if (raw is Map) processChat(Map<String, dynamic>.from(raw));
+          }
+        } catch (fetchErr) {
+          logW('Targeted chats fetch fallback: $fetchErr');
+          // Fallback: fetch separately
+          final plainChats = await supa
+              .from('chats')
+              .select('*')
+              .inFilter('id', targetChatIds.toList());
+          for (final raw in (plainChats as List)) {
+            if (raw is Map) {
+              chatMap[raw['id'].toString()] = Map<String, dynamic>.from(raw);
+            }
+          }
+          final plainMembers = await supa
+              .from('chat_members')
+              .select('*')
+              .inFilter('chat_id', targetChatIds.toList());
+          for (final m in (plainMembers as List)) {
+            if (m is Map) allMembers.add(Map<String, dynamic>.from(m));
+          }
+        }
+      }
+
+      if (chatMap.isNotEmpty) {
+        await _powerSync.db.writeTransaction((tx) async {
+          for (final c in chatMap.values) {
+            await tx.execute(
+              r'''
+              INSERT OR REPLACE INTO chats (
+                id, type, name, avatar, description, visibility,
+                who_can_send, who_can_add_members, disappearing_messages,
+                disappearing_duration, total_members, last_message_at,
+                metadata, created_by, created_at, updated_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              ''',
+              [
+                c['id'],
+                c['type'] ?? 'one_on_one',
+                c['name'],
+                c['avatar'],
+                c['description'],
+                c['visibility'] ?? 'private',
+                c['who_can_send'] ?? 'all',
+                c['who_can_add_members'] ?? 'admins',
+                c['disappearing_messages'] == true ? 1 : 0,
+                c['disappearing_duration'],
+                c['total_members'] ?? 2,
+                c['last_message_at'] ?? c['created_at'],
+                c['metadata'] is Map
+                    ? jsonEncode(c['metadata'])
+                    : c['metadata'],
+                c['created_by'],
+                c['created_at'],
+                c['updated_at'] ?? c['created_at'],
+              ],
+            );
+          }
+
+          for (final m in allMembers) {
+            await tx.execute(
+              r'''
+              INSERT OR REPLACE INTO chat_members (
+                id, chat_id, user_id, role, unread_count, unread_mentions,
+                is_pinned, is_muted, mute_until, is_archived, is_active, is_blocked,
+                last_read_at, joined_at, updated_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              ''',
+              [
+                m['id'] ?? '${m['chat_id']}_${m['user_id']}',
+                m['chat_id'],
+                m['user_id'],
+                m['role'] ?? 'member',
+                m['unread_count'] ?? 0,
+                m['unread_mentions'] ?? 0,
+                m['is_pinned'] == true ? 1 : 0,
+                m['is_muted'] == true ? 1 : 0,
+                m['mute_until'] ?? m['muted_until'],
+                m['is_archived'] == true ? 1 : 0,
+                (m['is_active'] == null ||
+                        m['is_active'] == true ||
+                        m['is_active'] == 1 ||
+                        m['is_active'] == '1')
+                    ? 1
+                    : 0,
+                m['is_blocked'] == true ? 1 : 0,
+                m['last_read_at'],
+                m['joined_at'] ?? m['created_at'],
+                m['updated_at'] ?? m['created_at'],
+              ],
+            );
+          }
+        });
+
+        // 3. Hydrate missing participant profiles into local SQLite
+        final otherUserIds = <String>{};
+        for (final c in chatMap.values) {
+          if (c['type'] == 'one_on_one') {
+            final dynamic meta = c['metadata'];
+            Map<String, dynamic> metaMap = {};
+            if (meta is Map) {
+              metaMap = Map<String, dynamic>.from(meta);
+            } else if (meta is String) {
+              try {
+                metaMap = jsonDecode(meta);
+              } catch (_) {}
+            }
+            final u1 = metaMap['user1_id']?.toString();
+            final u2 = metaMap['user2_id']?.toString();
+            final ou = metaMap['other_user_id']?.toString();
+            final target = (u1 != null && u1 != uid)
+                ? u1
+                : ((u2 != null && u2 != uid) ? u2 : ou);
+            if (target != null && target.isNotEmpty) otherUserIds.add(target);
+          }
+        }
+        for (final m in allMembers) {
+          final mu = m['user_id']?.toString();
+          if (mu != null && mu != uid) otherUserIds.add(mu);
+        }
+
+        if (otherUserIds.isNotEmpty) {
+          try {
+            final profiles = await supa
+                .from('user_profiles')
+                .select('id, user_id, username, display_name, profile_url')
+                .inFilter('user_id', otherUserIds.toList());
+            for (final p in (profiles as List)) {
+              if (p is Map) {
+                await _powerSync.db.execute(
+                  r'''
+                  INSERT OR REPLACE INTO user_profiles (
+                    id, user_id, username, display_name, profile_url
+                  ) VALUES (?, ?, ?, ?, ?)
+                  ''',
+                  [
+                    p['id'] ?? p['user_id'],
+                    p['user_id'],
+                    p['username'],
+                    p['display_name'],
+                    p['profile_url'],
+                  ],
+                );
+              }
+            }
+          } catch (profileErr) {
+            logW('Participant profile hydration notice: $profileErr');
+          }
+        }
+
+        logI(
+          '⚡ Direct sync hydrated ${chatMap.length} chats & ${allMembers.length} memberships into SQLite',
+        );
+      }
+    } catch (e) {
+      logW('⚠️ syncRemoteChats non-fatal note: $e');
+    }
   }
 
   /// Fetch chat rules from metadata
@@ -504,7 +753,7 @@ class ChatRepository {
         params: {
           'p_user1_id': currentUserId,
           'p_user2_id': otherUserId,
-          'p_metadata': <String, dynamic>{},
+          'p_metadata': <String, dynamic>{'other_user_id': otherUserId},
         },
       );
       return ChatResult.success(chatId);
@@ -779,8 +1028,7 @@ class ChatRepository {
 
   Future<ChatModel?> getChatById(String chatId) async {
     try {
-      final uid =
-          currentUserId ?? Supabase.instance.client.auth.currentUser?.id ?? '';
+      final uid = currentUserId ?? '';
       final result = await _powerSync.querySingle(
         r'''
       SELECT 
@@ -816,7 +1064,7 @@ class ChatRepository {
       -- Join to find the 'other' participant in 1:1 chats
       LEFT JOIN chat_members cm2 ON c.id = cm2.chat_id AND cm2.user_id != ? AND c.type = 'one_on_one'
       -- Robust join to user_profiles with fallback to metadata
-      LEFT JOIN user_profiles p ON p.user_id = COALESCE(cm2.user_id, json_extract(c.metadata, '$.other_user_id'))
+      LEFT JOIN user_profiles p ON (p.user_id = COALESCE(cm2.user_id, json_extract(c.metadata, '$.other_user_id')) OR p.id = COALESCE(cm2.user_id, json_extract(c.metadata, '$.other_user_id')))
       WHERE c.id = ?
     ''',
         parameters: [uid, uid, chatId],
@@ -918,8 +1166,7 @@ class ChatRepository {
   }
 
   Stream<ChatModel?> watchChat(String chatId) {
-    final uid =
-        currentUserId ?? Supabase.instance.client.auth.currentUser?.id ?? '';
+    final uid = currentUserId ?? '';
     if (uid.isEmpty) return Stream.value(null);
     return _powerSync
         .watchQuery(
@@ -957,7 +1204,7 @@ class ChatRepository {
       -- Join to find the 'other' participant in 1:1 chats
       LEFT JOIN chat_members cm2 ON c.id = cm2.chat_id AND cm2.user_id != ? AND c.type = 'one_on_one'
       -- Robust join to user_profiles with fallback to metadata
-      LEFT JOIN user_profiles p ON p.user_id = COALESCE(cm2.user_id, json_extract(c.metadata, '$.other_user_id'))
+      LEFT JOIN user_profiles p ON (p.user_id = COALESCE(cm2.user_id, json_extract(c.metadata, '$.other_user_id')) OR p.id = COALESCE(cm2.user_id, json_extract(c.metadata, '$.other_user_id')))
       WHERE c.id = ?
     ''',
           parameters: [uid, uid, chatId],
@@ -1586,7 +1833,22 @@ class ChatRepository {
   // ============================================================
   // COMMUNITY REPORTS & MODERATION SYSTEM
   // ============================================================
-  static final List<ReportedItem> _communityReportsStore = [];
+  static final Map<String, List<ReportedItem>> _communityReportsByUser = {};
+
+  List<ReportedItem> get _userReportsStore {
+    final uid = currentUserId;
+    if (uid == null || uid.isEmpty) return <ReportedItem>[];
+    return _communityReportsByUser.putIfAbsent(uid, () => <ReportedItem>[]);
+  }
+
+  /// Clears locally cached moderation reports on logout / user switch.
+  static void clearCachedCommunityReports([String? userId]) {
+    if (userId != null) {
+      _communityReportsByUser.remove(userId);
+    } else {
+      _communityReportsByUser.clear();
+    }
+  }
 
   Future<void> submitCommunityReport({
     required String? chatId,
@@ -1598,7 +1860,10 @@ class ChatRepository {
     bool alsoBlock = false,
   }) async {
     try {
-      final currentUserId = this.currentUserId ?? 'user';
+      final uid = currentUserId;
+      if (uid == null || uid.isEmpty) {
+        throw StateError('Authentication required to submit reports');
+      }
       final reportId = DateTime.now().millisecondsSinceEpoch.toString();
       final severity = (reason == 'harassment' || reason == 'hate_speech')
           ? 'high'
@@ -1609,7 +1874,7 @@ class ChatRepository {
         type: reportedContent != null ? 'message' : 'user',
         chatId: chatId,
         content: details ?? 'Reported for $reason',
-        reporterId: currentUserId,
+        reporterId: uid,
         reporterName: 'Community Member',
         reportedId: targetUserId,
         reportedName:
@@ -1622,7 +1887,7 @@ class ChatRepository {
         severity: severity,
       );
 
-      _communityReportsStore.insert(0, report);
+      _userReportsStore.insert(0, report);
 
       // Attempt remote Supabase insert if table exists
       try {
@@ -1641,6 +1906,7 @@ class ChatRepository {
   }
 
   Future<List<ReportedItem>> getCommunityReports({String? chatId}) async {
+    final store = _userReportsStore;
     try {
       // 1. Try remote Supabase
       try {
@@ -1654,8 +1920,8 @@ class ChatRepository {
             .toList();
         if (remoteReports.isNotEmpty) {
           for (final r in remoteReports) {
-            if (!_communityReportsStore.any((local) => local.id == r.id)) {
-              _communityReportsStore.add(r);
+            if (!store.any((local) => local.id == r.id)) {
+              store.add(r);
             }
           }
         }
@@ -1664,14 +1930,14 @@ class ChatRepository {
       }
 
       if (chatId != null) {
-        return _communityReportsStore
+        return store
             .where((r) => r.chatId == null || r.chatId == chatId)
             .toList();
       }
-      return List.from(_communityReportsStore);
+      return List.from(store);
     } catch (e) {
       logE('Error fetching community reports', error: e);
-      return List.from(_communityReportsStore);
+      return List.from(store);
     }
   }
 
@@ -1681,9 +1947,10 @@ class ChatRepository {
     String? adminId,
   }) async {
     try {
-      final index = _communityReportsStore.indexWhere((r) => r.id == reportId);
+      final store = _userReportsStore;
+      final index = store.indexWhere((r) => r.id == reportId);
       if (index != -1) {
-        final r = _communityReportsStore[index];
+        final r = store[index];
         r.status = 'resolved';
         r.resolvedAt = DateTime.now();
         r.resolvedBy = adminId ?? 'Community Admin';
@@ -1713,9 +1980,10 @@ class ChatRepository {
     String? adminId,
   }) async {
     try {
-      final index = _communityReportsStore.indexWhere((r) => r.id == reportId);
+      final store = _userReportsStore;
+      final index = store.indexWhere((r) => r.id == reportId);
       if (index != -1) {
-        final r = _communityReportsStore[index];
+        final r = store[index];
         r.status = 'dismissed';
         r.resolvedAt = DateTime.now();
         r.resolvedBy = adminId ?? 'Community Admin';
@@ -1742,19 +2010,16 @@ class ChatRepository {
 
   Future<void> removeMember(String chatId, String targetUserId) async {
     try {
+      final now = DateTime.now().toUtc().toIso8601String();
       if (_powerSync.isReady) {
         await _powerSync.db.execute(
-          r'UPDATE chat_members SET is_active = 0, is_blocked = 1 WHERE chat_id = ? AND user_id = ?',
-          [chatId, targetUserId],
+          r'UPDATE chat_members SET is_active = 0, is_blocked = 1, updated_at = ? WHERE chat_id = ? AND user_id = ?',
+          [now, chatId, targetUserId],
         );
       }
       await _supabase
           .from('chat_members')
-          .update({
-            'is_active': false,
-            'is_blocked': true,
-            'left_at': DateTime.now().toUtc().toIso8601String(),
-          })
+          .update({'is_active': false, 'is_blocked': true, 'updated_at': now})
           .match({'chat_id': chatId, 'user_id': targetUserId});
     } catch (e) {
       logE('Error removing member $targetUserId from $chatId', error: e);
@@ -1763,18 +2028,16 @@ class ChatRepository {
 
   Future<void> deleteMessage(String messageId) async {
     try {
+      final now = DateTime.now().toUtc().toIso8601String();
       if (_powerSync.isReady) {
         await _powerSync.db.execute(
-          r'UPDATE chat_messages SET is_deleted = 1, deleted_at = ? WHERE id = ?',
-          [DateTime.now().toUtc().toIso8601String(), messageId],
+          r'UPDATE chat_messages SET is_deleted = 1, text_content = NULL, updated_at = ? WHERE id = ?',
+          [now, messageId],
         );
       }
       await _supabase
           .from('chat_messages')
-          .update({
-            'is_deleted': true,
-            'deleted_at': DateTime.now().toUtc().toIso8601String(),
-          })
+          .update({'is_deleted': true, 'text_content': null, 'updated_at': now})
           .eq('id', messageId);
     } catch (e) {
       logE('Error deleting message $messageId', error: e);

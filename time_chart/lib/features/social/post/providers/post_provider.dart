@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 import 'package:time_chart/features/chats/repositories/chat_message_repository.dart';
 import '../../../../../widgets/logger.dart';
 import 'package:flutter/foundation.dart';
@@ -9,6 +10,8 @@ import '../../../../../widgets/app_snackbar.dart';
 
 class PostProvider extends ChangeNotifier {
   final PostRepository _repository;
+  final SupabaseClient? _injectedSupabase;
+  SupabaseClient get _supabase => _injectedSupabase ?? Supabase.instance.client;
   bool _isDisposed = false;
 
   @override
@@ -18,8 +21,9 @@ class PostProvider extends ChangeNotifier {
     }
   }
 
-  PostProvider({PostRepository? repository})
-    : _repository = repository ?? PostRepository();
+  PostProvider({PostRepository? repository, SupabaseClient? supabase})
+    : _repository = repository ?? PostRepository(),
+      _injectedSupabase = supabase;
 
   List<FeedPost> _feedPosts = [];
   List<FeedPost> get feedPosts => _feedPosts;
@@ -32,6 +36,10 @@ class PostProvider extends ChangeNotifier {
   List<PostModel> get userPosts => _userPostsMap.values
       .expand((element) => element)
       .toList(); // Overall fallback
+
+  // Track posts reposted by the currently authenticated user
+  final Set<String> _myRepostedPostIds = <String>{};
+  bool hasUserReposted(String postId) => _myRepostedPostIds.contains(postId);
 
   /// Returns the number of subscription-quota posts created today by the current user.
   /// NOTE: BGDW posts (day_task, weekly_task, long_goal, bucket_model, diary_entry)
@@ -87,6 +95,9 @@ class PostProvider extends ChangeNotifier {
     AdData? adData,
     bool? includeCalendar,
     bool isPinned = false,
+    String? sourceType,
+    String? sourceId,
+    String? repostedByUsername,
   }) async {
     _isLoading = true;
     _error = null;
@@ -106,6 +117,9 @@ class PostProvider extends ChangeNotifier {
         adData: adData,
         includeCalendar: includeCalendar,
         isPinned: isPinned,
+        sourceType: sourceType,
+        sourceId: sourceId,
+        repostedByUsername: repostedByUsername,
       );
 
       if (post != null) {
@@ -386,16 +400,18 @@ class PostProvider extends ChangeNotifier {
       }
       _error = 'Failed to delete post.';
       notifyListeners();
+      return false;
     }
 
     return true;
   }
 
-  Future<void> votePoll({
+  Future<bool> votePoll({
     required String postId,
     required String optionId,
   }) async {
-    await _repository.votePoll(postId: postId, optionId: optionId);
+    final ok = await _repository.votePoll(postId: postId, optionId: optionId);
+    if (!ok) return false;
     // Refresh post in cache
     final updated = await _repository.getPostById(postId);
     if (updated != null) {
@@ -406,6 +422,7 @@ class PostProvider extends ChangeNotifier {
       }
       notifyListeners();
     }
+    return true;
   }
 
   PostModel? getCachedPost(String postId) => _postCache[postId];
@@ -447,8 +464,15 @@ class PostProvider extends ChangeNotifier {
     try {
       final posts = await _repository.getUserPosts(userId);
       _userPostsMap[userId] = posts;
+      final currentUserId = Supabase.instance.client.auth.currentUser?.id;
       for (final p in posts) {
         _postCache[p.id] = p;
+        if (currentUserId != null &&
+            (p.hasReposted ||
+                p.repostedByUserId == currentUserId ||
+                (userId == currentUserId && p.isRepost))) {
+          _myRepostedPostIds.add(p.id);
+        }
       }
     } catch (e) {
       _error = e.toString();
@@ -465,36 +489,49 @@ class PostProvider extends ChangeNotifier {
   Stream<int> watchPostCount(String userId) =>
       _repository.watchPostCount(userId);
 
-  Future<void> reportPost({
+  Future<bool> reportPost({
     required String postId,
     required String reason,
+    String? reportedUserId,
   }) async {
     try {
-      final supa = Supabase.instance.client;
-      final currentUserId = supa.auth.currentUser?.id;
-      if (currentUserId != null) {
-        await supa.from('community_reports').insert({
-          'type': 'post',
-          'content': postId,
-          'reporter_id': currentUserId,
-          'reported_content': postId,
-          'reason': reason,
-          'status': 'pending',
-          'timestamp': DateTime.now().toIso8601String(),
-        });
+      final currentUserId = _supabase.auth.currentUser?.id;
+      if (currentUserId == null || currentUserId.isEmpty) {
+        AppSnackbar.error('Please sign in to report a post');
+        return false;
       }
+
+      String? targetUserId = reportedUserId ?? _postCache[postId]?.userId;
+      if (targetUserId == null || targetUserId.isEmpty) {
+        final post = await _repository.getPostById(postId);
+        targetUserId = post?.userId;
+      }
+      if (targetUserId == null || targetUserId.isEmpty) {
+        AppSnackbar.error('Could not identify post author to submit report');
+        return false;
+      }
+
+      await _supabase.from('community_reports').insert({
+        'id': const Uuid().v4(),
+        'type': 'post',
+        'content': postId,
+        'reporter_id': currentUserId,
+        'reported_id': targetUserId,
+        'reported_content': postId,
+        'reason': reason,
+        'status': 'pending',
+        'timestamp': DateTime.now().toIso8601String(),
+      });
       AppSnackbar.success(
         'Post reported',
         description:
             'Thank you for reporting. Our moderation team will review it.',
       );
+      return true;
     } catch (e) {
-      logW('Post report fallback: $e');
-      AppSnackbar.success(
-        'Post reported',
-        description:
-            'Thank you for reporting. Our moderation team will review it.',
-      );
+      logW('Post report failed: $e');
+      AppSnackbar.error('Failed to submit report. Please try again.');
+      return false;
     }
   }
 
@@ -628,6 +665,12 @@ class PostProvider extends ChangeNotifier {
         ? (previousHasReposted ? previousCount : previousCount + 1)
         : (previousCount > 0 ? previousCount - 1 : 0);
 
+    if (newHasReposted) {
+      _myRepostedPostIds.add(postId);
+    } else {
+      _myRepostedPostIds.remove(postId);
+    }
+
     // Optimistic update
     _updatePostInLists(
       postId,
@@ -656,6 +699,11 @@ class PostProvider extends ChangeNotifier {
     } catch (e) {
       logE('Failed to toggle repost: $e');
       // Rollback
+      if (previousHasReposted) {
+        _myRepostedPostIds.add(postId);
+      } else {
+        _myRepostedPostIds.remove(postId);
+      }
       _updatePostInLists(
         postId,
         (p) => p.copyWith(
@@ -675,6 +723,11 @@ class PostProvider extends ChangeNotifier {
     required int repostsCount,
     String? repostQuote,
   }) {
+    if (hasReposted) {
+      _myRepostedPostIds.add(postId);
+    } else {
+      _myRepostedPostIds.remove(postId);
+    }
     _updatePostInLists(
       postId,
       (p) => p.copyWith(

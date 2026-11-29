@@ -135,20 +135,28 @@ class ImageMessageBubble extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.timer_outlined,
                     size: 13,
-                    color: Color(0xFFF59E0B),
+                    color: theme.brightness == Brightness.dark
+                        ? const Color(0xFFFBBF24)
+                        : const Color(0xFFB45309),
                   ),
                   const SizedBox(width: 4),
-                  Text(
-                    message.expiresAt!.isBefore(DateTime.now())
-                        ? 'Expired Snap'
-                        : 'Disappearing in ${_formatRemaining(message.expiresAt!)}',
-                    style: const TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFFF59E0B),
+                  Flexible(
+                    child: Text(
+                      message.expiresAt!.isBefore(DateTime.now())
+                          ? 'Expired Snap'
+                          : 'Disappearing in ${_formatRemaining(message.expiresAt!)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.bold,
+                        color: theme.brightness == Brightness.dark
+                            ? const Color(0xFFFBBF24)
+                            : const Color(0xFFB45309),
+                      ),
                     ),
                   ),
                 ],

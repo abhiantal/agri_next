@@ -30,7 +30,7 @@ class _ReelsScreenState extends State<ReelsScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadReels();
+      if (mounted) _loadReels();
     });
   }
 
@@ -144,7 +144,11 @@ class _ReelsScreenState extends State<ReelsScreen>
                           currentUserId: widget.currentUserId ?? '',
                           onSearchTap: () =>
                               context.pushNamed('profileSearchPage'),
-                          onReelsTap: () => Navigator.pop(context),
+                          onReelsTap: () {
+                            if (Navigator.canPop(context)) {
+                              Navigator.pop(context);
+                            }
+                          },
                           isReelsScreen: true,
                         ),
                       ),
@@ -217,9 +221,10 @@ class _ReelsScreenState extends State<ReelsScreen>
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) =>
-            CreatePostScreen(currentUserId: widget.currentUserId ?? ''),
-        settings: const RouteSettings(arguments: {'initialMode': 'reel'}),
+        builder: (context) => CreatePostScreen(
+          currentUserId: widget.currentUserId ?? '',
+          initialFormatMode: SocialFormatMode.reel,
+        ),
       ),
     );
   }

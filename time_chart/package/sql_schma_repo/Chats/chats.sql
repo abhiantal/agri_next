@@ -69,6 +69,7 @@ LANGUAGE plpgsql
 AS $$
 DECLARE
     v_chat_id UUID;
+    v_target_open_to_chat BOOLEAN;
 BEGIN
     -- Find existing 1:1 chat
     IF p_user1_id = p_user2_id THEN
@@ -86,53 +87,89 @@ BEGIN
           )
         LIMIT 1;
     ELSE
-        -- Normal 1:1 chat: Find a chat where BOTH users are members (ignoring is_active)
+        -- Normal 1:1 chat: Find a chat by memberships, or metadata, or created_by
         SELECT c.id INTO v_chat_id
         FROM public.chats c
         WHERE c.type = 'one_on_one'
-          AND EXISTS (
-              SELECT 1 FROM public.chat_members
-              WHERE chat_id = c.id AND user_id = p_user1_id
-          )
-          AND EXISTS (
-              SELECT 1 FROM public.chat_members
-              WHERE chat_id = c.id AND user_id = p_user2_id
+          AND (
+            (
+              EXISTS (
+                  SELECT 1 FROM public.chat_members
+                  WHERE chat_id = c.id AND user_id = p_user1_id
+              )
+              AND EXISTS (
+                  SELECT 1 FROM public.chat_members
+                  WHERE chat_id = c.id AND user_id = p_user2_id
+              )
+            )
+            OR (
+              (c.metadata->>'user1_id' = p_user1_id::text AND c.metadata->>'user2_id' = p_user2_id::text)
+              OR (c.metadata->>'user1_id' = p_user2_id::text AND c.metadata->>'user2_id' = p_user1_id::text)
+            )
+            OR (
+              c.created_by = p_user1_id AND (c.metadata->>'other_user_id' = p_user2_id::text)
+            )
+            OR (
+              c.created_by = p_user2_id AND (c.metadata->>'other_user_id' = p_user1_id::text)
+            )
           )
         LIMIT 1;
     END IF;
 
     -- Update is_active if found (reactivate deleted chats) and refresh metadata
     IF v_chat_id IS NOT NULL THEN
-        UPDATE public.chat_members
-        SET is_active = true, updated_at = NOW()
-        WHERE chat_id = v_chat_id 
-          AND user_id IN (p_user1_id, p_user2_id) 
-          AND is_active = false;
-          
-        -- Refresh metadata if new metadata is provided
-        IF p_metadata != '{}'::jsonb THEN
-            UPDATE public.chats
-            SET metadata = metadata || p_metadata, updated_at = NOW()
-            WHERE id = v_chat_id;
-        END IF;
+        -- Guarantee both members exist in chat_members
+        INSERT INTO public.chat_members (chat_id, user_id, role, is_active, is_archived, is_blocked)
+        VALUES 
+            (v_chat_id, p_user1_id, 'member', true, false, false),
+            (v_chat_id, p_user2_id, 'member', true, false, false)
+        ON CONFLICT (chat_id, user_id) DO UPDATE 
+        SET is_active = true, is_archived = false, updated_at = NOW();
+
+        -- Refresh metadata to ensure participant IDs exist
+        UPDATE public.chats
+        SET metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object(
+            'other_user_id', p_user2_id::text,
+            'user1_id', p_user1_id::text,
+            'user2_id', p_user2_id::text
+        ) || p_metadata, updated_at = NOW()
+        WHERE id = v_chat_id;
     END IF;
 
     -- Create if not found
     IF v_chat_id IS NULL THEN
+        -- Check open_to_chat for recipient in 1:1 chats
+        IF p_user1_id != p_user2_id THEN
+            SELECT open_to_chat INTO v_target_open_to_chat
+            FROM public.user_profiles
+            WHERE user_id = p_user2_id;
+
+            IF v_target_open_to_chat IS FALSE THEN
+                RAISE EXCEPTION 'This user has direct chats turned off (open_to_chat is disabled)';
+            END IF;
+        END IF;
+
+        -- Ensure metadata includes direct participants
+        p_metadata := COALESCE(p_metadata, '{}'::jsonb) || jsonb_build_object(
+            'other_user_id', p_user2_id,
+            'user1_id', p_user1_id,
+            'user2_id', p_user2_id
+        );
+
         INSERT INTO public.chats (type, created_by, metadata)
         VALUES ('one_on_one', p_user1_id, p_metadata)
         RETURNING id INTO v_chat_id;
 
         IF p_user1_id = p_user2_id THEN
             -- Insert only ONE member for self-chat
-            INSERT INTO public.chat_members (chat_id, user_id, role)
-            VALUES (v_chat_id, p_user1_id, 'member');
+            INSERT INTO public.chat_members (chat_id, user_id, role, is_active, is_archived, is_blocked)
+            VALUES (v_chat_id, p_user1_id, 'member', true, false, false);
         ELSE
-            -- Insert BOTH members for normal 1:1 chat
-            INSERT INTO public.chat_members (chat_id, user_id, role)
+            -- Insert BOTH members for normal 1:1 chat (guaranteed WhatsApp style)
+            INSERT INTO public.chat_members (chat_id, user_id, role, is_active, is_archived, is_blocked)
             VALUES
-                (v_chat_id, p_user1_id, 'member'),
-                (v_chat_id, p_user2_id, 'member');
+                (v_chat_id, p_user1_id, 'member', true, false, false),
+                (v_chat_id, p_user2_id, 'member', true, false, false);
         END IF;
     END IF;
 
@@ -160,55 +197,7 @@ BEGIN
 END;
 $$;
 
--- ============================================================
--- FUNCTION 2: Check if user is chat member
--- ============================================================
-CREATE OR REPLACE FUNCTION internal.is_chat_member(
-    p_chat_id UUID,
-    p_user_id UUID DEFAULT auth.uid()
-)
-RETURNS BOOLEAN
-SECURITY DEFINER
-SET search_path = public
-LANGUAGE plpgsql
-STABLE
-AS $$
-BEGIN
-    RETURN EXISTS (
-        SELECT 1 FROM public.chat_members
-        WHERE chat_id = p_chat_id
-          AND user_id = p_user_id
-          AND is_active = true
-    );
-END;
-$$;
-ALTER FUNCTION internal.is_chat_member(UUID, UUID) OWNER TO postgres;
-
-CREATE OR REPLACE FUNCTION internal.is_chat_admin_or_owner(
-    p_chat_id UUID,
-    p_user_id UUID DEFAULT auth.uid()
-)
-RETURNS BOOLEAN
-SECURITY DEFINER
-SET search_path = public
-LANGUAGE plpgsql
-STABLE
-AS $$
-BEGIN
-    RETURN EXISTS (
-        SELECT 1 FROM public.chats
-        WHERE id = p_chat_id
-          AND created_by = p_user_id
-    ) OR EXISTS (
-        SELECT 1 FROM public.chat_members
-        WHERE chat_id = p_chat_id
-          AND user_id = p_user_id
-          AND role IN ('owner', 'admin')
-          AND is_active = true
-    );
-END;
-$$;
-ALTER FUNCTION internal.is_chat_admin_or_owner(UUID, UUID) OWNER TO postgres;
+-- Note: internal.is_chat_member() and internal.is_chat_admin_or_owner() are canonically defined in Chats/chat_shared_functions.sql
 
 -- ============================================================
 -- RLS (Created after function definition)
@@ -236,7 +225,17 @@ BEGIN
 
     CREATE POLICY "chats_member_select" ON public.chats
         FOR SELECT
-        USING (internal.is_chat_member(chats.id, auth.uid()));
+        USING (
+            internal.is_chat_member(chats.id, auth.uid())
+            OR (
+                type = 'one_on_one' AND (
+                    created_by = auth.uid()
+                    OR metadata->>'user1_id' = auth.uid()::text
+                    OR metadata->>'user2_id' = auth.uid()::text
+                    OR metadata->>'other_user_id' = auth.uid()::text
+                )
+            )
+        );
 
     CREATE POLICY "chats_public_select" ON public.chats
         FOR SELECT
@@ -253,15 +252,18 @@ CREATE OR REPLACE FUNCTION public.mark_chat_as_read(
 )
 RETURNS VOID
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
     v_last_message_id UUID;
 BEGIN
-    -- Validate caller
+    -- Validate caller and active chat membership
     IF auth.uid() IS NOT NULL AND auth.uid() != p_user_id THEN
         RAISE EXCEPTION 'Unauthorized: You can only mark your own chats as read';
+    END IF;
+    IF NOT internal.is_chat_member(p_chat_id, p_user_id) AND auth.role() != 'service_role' THEN
+        RAISE EXCEPTION 'Unauthorized: You are not an active member of this chat';
     END IF;
 
     -- 1. Get last message id
@@ -306,7 +308,7 @@ CREATE OR REPLACE FUNCTION internal.create_group_chat(
 )
 RETURNS UUID
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -393,10 +395,15 @@ RETURNS TABLE (
     total_members INTEGER
 )
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
+    -- Enforce caller ownership
+    IF auth.uid() IS NOT NULL AND auth.uid() != p_user_id AND auth.role() != 'service_role' THEN
+        RAISE EXCEPTION 'Unauthorized: You can only view your own chats';
+    END IF;
+
     RETURN QUERY
     SELECT
         c.id as chat_id,
@@ -433,7 +440,7 @@ CREATE OR REPLACE FUNCTION internal.delete_chat(
 )
 RETURNS BOOLEAN
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -497,19 +504,7 @@ END;
 $$;
 
 -- ============================================================
--- FUNCTION: Update updated_at column helper
--- ============================================================
-CREATE OR REPLACE FUNCTION public.update_updated_at_column()
-RETURNS TRIGGER
-SECURITY INVOKER
-SET search_path = ''
-LANGUAGE plpgsql
-AS $$
-BEGIN
-    NEW.updated_at = NOW();
-    RETURN NEW;
-END;
-$$;
+-- Note: update_updated_at_column() trigger function is centrally defined in Data/global_shared_functions.sql
 
 DO $$
 BEGIN
@@ -544,9 +539,12 @@ GRANT USAGE ON SCHEMA internal TO authenticated, service_role;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA internal TO service_role, postgres;
 GRANT EXECUTE ON FUNCTION internal.is_chat_member(UUID, UUID) TO authenticated;
 GRANT EXECUTE ON FUNCTION internal.is_chat_admin_or_owner(UUID, UUID) TO authenticated;
-GRANT EXECUTE ON FUNCTION internal.get_or_create_direct_chat(UUID, UUID, JSONB) TO authenticated;
-GRANT EXECUTE ON FUNCTION internal.create_group_chat(UUID, TEXT, UUID[], TEXT, TEXT) TO authenticated;
-GRANT EXECUTE ON FUNCTION internal.delete_chat(UUID, UUID) TO authenticated;
+REVOKE EXECUTE ON FUNCTION internal.get_or_create_direct_chat(UUID, UUID, JSONB) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION internal.create_group_chat(UUID, TEXT, UUID[], TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION internal.delete_chat(UUID, UUID) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION internal.get_or_create_direct_chat(UUID, UUID, JSONB) TO service_role, postgres;
+GRANT EXECUTE ON FUNCTION internal.create_group_chat(UUID, TEXT, UUID[], TEXT, TEXT) TO service_role, postgres;
+GRANT EXECUTE ON FUNCTION internal.delete_chat(UUID, UUID) TO service_role, postgres;
 GRANT EXECUTE ON FUNCTION public.update_updated_at_column() TO service_role, postgres;
 
 -- ============================================================

@@ -1,8 +1,9 @@
-﻿// ============================================================
+// ============================================================
 // FILE: lib/features/competition/common/competition_animations.dart
 // Animation controllers, mixins, and wrappers
 // ============================================================
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -163,11 +164,24 @@ mixin CompetitionAnimationMixin<T extends StatefulWidget>
       end: 2.0,
     ).animate(CurvedAnimation(parent: shimmerController, curve: Curves.linear));
 
+    final disableAnimations =
+        context
+            .getInheritedWidgetOfExactType<MediaQuery>()
+            ?.data
+            .disableAnimations ??
+        WidgetsBinding
+            .instance
+            .platformDispatcher
+            .accessibilityFeatures
+            .disableAnimations;
+
     if (enableFade || enableSlide || enableScale) entryController.forward();
-    if (enablePulse) pulseController.repeat(reverse: true);
-    if (enableFloat) floatController.repeat(reverse: true);
-    if (enableGlow) glowController.repeat(reverse: true);
-    if (enableShimmer) shimmerController.repeat();
+    if (!disableAnimations) {
+      if (enablePulse) pulseController.repeat(reverse: true);
+      if (enableFloat) floatController.repeat(reverse: true);
+      if (enableGlow) glowController.repeat(reverse: true);
+      if (enableShimmer) shimmerController.repeat();
+    }
   }
 
   void disposeCompetitionAnimations() {
@@ -212,6 +226,7 @@ class _EntryAnimationWrapperState extends State<EntryAnimationWrapper>
   late Animation<double> _fadeAnimation;
   late Animation<double> _slideAnimation;
   late Animation<double> _scaleAnimation;
+  Timer? _startTimer;
 
   @override
   void initState() {
@@ -234,13 +249,14 @@ class _EntryAnimationWrapperState extends State<EntryAnimationWrapper>
     ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
 
     final delay = widget.delay + Duration(milliseconds: 100 * widget.index);
-    Future.delayed(delay, () {
+    _startTimer = Timer(delay, () {
       if (mounted) _controller.forward();
     });
   }
 
   @override
   void dispose() {
+    _startTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -315,7 +331,19 @@ class _PulseAnimationWrapperState extends State<PulseAnimationWrapper>
       begin: widget.minScale,
       end: widget.maxScale,
     ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
-    if (widget.enabled) _controller.repeat(reverse: true);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (widget.enabled && !disableAnimations) {
+      if (!_controller.isAnimating) _controller.repeat(reverse: true);
+    } else if (_controller.isAnimating) {
+      _controller.stop();
+      _controller.value = 0.0;
+    }
   }
 
   @override
@@ -371,7 +399,19 @@ class _FloatAnimationWrapperState extends State<FloatAnimationWrapper>
       begin: -widget.offset,
       end: widget.offset,
     ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
-    if (widget.enabled) _controller.repeat(reverse: true);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (widget.enabled && !disableAnimations) {
+      if (!_controller.isAnimating) _controller.repeat(reverse: true);
+    } else if (_controller.isAnimating) {
+      _controller.stop();
+      _controller.value = 0.5;
+    }
   }
 
   @override
@@ -434,7 +474,19 @@ class _GlowAnimationWrapperState extends State<GlowAnimationWrapper>
       begin: widget.minOpacity,
       end: widget.maxOpacity,
     ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
-    if (widget.enabled) _controller.repeat(reverse: true);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (widget.enabled && !disableAnimations) {
+      if (!_controller.isAnimating) _controller.repeat(reverse: true);
+    } else if (_controller.isAnimating) {
+      _controller.stop();
+      _controller.value = 0.0;
+    }
   }
 
   @override
@@ -608,6 +660,12 @@ class _ShakeAnimationState extends State<ShakeAnimation>
   void initState() {
     super.initState();
     _controller = AnimationController(duration: widget.duration, vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
 
   void shake() {

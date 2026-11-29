@@ -60,12 +60,8 @@ class DayTaskModel {
     metadata: Metadata.fromJson(_parseJsonb(json['metadata'])),
     socialInfo: DayTaskSocialInfo.fromJson(_parseJsonb(json['social_info'])),
     shareInfo: DayTaskShareInfo.fromJson(_parseJsonb(json['share_info'])),
-    createdAt: json['created_at'] != null
-        ? DateTime.parse(json['created_at'].toString())
-        : DateTime.now(),
-    updatedAt: json['updated_at'] != null
-        ? DateTime.parse(json['updated_at'].toString())
-        : DateTime.now(),
+    createdAt: _safeParseDateTime(json['created_at']),
+    updatedAt: _safeParseDateTime(json['updated_at']),
   );
 
   Map<String, dynamic> toJson() => {
@@ -216,8 +212,7 @@ class DayTaskModel {
     if (metadata.isComplete || currentStatus == 'completed') return 'completed';
 
     final currentTime = now ?? DateTime.now();
-    final taskDate =
-        DateTime.tryParse(timeline.taskDate) ?? timeline.startingTime;
+    final taskDate = scheduledDate;
     final taskDayEnd = DateTime(
       taskDate.year,
       taskDate.month,
@@ -231,7 +226,8 @@ class DayTaskModel {
     // 1. Past Midnight Lock (Day ended after 23:59:59)
     if (currentTime.isAfter(taskDayEnd)) {
       if (feedbackCount > 0) return 'completed';
-      return indicators.priority.toLowerCase() == 'high' ? 'failed' : 'missed';
+      final p = indicators.priority.toLowerCase();
+      return (p == 'high' || p == 'urgent') ? 'failed' : 'missed';
     }
 
     // 2. Before Starting Time
@@ -297,8 +293,7 @@ class DayTaskModel {
 
   Map<String, dynamic> evaluateTask({DateTime? now}) {
     final currentTime = now ?? DateTime.now();
-    final taskDate =
-        DateTime.tryParse(timeline.taskDate) ?? timeline.startingTime;
+    final taskDate = scheduledDate;
     final taskDayEnd = DateTime(
       taskDate.year,
       taskDate.month,
@@ -312,9 +307,8 @@ class DayTaskModel {
 
     // Past midnight with zero feedback -> automatic miss/fail (Zero-bonus rule)
     if (count == 0 && currentTime.isAfter(taskDayEnd)) {
-      final failedStatus = indicators.priority.toLowerCase() == 'high'
-          ? 'failed'
-          : 'missed';
+      final p = indicators.priority.toLowerCase();
+      final failedStatus = (p == 'high' || p == 'urgent') ? 'failed' : 'missed';
       final cleanBreakdown = {
         'feedback_points': 0,
         'media_points': 0,
@@ -500,16 +494,20 @@ class DayTaskModel {
   DayTaskModel recalculate({DateTime? now}) {
     final evaluation = evaluateTask(now: now);
 
-    final int timelinePenalty = evaluation['penalty'] ?? 0;
-    final int rawPointsEarned = evaluation['points_earned'] ?? 0;
+    final int evalCombinedPenalty =
+        (evaluation['penalty'] as num?)?.toInt() ?? 0;
+    final int rawPointsEarned =
+        (evaluation['points_earned'] as num?)?.toInt() ?? 0;
 
     final bool aiPenaltyApplied = metadata.penalty?.aiPenaltyApplied ?? false;
     final int aiPenalty = aiPenaltyApplied ? 50 : 0;
+    // evaluateTask() already folds aiPenalty into 'penalty'; isolate timeline/missed penalty cleanly
+    final int timelinePenalty = (evalCombinedPenalty - aiPenalty).clamp(0, 500);
 
     // Per Day Tasks specification: AI Verification Failure resets earned points
     final int pointsEarned = aiPenaltyApplied ? 0 : rawPointsEarned;
     final int combinedPenalty = timelinePenalty + aiPenalty;
-    final int finalScore = pointsEarned - combinedPenalty;
+    final int finalScore = (pointsEarned - combinedPenalty).clamp(-100, 500);
 
     // Recalculate rating and progress using the true net points
     final ratingAndProgress = calculateRatingAndProgress(finalScore);
@@ -568,6 +566,7 @@ class DayTaskModel {
     updated = updated.copyWith(
       metadata: updated.metadata.copyWith(
         rewardPackage: reward.earned ? reward : null,
+        clearRewardPackage: !reward.earned,
       ),
     );
 
@@ -646,10 +645,15 @@ class AboutTask {
   factory AboutTask.fromJson(dynamic json) {
     final map = _parseJsonb(json);
     return AboutTask(
-      taskName: (map['task_name'] ?? map['title'] ?? '').toString().trim(),
-      taskDescription: (map['task_description'] ?? map['description'])
-          ?.toString(),
-      mediaUrl: map['media_url']?.toString(),
+      taskName: (map['task_name'] ?? map['taskName'] ?? map['title'] ?? '')
+          .toString()
+          .trim(),
+      taskDescription:
+          (map['task_description'] ??
+                  map['taskDescription'] ??
+                  map['description'])
+              ?.toString(),
+      mediaUrl: (map['media_url'] ?? map['mediaUrl'])?.toString(),
       location: map['location'] != null
           ? TaskLocationModel.fromJson(map['location'])
           : null,
@@ -750,16 +754,15 @@ class Timeline {
 
   factory Timeline.fromJson(dynamic v) {
     final json = _parseJsonb(v);
-    final startingTime = json['starting_time'] != null
-        ? DateTime.parse(json['starting_time'].toString()).toLocal()
-        : (json['startingTime'] != null
-              ? DateTime.parse(json['startingTime'].toString()).toLocal()
-              : DateTime.now());
-    final endingTime = json['ending_time'] != null
-        ? DateTime.parse(json['ending_time'].toString()).toLocal()
-        : (json['endingTime'] != null
-              ? DateTime.parse(json['endingTime'].toString()).toLocal()
-              : startingTime.add(const Duration(hours: 1)));
+    final startingTime = _safeParseDateTime(
+      json['starting_time'] ?? json['startingTime'],
+      toLocal: true,
+    );
+    final endingTime = _safeParseDateTime(
+      json['ending_time'] ?? json['endingTime'],
+      fallback: startingTime.add(const Duration(hours: 1)),
+      toLocal: true,
+    );
 
     String rawDate =
         (json['task_date'] ?? json['date'] ?? json['taskDate'])?.toString() ??
@@ -772,11 +775,10 @@ class Timeline {
       taskDate: rawDate,
       startingTime: startingTime,
       endingTime: endingTime,
-      completionTime: json['completion_time'] != null
-          ? DateTime.parse(json['completion_time'].toString()).toLocal()
-          : (json['completionTime'] != null
-                ? DateTime.parse(json['completionTime'].toString()).toLocal()
-                : null),
+      completionTime: _safeParseNullableDateTime(
+        json['completion_time'] ?? json['completionTime'],
+        toLocal: true,
+      ),
       overdue: json['overdue'] == true || json['overdue'] == 1,
       timezone: json['timezone']?.toString(),
     );
@@ -797,13 +799,16 @@ class Timeline {
     DateTime? startingTime,
     DateTime? endingTime,
     DateTime? completionTime,
+    bool clearCompletionTime = false,
     bool? overdue,
     String? timezone,
   }) => Timeline(
     taskDate: taskDate ?? this.taskDate,
     startingTime: startingTime ?? this.startingTime,
     endingTime: endingTime ?? this.endingTime,
-    completionTime: completionTime ?? this.completionTime,
+    completionTime: clearCompletionTime
+        ? null
+        : (completionTime ?? this.completionTime),
     overdue: overdue ?? this.overdue,
     timezone: timezone ?? this.timezone,
   );
@@ -938,24 +943,27 @@ class FeedbackItem {
   factory FeedbackItem.fromJson(dynamic v) {
     final json = _parseJsonb(v);
 
+    final rawMediaUrls = json['media_urls'] ?? json['mediaUrls'];
+    final rawSingleMedia = json['media_url'] ?? json['mediaUrl'];
     List<String> parsedMediaUrls = [];
-    if (json['media_urls'] is List) {
-      parsedMediaUrls = (json['media_urls'] as List)
-          .map((e) => e.toString())
-          .toList();
-    } else if (json['media_url'] != null &&
-        json['media_url'].toString().isNotEmpty) {
-      parsedMediaUrls = [json['media_url'].toString()];
+    if (rawMediaUrls is List) {
+      parsedMediaUrls = rawMediaUrls.map((e) => e.toString()).toList();
+    } else if (rawSingleMedia != null && rawSingleMedia.toString().isNotEmpty) {
+      parsedMediaUrls = [rawSingleMedia.toString()];
     }
 
     return FeedbackItem(
-      feedbackNumber: json['feedback_number']?.toString() ?? '',
+      feedbackNumber:
+          (json['feedback_number'] ?? json['feedbackNumber'])?.toString() ?? '',
       text: json['text']?.toString() ?? '',
       mediaUrls: parsedMediaUrls,
       timestamp: json['timestamp']?.toString() ?? '',
-      isPass: json['is_pass'],
-      verificationReason: json['verification_reason']?.toString(),
-      submissionQuality: json['submission_quality']?.toString(),
+      isPass: (json['is_pass'] ?? json['isPass']) as bool?,
+      verificationReason:
+          (json['verification_reason'] ?? json['verificationReason'])
+              ?.toString(),
+      submissionQuality:
+          (json['submission_quality'] ?? json['submissionQuality'])?.toString(),
     );
   }
 
@@ -1057,14 +1065,31 @@ class BreakdownInfo {
   factory BreakdownInfo.fromJson(dynamic v) {
     final json = _parseJsonb(v);
     return BreakdownInfo(
-      feedbackPoints: json['feedback_points'] ?? json['feedbackPoints'] ?? 0,
-      mediaPoints: json['media_points'] ?? json['mediaPoints'] ?? 0,
-      textPoints: json['text_points'] ?? json['textPoints'] ?? 0,
-      priorityPoints: json['priority_points'] ?? json['priorityPoints'] ?? 0,
-      onTimeBonus: json['on_time_bonus'] ?? json['onTimeBonus'] ?? 0,
-      durationPoints: json['duration_points'] ?? json['durationPoints'] ?? 0,
-      slotPenalty: json['slot_penalty'] ?? json['slotPenalty'] ?? 0,
-      overduePenalty: json['overdue_penalty'] ?? json['overduePenalty'] ?? 0,
+      feedbackPoints:
+          ((json['feedback_points'] ?? json['feedbackPoints']) as num?)
+              ?.toInt() ??
+          0,
+      mediaPoints:
+          ((json['media_points'] ?? json['mediaPoints']) as num?)?.toInt() ?? 0,
+      textPoints:
+          ((json['text_points'] ?? json['textPoints']) as num?)?.toInt() ?? 0,
+      priorityPoints:
+          ((json['priority_points'] ?? json['priorityPoints']) as num?)
+              ?.toInt() ??
+          0,
+      onTimeBonus:
+          ((json['on_time_bonus'] ?? json['onTimeBonus']) as num?)?.toInt() ??
+          0,
+      durationPoints:
+          ((json['duration_points'] ?? json['durationPoints']) as num?)
+              ?.toInt() ??
+          0,
+      slotPenalty:
+          ((json['slot_penalty'] ?? json['slotPenalty']) as num?)?.toInt() ?? 0,
+      overduePenalty:
+          ((json['overdue_penalty'] ?? json['overduePenalty']) as num?)
+              ?.toInt() ??
+          0,
     );
   }
 
@@ -1434,11 +1459,13 @@ class Metadata {
       );
     }
 
-    final pointsEarned = json['points_earned'] ?? 0;
+    final pointsEarned = (json['points_earned'] as num?)?.toInt() ?? 0;
     final penaltyPts =
-        json['penalty_points'] ??
+        (json['penalty_points'] as num?)?.toInt() ??
         (json['penalty'] != null
-            ? (_parseJsonb(json['penalty'])['penalty_points'] ?? 0)
+            ? (_parseJsonb(json['penalty'])['penalty_points'] as num?)
+                      ?.toInt() ??
+                  0
             : 0);
 
     return Metadata(
@@ -1448,11 +1475,12 @@ class Metadata {
           : (penaltyPts > 0
                 ? PenaltyInfo(penaltyPoints: penaltyPts, reason: '')
                 : null),
-      progress: json['progress'] ?? 0,
+      progress: (json['progress'] as num?)?.toInt() ?? 0,
       pointsEarned: pointsEarned,
       penaltyPoints: penaltyPts,
-      netPoints: json['net_points'] ?? (pointsEarned - penaltyPts),
-      rating: json['rating'] != null ? (json['rating'] as num).toDouble() : 0.0,
+      netPoints:
+          (json['net_points'] as num?)?.toInt() ?? (pointsEarned - penaltyPts),
+      rating: (json['rating'] as num?)?.toDouble() ?? 0.0,
       taskColor: json['task_color']?.toString() ?? '#667EEA',
       isComplete: json['is_complete'] == true || json['is_complete'] == 1,
       submissionQuality: json['submission_quality']?.toString(),
@@ -1466,14 +1494,14 @@ class Metadata {
         json['achievements'],
         (e) => Achievement.fromJson(e),
       ),
-      lastFeedbackAt: json['last_feedback_at'] != null
-          ? DateTime.parse(json['last_feedback_at'].toString()).toLocal()
-          : null,
-      lastOverdueNotifiedAt: json['last_overdue_notified_at'] != null
-          ? DateTime.parse(
-              json['last_overdue_notified_at'].toString(),
-            ).toLocal()
-          : null,
+      lastFeedbackAt: _safeParseNullableDateTime(
+        json['last_feedback_at'],
+        toLocal: true,
+      ),
+      lastOverdueNotifiedAt: _safeParseNullableDateTime(
+        json['last_overdue_notified_at'],
+        toLocal: true,
+      ),
       isVisibleToPublic: json['is_visible_to_public'] as bool? ?? true,
     );
   }
@@ -1503,6 +1531,7 @@ class Metadata {
 
   Metadata copyWith({
     RewardPackage? rewardPackage,
+    bool clearRewardPackage = false,
     PenaltyInfo? penalty,
     int? progress,
     int? pointsEarned,
@@ -1519,7 +1548,9 @@ class Metadata {
     DateTime? lastOverdueNotifiedAt,
     bool? isVisibleToPublic,
   }) => Metadata(
-    rewardPackage: rewardPackage ?? this.rewardPackage,
+    rewardPackage: clearRewardPackage
+        ? null
+        : (rewardPackage ?? this.rewardPackage),
     penalty: penalty ?? this.penalty,
     progress: progress ?? this.progress,
     pointsEarned: pointsEarned ?? this.pointsEarned,
@@ -1625,15 +1656,15 @@ class DayTaskSocialInfo {
       likesCount: json['likes_count'] ?? 0,
       commentsCount: json['comments_count'] ?? 0,
       sharesCount: json['shares_count'] ?? 0,
-      postedAt: json['posted_at'] != null
-          ? DateTime.parse(json['posted_at'].toString()).toLocal()
-          : null,
+      postedAt: _safeParseNullableDateTime(json['posted_at'], toLocal: true),
       postInsights: json['post_insights'] != null
           ? PostInsights.fromJson(json['post_insights'])
           : null,
       visibilitySettings: json['visibility_settings'] != null
           ? SectionVisibilitySettings.fromJson(
-              Map<String, dynamic>.from(_parseJsonb(json['visibility_settings'])),
+              Map<String, dynamic>.from(
+                _parseJsonb(json['visibility_settings']),
+              ),
             )
           : null,
     );
@@ -1761,13 +1792,15 @@ class DayTaskShareInfo {
       isShared:
           json['is_shared'] == true ||
           json['is_share'] == true ||
-          json['is_shared'] == 1,
+          json['is_shared'] == 1 ||
+          json['is_share'] == 1,
       shareType: json['share_type']?.toString() ?? 'private',
       shareLink: json['share_link']?.toString(),
-      shareCount: json['share_count'] ?? 0,
-      lastSharedAt: json['last_shared_at'] != null
-          ? DateTime.parse(json['last_shared_at'].toString()).toLocal()
-          : null,
+      shareCount: (json['share_count'] as num?)?.toInt() ?? 0,
+      lastSharedAt: _safeParseNullableDateTime(
+        json['last_shared_at'],
+        toLocal: true,
+      ),
       shareAnalytics: json['share_analytics'] != null
           ? ShareAnalytics.fromJson(json['share_analytics'])
           : null,
@@ -1831,9 +1864,7 @@ class SharedWithUser {
       userId: json['user_id']?.toString() ?? '',
       displayName: json['display_name']?.toString() ?? '',
       profileImage: json['profile_image']?.toString(),
-      sharedAt: json['shared_at'] != null
-          ? DateTime.parse(json['shared_at'].toString()).toLocal()
-          : DateTime.now(),
+      sharedAt: _safeParseDateTime(json['shared_at'], toLocal: true),
       shareDuration: json['share_duration']?.toString() ?? 'always',
       isRevoked: json['is_revoked'] == true || json['is_revoked'] == 1,
     );
@@ -1935,6 +1966,25 @@ final _dayTaskUuidRegex = RegExp(
 bool _isDayTaskValidUuid(String? value) {
   if (value == null) return false;
   return _dayTaskUuidRegex.hasMatch(value.trim());
+}
+
+DateTime _safeParseDateTime(
+  dynamic raw, {
+  DateTime? fallback,
+  bool toLocal = false,
+}) {
+  if (raw != null) {
+    final parsed = DateTime.tryParse(raw.toString().trim());
+    if (parsed != null) return toLocal ? parsed.toLocal() : parsed;
+  }
+  return fallback ?? DateTime.now();
+}
+
+DateTime? _safeParseNullableDateTime(dynamic raw, {bool toLocal = false}) {
+  if (raw == null) return null;
+  final parsed = DateTime.tryParse(raw.toString().trim());
+  if (parsed == null) return null;
+  return toLocal ? parsed.toLocal() : parsed;
 }
 
 List<T> _parseJsonbList<T>(

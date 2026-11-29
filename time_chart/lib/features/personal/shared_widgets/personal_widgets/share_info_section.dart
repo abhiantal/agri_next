@@ -102,6 +102,15 @@ class _ShareInfoSectionState extends State<ShareInfoSection> {
     _isShareVisible = widget.shareInfo.isVisibleToPublic;
   }
 
+  @override
+  void didUpdateWidget(covariant ShareInfoSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.shareInfo.isVisibleToPublic !=
+        widget.shareInfo.isVisibleToPublic) {
+      _isShareVisible = widget.shareInfo.isVisibleToPublic;
+    }
+  }
+
   String _extractTitle() {
     final dynamic item = widget.sourceItem;
     if (item == null) return 'Milestone';
@@ -146,9 +155,31 @@ class _ShareInfoSectionState extends State<ShareInfoSection> {
     Share.share(message);
   }
 
+  ChatProvider? _maybeReadChatProvider() {
+    try {
+      return context.read<ChatProvider>();
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _handleShareInChat() async {
     HapticFeedback.mediumImpact();
-    final chatProvider = context.read<ChatProvider>();
+    final chatProvider = _maybeReadChatProvider();
+    if (chatProvider == null) {
+      AppSnackbar.error(
+        'Chat unavailable',
+        description: 'Could not access chats right now.',
+      );
+      return;
+    }
+
+    final itemId = _extractId();
+    if (itemId.trim().isEmpty) {
+      AppSnackbar.warning('Unable to share', description: 'Missing item id.');
+      return;
+    }
+
     final selectedChats = await showChatPicker(
       context,
       title: 'Share in Chat',
@@ -156,30 +187,37 @@ class _ShareInfoSectionState extends State<ShareInfoSection> {
     );
 
     if (selectedChats != null && selectedChats.isNotEmpty && mounted) {
+      Map<String, dynamic>? snapshot;
       try {
-        final itemId = _extractId();
-        Map<String, dynamic>? snapshot;
-        try {
-          snapshot = widget.sourceItem?.toJson();
-        } catch (_) {}
+        snapshot = widget.sourceItem?.toJson();
+      } catch (_) {}
 
-        for (final chatId in selectedChats) {
-          await chatProvider.sendSharedContent(
+      int sentCount = 0;
+      for (final chatId in selectedChats) {
+        try {
+          final msgId = await chatProvider.sendSharedContent(
             chatId: chatId,
             type: widget.postType ?? 'unknown',
             contentId: itemId,
             snapshot: snapshot,
           );
-        }
-        if (mounted) {
-          snackbarService.showSuccess(
-            'Shared to ${selectedChats.length} chat(s)',
-          );
-        }
-      } catch (e) {
-        if (mounted) {
-          snackbarService.showError('Failed to share content');
-        }
+          if (msgId.trim().isNotEmpty) {
+            sentCount++;
+          }
+        } catch (_) {}
+      }
+
+      if (!mounted) return;
+      if (sentCount == selectedChats.length) {
+        AppSnackbar.success('Shared to $sentCount chat(s)');
+      } else if (sentCount > 0) {
+        AppSnackbar.warning(
+          'Partially shared',
+          description:
+              'Shared to $sentCount of ${selectedChats.length} chat(s).',
+        );
+      } else {
+        AppSnackbar.error('Failed to share content');
       }
     }
   }
@@ -246,9 +284,7 @@ class _ShareInfoSectionState extends State<ShareInfoSection> {
                       'Manage who sees this content',
                       style: TextStyle(
                         fontSize: 13,
-                        color: isDark
-                            ? const Color(0xFF94A3B8)
-                            : const Color(0xFF64748B),
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],
@@ -265,8 +301,9 @@ class _ShareInfoSectionState extends State<ShareInfoSection> {
                     if (widget.onShareVisibilityChanged != null) {
                       widget.onShareVisibilityChanged!(val);
                     } else {
-                      snackbarService.showInfo(
-                        'Share visibility set to ${val ? "Public" : "Private"}',
+                      AppSnackbar.info(
+                        title:
+                            'Share visibility set to ${val ? "Public" : "Private"}',
                       );
                     }
                   },

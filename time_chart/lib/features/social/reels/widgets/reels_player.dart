@@ -1,4 +1,4 @@
-﻿import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
+import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -48,6 +48,7 @@ class _ReelsPlayerState extends State<ReelsPlayer>
   late AnimationController _likeAnimationController;
   late AnimationController _musicNoteController;
   bool _isInitialized = false;
+  bool _hasVideoError = false;
   bool _isPlaying = false;
   bool _isLiked = false;
   bool _isSaved = false;
@@ -67,7 +68,6 @@ class _ReelsPlayerState extends State<ReelsPlayer>
     _isSaved = widget.reel.hasSaved;
     _likeCount = widget.reel.likesCount;
     _commentCount = widget.reel.commentsCount;
-    _commentCount = widget.reel.commentsCount;
 
     _initializeVideo();
     _checkFollowStatus();
@@ -79,7 +79,19 @@ class _ReelsPlayerState extends State<ReelsPlayer>
     _musicNoteController = AnimationController(
       duration: const Duration(seconds: 2),
       vsync: this,
-    )..repeat();
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      if (_musicNoteController.isAnimating) _musicNoteController.stop();
+    } else if (!_musicNoteController.isAnimating) {
+      _musicNoteController.repeat();
+    }
   }
 
   Future<void> _checkFollowStatus() async {
@@ -150,9 +162,24 @@ class _ReelsPlayerState extends State<ReelsPlayer>
     }
 
     try {
-      final url = widget.reel.media.first.url;
+      String url = widget.reel.media.first.url;
+      if (!url.startsWith('http://') &&
+          !url.startsWith('https://') &&
+          !url.startsWith('/') &&
+          !url.startsWith('file://')) {
+        final resolved = await UniversalMediaService().resolveUrl(
+          url,
+          MediaBucket.socialMedia,
+        );
+        if (resolved != null && resolved.isNotEmpty) {
+          url = resolved;
+        }
+      }
+      if (url.startsWith('file://')) {
+        url = Uri.parse(url).toFilePath();
+      }
       VideoPlayerController controller;
-      if (url.startsWith('http') || url.startsWith('https')) {
+      if (url.startsWith('http://') || url.startsWith('https://')) {
         controller = VideoPlayerController.networkUrl(Uri.parse(url));
       } else {
         controller = VideoPlayerController.file(File(url));
@@ -188,9 +215,13 @@ class _ReelsPlayerState extends State<ReelsPlayer>
 
       setState(() {
         _isInitialized = true;
+        _hasVideoError = false;
       });
     } catch (e) {
       logE('Error initializing reel video', error: e);
+      if (mounted) {
+        setState(() => _hasVideoError = true);
+      }
     }
   }
 
@@ -237,7 +268,7 @@ class _ReelsPlayerState extends State<ReelsPlayer>
           });
         });
       } else {
-        _likeCount--;
+        _likeCount = (_likeCount > 0) ? _likeCount - 1 : 0;
       }
     });
 
@@ -285,7 +316,7 @@ class _ReelsPlayerState extends State<ReelsPlayer>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    if (!_isInitialized && widget.reel.hasVideo) {
+    if (!_isInitialized && !_hasVideoError && widget.reel.hasVideo) {
       return Center(
         child: FuturisticLoadingIndicator(color: theme.colorScheme.primary),
       );
@@ -295,9 +326,10 @@ class _ReelsPlayerState extends State<ReelsPlayer>
       onTap: _togglePlayPause,
       onDoubleTap: _toggleLike,
       onVerticalDragEnd: (details) {
-        if (details.primaryVelocity! > 0) {
+        final velocity = details.primaryVelocity ?? 0;
+        if (velocity > 0) {
           widget.onPrevious?.call();
-        } else if (details.primaryVelocity! < 0) {
+        } else if (velocity < 0) {
           widget.onNext?.call();
         }
       },
@@ -483,12 +515,16 @@ class _ReelsPlayerState extends State<ReelsPlayer>
                           : null,
                     ),
                     const SizedBox(width: 12),
-                    Text(
-                      widget.reel.username ?? 'User',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
+                    Flexible(
+                      child: Text(
+                        widget.reel.username ?? 'User',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     if (widget.reel.userId !=

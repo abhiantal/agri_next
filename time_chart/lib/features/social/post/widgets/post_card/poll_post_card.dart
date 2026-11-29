@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+import 'package:time_chart/widgets/app_snackbar.dart';
 import '../../models/post_model.dart';
+import '../../providers/post_provider.dart';
 import '../base_post_card.dart';
 import '../helper/post_caption.dart';
 import '../../../../../media_utility/media_display.dart';
@@ -33,7 +36,7 @@ class _PollPostCardState extends State<PollPostCard>
   final PageController _pageController = PageController();
   int _currentCarouselIndex = 0;
   String? _selectedOptionId;
-  final bool _isVoting = false;
+  bool _isVoting = false;
 
   late AnimationController _entranceController;
   late AnimationController _resultController;
@@ -93,7 +96,6 @@ class _PollPostCardState extends State<PollPostCard>
     }
 
     _entranceController.forward();
-    if (!_showResults) _pulseController.repeat(reverse: true);
   }
 
   @override
@@ -118,6 +120,32 @@ class _PollPostCardState extends State<PollPostCard>
   }
 
   // -- Actions --
+  Future<void> _submitVote(String optionId) async {
+    if (_isEnded || _hasVoted || _isVoting) return;
+    HapticFeedback.selectionClick();
+    final previousOption = _selectedOptionId;
+    setState(() {
+      _selectedOptionId = optionId;
+      _isVoting = true;
+    });
+    final success = await context.read<PostProvider>().votePoll(
+      postId: widget.post.post.id,
+      optionId: optionId,
+    );
+    if (!mounted) return;
+    setState(() {
+      _isVoting = false;
+      if (!success) {
+        _selectedOptionId = previousOption;
+      }
+    });
+    if (success) {
+      _triggerResultReveal();
+    } else {
+      AppSnackbar.error('Failed to submit vote');
+    }
+  }
+
   void _triggerResultReveal() {
     if (_resultController.status != AnimationStatus.forward &&
         _resultController.status != AnimationStatus.completed) {
@@ -532,18 +560,7 @@ class _PollPostCardState extends State<PollPostCard>
     final canTap = !_isEnded && !_hasVoted && !_isVoting;
 
     return GestureDetector(
-      onTap: canTap
-          ? () {
-              HapticFeedback.selectionClick();
-              setState(() {
-                if (_selectedOptionId == option.id) {
-                  _selectedOptionId = null; // Clear selection
-                } else {
-                  _selectedOptionId = option.id;
-                }
-              });
-            }
-          : null,
+      onTap: canTap ? () => _submitVote(option.id) : null,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 280),
         curve: Curves.easeOutCubic,

@@ -7,7 +7,6 @@ import 'dart:convert';
 import 'package:uuid/uuid.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../../services/powersync_service.dart';
 import '../../../../../services/supabase_service.dart';
 import '../../../../../widgets/error_handler.dart';
@@ -132,7 +131,9 @@ class MentorshipRepository {
       final hasInternet = connectivity.any((r) => r != ConnectivityResult.none);
       if (!hasInternet) return;
 
-      final supabaseClient = Supabase.instance.client;
+      final supabase = SupabaseService();
+      if (!supabase.isInitialized) return;
+      final supabaseClient = supabase.client;
       if (supabaseClient.auth.currentUser == null) return;
 
       final payload = _prepareSupabasePayload(data);
@@ -158,7 +159,9 @@ class MentorshipRepository {
       final hasInternet = connectivity.any((r) => r != ConnectivityResult.none);
       if (!hasInternet) return;
 
-      final supabaseClient = Supabase.instance.client;
+      final supabase = SupabaseService();
+      if (!supabase.isInitialized) return;
+      final supabaseClient = supabase.client;
       if (supabaseClient.auth.currentUser == null) return;
 
       final payload = _prepareSupabasePayload(data);
@@ -176,7 +179,9 @@ class MentorshipRepository {
       final hasInternet = connectivity.any((r) => r != ConnectivityResult.none);
       if (!hasInternet) return;
 
-      final supabaseClient = Supabase.instance.client;
+      final supabase = SupabaseService();
+      if (!supabase.isInitialized) return;
+      final supabaseClient = supabase.client;
       if (supabaseClient.auth.currentUser == null) return;
 
       await supabaseClient.from(_tableName).delete().eq('id', recordId);
@@ -528,19 +533,21 @@ class MentorshipRepository {
 
       logI('📥 Fetching incoming requests for user: $userId');
 
-      final String statusClause = status != null
-          ? "AND request_status = '${status.value}'"
-          : "";
-      final results = await _powerSync.executeQuery(
-        '''
+      final params = <dynamic>[userId];
+      final String statusClause;
+      if (status != null) {
+        statusClause = 'AND request_status = ?';
+        params.add(status.value);
+      } else {
+        statusClause = '';
+      }
+      final results = await _powerSync.executeQuery('''
         SELECT * FROM $_tableName 
         WHERE owner_id = ? 
         $statusClause
         AND request_type = 'request_access'
         ORDER BY requested_at DESC
-        ''',
-        parameters: [userId],
-      );
+        ''', parameters: params);
 
       var connections = results.map((row) {
         final parsed = _parseJsonbFields(row);
@@ -599,19 +606,21 @@ class MentorshipRepository {
 
       logI('📥 Fetching outgoing requests for user: $userId');
 
-      final String statusClause = status != null
-          ? "AND request_status = '${status.value}'"
-          : "";
-      final results = await _powerSync.executeQuery(
-        '''
+      final params = <dynamic>[userId];
+      final String statusClause;
+      if (status != null) {
+        statusClause = 'AND request_status = ?';
+        params.add(status.value);
+      } else {
+        statusClause = '';
+      }
+      final results = await _powerSync.executeQuery('''
         SELECT * FROM $_tableName 
         WHERE mentor_id = ? 
         $statusClause
         AND request_type = 'request_access'
         ORDER BY requested_at DESC
-        ''',
-        parameters: [userId],
-      );
+        ''', parameters: params);
 
       var connections = results.map((row) {
         final parsed = _parseJsonbFields(row);
@@ -1694,13 +1703,17 @@ class MentorshipRepository {
       final connectivity = await Connectivity().checkConnectivity();
       final hasInternet = connectivity.any((r) => r != ConnectivityResult.none);
 
-      if (supabase.isInitialized && hasInternet) {
+      final safeFilterQuery = cleanQuery
+          .replaceAll(RegExp(r'[,()*%\\]'), '')
+          .trim();
+
+      if (supabase.isInitialized && hasInternet && safeFilterQuery.isNotEmpty) {
         try {
           final response = await supabase.client
               .from('user_profiles')
               .select('*')
               .or(
-                'username.ilike.%$cleanQuery%,display_name.ilike.%$cleanQuery%',
+                'username.ilike.%$safeFilterQuery%,display_name.ilike.%$safeFilterQuery%',
               )
               .limit(30);
 
@@ -1720,12 +1733,16 @@ class MentorshipRepository {
         }
       }
 
-      // Local PowerSync SQLite fallback
-      final lowerQuery = cleanQuery.toLowerCase();
+      // Local PowerSync SQLite fallback (escape SQLite LIKE wildcards)
+      final lowerQuery = cleanQuery
+          .toLowerCase()
+          .replaceAll(r'\', r'\\')
+          .replaceAll('%', r'\%')
+          .replaceAll('_', r'\_');
       final results = await _powerSync.executeQuery(
         '''
         SELECT * FROM user_profiles 
-        WHERE LOWER(username) LIKE ? OR LOWER(display_name) LIKE ?
+        WHERE LOWER(username) LIKE ? ESCAPE '\\' OR LOWER(display_name) LIKE ? ESCAPE '\\'
         ORDER BY username ASC
         LIMIT 30
         ''',

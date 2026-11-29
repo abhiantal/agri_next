@@ -63,20 +63,23 @@ class LongGoalNotificationService {
     final timeline = goal.timeline;
     if (timeline == null) return false;
 
-    final startDate = timeline.startDate != null
+    final dayOnly = _dateOnly(date);
+    final rawStart = timeline.startDate != null
         ? DateTime.tryParse(timeline.startDate!)
         : null;
-    final endDate = timeline.endDate != null
+    final rawEnd = timeline.endDate != null
         ? DateTime.tryParse(timeline.endDate!)
         : null;
+    final startDate = rawStart != null ? _dateOnly(rawStart) : null;
+    final endDate = rawEnd != null ? _dateOnly(rawEnd) : null;
 
-    if (startDate != null && date.isBefore(startDate)) return false;
-    if (endDate != null && date.isAfter(endDate)) return false;
+    if (startDate != null && dayOnly.isBefore(startDate)) return false;
+    if (endDate != null && dayOnly.isAfter(endDate)) return false;
 
     final workingDays = timeline.workingDays ?? [];
     if (workingDays.isEmpty) return true;
 
-    final dayName = _getWeekdayName(date);
+    final dayName = _getWeekdayName(dayOnly);
     return workingDays.any((d) => d.toLowerCase() == dayName.toLowerCase());
   }
 
@@ -96,10 +99,10 @@ class LongGoalNotificationService {
   String _getWeekIdForDate(LongGoalModel goal, DateTime date) {
     final startDateStr = goal.timeline?.startDate;
     if (startDateStr == null) return 'week_0';
-    final start = DateTime.tryParse(startDateStr);
-    if (start == null) return 'week_0';
-    final diff = date.difference(start).inDays;
-    final weekNumber = (diff ~/ 7) + 1;
+    final rawStart = DateTime.tryParse(startDateStr);
+    if (rawStart == null) return 'week_0';
+    final diff = _dateOnly(date).difference(_dateOnly(rawStart)).inDays;
+    final weekNumber = diff < 0 ? 1 : (diff ~/ 7) + 1;
     return 'week_$weekNumber';
   }
 
@@ -121,12 +124,16 @@ class LongGoalNotificationService {
 
   Future<void> scheduleNotificationsForGoal(LongGoalModel goal) async {
     try {
+      final goalId = goal.id;
+      if (goalId == null || goalId.trim().isEmpty) {
+        logW('⚠️ Cannot schedule notifications: Goal has empty ID.');
+        return;
+      }
+
       final timeline = goal.timeline;
       final goalName = goal.title;
       if (timeline == null) {
-        logW(
-          '⚠️ Cannot schedule notifications: Goal ${goal.id} has no timeline.',
-        );
+        logW('⚠️ Cannot schedule notifications: Goal $goalId has no timeline.');
         return;
       }
 
@@ -134,7 +141,7 @@ class LongGoalNotificationService {
       final endDateStr = timeline.endDate;
       if (startDateStr == null || endDateStr == null) {
         logW(
-          '⚠️ Cannot schedule notifications: Goal ${goal.id} has unspecified dates.',
+          '⚠️ Cannot schedule notifications: Goal $goalId has unspecified dates.',
         );
         return;
       }
@@ -143,16 +150,14 @@ class LongGoalNotificationService {
       final endDate = DateTime.tryParse(endDateStr);
       if (startDate == null || endDate == null) {
         logW(
-          '⚠️ Cannot schedule notifications: Invalid date format for goal ${goal.id}.',
+          '⚠️ Cannot schedule notifications: Invalid date format for goal $goalId.',
         );
         return;
       }
 
-      logI(
-        '🔔 Scheduling local notifications for goal: $goalName (${goal.id})',
-      );
+      logI('🔔 Scheduling local notifications for goal: $goalName ($goalId)');
 
-      await cancelNotificationsForGoal(goal.id!);
+      await cancelNotificationsForGoal(goalId);
 
       if (goal.isCompleted) {
         logI('🔔 Goal is complete, skipping scheduling: $goalName');
@@ -413,8 +418,20 @@ class LongGoalNotificationService {
     }
   }
 
+  Future<bool> _canNotify(String type) async {
+    if (!SettingsProvider().isInitialized) {
+      try {
+        await SettingsProvider().initialize();
+      } catch (e) {
+        logW('⚠️ SettingsProvider init skipped: $e');
+      }
+    }
+    return SettingsProvider().shouldSendNotification('goals', type: type);
+  }
+
   Future<void> triggerWeekCompleteNotification(LongGoalModel goal) async {
     try {
+      if (!await _canNotify('long_goal_week_complete')) return;
       final details = _getNotificationDetails();
       final baseHash = goal.id.hashCode;
       final weekId = _getWeekIdForDate(goal, DateTime.now());
@@ -451,6 +468,7 @@ class LongGoalNotificationService {
     int milestone,
   ) async {
     try {
+      if (!await _canNotify('long_goal_milestone')) return;
       final details = _getNotificationDetails();
       final baseHash = goal.id.hashCode;
       final copy = NotificationContentBuilder.build(
@@ -484,90 +502,40 @@ class LongGoalNotificationService {
   }
 
   Future<void> cancelNotificationsForGoal(String goalId) async {
+    if (goalId.trim().isEmpty) return;
     try {
       logI('🗑️ Cancelling notifications for goal: $goalId');
       final baseHash = goalId.hashCode;
+      final ids = <int>[];
 
       for (int i = 0; i < 35; i++) {
-        // Clean 5000-range
-        await AlarmController.cancelAlert(
-          (baseHash ^ i ^ 5000) & 0x7FFFFFFF,
-          _localNotifications,
-        );
-        await AlarmController.cancelAlert(
-          (baseHash ^ i ^ 5100) & 0x7FFFFFFF,
-          _localNotifications,
-        );
+        ids.add((baseHash ^ i ^ 5000) & 0x7FFFFFFF);
+        ids.add((baseHash ^ i ^ 5100) & 0x7FFFFFFF);
         for (int slot = 1; slot <= 24; slot++) {
-          await AlarmController.cancelAlert(
-            (baseHash ^ i ^ (5200 + slot)) & 0x7FFFFFFF,
-            _localNotifications,
-          );
+          ids.add((baseHash ^ i ^ (5200 + slot)) & 0x7FFFFFFF);
+          ids.add((baseHash ^ i ^ (5000 + slot)) & 0x7FFFFFFF);
         }
-        await AlarmController.cancelAlert(
-          (baseHash ^ i ^ 5400) & 0x7FFFFFFF,
-          _localNotifications,
-        );
-
-        // Legacy fallback sweeps to cleanly remove any existing alerts
-        await AlarmController.cancelAlert(
-          (baseHash ^ i ^ 1000) & 0x7FFFFFFF,
-          _localNotifications,
-        );
-        await AlarmController.cancelAlert(
-          (baseHash ^ i ^ 2000) & 0x7FFFFFFF,
-          _localNotifications,
-        );
-        await AlarmController.cancelAlert(
-          (baseHash ^ i ^ 3000) & 0x7FFFFFFF,
-          _localNotifications,
-        );
-        await AlarmController.cancelAlert(
-          (baseHash ^ i ^ 4000) & 0x7FFFFFFF,
-          _localNotifications,
-        );
-        for (int slot = 1; slot <= 24; slot++) {
-          await AlarmController.cancelAlert(
-            (baseHash ^ i ^ (5000 + slot)) & 0x7FFFFFFF,
-            _localNotifications,
-          );
-        }
-        await AlarmController.cancelAlert(
-          (baseHash ^ i ^ 6000) & 0x7FFFFFFF,
-          _localNotifications,
-        );
+        ids.add((baseHash ^ i ^ 5400) & 0x7FFFFFFF);
+        ids.add((baseHash ^ i ^ 1000) & 0x7FFFFFFF);
+        ids.add((baseHash ^ i ^ 2000) & 0x7FFFFFFF);
+        ids.add((baseHash ^ i ^ 3000) & 0x7FFFFFFF);
+        ids.add((baseHash ^ i ^ 4000) & 0x7FFFFFFF);
+        ids.add((baseHash ^ i ^ 6000) & 0x7FFFFFFF);
       }
 
-      await AlarmController.cancelAlert(
-        (baseHash ^ 5500) & 0x7FFFFFFF,
-        _localNotifications,
-      );
-
+      ids.add((baseHash ^ 5500) & 0x7FFFFFFF);
+      ids.add((baseHash ^ 7000) & 0x7FFFFFFF);
       for (int i = 0; i < 3; i++) {
-        await AlarmController.cancelAlert(
-          (baseHash ^ (5300 + i)) & 0x7FFFFFFF,
-          _localNotifications,
-        );
-      }
-
-      // Legacy fallback sweeps
-      await AlarmController.cancelAlert(
-        (baseHash ^ 7000) & 0x7FFFFFFF,
-        _localNotifications,
-      );
-
-      for (int i = 0; i < 3; i++) {
-        await AlarmController.cancelAlert(
-          (baseHash ^ (8000 + i)) & 0x7FFFFFFF,
-          _localNotifications,
-        );
+        ids.add((baseHash ^ (5300 + i)) & 0x7FFFFFFF);
+        ids.add((baseHash ^ (8000 + i)) & 0x7FFFFFFF);
       }
       for (final m in [25, 50, 75, 100]) {
-        await AlarmController.cancelAlert(
-          (baseHash ^ (5700 + m)) & 0x7FFFFFFF,
-          _localNotifications,
-        );
+        ids.add((baseHash ^ (5700 + m)) & 0x7FFFFFFF);
       }
+
+      await Future.wait(
+        ids.map((id) => AlarmController.cancelAlert(id, _localNotifications)),
+      );
 
       logI('✅ Cancelled all scheduled notifications for goal ID: $goalId');
     } catch (e, stack) {
@@ -580,7 +548,9 @@ class LongGoalNotificationService {
   }
 
   Future<void> rescheduleNotificationsForGoal(LongGoalModel goal) async {
-    await cancelNotificationsForGoal(goal.id!);
+    final goalId = goal.id;
+    if (goalId == null || goalId.trim().isEmpty) return;
+    await cancelNotificationsForGoal(goalId);
     await scheduleNotificationsForGoal(goal);
   }
 }

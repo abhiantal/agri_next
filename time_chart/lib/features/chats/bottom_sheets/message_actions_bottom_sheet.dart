@@ -1,11 +1,11 @@
-import 'package:intl/intl.dart';
-import '../screens/conversation/secret_vault_screen.dart';
+import 'save_to_vault_bottom_sheet.dart';
 // ============================================================
 // FILE: lib/features/chats/widgets/conversation/components/message_actions_sheet.dart
 // PURPOSE: WhatsApp-style bottom sheet for chat message actions with glassmorphic reaction bar
 // ============================================================
 
 import 'dart:ui';
+import 'package:go_router/go_router.dart';
 import 'package:time_chart/features/chats/bottom_sheets/emoji_reaction_picker_bottom_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,7 +15,6 @@ import '../model/chat_message_model.dart';
 import '../providers/chat_message_provider.dart';
 import '../../../widgets/app_snackbar.dart';
 import 'chat_picker_bottom_sheet.dart';
-import '../screens/moderation/report_user_screen.dart';
 import 'poll_creation_bottom_sheet.dart';
 import 'task_creation_bottom_sheet.dart';
 import '../../../widgets/standard_bottom_sheet_header.dart';
@@ -61,16 +60,16 @@ class MessageActionsSheet extends StatelessWidget {
               .toList()
         : <String>[];
 
-    final String? messagePreview = (message.textContent != null &&
-            message.textContent!.trim().isNotEmpty)
+    final String? messagePreview =
+        (message.textContent != null && message.textContent!.trim().isNotEmpty)
         ? message.textContent!.trim()
         : (message.type == ChatMessageType.image
-            ? '📷 Photo message'
-            : (message.type == ChatMessageType.audio
-                ? '🎵 Audio message'
-                : (message.type == ChatMessageType.video
-                    ? '🎥 Video message'
-                    : null)));
+              ? '📷 Photo message'
+              : (message.type == ChatMessageType.audio
+                    ? '🎵 Audio message'
+                    : (message.type == ChatMessageType.video
+                          ? '🎥 Video message'
+                          : null)));
 
     return SafeArea(
       top: false,
@@ -204,7 +203,6 @@ class MessageActionsSheet extends StatelessWidget {
                         if (context.mounted) Navigator.pop(context);
                       },
                     ),
-
 
                     // ── ADD TO DAY TASKS (For Chat Tasks) ──
                     if (message.sharedContentType == SharedContentType.chatTask)
@@ -343,27 +341,24 @@ class MessageActionsSheet extends StatelessWidget {
                         title: 'Report Message',
                         onTap: () {
                           Navigator.pop(context);
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => ReportUserScreen(
-                                userId: message.senderId,
-                                userName:
-                                    message.metadata['sender_name']
-                                        ?.toString() ??
-                                    message.metadata['sender_display_name']
-                                        ?.toString(),
-                                userAvatar:
-                                    message.metadata['sender_avatar']
-                                        ?.toString() ??
-                                    message.metadata['sender_profile_url']
-                                        ?.toString(),
-                                chatId: provider.activeChat?.id,
-                                reportedContent: message.textContent,
-                                messageId: message.id,
-                                reportType: 'message',
-                              ),
-                            ),
+                          context.pushNamed(
+                            'reportUserScreen',
+                            extra: {
+                              'userId': message.senderId,
+                              'userName':
+                                  message.metadata['sender_name']?.toString() ??
+                                  message.metadata['sender_display_name']
+                                      ?.toString(),
+                              'userAvatar':
+                                  message.metadata['sender_avatar']
+                                      ?.toString() ??
+                                  message.metadata['sender_profile_url']
+                                      ?.toString(),
+                              'chatId': provider.activeChat?.id,
+                              'reportedContent': message.textContent,
+                              'messageId': message.id,
+                              'reportType': 'message',
+                            },
                           );
                         },
                       ),
@@ -374,25 +369,22 @@ class MessageActionsSheet extends StatelessWidget {
                         title: 'Report User',
                         onTap: () {
                           Navigator.pop(context);
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => ReportUserScreen(
-                                userId: message.senderId,
-                                userName:
-                                    message.metadata['sender_name']
-                                        ?.toString() ??
-                                    message.metadata['sender_display_name']
-                                        ?.toString(),
-                                userAvatar:
-                                    message.metadata['sender_avatar']
-                                        ?.toString() ??
-                                    message.metadata['sender_profile_url']
-                                        ?.toString(),
-                                chatId: provider.activeChat?.id,
-                                reportType: 'user',
-                              ),
-                            ),
+                          context.pushNamed(
+                            'reportUserScreen',
+                            extra: {
+                              'userId': message.senderId,
+                              'userName':
+                                  message.metadata['sender_name']?.toString() ??
+                                  message.metadata['sender_display_name']
+                                      ?.toString(),
+                              'userAvatar':
+                                  message.metadata['sender_avatar']
+                                      ?.toString() ??
+                                  message.metadata['sender_profile_url']
+                                      ?.toString(),
+                              'chatId': provider.activeChat?.id,
+                              'reportType': 'user',
+                            },
                           );
                         },
                       ),
@@ -682,7 +674,10 @@ class MessageActionsSheet extends StatelessWidget {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
             child: const Text('Delete'),
           ),
         ],
@@ -707,15 +702,7 @@ class MessageActionsSheet extends StatelessWidget {
     ChatMessageModel message,
     ChatMessageProvider provider,
   ) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (modalCtx) => _SaveToVaultBottomSheet(
-        message: message,
-        provider: provider,
-      ),
-    );
+    SaveToVaultBottomSheet.show(context, message: message);
   }
 
   static void show(BuildContext context, ChatMessageModel message) {
@@ -728,367 +715,3 @@ class MessageActionsSheet extends StatelessWidget {
     );
   }
 }
-
-/// Bottom Sheet modal allowing user to choose 1h, 1d, 7d, 15d, 30d, 6m, 1y, or Never
-/// self-destruct presets and save the message with full conversational metadata.
-class _SaveToVaultBottomSheet extends StatefulWidget {
-  final ChatMessageModel message;
-  final ChatMessageProvider provider;
-
-  const _SaveToVaultBottomSheet({
-    required this.message,
-    required this.provider,
-  });
-
-  @override
-  State<_SaveToVaultBottomSheet> createState() => _SaveToVaultBottomSheetState();
-}
-
-class _SaveToVaultBottomSheetState extends State<_SaveToVaultBottomSheet> {
-  VaultTimerPreset _selectedPreset = kSecretVaultTimerPresets[1]; // 1d default
-  bool _isSaving = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final activeChat = widget.provider.activeChat;
-
-    final senderName = widget.message.senderName ??
-        widget.message.metadata['sender_name']?.toString() ??
-        widget.message.metadata['sender_display_name']?.toString() ??
-        (widget.message.isMine ? 'You' : 'Sender');
-
-    final senderAvatar = widget.message.senderAvatar ??
-        widget.message.metadata['sender_avatar']?.toString() ??
-        widget.message.metadata['sender_profile_url']?.toString();
-
-    final chatType = activeChat?.isCommunity == true
-        ? 'Community'
-        : (activeChat?.isGroup == true ? 'Group Squad' : 'Direct Chat');
-
-    final chatTitle = activeChat?.name ?? 'Conversation';
-
-    final date = widget.message.createdAt.toLocal();
-    final timeStr = DateFormat('hh:mm a').format(date);
-    final dateStr = DateFormat('dd MMM yyyy').format(date);
-    final dayStr = DateFormat('EEEE').format(date);
-
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        16,
-        20,
-        MediaQuery.of(context).viewInsets.bottom + 28,
-      ),
-      decoration: const BoxDecoration(
-        color: Color(0xFF101317),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        border: Border(
-          top: BorderSide(color: Color(0xFF1E262F), width: 1.2),
-        ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Drag handle
-          Center(
-            child: Container(
-              width: 38,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Colors.white24,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // Header
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF10B981).withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.security_rounded,
-                  color: Color(0xFF10B981),
-                  size: 22,
-                ),
-              ),
-              const SizedBox(width: 12),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Save to Secret Vault',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    SizedBox(height: 2),
-                    Text(
-                      'Biometric protection & self-destruct timer',
-                      style: TextStyle(color: Colors.white54, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.close_rounded, color: Colors.white54, size: 20),
-                onPressed: () => Navigator.pop(context),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 16),
-
-          // Message Preview Box
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: const Color(0xFF161B22),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFF30363D)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Sender info & chat badge
-                Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 12,
-                      backgroundColor: const Color(0xFF10B981).withValues(alpha: 0.2),
-                      backgroundImage: (senderAvatar != null && senderAvatar.isNotEmpty)
-                          ? NetworkImage(senderAvatar)
-                          : null,
-                      child: (senderAvatar == null || senderAvatar.isEmpty)
-                          ? Text(
-                              senderName.isNotEmpty ? senderName[0].toUpperCase() : '?',
-                              style: const TextStyle(
-                                color: Color(0xFF10B981),
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            )
-                          : null,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '$senderName • $chatTitle',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        chatType,
-                        style: const TextStyle(color: Colors.white70, fontSize: 10),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-
-                // Message Text
-                Text(
-                  widget.message.textContent ??
-                      (widget.message.type == ChatMessageType.image
-                          ? '📷 Image Attachment'
-                          : widget.message.type == ChatMessageType.audio
-                              ? '🎵 Audio Message'
-                              : 'Encrypted Message'),
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 13.5,
-                    height: 1.35,
-                  ),
-                ),
-                const SizedBox(height: 6),
-
-                // Date & Time
-                Text(
-                  '$timeStr • $dayStr, $dateStr',
-                  style: const TextStyle(color: Colors.white38, fontSize: 11),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 18),
-
-          // Self-Destruct Timer Presets
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'SELF-DESTRUCT TIMER',
-                style: TextStyle(
-                  color: Colors.white54,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1.1,
-                ),
-              ),
-              Text(
-                _selectedPreset.fullLabel,
-                style: const TextStyle(
-                  color: Color(0xFF10B981),
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-
-          // Timer Options Grid
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: kSecretVaultTimerPresets.map((preset) {
-              final isSelected = _selectedPreset.label == preset.label;
-              return GestureDetector(
-                onTap: () {
-                  setState(() => _selectedPreset = preset);
-                  HapticFeedback.selectionClick();
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? const Color(0xFF10B981).withValues(alpha: 0.18)
-                        : const Color(0xFF161B22),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: isSelected
-                          ? const Color(0xFF10B981)
-                          : const Color(0xFF30363D),
-                      width: isSelected ? 1.4 : 1,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        preset.isNever
-                            ? Icons.all_inclusive_rounded
-                            : Icons.timer_outlined,
-                        size: 14,
-                        color: isSelected
-                            ? const Color(0xFF10B981)
-                            : Colors.white54,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        preset.label,
-                        style: TextStyle(
-                          color: isSelected ? Colors.white : Colors.white70,
-                          fontSize: 13,
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-
-          const SizedBox(height: 24),
-
-          // Action Button
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: ElevatedButton.icon(
-              onPressed: _isSaving
-                  ? null
-                  : () async {
-                      setState(() => _isSaving = true);
-                      HapticFeedback.mediumImpact();
-
-                      final text = widget.message.textContent ??
-                          (widget.message.type == ChatMessageType.image
-                              ? '[Photo / Image Attachment]'
-                              : widget.message.type == ChatMessageType.audio
-                                  ? '[Audio / Voice Note]'
-                                  : '[Encrypted Attachment]');
-
-                      final ok = await SecretVaultScreen.saveMessageToVault(
-                        text: text,
-                        duration: _selectedPreset.duration,
-                        isNeverExpire: _selectedPreset.isNever,
-                        senderName: senderName,
-                        senderAvatar: senderAvatar,
-                        chatType: chatType,
-                        chatTitle: chatTitle,
-                        timeString: timeStr,
-                        dateString: dateStr,
-                        dayString: dayStr,
-                      );
-
-                      if (context.mounted) {
-                        Navigator.pop(context);
-                        if (ok) {
-                          AppSnackbar.success(
-                            'Secured in Secret Vault (${_selectedPreset.label} timer)',
-                          );
-                        } else {
-                          AppSnackbar.error(
-                            'Failed to save to Secret Vault',
-                          );
-                        }
-                      }
-                    },
-              icon: _isSaving
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.black,
-                      ),
-                    )
-                  : const Icon(Icons.lock_rounded, size: 20),
-              label: Text(
-                _isSaving
-                    ? 'Encrypting...'
-                    : 'Lock & Save (${_selectedPreset.label})',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF10B981),
-                foregroundColor: Colors.black,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                elevation: 2,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-

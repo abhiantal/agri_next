@@ -71,8 +71,19 @@ class PostModel {
   final bool hasSaved;
   final bool hasReposted;
   final bool allowReposts;
+  final String? repostId;
+  final String? repostedByUserId;
   final String? repostedByUsername;
+  final String? repostedByDisplayName;
+  final String? repostedByProfileUrl;
   final String? repostQuote;
+  final DateTime? repostedAt;
+
+  // Original Author Metadata (Preserved for Reposts & Attribution)
+  final String? originalAuthorUserId;
+  final String? originalAuthorUsername;
+  final String? originalAuthorDisplayName;
+  final String? originalAuthorProfileUrl;
 
   // Source / Shared
   final String? sourceId;
@@ -110,6 +121,21 @@ class PostModel {
   PostVisibility get effectiveVisibility =>
       isAdExpired ? PostVisibility.private : visibility;
 
+  /// Whether this post card represents a reposted item
+  bool get isRepost =>
+      (repostedByUserId != null && repostedByUserId!.isNotEmpty) ||
+      (repostedByUsername != null && repostedByUsername!.isNotEmpty) ||
+      (repostId != null && repostId!.isNotEmpty);
+
+  /// Helper to check if a specific user is the original creator or the reposter
+  bool isOwnedOrRepostedBy(String? currentUserId) {
+    if (currentUserId == null || currentUserId.isEmpty) return false;
+    if (userId == currentUserId) return true;
+    if (repostedByUserId == currentUserId) return true;
+    if (originalAuthorUserId == currentUserId) return true;
+    return false;
+  }
+
   PostModel({
     required this.id,
     required this.userId,
@@ -131,8 +157,17 @@ class PostModel {
     this.hasSaved = false,
     this.hasReposted = false,
     this.allowReposts = true,
+    this.repostId,
+    this.repostedByUserId,
     this.repostedByUsername,
+    this.repostedByDisplayName,
+    this.repostedByProfileUrl,
     this.repostQuote,
+    this.repostedAt,
+    this.originalAuthorUserId,
+    this.originalAuthorUsername,
+    this.originalAuthorDisplayName,
+    this.originalAuthorProfileUrl,
     this.sourceId,
     this.sourceType,
     required this.publishedAt,
@@ -167,8 +202,17 @@ class PostModel {
     bool? hasSaved,
     bool? hasReposted,
     bool? allowReposts,
+    String? repostId,
+    String? repostedByUserId,
     String? repostedByUsername,
+    String? repostedByDisplayName,
+    String? repostedByProfileUrl,
     String? repostQuote,
+    DateTime? repostedAt,
+    String? originalAuthorUserId,
+    String? originalAuthorUsername,
+    String? originalAuthorDisplayName,
+    String? originalAuthorProfileUrl,
     String? sourceId,
     String? sourceType,
     DateTime? publishedAt,
@@ -178,6 +222,7 @@ class PostModel {
     AdData? adData,
     bool? includeCalendar,
     bool? includeGallery,
+    Map<String, dynamic>? sourceData,
     bool? isPinned,
   }) {
     return PostModel(
@@ -201,8 +246,21 @@ class PostModel {
       hasSaved: hasSaved ?? this.hasSaved,
       hasReposted: hasReposted ?? this.hasReposted,
       allowReposts: allowReposts ?? this.allowReposts,
+      repostId: repostId ?? this.repostId,
+      repostedByUserId: repostedByUserId ?? this.repostedByUserId,
       repostedByUsername: repostedByUsername ?? this.repostedByUsername,
+      repostedByDisplayName:
+          repostedByDisplayName ?? this.repostedByDisplayName,
+      repostedByProfileUrl: repostedByProfileUrl ?? this.repostedByProfileUrl,
       repostQuote: repostQuote ?? this.repostQuote,
+      repostedAt: repostedAt ?? this.repostedAt,
+      originalAuthorUserId: originalAuthorUserId ?? this.originalAuthorUserId,
+      originalAuthorUsername:
+          originalAuthorUsername ?? this.originalAuthorUsername,
+      originalAuthorDisplayName:
+          originalAuthorDisplayName ?? this.originalAuthorDisplayName,
+      originalAuthorProfileUrl:
+          originalAuthorProfileUrl ?? this.originalAuthorProfileUrl,
       sourceId: sourceId ?? this.sourceId,
       sourceType: sourceType ?? this.sourceType,
       publishedAt: publishedAt ?? this.publishedAt,
@@ -212,6 +270,7 @@ class PostModel {
       adData: adData ?? this.adData,
       includeCalendar: includeCalendar ?? this.includeCalendar,
       includeGallery: includeGallery ?? this.includeGallery,
+      sourceData: sourceData ?? this.sourceData,
       isPinned: isPinned ?? this.isPinned,
     );
   }
@@ -227,6 +286,19 @@ class PostModel {
     return defaultValue;
   }
 
+  static Map<String, dynamic>? _decodeJsonMap(dynamic raw) {
+    if (raw is Map<String, dynamic>) return raw;
+    if (raw is Map) return Map<String, dynamic>.from(raw);
+    if (raw is String && raw.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) return decoded;
+        if (decoded is Map) return Map<String, dynamic>.from(decoded);
+      } catch (_) {}
+    }
+    return null;
+  }
+
   factory PostModel.fromJson(Map<String, dynamic> json) {
     final reactionsRaw = _parseJsonbRaw(json['reactions_count']);
     final reactions = reactionsRaw is Map<String, dynamic>
@@ -235,19 +307,10 @@ class PostModel {
               ? Map<String, dynamic>.from(reactionsRaw)
               : <String, dynamic>{});
 
-    final pollMap = json['poll_data'] is Map<String, dynamic>
-        ? json['poll_data'] as Map<String, dynamic>
-        : (json['poll_data'] is String ? jsonDecode(json['poll_data']) : null);
-
-    final articleMap = json['article_data'] is Map<String, dynamic>
-        ? json['article_data'] as Map<String, dynamic>
-        : (json['article_data'] is String
-              ? jsonDecode(json['article_data'])
-              : null);
-
-    final adDataMap = json['ad_data'] is Map<String, dynamic>
-        ? json['ad_data'] as Map<String, dynamic>
-        : (json['ad_data'] is String ? jsonDecode(json['ad_data']) : null);
+    final pollMap = _decodeJsonMap(json['poll_data']);
+    final articleMap = _decodeJsonMap(json['article_data']);
+    final adDataMap = _decodeJsonMap(json['ad_data']);
+    final sourceDataMap = _decodeJsonMap(json['source_data']);
 
     final rawPostType = _parsePostType(json['post_type']);
     final mediaList = PostMediaList.fromJson(json['media']);
@@ -265,13 +328,18 @@ class PostModel {
       postType: rawPostType,
       caption: json['caption'] ?? json['content_text'],
       media: mediaList,
-      likesCount: reactions['total'] ?? json['likes_count'] ?? 0,
+      likesCount:
+          (reactions['total'] as num?)?.toInt() ??
+          (json['likes_count'] as num?)?.toInt() ??
+          0,
       reactionsCountRaw: reactions,
-      commentsCount: json['comments_count'] ?? 0,
-      viewsCount: json['views_count'] ?? 0,
-      repostsCount: json['reposts_count'] ?? 0,
-      savesCount: json['saves_count'] ?? (_asBool(json['has_saved']) ? 1 : 0),
-      sharesCount: json['shares_count'] ?? 0,
+      commentsCount: (json['comments_count'] as num?)?.toInt() ?? 0,
+      viewsCount: (json['views_count'] as num?)?.toInt() ?? 0,
+      repostsCount: (json['reposts_count'] as num?)?.toInt() ?? 0,
+      savesCount:
+          (json['saves_count'] as num?)?.toInt() ??
+          (_asBool(json['has_saved']) ? 1 : 0),
+      sharesCount: (json['shares_count'] as num?)?.toInt() ?? 0,
       hasReacted: _asBool(json['has_reacted']),
       userReaction: json['user_reaction'],
       hasSaved: _asBool(json['has_saved']),
@@ -279,8 +347,20 @@ class PostModel {
       allowReposts: json['allow_reposts'] != null
           ? _asBool(json['allow_reposts'])
           : true,
+      repostId: json['repost_id'] as String?,
+      repostedByUserId: json['reposted_by_user_id'] as String?,
       repostedByUsername: json['reposted_by_username'] as String?,
+      repostedByDisplayName: json['reposted_by_display_name'] as String?,
+      repostedByProfileUrl: json['reposted_by_profile_url'] as String?,
       repostQuote: json['repost_quote'] as String?,
+      repostedAt: json['reposted_at'] != null
+          ? _parseDateTime(json['reposted_at'])
+          : null,
+      originalAuthorUserId: json['original_author_user_id'] as String?,
+      originalAuthorUsername: json['original_author_username'] as String?,
+      originalAuthorDisplayName:
+          json['original_author_display_name'] as String?,
+      originalAuthorProfileUrl: json['original_author_profile_url'] as String?,
       sourceId: json['source_id'],
       sourceType: json['source_type'] as String?,
       publishedAt: _parseDateTime(json['published_at']),
@@ -290,6 +370,7 @@ class PostModel {
       adData: adDataMap != null ? AdData.fromJson(adDataMap) : null,
       includeCalendar: _asBool(json['include_calendar']),
       includeGallery: _asBool(json['include_gallery']),
+      sourceData: sourceDataMap,
       isPinned: _asBool(json['is_pinned']),
     );
   }
@@ -410,8 +491,17 @@ class PostModel {
     'has_saved': hasSaved,
     'has_reposted': hasReposted,
     'allow_reposts': allowReposts ? 1 : 0,
+    'repost_id': repostId,
+    'reposted_by_user_id': repostedByUserId,
     'reposted_by_username': repostedByUsername,
+    'reposted_by_display_name': repostedByDisplayName,
+    'reposted_by_profile_url': repostedByProfileUrl,
     'repost_quote': repostQuote,
+    'reposted_at': repostedAt?.toUtc().toIso8601String(),
+    'original_author_user_id': originalAuthorUserId,
+    'original_author_username': originalAuthorUsername,
+    'original_author_display_name': originalAuthorDisplayName,
+    'original_author_profile_url': originalAuthorProfileUrl,
     'source_id': sourceId,
     'source_type': sourceType,
     'published_at': publishedAt.toUtc().toIso8601String(),
@@ -616,8 +706,8 @@ class PollData {
       question: json['question'] ?? '',
       options: _parseJsonbList(json['options'], (e) => PollOption.fromJson(e)),
       voters: _parseJsonbStringList(json['voters']),
-      endsAt: json['ends_at'] != null || json['endsAt'] != null
-          ? DateTime.tryParse(json['ends_at'] ?? json['endsAt'])
+      endsAt: (json['ends_at'] ?? json['endsAt']) != null
+          ? DateTime.tryParse((json['ends_at'] ?? json['endsAt']).toString())
           : null,
     );
   }
@@ -668,9 +758,12 @@ class PollOption {
   factory PollOption.fromJson(Map<String, dynamic> json) {
     final votersList = _parseJsonbStringList(json['voters']);
     return PollOption(
-      id: json['id'] ?? '',
-      text: json['text'] ?? '',
-      votes: json['votes'] ?? votersList.length,
+      id: json['id']?.toString() ?? '',
+      text: json['text']?.toString() ?? '',
+      votes: (json['votes'] is num)
+          ? (json['votes'] as num).toInt()
+          : (int.tryParse(json['votes']?.toString() ?? '') ??
+                votersList.length),
       voters: votersList,
     );
   }
@@ -874,9 +967,21 @@ class FeedPost {
     String? username,
     String? displayName,
     String? profileUrl,
-  }) : username = username ?? post.username,
-       displayName = displayName ?? post.displayName,
-       profileUrl = profileUrl ?? post.profileUrl;
+  }) : username =
+           username ??
+           (post.isRepost
+               ? (post.repostedByUsername ?? post.username)
+               : post.username),
+       displayName =
+           displayName ??
+           (post.isRepost
+               ? (post.repostedByDisplayName ?? post.displayName)
+               : post.displayName),
+       profileUrl =
+           profileUrl ??
+           (post.isRepost
+               ? (post.repostedByProfileUrl ?? post.profileUrl)
+               : post.profileUrl);
 
   FeedPost copyWith({
     PostModel? post,

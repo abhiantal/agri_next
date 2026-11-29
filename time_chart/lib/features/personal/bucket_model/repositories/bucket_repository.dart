@@ -20,6 +20,7 @@ import 'package:time_chart/ai_services/features/personal/bucket_ai_service.dart'
 import 'package:time_chart/features/social/post/repositories/post_repository.dart';
 import 'package:time_chart/services/powersync_service.dart';
 import 'package:time_chart/widgets/logger.dart';
+import 'package:time_chart/widgets/app_snackbar.dart';
 import 'package:time_chart/widgets/error_handler.dart';
 import 'package:time_chart/notifications/services/bucket_notification_service.dart';
 import 'package:time_chart/notifications/services/subscription_notification_service.dart';
@@ -31,6 +32,14 @@ class BucketRepository {
   static final BucketRepository _instance = BucketRepository._internal();
   factory BucketRepository() => _instance;
   BucketRepository._internal();
+
+  SupabaseClient? _trySupabaseClient() {
+    try {
+      return Supabase.instance.client;
+    } catch (_) {
+      return null;
+    }
+  }
 
   final _powerSync = PowerSyncService();
   final _aiService = BucketAiService();
@@ -101,9 +110,13 @@ class BucketRepository {
       final success = await updateBucket(updatedBucket);
       if (!success) return null;
 
-      final targetItem = updatedBucket.checklist.firstWhere(
-        (i) => i.id == itemId,
-      );
+      final targetItem = updatedBucket.checklist
+          .where((i) => i.id == itemId)
+          .firstOrNull;
+      if (targetItem == null) {
+        logW('⚠️ Checklist item $itemId missing after update');
+        return updatedBucket;
+      }
 
       // AI verification & Item Insights run ONLY if item is completed
       if (targetItem.done) {
@@ -235,7 +248,13 @@ class BucketRepository {
         throw Exception('Bucket is locked — no further updates allowed.');
       }
 
-      final previousItem = bucket.checklist.firstWhere((i) => i.id == itemId);
+      final previousItem = bucket.checklist
+          .where((i) => i.id == itemId)
+          .firstOrNull;
+      if (previousItem == null) {
+        logW('⚠️ Checklist item not found: $itemId');
+        return null;
+      }
       final wasItemDone = previousItem.done;
 
       final updatedChecklist = bucket.checklist.map((item) {
@@ -258,12 +277,14 @@ class BucketRepository {
 
       // L2: Item insights every time an item is checked/completed
       if (nowItemDone) {
-        final itemWithFeedback = updatedBucket.checklist.firstWhere(
-          (i) => i.id == itemId,
-        );
-        final unverifiedFeedback = itemWithFeedback.feedbacks
-            .where((f) => f.isAiVerified == null)
-            .toList();
+        final itemWithFeedback = updatedBucket.checklist
+            .where((i) => i.id == itemId)
+            .firstOrNull;
+        final unverifiedFeedback =
+            itemWithFeedback?.feedbacks
+                .where((f) => f.isAiVerified == null)
+                .toList() ??
+            [];
         if (unverifiedFeedback.isNotEmpty) {
           _runL1FeedbackInsightsAsync(
             bucketId: bucketId,
@@ -699,15 +720,24 @@ class BucketRepository {
       final data = bucket.toJson();
       final currentId = _powerSync.currentUserId ?? '';
 
+      if (currentId.isNotEmpty &&
+          data['user_id'] != null &&
+          data['user_id'].toString().trim().isNotEmpty &&
+          data['user_id'].toString() != currentId) {
+        logE('❌ Blocked bucket creation: user_id mismatch (potential IDOR)');
+        AppSnackbar.error('Session verification failed');
+        return null;
+      }
+
       if (data['user_id'] == null ||
           data['user_id'].toString().trim().isEmpty) {
         if (currentId.isNotEmpty) {
           data['user_id'] = currentId;
         } else {
           logE('❌ Cannot create bucket without active user session');
-          ErrorHandler.showErrorSnackbar(
-            'You must be logged in to create a bucket',
-            title: 'Session Error',
+          AppSnackbar.error(
+            'Session Error',
+            description: 'You must be logged in to create a bucket',
           );
           return null;
         }
@@ -846,9 +876,10 @@ class BucketRepository {
       logI('⚠️ Bucket not found locally: $bucketId. Trying Supabase...');
       final connectivity = await Connectivity().checkConnectivity();
       final hasInternet = connectivity.any((r) => r != ConnectivityResult.none);
-      if (hasInternet) {
+      final supabase = _trySupabaseClient();
+      if (hasInternet && supabase != null) {
         try {
-          final response = await Supabase.instance.client
+          final response = await supabase
               .from(_tableName)
               .select()
               .eq('id', bucketId)
@@ -1032,8 +1063,9 @@ class BucketRepository {
           AVG(json_extract(metadata, '\$.progress'))         as averageProgress
         FROM $_tableName
         WHERE user_id = ?
+          AND id NOT IN (SELECT excluded_id FROM local_sync_exclusions WHERE table_name = ?)
         ''',
-        parameters: [userId],
+        parameters: [userId, _tableName],
       );
 
       if (results.isEmpty) {
@@ -1211,16 +1243,18 @@ class BucketRepository {
       }
 
       // 3. Supabase Cloud cascade deletion (bucket_models, posts, chat_messages)
-      try {
-        final supabase = Supabase.instance.client;
-        await supabase.from('posts').delete().eq('source_id', bucketId);
-        await supabase
-            .from('chat_messages')
-            .delete()
-            .eq('shared_content_id', bucketId);
-        await supabase.from(_tableName).delete().eq('id', bucketId);
-      } catch (e) {
-        logW('Supabase cloud delete failed (might be offline): $e');
+      final supabase = _trySupabaseClient();
+      if (supabase != null) {
+        try {
+          await supabase.from('posts').delete().eq('source_id', bucketId);
+          await supabase
+              .from('chat_messages')
+              .delete()
+              .eq('shared_content_id', bucketId);
+          await supabase.from(_tableName).delete().eq('id', bucketId);
+        } catch (e) {
+          logW('Supabase cloud delete failed (might be offline): $e');
+        }
       }
 
       // 4. Local PowerSync cascade deletion

@@ -14,6 +14,8 @@ import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:go_router/go_router.dart';
 import '../../../../media_utility/universal_media_service.dart';
 import '../../../../media_utility/media_display.dart';
 import 'package:flutter/services.dart';
@@ -357,8 +359,7 @@ class _DonutSeg {
 class _GlowBadge extends StatelessWidget {
   final String text;
   final Color color;
-  final IconData? icon;
-  const _GlowBadge(this.text, {required this.color}) : icon = null;
+  const _GlowBadge(this.text, {required this.color});
 
   @override
   Widget build(BuildContext context) => Container(
@@ -374,10 +375,6 @@ class _GlowBadge extends StatelessWidget {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (icon != null) ...[
-          Icon(icon, size: 10, color: color),
-          const SizedBox(width: 3),
-        ],
         Flexible(
           child: Text(
             text,
@@ -578,7 +575,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
     _cosmos = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 6),
-    )..repeat();
+    );
     _entry = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1000),
@@ -586,6 +583,18 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => context.read<LeaderboardProvider>().initialize(),
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      if (_cosmos.isAnimating) _cosmos.stop();
+    } else if (!_cosmos.isAnimating) {
+      _cosmos.repeat();
+    }
   }
 
   @override
@@ -707,6 +716,13 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
 
   void _openProfile(String uid) {
     HapticFeedback.lightImpact();
+    if (GoRouter.maybeOf(context) != null) {
+      context.pushNamed(
+        'otherUserProfileScreen',
+        pathParameters: {'userId': uid},
+      );
+      return;
+    }
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => UserProfileScreen(userId: uid)),
@@ -934,7 +950,13 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
           Icons.menu_rounded,
           color: theme.appBarTheme.iconTheme?.color ?? theme.iconTheme.color,
         ),
-        onPressed: () => DashboardSidebarController.to.toggleSidebar(),
+        onPressed: () {
+          if (Get.isRegistered<DashboardSidebarController>()) {
+            DashboardSidebarController.to.toggleSidebar();
+          } else {
+            Navigator.maybePop(context);
+          }
+        },
       ),
       actions: [
         IconButton(
@@ -1493,7 +1515,9 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
                       HapticFeedback.lightImpact();
                       setState(() => _isSearching = true);
                       Future.delayed(const Duration(milliseconds: 60), () {
-                        _searchFocusNode.requestFocus();
+                        if (mounted) {
+                          _searchFocusNode.requestFocus();
+                        }
                       });
                     },
                     icon: const Icon(Icons.search_rounded, size: 20),
@@ -2099,7 +2123,8 @@ class _RowCard extends StatelessWidget {
                     )) ...[
                       PremiumRewardBox(
                         autoRevealIfEarned: true,
-                        taskId: 'rank_${entry.rankReward.tier.name}_reward',
+                        taskId:
+                            'rank_${entry.id}_${entry.rankReward.tier.name}_reward',
                         taskType: entry.rankReward.source.name,
                         taskTitle: entry.rankReward.tagName,
                         rewardPackage: entry.rankReward,
@@ -2440,13 +2465,15 @@ class _ExpandedStats extends StatelessWidget {
                       ),
                       const SizedBox(height: 8),
                       SizedBox(
+                        width: double.infinity,
                         height: 160,
-                        child: CustomPaint(
-                          size: const Size(double.infinity, 160),
-                          painter: _RadarPainter(
-                            values: radarVals,
-                            labels: radarLabels,
-                            color: _Cosmic.indigo,
+                        child: RepaintBoundary(
+                          child: CustomPaint(
+                            painter: _RadarPainter(
+                              values: radarVals,
+                              labels: radarLabels,
+                              color: _Cosmic.indigo,
+                            ),
                           ),
                         ),
                       ),
@@ -2586,12 +2613,14 @@ class _ExpandedStats extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   SizedBox(
+                    width: double.infinity,
                     height: 44,
-                    child: CustomPaint(
-                      size: const Size(double.infinity, 44),
-                      painter: _SparkPainter(
-                        values: sparkData,
-                        color: _Cosmic.teal,
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        painter: _SparkPainter(
+                          values: sparkData,
+                          color: _Cosmic.teal,
+                        ),
                       ),
                     ),
                   ),

@@ -567,7 +567,7 @@ class _PomodoroDurationSheetState extends State<PomodoroDurationSheet> {
                             child: ElevatedButton(
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: colorScheme.primary,
-                                foregroundColor: Colors.black,
+                                foregroundColor: colorScheme.onPrimary,
                                 elevation: 0,
                                 padding: const EdgeInsets.symmetric(
                                   vertical: 12,

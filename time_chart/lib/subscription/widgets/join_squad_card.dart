@@ -370,7 +370,9 @@ class _JoinSquadCardState extends State<JoinSquadCard> {
                         final char = isFilled ? code[index].toUpperCase() : '';
 
                         return AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 200),
                           width: boxWidth,
                           height: boxHeight,
                           decoration: BoxDecoration(

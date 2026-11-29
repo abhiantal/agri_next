@@ -75,7 +75,9 @@ class _SaveButtonState extends State<SaveButton>
     if (_isLoading) return;
 
     HapticFeedback.lightImpact();
-    _animationController.forward().then((_) => _animationController.reverse());
+    _animationController.forward().then((_) {
+      if (mounted) _animationController.reverse();
+    });
 
     if (widget.onTap != null) {
       widget.onTap!();

@@ -5,6 +5,7 @@
 // ============================================================
 
 import 'dart:convert';
+import 'package:flutter/material.dart';
 import 'package:time_chart/widgets/logger.dart';
 
 // ============================================================
@@ -43,6 +44,32 @@ class ProfileConstants {
 // ============================================================
 
 enum ProfileStatus { initial, loading, loaded, updating, error }
+
+// ============================================================
+// PROFILE AFFILIATION TYPE ENUM
+// ============================================================
+
+enum ProfileAffiliationType {
+  organization('organization', 'Company / School', Icons.business_rounded),
+  freelance('freelance', 'Freelancer / Contractor', Icons.work_outline_rounded),
+  creator('creator', 'Solo Creator / Founder', Icons.rocket_launch_rounded),
+  student('student', 'Student / Learner', Icons.school_rounded),
+  individual('individual', 'Independent / Personal', Icons.person_outline_rounded);
+
+  final String code;
+  final String label;
+  final IconData icon;
+
+  const ProfileAffiliationType(this.code, this.label, this.icon);
+
+  static ProfileAffiliationType fromCode(String? code) {
+    if (code == null || code.trim().isEmpty) return ProfileAffiliationType.individual;
+    return ProfileAffiliationType.values.firstWhere(
+      (e) => e.code.toLowerCase() == code.toLowerCase().trim(),
+      orElse: () => ProfileAffiliationType.individual,
+    );
+  }
+}
 
 // ============================================================
 // SOCIAL STATS MODEL
@@ -100,6 +127,7 @@ class UserProfile {
   final String? address;
 
   // Organization (from JSONB)
+  final String? affiliationType; // 'organization', 'freelance', 'creator', 'student', 'individual'
   final String? organizationName;
   final String? organizationLocation;
   final String? organizationRole;
@@ -141,6 +169,7 @@ class UserProfile {
     required this.displayName,
     this.profileUrl,
     this.address,
+    this.affiliationType,
     this.organizationName,
     this.organizationLocation,
     this.organizationRole,
@@ -175,6 +204,18 @@ class UserProfile {
     final parsedUserId =
         json['user_id'] as String? ?? json['id'] as String? ?? '';
 
+    final rawAffiliation = org['affiliation_type'] as String?;
+    final orgName = org['name'] as String?;
+    final orgLocation = org['location'] as String?;
+    final orgRole = org['your_role'] as String?;
+
+    final effectiveAffiliation = rawAffiliation ??
+        ((orgName != null && orgName.trim().isNotEmpty)
+            ? 'organization'
+            : (orgRole != null && orgRole.trim().isNotEmpty
+                ? 'freelance'
+                : 'individual'));
+
     return UserProfile(
       id: json['id'] as String? ?? parsedUserId,
       userId: parsedUserId,
@@ -193,9 +234,10 @@ class UserProfile {
       address: json['address'] as String?,
 
       // Organization
-      organizationName: org['name'] as String?,
-      organizationLocation: org['location'] as String?,
-      organizationRole: org['your_role'] as String?,
+      affiliationType: effectiveAffiliation,
+      organizationName: orgName,
+      organizationLocation: orgLocation,
+      organizationRole: orgRole,
 
       // About
       about: json['about'] as String?,
@@ -240,6 +282,7 @@ class UserProfile {
           : null,
       'address': address,
       'organization': {
+        'affiliation_type': affiliationType,
         'name': organizationName,
         'location': organizationLocation,
         'your_role': organizationRole,
@@ -281,6 +324,7 @@ class UserProfile {
       'address': address,
       // JSONB as encoded strings for SQLite
       'organization': jsonEncode({
+        'affiliation_type': affiliationType,
         'name': organizationName,
         'location': organizationLocation,
         'your_role': organizationRole,
@@ -326,7 +370,9 @@ class UserProfile {
     String? username,
     String? displayName,
     String? profileUrl,
+    bool clearProfileUrl = false,
     String? address,
+    String? affiliationType,
     String? organizationName,
     String? organizationLocation,
     String? organizationRole,
@@ -345,10 +391,11 @@ class UserProfile {
     String? timezone,
   }) {
     // 🛡️ SANITIZE profileUrl during copyWith to prevent local path leaks in state
-    final sanitizedUrl =
-        (profileUrl != null && UserProfile.isLocalPath(profileUrl))
+    final sanitizedUrl = clearProfileUrl
         ? null
-        : (profileUrl ?? this.profileUrl);
+        : ((profileUrl != null && UserProfile.isLocalPath(profileUrl))
+              ? null
+              : (profileUrl ?? this.profileUrl));
 
     return UserProfile(
       id: id ?? this.id,
@@ -358,6 +405,7 @@ class UserProfile {
       displayName: displayName ?? this.displayName,
       profileUrl: sanitizedUrl,
       address: address ?? this.address,
+      affiliationType: affiliationType ?? this.affiliationType,
       organizationName: organizationName ?? this.organizationName,
       organizationLocation: organizationLocation ?? this.organizationLocation,
       organizationRole: organizationRole ?? this.organizationRole,
@@ -389,12 +437,29 @@ class UserProfile {
     if (username.isNotEmpty && username.length >= 3) completed++;
     if (profileUrl != null && profileUrl!.isNotEmpty) completed++;
     if (address != null && address!.isNotEmpty) completed++;
-    if (organizationName != null && organizationName!.isNotEmpty) completed++;
-    if (organizationRole != null && organizationRole!.isNotEmpty) completed++;
+
+    // Adaptive organization / role scoring
+    final aff = affiliationType ?? (hasOrganization ? 'organization' : 'individual');
+    if (aff == 'organization') {
+      if (organizationName != null && organizationName!.isNotEmpty) completed++;
+      if (organizationRole != null && organizationRole!.isNotEmpty) completed++;
+    } else if (aff == 'freelance' || aff == 'creator' || aff == 'student') {
+      // Freelancers / Creators / Students prioritize their professional role/headline
+      if (organizationRole != null && organizationRole!.isNotEmpty) {
+        completed += 2; // Role fulfills professional requirement
+      } else if (organizationName != null && organizationName!.isNotEmpty) {
+        completed++;
+      }
+    } else {
+      // 'individual': User is explicitly an independent individual.
+      // They are not penalized for not having corporate affiliation.
+      completed += 2;
+    }
+
     if (about != null && about!.isNotEmpty) completed++;
     if (onboardingCompleted) completed++;
 
-    return completed / total;
+    return (completed / total).clamp(0.0, 1.0);
   }
 
   /// Check if profile has minimum required data
@@ -431,6 +496,39 @@ class UserProfile {
   /// Check if organization is set
   bool get hasOrganization =>
       organizationName != null && organizationName!.isNotEmpty;
+
+  /// Affiliation Helpers
+  bool get isIndividual =>
+      (affiliationType ?? (hasOrganization ? 'organization' : 'individual')) ==
+      'individual';
+  bool get isFreelancer => affiliationType == 'freelance';
+  bool get isCreator => affiliationType == 'creator';
+  bool get isStudent => affiliationType == 'student';
+  bool get isCompanyOrg =>
+      (affiliationType ?? (hasOrganization ? 'organization' : 'individual')) ==
+      'organization';
+
+  /// Display headline or title for cards and headers
+  String get displayHeadline {
+    final hasR = organizationRole != null && organizationRole!.trim().isNotEmpty;
+    final hasO = organizationName != null && organizationName!.trim().isNotEmpty;
+    if (hasR && hasO && isCompanyOrg) {
+      return '${organizationRole!.trim()} at ${organizationName!.trim()}';
+    }
+    if (hasR) return organizationRole!.trim();
+    if (hasO) return organizationName!.trim();
+    switch (affiliationType) {
+      case 'freelance':
+        return 'Independent Freelancer';
+      case 'creator':
+        return 'Solo Creator';
+      case 'student':
+        return 'Student / Learner';
+      case 'individual':
+      default:
+        return 'Independent Member';
+    }
+  }
 
   /// Check if about is set
   bool get hasAbout => about != null && about!.isNotEmpty;
@@ -629,6 +727,7 @@ class UserProfile {
       email: email,
       username: email.split('@').first,
       displayName: email.split('@').first,
+      affiliationType: 'individual',
       createdAt: now,
       updatedAt: now,
       socialStats: const SocialStats(),
@@ -665,6 +764,7 @@ class ProfileUpdateDto {
   final String? address;
 
   // Organization
+  final String? affiliationType;
   final String? orgName;
   final String? orgLocation;
   final String? orgRole;
@@ -689,6 +789,7 @@ class ProfileUpdateDto {
     this.profileUrl,
     this.address,
 
+    this.affiliationType,
     this.orgName,
     this.orgLocation,
     this.orgRole,
@@ -725,6 +826,7 @@ class ProfileUpdateDto {
       displayName: profile.displayName,
       profileUrl: profile.profileUrl,
       address: profile.address,
+      affiliationType: profile.affiliationType,
       orgName: profile.organizationName,
       orgLocation: profile.organizationLocation,
       orgRole: profile.organizationRole,
@@ -780,8 +882,12 @@ class ProfileUpdateDto {
     if (timezone != null) json['timezone'] = timezone;
 
     // Organization JSONB (merge with existing)
-    if (orgName != null || orgLocation != null || orgRole != null) {
+    if (orgName != null ||
+        orgLocation != null ||
+        orgRole != null ||
+        affiliationType != null) {
       json['organization'] = {
+        'affiliation_type': affiliationType ?? existingProfile?.affiliationType,
         'name': orgName ?? existingProfile?.organizationName,
         'location': orgLocation ?? existingProfile?.organizationLocation,
         'your_role': orgRole ?? existingProfile?.organizationRole,
@@ -840,8 +946,12 @@ class ProfileUpdateDto {
     }
 
     // Organization JSONB as encoded string
-    if (orgName != null || orgLocation != null || orgRole != null) {
+    if (orgName != null ||
+        orgLocation != null ||
+        orgRole != null ||
+        affiliationType != null) {
       json['organization'] = jsonEncode({
+        'affiliation_type': affiliationType ?? existingProfile?.affiliationType,
         'name': orgName ?? existingProfile?.organizationName,
         'location': orgLocation ?? existingProfile?.organizationLocation,
         'your_role': orgRole ?? existingProfile?.organizationRole,
@@ -857,6 +967,7 @@ class ProfileUpdateDto {
         displayName != null ||
         profileUrl != null ||
         address != null ||
+        affiliationType != null ||
         orgName != null ||
         orgLocation != null ||
         orgRole != null ||

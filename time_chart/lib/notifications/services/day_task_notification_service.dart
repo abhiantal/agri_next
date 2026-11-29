@@ -57,8 +57,15 @@ class DayTaskNotificationService {
     );
   }
 
-  Future<void> scheduleNotificationsForTask(DayTaskModel task) async {
+  Future<void> scheduleNotificationsForTask(
+    DayTaskModel task, {
+    bool skipCancel = false,
+  }) async {
     try {
+      if (task.id.trim().isEmpty) {
+        logW('⚠️ Skipping notifications for day task with empty ID');
+        return;
+      }
       final taskName = task.aboutTask.taskName.trim();
       if (taskName.isEmpty) {
         logW(
@@ -68,7 +75,9 @@ class DayTaskNotificationService {
       }
       logI('🔔 Scheduling notifications for day task: $taskName (${task.id})');
 
-      await cancelNotificationsForTask(task.id);
+      if (!skipCancel) {
+        await cancelNotificationsForTask(task.id);
+      }
 
       if (task.metadata.isComplete ||
           task.indicators.status == 'completed' ||
@@ -278,6 +287,19 @@ class DayTaskNotificationService {
 
   Future<void> triggerVerificationFailedNotification(DayTaskModel task) async {
     try {
+      if (!SettingsProvider().isInitialized) {
+        try {
+          await SettingsProvider().initialize();
+        } catch (e) {
+          logW('⚠️ SettingsProvider init skipped: $e');
+        }
+      }
+      if (!await SettingsProvider().shouldSendNotification(
+        'tasks',
+        type: 'day_task_verification_failed',
+      )) {
+        return;
+      }
       final details = _getNotificationDetails();
       final baseHash = task.id.hashCode;
 
@@ -310,6 +332,7 @@ class DayTaskNotificationService {
 
   Future<void> cancelNotificationsForTask(String taskId) async {
     try {
+      if (taskId.trim().isEmpty) return;
       logI('🗑️ Cancelling local notifications for day task: $taskId');
       final baseHash = taskId.hashCode;
 
@@ -379,6 +402,6 @@ class DayTaskNotificationService {
       );
       return;
     }
-    await scheduleNotificationsForTask(task);
+    await scheduleNotificationsForTask(task, skipCancel: true);
   }
 }

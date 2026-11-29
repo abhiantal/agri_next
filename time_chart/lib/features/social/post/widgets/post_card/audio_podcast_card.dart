@@ -121,7 +121,9 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget>
           if (isPlaying) _isLoading = false;
         });
         if (isPlaying) {
-          _waveAnimController.repeat(reverse: true);
+          if (!(MediaQuery.maybeDisableAnimationsOf(context) ?? false)) {
+            _waveAnimController.repeat(reverse: true);
+          }
         } else {
           _waveAnimController.stop();
         }
@@ -277,12 +279,15 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget>
     try {
       if (_position > Duration.zero && _isSourceLoaded) {
         await _audioPlayer.resume().timeout(const Duration(seconds: 3));
-        await _audioPlayer.setPlaybackRate(_playbackSpeed);
-        setState(() => _isLoading = false);
+        try {
+          await _audioPlayer.setPlaybackRate(_playbackSpeed);
+        } catch (_) {}
+        if (mounted) setState(() => _isLoading = false);
         return;
       }
 
       final resolved = await _resolvePlaybackUrl();
+      if (!mounted) return;
       if (resolved == null || resolved.isEmpty) {
         setState(() => _isLoading = false);
         AppSnackbar.error(
@@ -366,13 +371,15 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget>
     } catch (_) {}
   }
 
-  void _cycleSpeed() {
+  Future<void> _cycleSpeed() async {
     HapticFeedback.selectionClick();
     final currentIndex = _speeds.indexOf(_playbackSpeed);
     final nextIndex = (currentIndex + 1) % _speeds.length;
     final newSpeed = _speeds[nextIndex];
     setState(() => _playbackSpeed = newSpeed);
-    _audioPlayer.setPlaybackRate(newSpeed);
+    try {
+      await _audioPlayer.setPlaybackRate(newSpeed);
+    } catch (_) {}
   }
 
   void _openNovaMediaIntel() {
@@ -549,6 +556,7 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget>
               return GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTapDown: (details) {
+                  if (totalWidth <= 0) return;
                   final frac = (details.localPosition.dx / totalWidth).clamp(
                     0.0,
                     1.0,
@@ -556,6 +564,7 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget>
                   _seekToFraction(frac);
                 },
                 onHorizontalDragUpdate: (details) {
+                  if (totalWidth <= 0) return;
                   final frac = (details.localPosition.dx / totalWidth).clamp(
                     0.0,
                     1.0,

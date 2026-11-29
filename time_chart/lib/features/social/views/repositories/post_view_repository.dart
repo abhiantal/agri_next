@@ -26,7 +26,8 @@ class PostViewRepository {
     : _powerSync = powerSync ?? PowerSyncService(),
       _injectedSupabase = supabase;
 
-  String? get _currentUserId => Supabase.instance.client.auth.currentUser?.id;
+  String? get _currentUserId =>
+      _powerSync.currentUserId ?? _supabase.auth.currentUser?.id;
 
   // ============================================================
   // RECORD VIEW
@@ -400,16 +401,69 @@ class PostViewRepository {
       );
     }
 
-    // Offline / Local PowerSync fallback
+    // Offline / Local PowerSync fallback (computed from real post_views rows)
     try {
       final row = await _powerSync.querySingle(
         'SELECT views_count, reactions_count, comments_count, shares_count FROM posts WHERE id = ?',
         parameters: [postId],
       );
 
-      final totalViews = (row?['views_count'] as int?) ?? 0;
-      final commentsCount = (row?['comments_count'] as int?) ?? 0;
-      final sharesCount = (row?['shares_count'] as int?) ?? 0;
+      final viewStats = await _powerSync.querySingle(
+        '''
+        SELECT
+          COUNT(*) as recorded_views,
+          COUNT(DISTINCT CASE WHEN user_id IS NOT NULL THEN user_id END) as unique_views,
+          SUM(CASE WHEN DATE(view_date) = DATE('now') THEN 1 ELSE 0 END) as views_today,
+          SUM(CASE WHEN DATE(view_date) = DATE('now', '-1 day') THEN 1 ELSE 0 END) as views_yesterday,
+          SUM(CASE WHEN DATE(view_date) >= DATE('now', '-6 days') THEN 1 ELSE 0 END) as views_7d,
+          SUM(CASE WHEN DATE(view_date) >= DATE('now', ?) THEN 1 ELSE 0 END) as views_30d,
+          AVG(COALESCE(view_percent, 0)) as avg_completion
+        FROM post_views
+        WHERE post_id = ?
+        ''',
+        parameters: ['-$days days', postId],
+      );
+
+      final timelineRows = await _powerSync.executeQuery(
+        '''
+        SELECT view_date, COUNT(*) as views
+        FROM post_views
+        WHERE post_id = ? AND DATE(view_date) >= DATE('now', '-6 days')
+        GROUP BY view_date
+        ORDER BY view_date ASC
+        ''',
+        parameters: [postId],
+      );
+
+      final timelineByDay = <String, int>{};
+      for (final r in timelineRows) {
+        final d = r['view_date']?.toString().split('T').first;
+        if (d != null && d.isNotEmpty) {
+          timelineByDay[d] = (r['views'] as num?)?.toInt() ?? 0;
+        }
+      }
+
+      final now = DateTime.now();
+      final timeline = List<PublicTimelinePoint>.generate(7, (idx) {
+        final date = now.subtract(Duration(days: 6 - idx));
+        final key = date.toIso8601String().split('T').first;
+        return PublicTimelinePoint(date: date, views: timelineByDay[key] ?? 0);
+      });
+
+      final totalViews =
+          (row?['views_count'] as num?)?.toInt() ??
+          (viewStats?['recorded_views'] as num?)?.toInt() ??
+          0;
+      final uniqueViews = (viewStats?['unique_views'] as num?)?.toInt() ?? 0;
+      final viewsToday = (viewStats?['views_today'] as num?)?.toInt() ?? 0;
+      final viewsYesterday =
+          (viewStats?['views_yesterday'] as num?)?.toInt() ?? 0;
+      final views7d = (viewStats?['views_7d'] as num?)?.toInt() ?? 0;
+      final views30d = (viewStats?['views_30d'] as num?)?.toInt() ?? totalViews;
+      final avgCompletion =
+          (viewStats?['avg_completion'] as num?)?.toDouble() ?? 0.0;
+      final commentsCount = (row?['comments_count'] as num?)?.toInt() ?? 0;
+      final sharesCount = (row?['shares_count'] as num?)?.toInt() ?? 0;
 
       final viralityScore =
           ((sharesCount * 4.0 + commentsCount * 2.0) / (totalViews + 10) * 100)
@@ -427,45 +481,16 @@ class PostViewRepository {
       return PublicPostTelemetry(
         postId: postId,
         totalViews: totalViews,
-        uniqueViews: (totalViews * 0.85).round(),
-        viewsToday: (totalViews * 0.15).round(),
-        viewsYesterday: (totalViews * 0.12).round(),
-        views7d: (totalViews * 0.6).round(),
-        views30d: totalViews,
-        velocityPerHour: totalViews > 0 ? (totalViews / 24.0) : 0.0,
+        uniqueViews: uniqueViews,
+        viewsToday: viewsToday,
+        viewsYesterday: viewsYesterday,
+        views7d: views7d,
+        views30d: views30d,
+        velocityPerHour: viewsToday > 0 ? (viewsToday / 24.0) : 0.0,
         viralityScore: viralityScore,
         viralityTier: viralityTier,
-        averageCompletionPercent: 65.0,
-        timeline: [
-          PublicTimelinePoint(
-            date: DateTime.now().subtract(const Duration(days: 6)),
-            views: (totalViews * 0.1).round(),
-          ),
-          PublicTimelinePoint(
-            date: DateTime.now().subtract(const Duration(days: 5)),
-            views: (totalViews * 0.15).round(),
-          ),
-          PublicTimelinePoint(
-            date: DateTime.now().subtract(const Duration(days: 4)),
-            views: (totalViews * 0.12).round(),
-          ),
-          PublicTimelinePoint(
-            date: DateTime.now().subtract(const Duration(days: 3)),
-            views: (totalViews * 0.18).round(),
-          ),
-          PublicTimelinePoint(
-            date: DateTime.now().subtract(const Duration(days: 2)),
-            views: (totalViews * 0.2).round(),
-          ),
-          PublicTimelinePoint(
-            date: DateTime.now().subtract(const Duration(days: 1)),
-            views: (totalViews * 0.12).round(),
-          ),
-          PublicTimelinePoint(
-            date: DateTime.now(),
-            views: (totalViews * 0.15).round(),
-          ),
-        ],
+        averageCompletionPercent: avgCompletion,
+        timeline: timeline,
         generatedAt: DateTime.now(),
       );
     } catch (_) {
@@ -669,7 +694,7 @@ class PostViewRepository {
       // 1. Fetch user's content stats from posts table
       final postsQuery = await _powerSync.executeQuery(
         '''
-        SELECT id, post_type, caption, views_count, reactions_count, comments_count, shares_count, created_at, media
+        SELECT id, post_type, caption, views_count, reactions_count, comments_count, shares_count, saves_count, created_at, media
         FROM posts
         WHERE user_id = ?
         ORDER BY views_count DESC
@@ -684,6 +709,7 @@ class PostViewRepository {
       int totalReactions = 0;
       int totalComments = 0;
       int totalShares = 0;
+      int totalSaves = 0;
       int reelsViews = 0;
       int postsViews = 0;
       int storiesViews = 0;
@@ -691,9 +717,10 @@ class PostViewRepository {
 
       for (final row in postsQuery) {
         final postType = (row['post_type'] as String? ?? 'post').toLowerCase();
-        final vCount = (row['views_count'] as int?) ?? 0;
-        final cCount = (row['comments_count'] as int?) ?? 0;
-        final sCount = (row['shares_count'] as int?) ?? 0;
+        final vCount = (row['views_count'] as num?)?.toInt() ?? 0;
+        final cCount = (row['comments_count'] as num?)?.toInt() ?? 0;
+        final sCount = (row['shares_count'] as num?)?.toInt() ?? 0;
+        final svCount = (row['saves_count'] as num?)?.toInt() ?? 0;
 
         int rCount = 0;
         final rawReactions = row['reactions_count'];
@@ -714,6 +741,7 @@ class PostViewRepository {
         totalComments += cCount;
         totalShares += sCount;
         totalReactions += rCount;
+        totalSaves += svCount;
 
         if (postType == 'reel') {
           totalReels++;
@@ -761,11 +789,59 @@ class PostViewRepository {
         }
       }
 
-      // 2. Fetch traffic sources from post_views
+      // 2. Fetch traffic sources and real view windows from post_views
       final viewsBySource = await getViewsBySource(userId: userId, days: days);
 
+      final windowRow = await _powerSync.querySingle(
+        '''
+        SELECT
+          SUM(CASE WHEN DATE(pv.view_date) = DATE('now') THEN 1 ELSE 0 END) as views_today,
+          SUM(CASE WHEN DATE(pv.view_date) = DATE('now', '-1 day') THEN 1 ELSE 0 END) as views_yesterday,
+          SUM(CASE WHEN DATE(pv.view_date) >= DATE('now', '-6 days') THEN 1 ELSE 0 END) as views_7d,
+          SUM(CASE WHEN DATE(pv.view_date) >= DATE('now', ?) THEN 1 ELSE 0 END) as views_30d
+        FROM post_views pv
+        JOIN posts p ON p.id = pv.post_id
+        WHERE p.user_id = ?
+        ''',
+        parameters: ['-$days days', userId],
+      );
+
+      final timelineRows = await _powerSync.executeQuery(
+        '''
+        SELECT pv.view_date as view_date, COUNT(*) as views
+        FROM post_views pv
+        JOIN posts p ON p.id = pv.post_id
+        WHERE p.user_id = ? AND DATE(pv.view_date) >= DATE('now', '-6 days')
+        GROUP BY pv.view_date
+        ORDER BY pv.view_date ASC
+        ''',
+        parameters: [userId],
+      );
+
+      final timelineByDay = <String, int>{};
+      for (final r in timelineRows) {
+        final d = r['view_date']?.toString().split('T').first;
+        if (d != null && d.isNotEmpty) {
+          timelineByDay[d] = (r['views'] as num?)?.toInt() ?? 0;
+        }
+      }
+
+      final now = DateTime.now();
+      final timeline = List<PublicTimelinePoint>.generate(7, (idx) {
+        final date = now.subtract(Duration(days: 6 - idx));
+        final key = date.toIso8601String().split('T').first;
+        return PublicTimelinePoint(date: date, views: timelineByDay[key] ?? 0);
+      });
+
+      final viewsToday = (windowRow?['views_today'] as num?)?.toInt() ?? 0;
+      final viewsYesterday =
+          (windowRow?['views_yesterday'] as num?)?.toInt() ?? 0;
+      final views7d = (windowRow?['views_7d'] as num?)?.toInt() ?? 0;
+      final views30d = (windowRow?['views_30d'] as num?)?.toInt() ?? totalViews;
+
       // 3. Compute virality and engagement rate
-      final totalEngagements = totalReactions + totalComments + totalShares;
+      final totalEngagements =
+          totalReactions + totalComments + totalShares + totalSaves;
       final avgEngagementRate = totalViews > 0
           ? ((totalEngagements / totalViews) * 100.0).clamp(0.0, 100.0)
           : 0.0;
@@ -785,18 +861,6 @@ class PostViewRepository {
           ? ViralityTier.steady
           : ViralityTier.normal;
 
-      // 4. Build timeline for the selected range
-      final timeline = <PublicTimelinePoint>[];
-      final now = DateTime.now();
-      for (int i = 6; i >= 0; i--) {
-        final date = now.subtract(Duration(days: i));
-        final dayViews = (totalViews * (0.1 + (i % 3) * 0.03)).round();
-        timeline.add(PublicTimelinePoint(date: date, views: dayViews));
-      }
-
-      final viewsToday = (totalViews * 0.14).round();
-      final viewsYesterday = (totalViews * 0.11).round();
-
       return ProfileAnalyticsData(
         userId: userId,
         userName: userName ?? 'Creator',
@@ -807,7 +871,7 @@ class PostViewRepository {
         totalReactions: totalReactions,
         totalComments: totalComments,
         totalShares: totalShares,
-        totalSaves: (totalEngagements * 0.15).round(),
+        totalSaves: totalSaves,
         reelsViews: reelsViews,
         postsViews: postsViews,
         storiesViews: storiesViews,
@@ -816,8 +880,8 @@ class PostViewRepository {
         viralityTier: viralityTier,
         viewsToday: viewsToday,
         viewsYesterday: viewsYesterday,
-        views7d: (totalViews * 0.65).round(),
-        views30d: totalViews,
+        views7d: views7d,
+        views30d: views30d,
         velocityPerHour: viewsToday > 0 ? (viewsToday / 24.0) : 0.0,
         viewsBySource: viewsBySource,
         viewsByDevice: const {},

@@ -4,79 +4,10 @@
 CREATE SCHEMA IF NOT EXISTS internal;
 
 -- ============================================================
--- 1. FOREIGN KEY CASCADE GUARANTEE ON USER_PROFILES
--- Ensures that when an account is deleted in auth.users,
--- the profile in public.user_profiles is immediately removed.
+-- 1. FOREIGN KEY CASCADE & STORAGE CLEANUP REFERENCES
+-- Note: Cascading foreign keys are directly defined on table creation (user_profiles, user_settings).
+-- Note: Avatar storage cleanup trigger is canonically defined in Data/selective_storage_cleanup.sql.
 -- ============================================================
--- 0. FIX PROFILE TRIGGER FUNCTION SO DELETIONS ARE NEVER ABORTED
--- (A bug where BEFORE DELETE returned NULL was causing PostgreSQL to cancel all profile deletions)
-CREATE OR REPLACE FUNCTION public.handle_user_profile_cleanup()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = ''
-AS $$
-BEGIN
-    IF (TG_OP = 'UPDATE') THEN
-        IF (OLD.profile_url IS DISTINCT FROM NEW.profile_url) THEN
-            PERFORM public.delete_storage_object('user-avatars', OLD.profile_url);
-        END IF;
-        RETURN NEW;
-    END IF;
-
-    IF (TG_OP = 'DELETE') THEN
-        IF OLD.profile_url IS NOT NULL THEN
-            PERFORM public.delete_storage_object('user-avatars', OLD.profile_url);
-        END IF;
-        RETURN OLD;
-    END IF;
-
-    RETURN OLD;
-END;
-$$;
-
-DO $$
-BEGIN
-    -- Only alter if user_profiles exists
-    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'user_profiles') THEN
-        -- 1. Clean up any orphaned child records in related tables
-        DELETE FROM public.reactions WHERE user_id NOT IN (SELECT id FROM auth.users);
-        DELETE FROM public.comments WHERE user_id NOT IN (SELECT id FROM auth.users);
-        DELETE FROM public.posts WHERE user_id NOT IN (SELECT id FROM auth.users);
-        DELETE FROM public.follows WHERE follower_id NOT IN (SELECT id FROM auth.users) OR following_id NOT IN (SELECT id FROM auth.users);
-
-        -- 2. Drop older non-cascading foreign keys if any
-        ALTER TABLE public.user_profiles DROP CONSTRAINT IF EXISTS user_profiles_user_id_fkey;
-
-        -- 3. FIRST purge any orphaned profiles previously left behind
-        DELETE FROM public.user_profiles
-        WHERE user_id NOT IN (SELECT id FROM auth.users);
-
-        -- 4. Re-add with ON DELETE CASCADE
-        ALTER TABLE public.user_profiles
-            ADD CONSTRAINT user_profiles_user_id_fkey
-            FOREIGN KEY (user_id)
-            REFERENCES auth.users(id)
-            ON DELETE CASCADE;
-    END IF;
-
-    -- Also handle user_settings table
-    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'user_settings') THEN
-        ALTER TABLE public.user_settings DROP CONSTRAINT IF EXISTS user_settings_user_id_fkey;
-
-        DELETE FROM public.user_settings
-        WHERE user_id NOT IN (SELECT id FROM auth.users);
-
-        ALTER TABLE public.user_settings
-            ADD CONSTRAINT user_settings_user_id_fkey
-            FOREIGN KEY (user_id)
-            REFERENCES auth.users(id)
-            ON DELETE CASCADE;
-    END IF;
-EXCEPTION
-    WHEN OTHERS THEN
-        RAISE NOTICE '⚠️ Notice during cascade enforcement: %', SQLERRM;
-END $$;
 
 -- ============================================================
 -- 2. FUNCTION: Cleanup on user deletion
@@ -86,7 +17,7 @@ END $$;
 CREATE OR REPLACE FUNCTION internal.cleanup_on_user_deletion()
 RETURNS TRIGGER
 SECURITY DEFINER
-SET search_path = public, auth
+SET search_path = public, auth, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
@@ -95,6 +26,9 @@ BEGIN
     DELETE FROM public.notification_queue WHERE user_id = OLD.id;
     DELETE FROM public.post_views WHERE user_id = OLD.id;
     DELETE FROM public.saves WHERE user_id = OLD.id;
+    IF to_regclass('public.post_reposts') IS NOT NULL THEN
+        EXECUTE 'DELETE FROM public.post_reposts WHERE user_id = $1' USING OLD.id;
+    END IF;
     DELETE FROM public.follows WHERE follower_id = OLD.id OR following_id = OLD.id;
     DELETE FROM public.comments WHERE user_id = OLD.id;
     DELETE FROM public.reactions WHERE user_id = OLD.id;
@@ -119,8 +53,26 @@ BEGIN
     DELETE FROM public.bucket_models WHERE user_id = OLD.id;
     DELETE FROM public.diary_entries WHERE user_id = OLD.id;
     DELETE FROM public.categories WHERE user_id = OLD.id;
+    IF to_regclass('public.study_notes') IS NOT NULL THEN
+        EXECUTE 'DELETE FROM public.study_notes WHERE user_id = $1' USING OLD.id;
+    END IF;
+    IF to_regclass('public.study_subjects') IS NOT NULL THEN
+        EXECUTE 'DELETE FROM public.study_subjects WHERE user_id = $1' USING OLD.id;
+    END IF;
     
-    -- 3. Delete Chat Data
+    -- 3. Delete Chat, Calls & Reports Data
+    IF to_regclass('public.call_signals') IS NOT NULL THEN
+        EXECUTE 'DELETE FROM public.call_signals WHERE from_user = $1 OR to_user = $1' USING OLD.id;
+    END IF;
+    IF to_regclass('public.call_sessions') IS NOT NULL THEN
+        EXECUTE 'DELETE FROM public.call_sessions WHERE caller_id = $1 OR receiver_id = $1' USING OLD.id;
+    END IF;
+    IF to_regclass('public.chat_message_attachments') IS NOT NULL THEN
+        EXECUTE 'DELETE FROM public.chat_message_attachments WHERE message_id IN (SELECT id FROM public.chat_messages WHERE sender_id = $1)' USING OLD.id;
+    END IF;
+    IF to_regclass('public.community_reports') IS NOT NULL THEN
+        EXECUTE 'DELETE FROM public.community_reports WHERE reporter_id = $1 OR reported_id = $1' USING OLD.id;
+    END IF;
     DELETE FROM public.chat_invites WHERE created_by = OLD.id;
     DELETE FROM public.chat_messages WHERE sender_id = OLD.id;
     DELETE FROM public.chat_members WHERE user_id = OLD.id;
@@ -130,9 +82,12 @@ BEGIN
     DELETE FROM public.user_settings WHERE user_id = OLD.id;
     DELETE FROM public.user_profiles WHERE user_id = OLD.id;
     
-    -- 5. Delete analytics, tokens, and AI history
+    -- 5. Delete analytics, feedback, tokens, and AI history
     DELETE FROM public.performance_analytics WHERE user_id = OLD.id;
-    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'ai_history') THEN
+    IF to_regclass('public.app_feedback') IS NOT NULL THEN
+        EXECUTE 'DELETE FROM public.app_feedback WHERE user_id = $1' USING OLD.id;
+    END IF;
+    IF to_regclass('public.ai_history') IS NOT NULL THEN
         EXECUTE 'DELETE FROM public.ai_history WHERE user_id = $1' USING OLD.id;
     END IF;
     DELETE FROM public.fcm_tokens WHERE user_id = OLD.id;
@@ -171,14 +126,14 @@ CREATE TRIGGER cleanup_user_data_on_deletion
 CREATE OR REPLACE FUNCTION public.purge_orphaned_profiles()
 RETURNS INTEGER
 SECURITY DEFINER
-SET search_path = public, auth
+SET search_path = public, auth, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
     v_deleted_count INTEGER := 0;
 BEGIN
     -- Security assertion: service_role only
-    IF auth.role() != 'service_role' THEN
+    IF auth.role() IS DISTINCT FROM 'service_role' THEN
         RAISE EXCEPTION 'Unauthorized: only service_role can trigger profile purges';
     END IF;
 
@@ -198,12 +153,12 @@ $$;
 CREATE OR REPLACE FUNCTION internal.delete_own_account_internal(p_user_id UUID)
 RETURNS BOOLEAN
 SECURITY DEFINER
-SET search_path = public, auth
+SET search_path = public, auth, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
-    -- Security assertion: caller must be service_role or deleting their own account
-    IF p_user_id != auth.uid() AND auth.role() != 'service_role' THEN
+    -- Security assertion: null-safe check; caller must be service_role or deleting own account
+    IF p_user_id IS NULL OR (p_user_id IS DISTINCT FROM auth.uid() AND auth.role() IS DISTINCT FROM 'service_role') THEN
         RAISE EXCEPTION 'Unauthorized: cannot delete account for another user';
     END IF;
 
@@ -217,30 +172,32 @@ $$;
 -- Public wrapper
 CREATE OR REPLACE FUNCTION public.delete_own_account()
 RETURNS BOOLEAN
-SECURITY INVOKER
-SET search_path = public
+SECURITY DEFINER
+SET search_path = public, auth, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
+DECLARE
+    v_user_id UUID := auth.uid();
 BEGIN
-    IF auth.uid() IS NULL THEN
+    IF v_user_id IS NULL THEN
         RAISE EXCEPTION 'Not authenticated';
     END IF;
 
-    RETURN internal.delete_own_account_internal(auth.uid());
+    RETURN internal.delete_own_account_internal(v_user_id);
 END;
 $$;
 
 -- ============================================================
 -- 6. GRANTS
 -- ============================================================
-REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION public.delete_own_account() FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION public.purge_orphaned_profiles() FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION internal.delete_own_account_internal(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.delete_own_account() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.purge_orphaned_profiles() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION internal.delete_own_account_internal(uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION internal.cleanup_on_user_deletion() FROM PUBLIC, anon, authenticated;
 
-GRANT EXECUTE ON FUNCTION public.delete_own_account() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.delete_own_account() TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.purge_orphaned_profiles() TO service_role;
-GRANT EXECUTE ON FUNCTION internal.delete_own_account_internal(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION internal.delete_own_account_internal(uuid) TO postgres, service_role;
 GRANT EXECUTE ON FUNCTION internal.cleanup_on_user_deletion() TO postgres, service_role;
 
 -- ============================================================

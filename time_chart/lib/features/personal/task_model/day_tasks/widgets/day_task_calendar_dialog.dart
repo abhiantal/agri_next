@@ -239,7 +239,7 @@ class _DayTaskCalState extends State<DayTaskCalendarDialog>
   int _pg = 0;
   DateTime? _selectedDate;
 
-  late AnimationController _shimC, _pulC, _floC, _glC;
+  late AnimationController _shimC, _pulC, _floC;
   late Animation<double> _shimA, _pulA, _floA;
 
   @override
@@ -251,6 +251,25 @@ class _DayTaskCalState extends State<DayTaskCalendarDialog>
     _pg = _todayPage();
     _pc = PageController(initialPage: _pg);
     _initAnims();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      _shimC.stop();
+      _shimC.value = 0.5;
+      _pulC.stop();
+      _pulC.value = 0.5;
+      _floC.stop();
+      _floC.value = 0.0;
+    } else {
+      if (!_shimC.isAnimating) _shimC.repeat();
+      if (!_pulC.isAnimating) _pulC.repeat(reverse: true);
+      if (!_floC.isAnimating) _floC.repeat(reverse: true);
+    }
   }
 
   void _resolveSignupDate() {
@@ -275,7 +294,6 @@ class _DayTaskCalState extends State<DayTaskCalendarDialog>
     _shimC.dispose();
     _pulC.dispose();
     _floC.dispose();
-    _glC.dispose();
     _pc.dispose();
     super.dispose();
   }
@@ -284,7 +302,7 @@ class _DayTaskCalState extends State<DayTaskCalendarDialog>
     _shimC = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 3),
-    )..repeat();
+    );
     _shimA = Tween<double>(
       begin: -1.0,
       end: 2.0,
@@ -292,7 +310,7 @@ class _DayTaskCalState extends State<DayTaskCalendarDialog>
     _pulC = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1500),
-    )..repeat(reverse: true);
+    );
     _pulA = Tween<double>(
       begin: 1.0,
       end: 1.15,
@@ -300,15 +318,11 @@ class _DayTaskCalState extends State<DayTaskCalendarDialog>
     _floC = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 4),
-    )..repeat(reverse: true);
+    );
     _floA = Tween<double>(
       begin: 0,
       end: 8,
     ).animate(CurvedAnimation(parent: _floC, curve: Curves.easeInOut));
-    _glC = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 2),
-    )..repeat(reverse: true);
   }
 
   List<DateTime> _buildMonths() {
@@ -376,18 +390,19 @@ class _DayTaskCalState extends State<DayTaskCalendarDialog>
       _selectedDate = c.date;
     });
 
+    final navigator = Navigator.of(context);
+    if (mounted && widget.showAsDialog) {
+      widget.onClose?.call();
+    }
+
     if (widget.onDayTap != null) {
       widget.onDayTap!(c.date);
     } else {
-      Navigator.of(context).push(
+      navigator.push(
         MaterialPageRoute(
           builder: (context) => DayScheduleScreen(initialDate: c.date),
         ),
       );
-    }
-
-    if (widget.showAsDialog) {
-      widget.onClose?.call();
     }
   }
 
@@ -398,7 +413,10 @@ class _DayTaskCalState extends State<DayTaskCalendarDialog>
 
     Widget content = Container(
       width: double.infinity,
-      constraints: const BoxConstraints(maxWidth: 400),
+      constraints: BoxConstraints(
+        maxWidth: 400,
+        maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+      ),
       decoration: BoxDecoration(
         color: dk ? const Color(0xFF101018) : Colors.white,
         borderRadius: BorderRadius.circular(_Tok.br),
@@ -410,38 +428,42 @@ class _DayTaskCalState extends State<DayTaskCalendarDialog>
           ),
         ],
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _header(th, dk),
-          _legend(th, dk),
-          _monthNav(th, dk),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: _wdHdr(th, dk),
-          ),
-          const SizedBox(height: 6),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final width = constraints.maxWidth;
-              final gridWidth = width - 40; // 20 padding on each side
-              final cellWidth = (gridWidth - (6 * _Tok.gap)) / 7;
-              final aspect = context.responsive(
-                standard: 1.02,
-                compact: 0.95,
-                tablet: 1.15,
-              );
-              final cellHeight = cellWidth / aspect;
-              final rows = _rowCount(_months[_pg]);
-              final gridHeight = (rows * cellHeight) + ((rows - 1) * _Tok.gap);
-              return SizedBox(height: gridHeight, child: _pager(th, dk));
-            },
-          ),
-          _dots(th, dk),
-          _statsSummary(th, dk),
-          const SizedBox(height: 24),
-        ],
+      child: SingleChildScrollView(
+        physics: const ClampingScrollPhysics(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _header(th, dk),
+            _legend(th, dk),
+            _monthNav(th, dk),
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: _wdHdr(th, dk),
+            ),
+            const SizedBox(height: 6),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                final gridWidth = width - 40; // 20 padding on each side
+                final cellWidth = (gridWidth - (6 * _Tok.gap)) / 7;
+                final aspect = context.responsive(
+                  standard: 1.02,
+                  compact: 0.95,
+                  tablet: 1.15,
+                );
+                final cellHeight = cellWidth / aspect;
+                final rows = _rowCount(_months[_pg]);
+                final gridHeight =
+                    (rows * cellHeight) + ((rows - 1) * _Tok.gap);
+                return SizedBox(height: gridHeight, child: _pager(th, dk));
+              },
+            ),
+            _dots(th, dk),
+            _statsSummary(th, dk),
+            const SizedBox(height: 24),
+          ],
+        ),
       ),
     );
 
@@ -498,6 +520,8 @@ class _DayTaskCalState extends State<DayTaskCalendarDialog>
               children: [
                 Text(
                   'SCHEDULE',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w900,
@@ -508,6 +532,8 @@ class _DayTaskCalState extends State<DayTaskCalendarDialog>
                 const SizedBox(height: 4),
                 Text(
                   'Task Calendar',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 24,
                     fontWeight: FontWeight.w900,
@@ -640,14 +666,18 @@ class _DayTaskCalState extends State<DayTaskCalendarDialog>
             th,
           ),
           Expanded(
-            child: Text(
-              DateFormat('MMMM yyyy').format(_months[_pg]).toUpperCase(),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 0.8,
-                color: th.colorScheme.primary,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                DateFormat('MMMM yyyy').format(_months[_pg]).toUpperCase(),
+                maxLines: 1,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 0.8,
+                  color: th.colorScheme.primary,
+                ),
               ),
             ),
           ),
@@ -842,9 +872,14 @@ class _DayTaskCalState extends State<DayTaskCalendarDialog>
       iconCol = DayStatus.pending.getColor(dk);
     }
 
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0.0, end: 1.0),
-      duration: Duration(milliseconds: 250 + (idx % 14) * 20),
+      duration: disableAnimations
+          ? Duration.zero
+          : Duration(milliseconds: 250 + (idx % 14) * 20),
       curve: Curves.easeOutBack,
       builder: (_, s, child) =>
           Transform.scale(scale: isSelected ? s * 1.05 : s, child: child),
@@ -1110,36 +1145,50 @@ class _DayTaskCalState extends State<DayTaskCalendarDialog>
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: stats
             .map(
-              (it) => Column(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: it.$3.withValues(alpha: 0.12),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(it.$4, color: it.$3, size: 22),
+              (it) => Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Column(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: it.$3.withValues(alpha: 0.12),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(it.$4, color: it.$3, size: 22),
+                      ),
+                      const SizedBox(height: 10),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '${it.$1}',
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w900,
+                            color: it.$3,
+                            letterSpacing: -0.5,
+                          ),
+                        ),
+                      ),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          it.$2,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: dk ? Colors.white54 : Colors.black54,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 10),
-                  Text(
-                    '${it.$1}',
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w900,
-                      color: it.$3,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-                  Text(
-                    it.$2,
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      color: dk ? Colors.white54 : Colors.black54,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ],
+                ),
               ),
             )
             .toList(),

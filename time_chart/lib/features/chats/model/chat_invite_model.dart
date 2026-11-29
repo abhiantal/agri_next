@@ -7,10 +7,25 @@ enum ChatInviteType {
   permanent;
 
   static ChatInviteType fromString(String value) {
-    return ChatInviteType.values.firstWhere(
-      (e) => e.name == value,
-      orElse: () => ChatInviteType.multiUse,
-    );
+    final normalized = value.trim().toLowerCase();
+    switch (normalized) {
+      case 'one_time':
+      case 'onetime':
+        return ChatInviteType.oneTime;
+      case 'multi_use':
+      case 'multiuse':
+        return ChatInviteType.multiUse;
+      case 'permanent':
+      case 'temporary':
+        return normalized == 'permanent'
+            ? ChatInviteType.permanent
+            : ChatInviteType.multiUse;
+      default:
+        return ChatInviteType.values.firstWhere(
+          (e) => e.name.toLowerCase() == normalized,
+          orElse: () => ChatInviteType.multiUse,
+        );
+    }
   }
 
   String toJson() => name;
@@ -95,22 +110,26 @@ class ChatInviteModel {
     }
 
     return ChatInviteModel(
-      id: json['id'] as String,
-      chatId: json['chat_id'] as String,
-      code: json['code'] as String,
-      type: ChatInviteType.fromString(json['type'] as String? ?? 'multi_use'),
-      maxUses: json['max_uses'] as int?,
-      usedCount: json['used_count'] as int? ?? 0,
+      id: json['id']?.toString() ?? '',
+      chatId: json['chat_id']?.toString() ?? '',
+      code: json['code']?.toString() ?? '',
+      type: ChatInviteType.fromString(json['type']?.toString() ?? 'multi_use'),
+      maxUses: (json['max_uses'] as num?)?.toInt(),
+      usedCount:
+          (json['used_count'] as num? ?? json['uses_count'] as num?)?.toInt() ??
+          0,
       expiresAt: json['expires_at'] != null
           ? DateTime.tryParse(json['expires_at'].toString())?.toLocal()
           : null,
       createdAt:
-          DateTime.tryParse(json['created_at'].toString())?.toLocal() ??
+          DateTime.tryParse(json['created_at']?.toString() ?? '')?.toLocal() ??
           DateTime.now(),
-      createdBy: json['created_by'] as String,
+      createdBy: json['created_by']?.toString() ?? '',
       isActive: toBool(json['is_active']) ?? true,
       isRevoked: toBool(json['is_revoked']) ?? false,
-      chat: json['chat'] != null ? ChatModel.fromJson(json['chat']) : null,
+      chat: json['chat'] is Map
+          ? ChatModel.fromJson(Map<String, dynamic>.from(json['chat'] as Map))
+          : null,
     );
   }
 

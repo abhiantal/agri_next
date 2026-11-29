@@ -263,12 +263,28 @@ class AuthNavigationHelper {
       }
     }
 
-    // ── Step 1: In-memory profile (instant, 0ms) ─────────────────────────────
+    // ── Step 1: Fast local SharedPreferences check (~1ms, zero network lag) ─
+    // If the onboarding status is already verified and cached on this device:
+    final prefValue = await _readPref(uid);
+    if (prefValue == true) {
+      logI('AuthNavHelper [1-pref] onboardingCompleted=true → main nav');
+      goToMain();
+      profileProvider.loadMyProfile(silent: true).ignore();
+      return;
+    } else if (prefValue == false) {
+      logI('AuthNavHelper [1-pref] onboardingCompleted=false → profileCreate');
+      goToOnboarding();
+      profileProvider.loadMyProfile(silent: true).ignore();
+      return;
+    }
+
+    // ── Step 2: In-memory profile check (0ms) ────────────────────────────────
     final cached = profileProvider.myProfile;
-    if (cached != null) {
+    if (cached != null && (cached.id == uid || cached.userId == uid)) {
       logI(
-        'AuthNavHelper [1] in-memory: onboardingCompleted=${cached.onboardingCompleted}',
+        'AuthNavHelper [2-memory] onboardingCompleted=${cached.onboardingCompleted}',
       );
+      await _writePref(uid, value: cached.onboardingCompleted);
       if (cached.onboardingCompleted) {
         goToMain(displayName: cached.displayName);
       } else {
@@ -277,35 +293,7 @@ class AuthNavigationHelper {
       return;
     }
 
-    // ── Step 2: SharedPreferences (~1ms, no network) ─────────────────────────
-    final prefValue = await _readPref(uid);
-    if (prefValue == true) {
-      logI(
-        'AuthNavHelper [2] pref=true → main nav (profile loads in background)',
-      );
-      goToMain();
-      profileProvider.loadMyProfile(silent: true).ignore();
-      return;
-    } else if (prefValue == false) {
-      logI('AuthNavHelper [2] pref=false → profileCreate');
-      goToOnboarding();
-      return;
-    }
-
-    // ⭐ If returning user has a cached login session, they have ALREADY completed onboarding!
-    // Never block them with a 3-second network request on startup in offline or online mode.
-    final cachedLogin = await getCachedLoginState();
-    if (cachedLogin != null && cachedLogin['uid'] == uid) {
-      logI(
-        'AuthNavHelper [2-instant] returning cached user → main nav (< 1ms)',
-      );
-      await _writePref(uid, value: true);
-      goToMain();
-      profileProvider.loadMyProfile(silent: true).ignore();
-      return;
-    }
-
-    // ── Step 3: Check local SQLite (PowerSync) if available (< 2ms) ───────────
+    // ── Step 3: Check local SQLite (PowerSync) if initialized (< 2ms) ────────
     if (PowerSyncService().isInitialized) {
       try {
         final row = await PowerSyncService().querySingle(
@@ -316,13 +304,12 @@ class AuthNavigationHelper {
           final isCompleted =
               row['onboarding_completed'] == 1 ||
               row['onboarding_completed'] == true;
-          final displayName = row['display_name'] as String?;
           await _writePref(uid, value: isCompleted);
           if (isCompleted) {
             logI(
               'AuthNavHelper [3-local] SQLite: onboardingCompleted=true → main nav',
             );
-            goToMain(displayName: displayName);
+            goToMain(displayName: row['display_name'] as String?);
           } else {
             logI(
               'AuthNavHelper [3-local] SQLite: onboardingCompleted=false → profileCreate',
@@ -338,61 +325,55 @@ class AuthNavigationHelper {
     }
 
     // ── Step 4: Check remote Supabase directly (for fresh sign-in / Google auth) ──
-    try {
-      final supaClient = SupabaseService().client;
-      final remoteRow = await supaClient
-          .from('user_profiles')
-          .select('onboarding_completed, display_name')
-          .or('user_id.eq.$uid,id.eq.$uid')
-          .maybeSingle()
-          .timeout(const Duration(seconds: 3));
+    // Resilient poll (up to 3 tries) to accommodate asynchronous DB trigger creation
+    Map<String, dynamic>? remoteRow;
+    final supaClient = SupabaseService().client;
+    for (int attempt = 1; attempt <= 3; attempt++) {
+      try {
+        final row = await supaClient
+            .from('user_profiles')
+            .select('onboarding_completed, display_name')
+            .or('user_id.eq.$uid,id.eq.$uid')
+            .maybeSingle()
+            .timeout(const Duration(seconds: 2));
 
-      if (remoteRow != null) {
-        final isCompleted =
-            remoteRow['onboarding_completed'] == true ||
-            remoteRow['onboarding_completed'] == 1;
-        final displayName = remoteRow['display_name'] as String?;
-        await _writePref(uid, value: isCompleted);
-
-        if (isCompleted) {
-          logI(
-            'AuthNavHelper [4-remote] Supabase: onboardingCompleted=true → main nav',
-          );
-          goToMain(displayName: displayName);
-        } else {
-          logI(
-            'AuthNavHelper [4-remote] Supabase: onboardingCompleted=false → profileCreate',
-          );
-          goToOnboarding();
+        if (row != null) {
+          remoteRow = row;
+          break;
         }
-        profileProvider.loadMyProfile(silent: true).ignore();
-        return;
-      } else {
-        // No profile exists yet in the database: this is a brand new user!
-        logI(
-          'AuthNavHelper [4-remote] No profile row exists → profileCreate (onboarding)',
-        );
-        await _writePref(uid, value: false);
-        goToOnboarding(step: 0);
-        return;
+      } catch (e) {
+        logW('AuthNavHelper [4-remote] attempt $attempt error: $e');
       }
-    } catch (e) {
-      logW('AuthNavHelper [4-remote] Remote profile query error: $e');
+      if (attempt < 3) {
+        await Future.delayed(const Duration(milliseconds: 250));
+      }
     }
 
-    // ── Step 5: Fallback if offline & no profile row found ────────────────────
-    // If the user has a confirmed cached session from a previous launch, default to main nav
-    final fallbackCached = await getCachedLoginState();
-    if (fallbackCached != null && fallbackCached['uid'] == uid) {
-      logI(
-        'AuthNavHelper [5-fallback] returning cached user offline fallback → main nav',
-      );
-      goToMain();
+    if (remoteRow != null) {
+      final isCompleted =
+          remoteRow['onboarding_completed'] == true ||
+          remoteRow['onboarding_completed'] == 1;
+      await _writePref(uid, value: isCompleted);
+
+      if (isCompleted) {
+        logI(
+          'AuthNavHelper [4-remote] Supabase: onboardingCompleted=true → main nav',
+        );
+        goToMain(displayName: remoteRow['display_name'] as String?);
+      } else {
+        logI(
+          'AuthNavHelper [4-remote] Supabase: onboardingCompleted=false → profileCreate',
+        );
+        goToOnboarding();
+      }
+      profileProvider.loadMyProfile(silent: true).ignore();
       return;
     }
 
-    // Default to onboarding for unknown/fresh state
-    logI('AuthNavHelper [fallback] unconfirmed new user → profileCreate');
+    // ── Step 5: Industry-grade safe fallback for new/unconfirmed accounts ────
+    // If onboarding completion cannot be proven as true, ALWAYS route to onboarding!
+    logI('AuthNavHelper [5-fallback] onboarding not confirmed → profileCreate');
+    await _writePref(uid, value: false);
     goToOnboarding();
   }
 }

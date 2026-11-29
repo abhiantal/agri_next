@@ -20,7 +20,7 @@ CREATE SCHEMA IF NOT EXISTS internal;
 -- 1. social_new_reaction (like)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.notify_on_new_like()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
   v_recipient_id UUID;
   v_liker_name TEXT;
@@ -64,7 +64,7 @@ CREATE TRIGGER on_new_like AFTER INSERT ON public.reactions FOR EACH ROW EXECUTE
 -- 2. social_new_comment / 3. social_new_reply
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.notify_on_new_comment()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
   v_recipient_id UUID;
   v_commenter_name TEXT;
@@ -145,7 +145,7 @@ CREATE TRIGGER on_new_comment AFTER INSERT ON public.comments FOR EACH ROW EXECU
 -- 4. social_new_follower / 5. social_new_unfollower
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.notify_on_new_follow()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
   v_follower_name TEXT;
   v_follower_avatar TEXT;
@@ -175,7 +175,7 @@ END;
 $$ LANGUAGE plpgsql;
 
 CREATE OR REPLACE FUNCTION internal.notify_on_unfollow()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
   v_follower_name TEXT;
   v_follower_avatar TEXT;
@@ -222,7 +222,7 @@ CREATE TRIGGER on_unfollow
 -- 6. social_post_mention (When users are tagged in a post caption)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.notify_on_post_mention()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
   v_poster_name TEXT;
   v_poster_avatar TEXT;
@@ -266,7 +266,7 @@ CREATE TRIGGER on_post_mention
 -- 7. social_post_repost (When another user reposts a post)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.notify_on_post_repost()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
   v_original_author_id UUID;
   v_reposter_name TEXT;
@@ -312,7 +312,7 @@ CREATE TRIGGER on_post_repost
 -- 8. social_follower_new_post (Notifies active followers when author shares a new post/task)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.notify_on_new_post()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
   v_author_name TEXT;
   v_author_avatar TEXT;

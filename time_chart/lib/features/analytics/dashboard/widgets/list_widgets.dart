@@ -195,7 +195,7 @@ class TaskCompactCard extends StatelessWidget {
                 PointsBadge(points: points),
                 if (reward != null) ...[
                   const SizedBox(height: 4),
-                  RewardBadge(tier: reward!, emoji: '??'),
+                  RewardBadge(tier: reward!, emoji: '🏆'),
                 ],
               ],
             ),
@@ -427,7 +427,7 @@ class RewardListItem extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
           ),
           child: Center(
-            child: Text(emoji ?? '??', style: const TextStyle(fontSize: 24)),
+            child: Text(emoji ?? '🏆', style: const TextStyle(fontSize: 24)),
           ),
         ),
         const SizedBox(width: 12),
@@ -623,11 +623,11 @@ class MoodHistoryItem extends StatelessWidget {
   }
 
   String _getMoodEmoji(double rating) {
-    if (rating >= 9) return '??';
-    if (rating >= 7) return '??';
-    if (rating >= 5) return '??';
-    if (rating >= 3) return '??';
-    return '??';
+    if (rating >= 9) return '🤩';
+    if (rating >= 7) return '😊';
+    if (rating >= 5) return '😐';
+    if (rating >= 3) return '😔';
+    return '😢';
   }
 
   String _formatDate(DateTime date) {
@@ -688,7 +688,7 @@ class StreakMilestoneItem extends StatelessWidget {
                 ),
                 child: Center(
                   child: Text(
-                    emoji ?? '??',
+                    emoji ?? '🔥',
                     style: const TextStyle(fontSize: 18),
                   ),
                 ),

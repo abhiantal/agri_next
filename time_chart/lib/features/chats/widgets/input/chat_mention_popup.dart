@@ -142,12 +142,16 @@ class _ChatMentionPopupState extends State<ChatMentionPopup> {
                     ),
                     title: Text(
                       suggestion.fullName ?? 'Unknown',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     subtitle: Text(
-                      '@${suggestion.username ?? suggestion.userId.substring(0, 8)}',
+                      '@${suggestion.username ?? (suggestion.userId.length > 8 ? suggestion.userId.substring(0, 8) : suggestion.userId)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall,
                     ),
                     trailing: Container(

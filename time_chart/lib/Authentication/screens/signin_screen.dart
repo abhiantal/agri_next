@@ -50,7 +50,15 @@ class _SignInScreenState extends State<SignInScreen>
       end: Offset.zero,
     ).animate(CurvedAnimation(parent: _animController, curve: Curves.easeOut));
 
-    _animController.forward();
+    if (WidgetsBinding
+        .instance
+        .platformDispatcher
+        .accessibilityFeatures
+        .disableAnimations) {
+      _animController.value = 1.0;
+    } else {
+      _animController.forward();
+    }
 
     // If already authenticated or restored from local storage, auto-navigate to home
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -283,22 +291,28 @@ class _SignInScreenState extends State<SignInScreen>
                     const SizedBox(height: 24),
 
                     // Google Sign-In Button
-                    OutlinedButton.icon(
-                      onPressed: _handleGoogleSignIn,
-                      icon: Image.asset(
-                        'assets/images/google_logo.png',
-                        height: 24,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, _, _) =>
-                            const Icon(Icons.g_mobiledata),
-                      ),
-                      label: const Text('Continue with Google'),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
+                    Consumer<AuthProvider>(
+                      builder: (context, auth, child) {
+                        return OutlinedButton.icon(
+                          onPressed: auth.isAuthenticating
+                              ? null
+                              : _handleGoogleSignIn,
+                          icon: Image.asset(
+                            'assets/images/google_logo.png',
+                            height: 24,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) =>
+                                const Icon(Icons.g_mobiledata),
+                          ),
+                          label: const Text('Continue with Google'),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                        );
+                      },
                     ),
 
                     const SizedBox(height: 32),

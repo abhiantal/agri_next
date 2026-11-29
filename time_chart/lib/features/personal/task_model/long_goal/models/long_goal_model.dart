@@ -14,6 +14,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:time_chart/core/theme/card_color_helper.dart';
+import 'package:time_chart/core/utils/time_picker_helper.dart';
 import 'package:time_chart/reward_tags/reward_manager.dart';
 import '../../../shared_widgets/location/task_location_model.dart';
 import '../../../shared_widgets/helper_widgets/section_view_data.dart';
@@ -75,6 +76,42 @@ List<String> _asStringList(dynamic v) {
   return [];
 }
 
+int? _parseNullableInt(dynamic v) {
+  if (v == null) return null;
+  if (v is int) return v;
+  if (v is num) return v.toInt();
+  if (v is String) {
+    final trimmed = v.trim();
+    if (trimmed.isEmpty) return null;
+    return int.tryParse(trimmed) ?? double.tryParse(trimmed)?.toInt();
+  }
+  return null;
+}
+
+double? _parseNullableDouble(dynamic v) {
+  if (v == null) return null;
+  if (v is double) return v;
+  if (v is num) return v.toDouble();
+  if (v is String) {
+    final trimmed = v.trim();
+    if (trimmed.isEmpty) return null;
+    return double.tryParse(trimmed);
+  }
+  return null;
+}
+
+bool? _parseNullableBool(dynamic v) {
+  if (v == null) return null;
+  if (v is bool) return v;
+  if (v is num) return v != 0;
+  if (v is String) {
+    final lower = v.trim().toLowerCase();
+    if (lower == 'true' || lower == '1') return true;
+    if (lower == 'false' || lower == '0') return false;
+  }
+  return null;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // MAIN MODEL
 // ─────────────────────────────────────────────────────────────────────────────
@@ -134,7 +171,16 @@ class LongGoalModel {
     if (end == null || end.isEmpty) return false;
     final endDt = DateTime.tryParse(end);
     if (endDt == null) return false;
-    return DateTime.now().isAfter(endDt) && !isCompleted;
+    final deadline = DateTime(
+      endDt.year,
+      endDt.month,
+      endDt.day,
+      23,
+      59,
+      59,
+      999,
+    );
+    return DateTime.now().isAfter(deadline) && !isCompleted;
   }
 
   /// Completion deadline: calculated from goal endDate (or fallback to created date + 1 year)
@@ -159,6 +205,519 @@ class LongGoalModel {
       59,
       999,
     );
+  }
+
+  static const List<String> _weekdayNames = [
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
+  ];
+
+  /// Returns canonical English weekday name ("Monday" .. "Sunday").
+  static String weekdayName(int weekday) {
+    if (weekday >= 1 && weekday <= 7) {
+      return _weekdayNames[weekday - 1];
+    }
+    return '';
+  }
+
+  /// Parses an ISO date, `yyyy-MM-dd`, `yyyyMMdd`, or `day_Y_M_D` string into a
+  /// timezone-stable local calendar date `(year, month, day)`.
+  static DateTime? parseDateOnly(String? raw) {
+    if (raw == null) return null;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+
+    // 1. Prefer leading YYYY-MM-DD so calendar dates never shift across UTC offsets
+    final isoPrefix = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})').firstMatch(trimmed);
+    if (isoPrefix != null) {
+      final y = int.tryParse(isoPrefix.group(1)!);
+      final m = int.tryParse(isoPrefix.group(2)!);
+      final d = int.tryParse(isoPrefix.group(3)!);
+      if (y != null && m != null && d != null && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+        return DateTime(y, m, d);
+      }
+    }
+
+    // 2. Compact dayId format "yyyyMMdd"
+    final compact = RegExp(r'^(\d{4})(\d{2})(\d{2})$').firstMatch(trimmed);
+    if (compact != null) {
+      final y = int.tryParse(compact.group(1)!);
+      final m = int.tryParse(compact.group(2)!);
+      final d = int.tryParse(compact.group(3)!);
+      if (y != null && m != null && d != null && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+        return DateTime(y, m, d);
+      }
+    }
+
+    // 3. Reconcile dayId format "day_YYYY_M_D"
+    final dayUnderscore =
+        RegExp(r'^day_(\d{4})_(\d{1,2})_(\d{1,2})$').firstMatch(trimmed);
+    if (dayUnderscore != null) {
+      final y = int.tryParse(dayUnderscore.group(1)!);
+      final m = int.tryParse(dayUnderscore.group(2)!);
+      final d = int.tryParse(dayUnderscore.group(3)!);
+      if (y != null && m != null && d != null && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+        return DateTime(y, m, d);
+      }
+    }
+
+    final parsed = DateTime.tryParse(trimmed);
+    if (parsed != null) {
+      return DateTime(parsed.year, parsed.month, parsed.day);
+    }
+    return null;
+  }
+
+  /// Formats a calendar date as `yyyy-MM-dd`.
+  static String formatDateKey(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-'
+      '${d.month.toString().padLeft(2, '0')}-'
+      '${d.day.toString().padLeft(2, '0')}';
+
+  /// Resolves the daily submission cutoff for [dayOnly]. When [endTimeStr] is
+  /// absent/flexible, falls back to the end of that calendar day.
+  static DateTime slotDeadlineForDate(DateTime dayOnly, String? endTimeStr) {
+    final tod = TimePickerHelper.parseTimeString(endTimeStr);
+    if (tod != null) {
+      return DateTime(dayOnly.year, dayOnly.month, dayOnly.day, tod.hour, tod.minute);
+    }
+    return DateTime(dayOnly.year, dayOnly.month, dayOnly.day, 23, 59, 59, 999);
+  }
+
+  /// True when [entry] represents actual user submission/completion rather than
+  /// an auto-generated unsubmitted `overdue` / `missed` / `pending` placeholder.
+  static bool hasRealFeedbackContent(DailyFeedbackEntry? entry) {
+    if (entry == null) return false;
+    final st = entry.metrics?.status?.trim().toLowerCase();
+    if (st == 'completed' || entry.metrics?.isComplete == true) return true;
+    if ((entry.content?.feedbackCount ?? 0) > 0) return true;
+    if ((entry.content?.feedbackText?.trim().isNotEmpty ?? false)) return true;
+    if ((entry.content?.keyLearnings?.isNotEmpty ?? false)) return true;
+    if ((entry.content?.challengesFaced?.isNotEmpty ?? false)) return true;
+    if ((entry.content?.mediaUrls?.isNotEmpty ?? false)) return true;
+    return false;
+  }
+
+  /// Computes the daily overdue/missed penalty for [scheduledDate]:
+  /// - While the goal is still within its completion window (`!isGoalEnded`),
+  ///   each overdue day incurs -10 pts per overdue day (day 1 = -10, day 2 = -20, ...),
+  ///   capped at a maximum of -100 pts per daily feedback.
+  /// - Once the goal's endDate has passed without feedback (`isGoalEnded`),
+  ///   the day permanently misses at the original -100 pts maximum penalty.
+  static int calculateDailyOverduePenalty(
+    DateTime scheduledDate, {
+    required DateTime referenceNow,
+    bool isGoalEnded = false,
+  }) {
+    if (isGoalEnded) return 100;
+    final schedDay = DateTime(
+      scheduledDate.year,
+      scheduledDate.month,
+      scheduledDate.day,
+    );
+    final refDay = DateTime(
+      referenceNow.year,
+      referenceNow.month,
+      referenceNow.day,
+    );
+    final overdueDays = refDay.difference(schedDay).inDays + 1;
+    return (overdueDays * 10).clamp(10, 100);
+  }
+
+  /// Finds the planned [Weeks] block covering [date].
+  Weeks? weekForDate(DateTime date) {
+    final weeks = weeklyInfo?.weeks ?? const <Weeks>[];
+    if (weeks.isEmpty) return null;
+    final target = DateTime(date.year, date.month, date.day);
+
+    for (final w in weeks) {
+      final wStart = parseDateOnly(w.startDate);
+      final wEnd = parseDateOnly(w.endDate);
+      if (wStart != null &&
+          wEnd != null &&
+          !target.isBefore(wStart) &&
+          !target.isAfter(wEnd)) {
+        return w;
+      }
+    }
+
+    final goalStart = parseDateOnly(timeline?.startDate);
+    if (goalStart != null) {
+      final diff = target.difference(goalStart).inDays;
+      final weekNum = diff < 0 ? 1 : (diff ~/ 7) + 1;
+      for (final w in weeks) {
+        if (w.weekNumber == weekNum) return w;
+      }
+    }
+
+    return weeks.first;
+  }
+
+  /// Resolves the scheduled daily task action text for [date] from the week's
+  /// `dailyBreakdown`, falling back to `weeklyGoal` or goal title/hours.
+  String? dailyTaskForDate(DateTime date) {
+    final week = weekForDate(date);
+    final dayName = weekdayName(date.weekday);
+    final breakdown = week?.weeklyPlan?.dailyBreakdown;
+    if (breakdown != null && breakdown.isNotEmpty) {
+      for (final entry in breakdown.entries) {
+        if (entry.key.trim().toLowerCase() == dayName.toLowerCase() &&
+            entry.value.trim().isNotEmpty) {
+          return entry.value.trim();
+        }
+      }
+    }
+    final milestone = week?.weeklyPlan?.milestone?.trim();
+    final weeklyGoal = week?.weeklyGoal?.trim();
+    if (weeklyGoal != null && weeklyGoal.isNotEmpty) {
+      return weeklyGoal;
+    }
+    if (milestone != null && milestone.isNotEmpty) {
+      return milestone;
+    }
+    final hrs = timeline?.hoursPerDay ?? 0;
+    if (hrs > 0 && (title?.trim().isNotEmpty ?? false)) {
+      return '${title!.trim()} (${hrs}h daily session)';
+    }
+    return title?.trim().isNotEmpty == true ? title!.trim() : null;
+  }
+
+  /// Builds the full list of [FeedbackEntryViewData] cards for this goal up to
+  /// [now], combining persisted entries with synthesized past-due/missed/today
+  /// scheduled entries so every past scheduled date and its daily task & penalty
+  /// is visible in `FeedbackSection`.
+  List<FeedbackEntryViewData> buildFeedbackEntries({DateTime? now}) {
+    final refNow = now ?? DateTime.now();
+    final today = DateTime(refNow.year, refNow.month, refNow.day);
+
+    // Index persisted entries by normalized date key (preferring real entries
+    // over unsubmitted placeholders if both exist for the same day).
+    final persistedByDate = <String, DailyFeedbackEntry>{};
+    final unkeyedEntries = <DailyFeedbackEntry>[];
+
+    for (final wLog in feedback?.weeklyLogs ?? const <WeeklyLog>[]) {
+      for (final d in wLog.dailyFeedbacks ?? const <DailyFeedbackEntry>[]) {
+        DateTime? parsed =
+            parseDateOnly(d.scheduledDate) ??
+            parseDateOnly(d.feedbackDate) ??
+            parseDateOnly(d.dayId);
+        if (parsed == null && d.dayId != null) {
+          final offset = int.tryParse(d.dayId!.trim().replaceFirst('day_', ''));
+          if (offset != null) {
+            final matchingWeek = weeklyInfo?.weeks
+                ?.where(
+                  (w) => w.weekId == wLog.weekId || w.weekNumber == wLog.weekNumber,
+                )
+                .firstOrNull;
+            final ws = parseDateOnly(matchingWeek?.startDate ?? timeline?.startDate);
+            if (ws != null) {
+              parsed = DateTime(ws.year, ws.month, ws.day + offset);
+            }
+          }
+        }
+        if (parsed == null) {
+          unkeyedEntries.add(d);
+          continue;
+        }
+        final key = formatDateKey(parsed);
+        final prev = persistedByDate[key];
+        if (prev == null ||
+            (!hasRealFeedbackContent(prev) && hasRealFeedbackContent(d))) {
+          persistedByDate[key] = d;
+        }
+      }
+    }
+
+    final startOnly = parseDateOnly(timeline?.startDate);
+    final endOnly = parseDateOnly(timeline?.endDate);
+    final endOfGoal = endOnly != null
+        ? DateTime(endOnly.year, endOnly.month, endOnly.day, 23, 59, 59, 999)
+        : null;
+    final isGoalEnded = endOfGoal != null && refNow.isAfter(endOfGoal);
+
+    final result = <FeedbackEntryViewData>[];
+    final consumedKeys = <String>{};
+
+    String resolveMediaType(MediaUrl mu) {
+      final t = (mu.type ?? '').trim().toLowerCase();
+      final lowerUrl = (mu.url ?? '').toLowerCase();
+      if (lowerUrl.contains('.pdf') || t == 'pdf' || t == 'document') {
+        return 'document';
+      }
+      if (t.isNotEmpty) return t;
+      if (lowerUrl.endsWith('.mp4') ||
+          lowerUrl.endsWith('.mov') ||
+          lowerUrl.endsWith('.webm')) {
+        return 'video';
+      }
+      if (lowerUrl.endsWith('.mp3') ||
+          lowerUrl.endsWith('.wav') ||
+          lowerUrl.endsWith('.m4a')) {
+        return 'audio';
+      }
+      return 'image';
+    }
+
+    FeedbackEntryViewData mapPersisted(
+      DailyFeedbackEntry d,
+      DateTime? dateOnly, {
+      required String statusOverride,
+      required int penaltyOverride,
+      required int netOverride,
+      required String? reasonOverride,
+      required int feedbackCountOverride,
+    }) {
+      final c = d.content;
+      final m = d.metrics;
+      final di = d.dayInsights;
+      final displayDate =
+          dateOnly ??
+          parseDateOnly(d.scheduledDate) ??
+          parseDateOnly(d.feedbackDate) ??
+          parseDateOnly(d.dayId);
+      final taskDate = dateOnly ?? displayDate;
+      final earned = m?.pointsEarned ?? 0;
+      final breakdown = <String, int>{};
+      if (earned > 0) breakdown['Earned'] = earned;
+      if (penaltyOverride > 0) breakdown['Penalty'] = -penaltyOverride;
+      final p = di?.patterns;
+      final metaSignals = <String, String>{};
+      if ((p?.energyLevel ?? '').isNotEmpty) {
+        metaSignals['Energy'] = p!.energyLevel!;
+      }
+      if ((p?.completionTime ?? '').isNotEmpty) {
+        metaSignals['Completed At'] = p!.completionTime!;
+      }
+      if ((p?.perceivedDifficulty ?? '').isNotEmpty) {
+        metaSignals['Difficulty'] = p!.perceivedDifficulty!;
+      }
+      if ((p?.weatherConditions ?? '').isNotEmpty) {
+        metaSignals['Conditions'] = p!.weatherConditions!;
+      }
+      final submittedAt = d.feedbackDate != null
+          ? DateTime.tryParse(d.feedbackDate!)?.toLocal()
+          : null;
+      return FeedbackEntryViewData(
+        date: displayDate,
+        submittedAt: submittedAt,
+        feedbackNumber: d.dayId,
+        dayOfWeek:
+            d.dayOfWeek ??
+            (taskDate != null ? weekdayName(taskDate.weekday) : null),
+        dailyTask: taskDate != null ? dailyTaskForDate(taskDate) : null,
+        feedbackText: c?.feedbackText ?? '',
+        keyLearnings: c?.keyLearnings ?? const [],
+        challengesFaced: c?.challengesFaced ?? const [],
+        media: (c?.mediaUrls ?? const <MediaUrl>[])
+            .map(
+              (mu) => FeedbackMediaViewData(
+                type: resolveMediaType(mu),
+                url: mu.url ?? '',
+              ),
+            )
+            .where((mu) => mu.url.isNotEmpty)
+            .toList(),
+        progress: m?.progress ?? 0,
+        pointsEarned: earned,
+        netPoints: netOverride,
+        penaltyPoints: penaltyOverride,
+        penaltyReason: reasonOverride,
+        rating: m?.rating ?? 0.0,
+        timeSpentHours: m?.timeSpentHours ?? 0.0,
+        status: statusOverride,
+        isOnTime: d.isOnTime,
+        submissionDelayMinutes: d.submissionDelayMinutes,
+        submissionQuality: m?.submissionQuality,
+        aiVerified: m?.submissionQuality == null
+            ? null
+            : m!.submissionQuality != 'insufficient' &&
+                m.submissionQuality != 'verified:fail',
+        aiFeedback: di?.milestoneAlert,
+        specialRecognition: di?.milestoneAlert,
+        performanceScore: di?.performanceScore,
+        comparedToPlan: di?.comparedToPlan,
+        pointsBreakdown: breakdown,
+        insightsMetadata: metaSignals,
+        feedbackCount: feedbackCountOverride,
+        strengths: di?.strengths ?? const [],
+        recommendations: di?.recommendations ?? const [],
+        areasForImprovement: di?.areasForImprovement ?? const [],
+        tomorrowFocus: di?.tomorrowFocus,
+        isVisibleToPublic: m?.isVisibleToPublic ?? true,
+      );
+    }
+
+    if (startOnly != null && endOnly != null && !startOnly.isAfter(endOnly)) {
+      final scanLimit = endOnly.isBefore(today) ? endOnly : today;
+      var cursor = startOnly;
+      while (!cursor.isAfter(scanLimit)) {
+        final key = formatDateKey(cursor);
+        final persisted = persistedByDate[key];
+        final scheduled = isDateScheduled(cursor);
+
+        if (persisted != null && hasRealFeedbackContent(persisted)) {
+          consumedKeys.add(key);
+          final m = persisted.metrics;
+          final rawStatus = (m?.status ?? 'completed').toLowerCase();
+          final normStatus = rawStatus == 'inprogress' || rawStatus == 'in_progress'
+              ? 'pending'
+              : rawStatus;
+          final p = m?.penaltyPoints ?? 0;
+          final e = m?.pointsEarned ?? 0;
+          final n = m?.netPoints ?? (e - p);
+          final reason = m?.penaltyReason ??
+              (p > 0 ? 'Late submission after scheduled window' : null);
+          result.add(
+            mapPersisted(
+              persisted,
+              cursor,
+              statusOverride: normStatus,
+              penaltyOverride: p,
+              netOverride: n,
+              reasonOverride: reason,
+              feedbackCountOverride: persisted.content?.feedbackCount ?? 1,
+            ),
+          );
+        } else if (scheduled || persisted != null) {
+          if (persisted != null) consumedKeys.add(key);
+          final deadline = slotDeadlineForDate(
+            cursor,
+            timeline?.dailyTimeSlot?.endTime,
+          );
+          final hasSlotEnded = refNow.isAfter(deadline);
+
+          if (hasSlotEnded) {
+            final status = isGoalEnded ? 'missed' : 'overdue';
+            final computedPenalty = calculateDailyOverduePenalty(
+              cursor,
+              referenceNow: refNow,
+              isGoalEnded: isGoalEnded,
+            );
+            final persistedPenalty = persisted?.metrics?.penaltyPoints ?? 0;
+            final penalty = isGoalEnded
+                ? 100
+                : (persistedPenalty > computedPenalty
+                      ? persistedPenalty.clamp(0, 100)
+                      : computedPenalty);
+            final overdueDays = (penalty ~/ 10).clamp(1, 10);
+            final reason = isGoalEnded
+                ? 'Missed — goal period ended without feedback (-100 pts)'
+                : 'Overdue ($overdueDays day${overdueDays > 1 ? 's' : ''}) — -$penalty pts (-10 pts/day, max -100)';
+            if (persisted != null) {
+              result.add(
+                mapPersisted(
+                  persisted,
+                  cursor,
+                  statusOverride: status,
+                  penaltyOverride: penalty,
+                  netOverride: -penalty,
+                  reasonOverride: reason,
+                  feedbackCountOverride: 0,
+                ),
+              );
+            } else {
+              result.add(
+                FeedbackEntryViewData(
+                  date: cursor,
+                  feedbackNumber: formatDateKey(cursor),
+                  dayOfWeek: weekdayName(cursor.weekday),
+                  dailyTask: dailyTaskForDate(cursor),
+                  feedbackText: '',
+                  progress: 0,
+                  pointsEarned: 0,
+                  penaltyPoints: penalty,
+                  netPoints: -penalty,
+                  penaltyReason: reason,
+                  rating: 0.0,
+                  status: status,
+                  isOnTime: false,
+                  submissionQuality: 'insufficient',
+                  pointsBreakdown: {
+                    isGoalEnded ? 'Missed Penalty' : 'Overdue Penalty':
+                        -penalty,
+                  },
+                  feedbackCount: 0,
+                ),
+              );
+            }
+          } else if (cursor == today && !isGoalEnded) {
+            // Today's active scheduled task (window has not ended yet)
+            result.add(
+              FeedbackEntryViewData(
+                date: cursor,
+                dayOfWeek: weekdayName(cursor.weekday),
+                dailyTask: dailyTaskForDate(cursor),
+                feedbackText: '',
+                progress: persisted?.metrics?.progress ?? 0,
+                pointsEarned: persisted?.metrics?.pointsEarned ?? 0,
+                penaltyPoints: 0,
+                netPoints: persisted?.metrics?.netPoints ?? 0,
+                rating: persisted?.metrics?.rating ?? 0.0,
+                status: 'pending',
+                feedbackCount: 0,
+              ),
+            );
+          }
+        }
+
+        cursor = DateTime(cursor.year, cursor.month, cursor.day + 1);
+      }
+    }
+
+    // Preserve any remaining persisted entries (e.g., goals missing timeline bounds
+    // or feedback logged on non-working days)
+    for (final entry in persistedByDate.entries) {
+      if (consumedKeys.contains(entry.key)) continue;
+      final d = entry.value;
+      final parsed = parseDateOnly(entry.key);
+      final m = d.metrics;
+      final p = m?.penaltyPoints ?? 0;
+      final e = m?.pointsEarned ?? 0;
+      final isReal = hasRealFeedbackContent(d);
+      result.add(
+        mapPersisted(
+          d,
+          parsed,
+          statusOverride: (m?.status ?? (isReal ? 'completed' : 'overdue')).toLowerCase(),
+          penaltyOverride: p,
+          netOverride: m?.netPoints ?? (e - p),
+          reasonOverride: m?.penaltyReason,
+          feedbackCountOverride: isReal ? (d.content?.feedbackCount ?? 1) : 0,
+        ),
+      );
+    }
+
+    for (final d in unkeyedEntries) {
+      final m = d.metrics;
+      final p = m?.penaltyPoints ?? 0;
+      final e = m?.pointsEarned ?? 0;
+      final isReal = hasRealFeedbackContent(d);
+      result.add(
+        mapPersisted(
+          d,
+          null,
+          statusOverride: (m?.status ?? (isReal ? 'completed' : 'pending')).toLowerCase(),
+          penaltyOverride: p,
+          netOverride: m?.netPoints ?? (e - p),
+          reasonOverride: m?.penaltyReason,
+          feedbackCountOverride: isReal ? (d.content?.feedbackCount ?? 1) : 0,
+        ),
+      );
+    }
+
+    result.sort((a, b) {
+      if (a.date == null && b.date == null) return 0;
+      if (a.date == null) return 1;
+      if (b.date == null) return -1;
+      return b.date!.compareTo(a.date!);
+    });
+
+    return result;
   }
 
   /// Calculates status for the long goal based on the strict startDate to endDate lifecycle.
@@ -576,14 +1135,14 @@ class Timeline {
 
   factory Timeline.fromJson(Map<String, dynamic> json) => Timeline(
     workingDays: _asStringList(json['working_days']),
-    hoursPerDay: (json['hours_per_day'] as num?)?.toInt(),
+    hoursPerDay: _parseNullableInt(json['hours_per_day']),
     startDate: json['start_date']?.toString(),
     endDate: json['end_date']?.toString(),
     dailyTimeSlot: json['daily_time_slot'] != null
         ? DailyTimeSlot.fromJson(_asMap(json['daily_time_slot']))
         : null,
-    totalWeeks: (json['total_weeks'] as num?)?.toInt(),
-    totalDays: (json['total_days'] as num?)?.toInt(),
+    totalWeeks: _parseNullableInt(json['total_weeks']),
+    totalDays: _parseNullableInt(json['total_days']),
     timezone: json['timezone']?.toString(),
   );
 
@@ -675,8 +1234,8 @@ class Indicators {
     priority: json['priority']?.toString(),
     difficulty: json['difficulty']?.toString(),
     visibility: json['visibility']?.toString(),
-    currentStreak: (json['current_streak'] as num?)?.toInt(),
-    bestStreak: (json['best_streak'] as num?)?.toInt(),
+    currentStreak: _parseNullableInt(json['current_streak']),
+    bestStreak: _parseNullableInt(json['best_streak']),
   );
 
   Map<String, dynamic> toJson() => {
@@ -718,7 +1277,7 @@ class WeeklyInfo {
 
   factory WeeklyInfo.fromJson(Map<String, dynamic> json) => WeeklyInfo(
     currentWeek: json['current_week']?.toString(),
-    totalWeeks: (json['total_weeks'] as num?)?.toInt(),
+    totalWeeks: _parseNullableInt(json['total_weeks']),
     weeks: json['weeks'] != null
         ? _asList(json['weeks'], Weeks.fromJson)
         : null,
@@ -776,7 +1335,7 @@ class Weeks {
 
   factory Weeks.fromJson(Map<String, dynamic> json) => Weeks(
     weekId: json['week_id']?.toString(),
-    weekNumber: (json['week_number'] as num?)?.toInt(),
+    weekNumber: _parseNullableInt(json['week_number']),
     weeklyGoal: json['weekly_goal']?.toString(),
     weeklyPlan: json['weekly_plan'] != null
         ? WeeklyPlan.fromJson(_asMap(json['weekly_plan']))
@@ -784,7 +1343,7 @@ class Weeks {
     startDate: json['start_date']?.toString(),
     endDate: json['end_date']?.toString(),
     mood: json['mood']?.toString(),
-    isCompleted: json['is_completed'] as bool?,
+    isCompleted: _parseNullableBool(json['is_completed']),
     completionDate: json['completion_date']?.toString(),
     metrics: json['metrics'] != null
         ? WeekMetrics.fromJson(_asMap(json['metrics']))
@@ -864,7 +1423,9 @@ class WeeklyPlan {
     milestone: json['milestone']?.toString(),
     focusAreas: _asStringList(json['focus_areas']),
     dailyBreakdown: json['daily_breakdown'] != null
-        ? Map<String, String>.from(_asMap(json['daily_breakdown']))
+        ? _asMap(
+            json['daily_breakdown'],
+          ).map((k, v) => MapEntry(k, v?.toString() ?? ''))
         : null,
     targetMetrics: json['target_metrics'] != null
         ? _asMap(json['target_metrics'])
@@ -932,19 +1493,19 @@ class WeekMetrics {
   });
 
   factory WeekMetrics.fromJson(Map<String, dynamic> json) => WeekMetrics(
-    progress: (json['progress'] as num?)?.toInt(),
-    pointsEarned: (json['points_earned'] as num?)?.toInt(),
-    penaltyPoints: (json['penalty_points'] as num?)?.toInt(),
-    netPoints: (json['net_points'] as num?)?.toInt(),
-    rating: (json['rating'] as num?)?.toDouble(),
-    completedDays: (json['completed_days'] as num?)?.toInt(),
-    totalScheduledDays: (json['total_scheduled_days'] as num?)?.toInt(),
-    pendingDays: (json['pending_days'] as num?)?.toInt(),
-    missedDays: (json['missed_days'] as num?)?.toInt(),
-    streakDays: (json['streak_days'] as num?)?.toInt(),
-    consistencyPercentage: (json['consistency_percentage'] as num?)?.toInt(),
+    progress: _parseNullableInt(json['progress']),
+    pointsEarned: _parseNullableInt(json['points_earned']),
+    penaltyPoints: _parseNullableInt(json['penalty_points']),
+    netPoints: _parseNullableInt(json['net_points']),
+    rating: _parseNullableDouble(json['rating']),
+    completedDays: _parseNullableInt(json['completed_days']),
+    totalScheduledDays: _parseNullableInt(json['total_scheduled_days']),
+    pendingDays: _parseNullableInt(json['pending_days']),
+    missedDays: _parseNullableInt(json['missed_days']),
+    streakDays: _parseNullableInt(json['streak_days']),
+    consistencyPercentage: _parseNullableInt(json['consistency_percentage']),
     pendingDates: _asStringList(json['pending_dates']),
-    isVisibleToPublic: json['is_visible_to_public'] as bool? ?? true,
+    isVisibleToPublic: _parseNullableBool(json['is_visible_to_public']) ?? true,
   );
 
   Map<String, dynamic> toJson() => {
@@ -1094,20 +1655,20 @@ class OverallStats {
   });
 
   factory OverallStats.fromJson(Map<String, dynamic> json) => OverallStats(
-    totalProgress: (json['total_progress'] as num?)?.toInt(),
-    averageWeeklyProgress: (json['average_weekly_progress'] as num?)?.toInt(),
-    averageRating: (json['average_rating'] as num?)?.toDouble(),
-    totalPointsEarned: (json['total_points_earned'] as num?)?.toInt(),
-    totalPenaltyPoints: (json['total_penalty_points'] as num?)?.toInt(),
-    netTotalPoints: (json['net_total_points'] as num?)?.toInt(),
-    consistencyScore: (json['consistency_score'] as num?)?.toInt(),
-    overallStreak: (json['overall_streak'] as num?)?.toInt(),
-    bestStreak: (json['best_streak'] as num?)?.toInt(),
-    totalCompletedDays: (json['total_completed_days'] as num?)?.toInt(),
-    totalScheduledDays: (json['total_scheduled_days'] as num?)?.toInt(),
-    totalMissedDays: (json['total_missed_days'] as num?)?.toInt(),
-    completionRate: (json['completion_rate'] as num?)?.toInt(),
-    taskStack: (json['task_stack'] as num?)?.toInt(),
+    totalProgress: _parseNullableInt(json['total_progress']),
+    averageWeeklyProgress: _parseNullableInt(json['average_weekly_progress']),
+    averageRating: _parseNullableDouble(json['average_rating']),
+    totalPointsEarned: _parseNullableInt(json['total_points_earned']),
+    totalPenaltyPoints: _parseNullableInt(json['total_penalty_points']),
+    netTotalPoints: _parseNullableInt(json['net_total_points']),
+    consistencyScore: _parseNullableInt(json['consistency_score']),
+    overallStreak: _parseNullableInt(json['overall_streak']),
+    bestStreak: _parseNullableInt(json['best_streak']),
+    totalCompletedDays: _parseNullableInt(json['total_completed_days']),
+    totalScheduledDays: _parseNullableInt(json['total_scheduled_days']),
+    totalMissedDays: _parseNullableInt(json['total_missed_days']),
+    completionRate: _parseNullableInt(json['completion_rate']),
+    taskStack: _parseNullableInt(json['task_stack']),
   );
 
   Map<String, dynamic> toJson() => {
@@ -1184,11 +1745,11 @@ class RewardsSummary {
   });
 
   factory RewardsSummary.fromJson(Map<String, dynamic> json) => RewardsSummary(
-    totalRewardsEarned: (json['total_rewards_earned'] as num?)?.toInt(),
+    totalRewardsEarned: _parseNullableInt(json['total_rewards_earned']),
     highestTierAchieved: json['highest_tier_achieved']?.toString(),
-    highestTierLevel: (json['highest_tier_level'] as num?)?.toInt(),
-    totalRewardPoints: (json['total_reward_points'] as num?)?.toInt(),
-    totalAchievementBonus: (json['total_achievement_bonus'] as num?)?.toInt(),
+    highestTierLevel: _parseNullableInt(json['highest_tier_level']),
+    totalRewardPoints: _parseNullableInt(json['total_reward_points']),
+    totalAchievementBonus: _parseNullableInt(json['total_achievement_bonus']),
     rewardTiersUnlocked: _asStringList(json['reward_tiers_unlocked']),
     lastRewardEarned: json['last_reward_earned']?.toString(),
   );
@@ -1347,8 +1908,8 @@ class Predictions {
   factory Predictions.fromJson(Map<String, dynamic> json) => Predictions(
     estimatedGoalCompletion: json['estimated_goal_completion']?.toString(),
     projectedMarathonTime: json['projected_marathon_time']?.toString(),
-    successProbability: (json['success_probability'] as num?)?.toInt(),
-    readinessScore: (json['readiness_score'] as num?)?.toDouble(),
+    successProbability: _parseNullableInt(json['success_probability']),
+    readinessScore: _parseNullableDouble(json['readiness_score']),
   );
 
   Map<String, dynamic> toJson() => {
@@ -1368,7 +1929,7 @@ class ComparisonToPeers {
 
   factory ComparisonToPeers.fromJson(Map<String, dynamic> json) =>
       ComparisonToPeers(
-        percentile: (json['percentile'] as num?)?.toInt(),
+        percentile: _parseNullableInt(json['percentile']),
         message: json['message']?.toString(),
         topCategories: _asStringList(json['top_categories']),
       );
@@ -1471,7 +2032,7 @@ class Feedback {
   const Feedback({this.totalEntries, this.weeklyLogs});
 
   factory Feedback.fromJson(Map<String, dynamic> json) => Feedback(
-    totalEntries: (json['total_entries'] as num?)?.toInt(),
+    totalEntries: _parseNullableInt(json['total_entries']),
     weeklyLogs: json['weekly_logs'] != null
         ? _asList(json['weekly_logs'], WeeklyLog.fromJson)
         : null,
@@ -1512,8 +2073,8 @@ class WeeklyLog {
 
   factory WeeklyLog.fromJson(Map<String, dynamic> json) => WeeklyLog(
     weekId: json['week_id']?.toString(),
-    weekNumber: (json['week_number'] as num?)?.toInt(),
-    totalDailyFeedbacks: (json['total_daily_feedbacks'] as num?)?.toInt(),
+    weekNumber: _parseNullableInt(json['week_number']),
+    totalDailyFeedbacks: _parseNullableInt(json['total_daily_feedbacks']),
     dailyFeedbacks: json['daily_feedbacks'] != null
         ? _asList(json['daily_feedbacks'], DailyFeedbackEntry.fromJson)
         : null,
@@ -1576,9 +2137,10 @@ class DailyFeedbackEntry {
         dayOfWeek: json['day_of_week']?.toString(),
         feedbackDate: json['feedback_date']?.toString(),
         scheduledDate: json['scheduled_date']?.toString(),
-        isOnTime: json['is_on_time'] as bool?,
-        submissionDelayMinutes: (json['submission_delay_minutes'] as num?)
-            ?.toInt(),
+        isOnTime: _parseNullableBool(json['is_on_time']),
+        submissionDelayMinutes: _parseNullableInt(
+          json['submission_delay_minutes'],
+        ),
         content: json['content'] != null
             ? FeedbackContent.fromJson(_asMap(json['content']))
             : null,
@@ -1654,7 +2216,7 @@ class FeedbackContent {
 
   factory FeedbackContent.fromJson(Map<String, dynamic> json) =>
       FeedbackContent(
-        feedbackCount: (json['feedback_count'] as num?)?.toInt(),
+        feedbackCount: _parseNullableInt(json['feedback_count']),
         feedbackText: json['feedback_text']?.toString(),
         keyLearnings: _asStringList(json['key_learnings']),
         challengesFaced: _asStringList(json['challenges_faced']),
@@ -1739,17 +2301,17 @@ class DailyMetrics {
   });
 
   factory DailyMetrics.fromJson(Map<String, dynamic> json) => DailyMetrics(
-    progress: (json['progress'] as num?)?.toInt(),
-    pointsEarned: (json['points_earned'] as num?)?.toInt(),
-    penaltyPoints: (json['penalty_points'] as num?)?.toInt(),
+    progress: _parseNullableInt(json['progress']),
+    pointsEarned: _parseNullableInt(json['points_earned']),
+    penaltyPoints: _parseNullableInt(json['penalty_points']),
     penaltyReason: json['penalty_reason']?.toString(),
-    netPoints: (json['net_points'] as num?)?.toInt(),
-    rating: (json['rating'] as num?)?.toDouble(),
-    timeSpentHours: (json['time_spent_hours'] as num?)?.toDouble(),
-    isComplete: json['is_complete'] as bool?,
+    netPoints: _parseNullableInt(json['net_points']),
+    rating: _parseNullableDouble(json['rating']),
+    timeSpentHours: _parseNullableDouble(json['time_spent_hours']),
+    isComplete: _parseNullableBool(json['is_complete']),
     status: json['status']?.toString(),
     submissionQuality: json['submission_quality']?.toString(),
-    isVisibleToPublic: json['is_visible_to_public'] as bool? ?? true,
+    isVisibleToPublic: _parseNullableBool(json['is_visible_to_public']) ?? true,
   );
 
   Map<String, dynamic> toJson() => {
@@ -1825,7 +2387,7 @@ class DayInsights {
         ? DayPatterns.fromJson(_asMap(json['patterns']))
         : null,
     recommendations: _asStringList(json['recommendations']),
-    performanceScore: (json['performance_score'] as num?)?.toDouble(),
+    performanceScore: _parseNullableDouble(json['performance_score']),
     comparedToPlan: json['compared_to_plan']?.toString(),
     tomorrowFocus: json['tomorrow_focus']?.toString(),
     milestoneAlert: json['milestone_alert']?.toString(),
@@ -1920,19 +2482,19 @@ class LongGoalSocialInfo {
 
   factory LongGoalSocialInfo.fromJson(Map<String, dynamic> json) =>
       LongGoalSocialInfo(
-        isPosted: json['is_posted'] as bool?,
+        isPosted: _parseNullableBool(json['is_posted']),
         visibility: json['visibility']?.toString(),
         postId: json['post_id']?.toString(),
-        likesCount: (json['likes_count'] as num?)?.toInt(),
-        commentsCount: (json['comments_count'] as num?)?.toInt(),
-        sharesCount: (json['shares_count'] as num?)?.toInt(),
+        likesCount: _parseNullableInt(json['likes_count']),
+        commentsCount: _parseNullableInt(json['comments_count']),
+        sharesCount: _parseNullableInt(json['shares_count']),
         postedAt: json['posted_at']?.toString(),
         postInsights: json['post_insights'] != null
-            ? PostInsights.fromJson(json['post_insights'])
+            ? PostInsights.fromJson(_asMap(json['post_insights']))
             : null,
         visibilitySettings: json['visibility_settings'] != null
             ? SectionVisibilitySettings.fromJson(
-                Map<String, dynamic>.from(json['visibility_settings']),
+                _asMap(json['visibility_settings']),
               )
             : null,
       );
@@ -1988,11 +2550,9 @@ class PostInsights {
 
   factory PostInsights.fromJson(Map<String, dynamic> json) => PostInsights(
     engagementRate: json['engagement_rate']?.toString(),
-    reach: (json['reach'] as num?)?.toInt(),
+    reach: _parseNullableInt(json['reach']),
     audienceSentiment: json['audience_sentiment']?.toString(),
-    topComments: (json['top_comments'] as List?)
-        ?.map((e) => TopComment.fromJson(e as Map<String, dynamic>))
-        .toList(),
+    topComments: _asList(json['top_comments'], TopComment.fromJson),
   );
 
   Map<String, dynamic> toJson() => {
@@ -2048,15 +2608,16 @@ class LongGoalShareInfo {
 
   factory LongGoalShareInfo.fromJson(Map<String, dynamic> json) =>
       LongGoalShareInfo(
-        isShared: json['is_shared'] as bool?,
+        isShared: _parseNullableBool(json['is_shared']),
         shareType: json['share_type']?.toString(),
         shareLink: json['share_link']?.toString(),
-        shareCount: (json['share_count'] as num?)?.toInt(),
+        shareCount: _parseNullableInt(json['share_count']),
         lastSharedAt: json['last_shared_at']?.toString(),
         shareAnalytics: json['share_analytics'] != null
             ? ShareAnalytics.fromJson(_asMap(json['share_analytics']))
             : null,
-        isVisibleToPublic: json['is_visible_to_public'] as bool? ?? true,
+        isVisibleToPublic:
+            _parseNullableBool(json['is_visible_to_public']) ?? true,
       );
 
   Map<String, dynamic> toJson() => {
@@ -2112,10 +2673,11 @@ class SharedWithUser {
       displayName: json['display_name']?.toString() ?? '',
       profileImage: json['profile_image']?.toString(),
       sharedAt: json['shared_at'] != null
-          ? DateTime.parse(json['shared_at'].toString()).toLocal()
+          ? (DateTime.tryParse(json['shared_at'].toString())?.toLocal() ??
+                DateTime.now())
           : DateTime.now(),
       shareDuration: json['share_duration']?.toString() ?? 'always',
-      isRevoked: json['is_revoked'] == true || json['is_revoked'] == 1,
+      isRevoked: _parseNullableBool(json['is_revoked']) ?? false,
     );
   }
 
@@ -2163,12 +2725,12 @@ class ShareAnalytics {
   });
 
   factory ShareAnalytics.fromJson(Map<String, dynamic> json) => ShareAnalytics(
-    views: (json['views'] as num?)?.toInt(),
-    uniqueViewers: (json['unique_viewers'] as num?)?.toInt(),
+    views: _parseNullableInt(json['views']),
+    uniqueViewers: _parseNullableInt(json['unique_viewers']),
     clickThroughRate: json['click_through_rate']?.toString() ?? '0%',
-    sharedByOthers: (json['shared_by_others'] as num?)?.toInt(),
+    sharedByOthers: _parseNullableInt(json['shared_by_others']),
     sharesPerRecipient:
-        (json['shares_per_recipient'] as num?)?.toDouble() ?? 0.0,
+        _parseNullableDouble(json['shares_per_recipient']) ?? 0.0,
     sharedWithUsers: json['shared_with_users'] != null
         ? _asList(json['shared_with_users'], (e) => SharedWithUser.fromJson(e))
         : const [],

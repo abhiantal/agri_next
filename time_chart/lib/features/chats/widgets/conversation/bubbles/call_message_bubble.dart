@@ -60,8 +60,12 @@ class CallMessageBubble extends StatelessWidget {
         : (isRejected
               ? (isDark ? const Color(0xFFFF9100) : const Color(0xFFF57C00))
               : (isVideo
-                    ? (isDark ? const Color(0xFF00E5FF) : const Color(0xFF0097A7))
-                    : (isDark ? const Color(0xFF00E676) : const Color(0xFF2E7D32))));
+                    ? (isDark
+                          ? const Color(0xFF00E5FF)
+                          : const Color(0xFF0097A7))
+                    : (isDark
+                          ? const Color(0xFF00E676)
+                          : const Color(0xFF2E7D32))));
 
     final baseTextColor = isMe
         ? uiProvider.getOutgoingTextColor(isDark, chatId: message.chatId)
@@ -207,10 +211,14 @@ class CallMessageBubble extends StatelessWidget {
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: accentColor.withValues(alpha: isDark ? 0.15 : 0.12),
+                      color: accentColor.withValues(
+                        alpha: isDark ? 0.15 : 0.12,
+                      ),
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
-                        color: accentColor.withValues(alpha: isDark ? 0.4 : 0.35),
+                        color: accentColor.withValues(
+                          alpha: isDark ? 0.4 : 0.35,
+                        ),
                         width: 1,
                       ),
                     ),

@@ -116,41 +116,49 @@ ALTER TABLE public.mentorship_connections ENABLE ROW LEVEL SECURITY;
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'mentorship_connections' AND policyname = 'mentorship_owner_select') THEN
+DROP POLICY IF EXISTS "mentorship_owner_select" ON public.mentorship_connections;
         CREATE POLICY "mentorship_owner_select" ON public.mentorship_connections
             FOR SELECT USING (auth.uid() = owner_id);
     END IF;
 
     IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'mentorship_connections' AND policyname = 'mentorship_mentor_select') THEN
+DROP POLICY IF EXISTS "mentorship_mentor_select" ON public.mentorship_connections;
         CREATE POLICY "mentorship_mentor_select" ON public.mentorship_connections
             FOR SELECT USING (auth.uid() = mentor_id);
     END IF;
 
     IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'mentorship_connections' AND policyname = 'mentorship_owner_insert') THEN
+DROP POLICY IF EXISTS "mentorship_owner_insert" ON public.mentorship_connections;
         CREATE POLICY "mentorship_owner_insert" ON public.mentorship_connections
             FOR INSERT WITH CHECK (auth.uid() = owner_id);
     END IF;
 
     IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'mentorship_connections' AND policyname = 'mentorship_mentor_insert') THEN
+DROP POLICY IF EXISTS "mentorship_mentor_insert" ON public.mentorship_connections;
         CREATE POLICY "mentorship_mentor_insert" ON public.mentorship_connections
             FOR INSERT WITH CHECK (auth.uid() = mentor_id);
     END IF;
 
     IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'mentorship_connections' AND policyname = 'mentorship_owner_update') THEN
+DROP POLICY IF EXISTS "mentorship_owner_update" ON public.mentorship_connections;
         CREATE POLICY "mentorship_owner_update" ON public.mentorship_connections
             FOR UPDATE USING (auth.uid() = owner_id);
     END IF;
 
     IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'mentorship_connections' AND policyname = 'mentorship_mentor_update') THEN
+DROP POLICY IF EXISTS "mentorship_mentor_update" ON public.mentorship_connections;
         CREATE POLICY "mentorship_mentor_update" ON public.mentorship_connections
             FOR UPDATE USING (auth.uid() = mentor_id);
     END IF;
 
     IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'mentorship_connections' AND policyname = 'mentorship_owner_delete') THEN
+DROP POLICY IF EXISTS "mentorship_owner_delete" ON public.mentorship_connections;
         CREATE POLICY "mentorship_owner_delete" ON public.mentorship_connections
             FOR DELETE USING (auth.uid() = owner_id);
     END IF;
 
     IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'mentorship_connections' AND policyname = 'mentorship_mentor_delete') THEN
+DROP POLICY IF EXISTS "mentorship_mentor_delete" ON public.mentorship_connections;
         CREATE POLICY "mentorship_mentor_delete" ON public.mentorship_connections
             FOR DELETE USING (
                 auth.uid() = mentor_id AND
@@ -192,29 +200,53 @@ END $$;
 CREATE OR REPLACE FUNCTION internal.update_mentorship_updated_at()
 RETURNS TRIGGER
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
     -- [SECURITY] Prevent mentors from altering critical access fields
-    IF auth.uid() = OLD.mentor_id AND auth.uid() != OLD.owner_id AND auth.role() = 'authenticated' THEN
+    IF auth.uid() = OLD.mentor_id AND auth.uid() != OLD.owner_id AND auth.role() = 'authenticated' AND pg_trigger_depth() = 0 THEN
+        IF NEW.owner_id IS DISTINCT FROM OLD.owner_id OR
+           NEW.mentor_id IS DISTINCT FROM OLD.mentor_id OR
+           NEW.encouragement_count IS DISTINCT FROM OLD.encouragement_count OR
+           NEW.view_count IS DISTINCT FROM OLD.view_count OR
+           NEW.cached_snapshot IS DISTINCT FROM OLD.cached_snapshot OR
+           NEW.snapshot_captured_at IS DISTINCT FROM OLD.snapshot_captured_at THEN
+            RAISE EXCEPTION 'Mentors cannot alter protected connection fields';
+        END IF;
+
         -- Allow mentor to cancel their pending request
         IF OLD.request_status = 'pending' AND NEW.request_status = 'cancelled' AND NEW.access_status = 'inactive' THEN
+            IF NEW.permissions IS DISTINCT FROM OLD.permissions OR
+               NEW.allowed_screens IS DISTINCT FROM OLD.allowed_screens OR
+               NEW.starts_at IS DISTINCT FROM OLD.starts_at OR
+               NEW.expires_at IS DISTINCT FROM OLD.expires_at THEN
+                RAISE EXCEPTION 'Mentors cannot alter access control fields while cancelling';
+            END IF;
             NEW.updated_at = NOW();
             RETURN NEW;
         END IF;
 
-        -- Allow mentor to submit a new or renewed access request
-        IF NEW.request_type = 'request_access' AND NEW.request_status = 'pending' AND NEW.access_status = 'inactive' THEN
+        -- Allow mentor to submit a new or renewed access request only when not active/paused
+        IF NEW.request_type = 'request_access'
+           AND NEW.request_status = 'pending'
+           AND NEW.access_status = 'inactive'
+           AND OLD.access_status IN ('inactive', 'expired', 'revoked') THEN
+            NEW.starts_at := NULL;
+            NEW.expires_at := NULL;
+            NEW.responded_at := NULL;
+            NEW.response_message := NULL;
             NEW.updated_at = NOW();
             RETURN NEW;
         END IF;
 
         -- For other cases, mentor cannot alter access status or approve themselves
-        IF NEW.access_status IS DISTINCT FROM OLD.access_status OR 
-           NEW.request_status IS DISTINCT FROM OLD.request_status OR 
-           NEW.permissions IS DISTINCT FROM OLD.permissions OR 
-           NEW.allowed_screens IS DISTINCT FROM OLD.allowed_screens THEN
+        IF NEW.access_status IS DISTINCT FROM OLD.access_status OR
+           NEW.request_status IS DISTINCT FROM OLD.request_status OR
+           NEW.permissions IS DISTINCT FROM OLD.permissions OR
+           NEW.allowed_screens IS DISTINCT FROM OLD.allowed_screens OR
+           NEW.starts_at IS DISTINCT FROM OLD.starts_at OR
+           NEW.expires_at IS DISTINCT FROM OLD.expires_at THEN
             RAISE EXCEPTION 'Mentors cannot alter access control fields';
         END IF;
     END IF;
@@ -235,7 +267,7 @@ CREATE OR REPLACE FUNCTION public.approve_mentorship(
 )
 RETURNS BOOLEAN
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -292,7 +324,7 @@ CREATE OR REPLACE FUNCTION public.reject_mentorship(
 )
 RETURNS BOOLEAN
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -331,7 +363,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.revoke_mentorship(p_connection_id UUID)
 RETURNS BOOLEAN
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -363,7 +395,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.toggle_mentorship_pause(p_connection_id UUID)
 RETURNS TEXT
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -405,7 +437,7 @@ CREATE OR REPLACE FUNCTION public.log_mentorship_view(
 )
 RETURNS BOOLEAN
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -455,7 +487,7 @@ CREATE OR REPLACE FUNCTION public.update_mentorship_snapshot(
 )
 RETURNS BOOLEAN
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -491,7 +523,7 @@ CREATE OR REPLACE FUNCTION public.extend_mentorship(
 )
 RETURNS BOOLEAN
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -539,7 +571,7 @@ CREATE OR REPLACE FUNCTION public.send_mentorship_encouragement(
 )
 RETURNS BOOLEAN
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -553,6 +585,11 @@ BEGIN
     END IF;
 
     IF v_connection.mentor_id != auth.uid() THEN
+        RETURN FALSE;
+    END IF;
+
+    IF v_connection.access_status != 'active'
+       OR (v_connection.expires_at IS NOT NULL AND v_connection.expires_at < NOW()) THEN
         RETURN FALSE;
     END IF;
 
@@ -573,7 +610,7 @@ $$;
 CREATE OR REPLACE FUNCTION internal.check_mentorship_expirations()
 RETURNS VOID
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
@@ -600,7 +637,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.get_mentorship_stats(p_user_id UUID)
 RETURNS JSONB
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -643,7 +680,7 @@ CREATE OR REPLACE FUNCTION internal.can_mentor_view_screen(
 )
 RETURNS BOOLEAN
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE

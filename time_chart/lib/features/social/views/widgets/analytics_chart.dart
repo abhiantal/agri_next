@@ -1,9 +1,9 @@
 import 'dart:math' as math;
-import 'package:time_chart/features/social/views/models/post_views_model.dart';
-// lib/features/social/views/widgets/analytics_widgets.dart
-import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:time_chart/core/theme/app_layout.dart';
+import 'package:time_chart/features/social/views/models/post_views_model.dart';
+import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 
 // ============================================================
 // METRIC CARD WIDGET
@@ -338,7 +338,7 @@ class AnalyticsBreakdownItem extends StatelessWidget {
               child: Row(
                 children: [
                   if (emoji != null) ...[
-                    Text(emoji!, style: const TextTheme().displaySmall),
+                    Text(emoji!, style: const TextStyle(fontSize: 18)),
                     const SizedBox(width: 8),
                   ],
                   Expanded(
@@ -382,7 +382,9 @@ class AnalyticsBreakdownItem extends StatelessWidget {
         ClipRRect(
           borderRadius: BorderRadius.circular(4),
           child: FuturisticLinearLoadingIndicator(
-            value: double.tryParse(percentage.replaceAll('%', '')) ?? 0 / 100,
+            value:
+                ((double.tryParse(percentage.replaceAll('%', '')) ?? 0) / 100)
+                    .clamp(0.0, 1.0),
             minHeight: 6,
             backgroundColor: theme.colorScheme.surfaceContainerHighest,
             valueColor: AlwaysStoppedAnimation(color.withValues(alpha: 0.7)),
@@ -552,7 +554,19 @@ class _AnalyticsSkeletonState extends State<AnalyticsSkeleton>
     _animationController = AnimationController(
       duration: const Duration(milliseconds: 1500),
       vsync: this,
-    )..repeat();
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      if (_animationController.isAnimating) _animationController.stop();
+    } else if (!_animationController.isAnimating) {
+      _animationController.repeat();
+    }
   }
 
   @override
@@ -954,6 +968,7 @@ class _FuturisticSparklineChartState extends State<FuturisticSparklineChart> {
           onPanDown: (details) => _updateScrub(details.localPosition.dx),
           onPanUpdate: (details) => _updateScrub(details.localPosition.dx),
           onPanEnd: (_) => setState(() => _hoveredIndex = null),
+          onPanCancel: () => setState(() => _hoveredIndex = null),
           child: Container(
             height: widget.height,
             width: double.infinity,
@@ -987,6 +1002,11 @@ class _FuturisticSparklineChartState extends State<FuturisticSparklineChart> {
   }
 
   void _updateScrub(double localX) {
+    if (widget.timeline.isEmpty) return;
+    if (widget.timeline.length == 1) {
+      if (_hoveredIndex != 0) setState(() => _hoveredIndex = 0);
+      return;
+    }
     final RenderBox? box = context.findRenderObject() as RenderBox?;
     if (box == null) return;
     final width = box.size.width;
@@ -1101,9 +1121,9 @@ class _SparklinePainter extends CustomPainter {
       ..maskFilter = const MaskFilter.blur(BlurStyle.solid, 4);
     canvas.drawPath(path, glowPaint);
 
-    // Core Crisp Stroke
+    // Core Crisp Stroke (dark-contrast on light surfaces, crisp white on dark surfaces)
     final linePaint = Paint()
-      ..color = Colors.white
+      ..color = isDark ? Colors.white : primaryColor
       ..strokeWidth = 2.5
       ..style = PaintingStyle.stroke;
     canvas.drawPath(path, linePaint);
@@ -1129,11 +1149,11 @@ class _SparklinePainter extends CustomPainter {
       canvas.drawCircle(target, 12, pulsePaint);
 
       // Core anchor dot
-      final dotPaint = Paint()..color = Colors.white;
+      final dotPaint = Paint()..color = isDark ? Colors.white : primaryColor;
       canvas.drawCircle(target, 5, dotPaint);
 
       final ringPaint = Paint()
-        ..color = primaryColor
+        ..color = isDark ? primaryColor : Colors.white
         ..strokeWidth = 2
         ..style = PaintingStyle.stroke;
       canvas.drawCircle(target, 5, ringPaint);
@@ -1141,7 +1161,14 @@ class _SparklinePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _SparklinePainter oldDelegate) => true;
+  bool shouldRepaint(covariant _SparklinePainter oldDelegate) =>
+      oldDelegate.maxViews != maxViews ||
+      oldDelegate.selectedIndex != selectedIndex ||
+      oldDelegate.isDark != isDark ||
+      oldDelegate.primaryColor != primaryColor ||
+      oldDelegate.secondaryColor != secondaryColor ||
+      oldDelegate.points.length != points.length ||
+      !listEquals(oldDelegate.points, points);
 }
 
 /// ────────────────────────────────────────────────────────────
@@ -1354,7 +1381,11 @@ class _RetentionWaterfallPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _RetentionWaterfallPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _RetentionWaterfallPainter oldDelegate) =>
+      oldDelegate.hookRetention != hookRetention ||
+      oldDelegate.midRetention != midRetention ||
+      oldDelegate.finalRetention != finalRetention ||
+      oldDelegate.isDark != isDark;
 }
 
 /// ────────────────────────────────────────────────────────────
@@ -1443,7 +1474,7 @@ class ViralityHologramGauge extends StatelessWidget {
     final buffer = StringBuffer();
     if (hex.length == 6 || hex.length == 7) buffer.write('ff');
     buffer.write(hex.replaceFirst('#', ''));
-    return Color(int.parse(buffer.toString(), radix: 16));
+    return Color(int.tryParse(buffer.toString(), radix: 16) ?? 0xFF6366F1);
   }
 }
 
@@ -1501,7 +1532,10 @@ class _GaugeArcPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _GaugeArcPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _GaugeArcPainter oldDelegate) =>
+      oldDelegate.score != score ||
+      oldDelegate.accentColor != accentColor ||
+      oldDelegate.isDark != isDark;
 }
 
 /// ────────────────────────────────────────────────────────────
@@ -1559,30 +1593,36 @@ class NovaAiInsightCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF8A2BE2).withValues(alpha: 0.3),
-                      borderRadius: BorderRadius.circular(10),
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF8A2BE2).withValues(alpha: 0.3),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        Icons.auto_awesome,
+                        color: Color(0xFF00F0FF),
+                        size: 18,
+                      ),
                     ),
-                    child: const Icon(
-                      Icons.auto_awesome,
-                      color: Color(0xFF00F0FF),
-                      size: 18,
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Text(
+                        'NOVA AI POST AUDIT',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.0,
+                          color: const Color(0xFF00F0FF),
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    'NOVA AI POST AUDIT',
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.0,
-                      color: const Color(0xFF00F0FF),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),

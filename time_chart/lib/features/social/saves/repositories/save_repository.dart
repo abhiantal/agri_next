@@ -24,7 +24,7 @@ class SaveRepository {
     : _powerSync = powerSync ?? PowerSyncService(),
       _injectedSupabase = supabase;
 
-  String? get _currentUserId => Supabase.instance.client.auth.currentUser?.id;
+  String? get _currentUserId => _supabase.auth.currentUser?.id;
 
   // ============================================================
   // CACHE INITIALIZATION
@@ -283,7 +283,7 @@ class SaveRepository {
             '''
           SELECT s.id as save_id, s.post_id, s.collection_name, s.note, 
                  s.created_at as saved_at, p.user_id as post_user_id,
-                 p.caption, p.media, p.post_type, p.content_type,
+                 p.caption, p.media, p.post_type,
                  p.reactions_count, p.comments_count, p.published_at,
                  up.username as post_username, up.profile_url as post_profile_url
           FROM saves s
@@ -624,7 +624,7 @@ class SaveRepository {
         '''
         SELECT s.id as save_id, s.post_id, s.collection_name, s.note, 
                s.created_at as saved_at, p.user_id as post_user_id,
-               p.caption, p.media, p.post_type, p.content_type,
+               p.caption, p.media, p.post_type,
                p.reactions_count, p.comments_count, p.published_at,
                up.username as post_username, up.profile_url as post_profile_url
         FROM saves s
@@ -632,10 +632,10 @@ class SaveRepository {
         JOIN user_profiles up ON up.user_id = p.user_id
         WHERE s.user_id = ?
         AND (
-          p.caption LIKE ? 
-          OR s.note LIKE ?
-          OR up.username LIKE ?
-          OR up.display_name LIKE ?
+          LOWER(COALESCE(p.caption, '')) LIKE LOWER(?) 
+          OR LOWER(COALESCE(s.note, '')) LIKE LOWER(?)
+          OR LOWER(COALESCE(up.username, '')) LIKE LOWER(?)
+          OR LOWER(COALESCE(up.display_name, '')) LIKE LOWER(?)
         )
         ${collectionName != null ? "AND s.collection_name = ?" : ""}
         ORDER BY s.created_at DESC

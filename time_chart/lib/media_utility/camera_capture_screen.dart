@@ -10,7 +10,6 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:camera/camera.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter/foundation.dart';
@@ -44,10 +43,26 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
     with WidgetsBindingObserver, TickerProviderStateMixin {
   static bool _isIdentityMatrix(List<double>? m) {
     if (m == null || m.length != 20) return true;
-    return m[0] == 1.0 && m[1] == 0.0 && m[2] == 0.0 && m[3] == 0.0 && m[4] == 0.0 &&
-           m[5] == 0.0 && m[6] == 1.0 && m[7] == 0.0 && m[8] == 0.0 && m[9] == 0.0 &&
-           m[10] == 0.0 && m[11] == 0.0 && m[12] == 1.0 && m[13] == 0.0 && m[14] == 0.0 &&
-           m[15] == 0.0 && m[16] == 0.0 && m[17] == 0.0 && m[18] == 1.0 && m[19] == 0.0;
+    return m[0] == 1.0 &&
+        m[1] == 0.0 &&
+        m[2] == 0.0 &&
+        m[3] == 0.0 &&
+        m[4] == 0.0 &&
+        m[5] == 0.0 &&
+        m[6] == 1.0 &&
+        m[7] == 0.0 &&
+        m[8] == 0.0 &&
+        m[9] == 0.0 &&
+        m[10] == 0.0 &&
+        m[11] == 0.0 &&
+        m[12] == 1.0 &&
+        m[13] == 0.0 &&
+        m[14] == 0.0 &&
+        m[15] == 0.0 &&
+        m[16] == 0.0 &&
+        m[17] == 0.0 &&
+        m[18] == 1.0 &&
+        m[19] == 0.0;
   }
 
   // Isolate processing params — optimized for ultra-fast response
@@ -58,19 +73,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
       final List<double>? matrix = params['matrix'];
       final String tempDirPath = params['tempDirPath'];
 
-      // 1. Fast native TurboJPEG compression (C++/NDK)
-      final compressedPath =
-          '$tempDirPath/compressed_${DateTime.now().millisecondsSinceEpoch}.jpg';
-      final compressedFile = await FlutterImageCompress.compressAndGetFile(
-        path,
-        compressedPath,
-        quality: 85,
-        minWidth: 1080,
-        minHeight: 1920,
-      );
-
-      final fileToUse =
-          compressedFile != null ? File(compressedFile.path) : File(path);
+      final fileToUse = File(path);
 
       final bool hasFilter =
           matrix != null && matrix.length == 20 && !_isIdentityMatrix(matrix);
@@ -102,7 +105,10 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
       // 2. High-speed in-place matrix transformation
       final m0 = matrix[0], m1 = matrix[1], m2 = matrix[2], m4 = matrix[4];
       final m5 = matrix[5], m6 = matrix[6], m7 = matrix[7], m9 = matrix[9];
-      final m10 = matrix[10], m11 = matrix[11], m12 = matrix[12], m14 = matrix[14];
+      final m10 = matrix[10],
+          m11 = matrix[11],
+          m12 = matrix[12],
+          m14 = matrix[14];
 
       for (final pixel in image) {
         final r = pixel.r;
@@ -417,7 +423,9 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
                 'Camera permission was denied. Please allow camera access in App Settings.';
           });
         } else {
-          snackbarService.showError('Failed to initialize camera: ${e.description ?? e.code}');
+          snackbarService.showError(
+            'Failed to initialize camera: ${e.description ?? e.code}',
+          );
         }
       }
     } catch (e) {
@@ -433,10 +441,12 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
 
     HapticFeedback.lightImpact();
 
-    // ✅ Spin animation on switch
+    final targetRear = !_isRearCamera;
+    _isRearCamera = targetRear;
+
+    // Spin animation on switch
     _switchButtonController.forward().then((_) {
-      _isRearCamera = !_isRearCamera;
-      _switchButtonController.reverse();
+      if (mounted) _switchButtonController.reverse();
     });
 
     try {
@@ -445,9 +455,8 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
       final newCamera = _cameras!.firstWhere(
         (cam) =>
             cam.lensDirection ==
-            (_isRearCamera
-                ? CameraLensDirection.back
-                : CameraLensDirection.front),
+            (targetRear ? CameraLensDirection.back : CameraLensDirection.front),
+        orElse: () => _cameras!.first,
       );
 
       await _controller?.dispose();
@@ -455,7 +464,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
       final newController = CameraController(
         newCamera,
         ResolutionPreset.high,
-        enableAudio: true,
+        enableAudio: widget.allowVideo,
         imageFormatGroup: Platform.isAndroid
             ? ImageFormatGroup.jpeg
             : ImageFormatGroup.bgra8888,
@@ -477,7 +486,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
       if (mounted) setState(() => _isCameraInitialized = true);
     } catch (e) {
       logE('Camera switch error: $e');
-      snackbarService.showError('Failed to switch camera');
+      if (mounted) snackbarService.showError('Failed to switch camera');
     }
   }
 
@@ -486,9 +495,9 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
     HapticFeedback.selectionClick();
 
     // Button tap animation
-    _flashButtonController.forward().then(
-      (_) => _flashButtonController.reverse(),
-    );
+    _flashButtonController.forward().then((_) {
+      if (mounted) _flashButtonController.reverse();
+    });
 
     try {
       final nextMode = {
@@ -499,7 +508,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
       }[_flashMode]!;
 
       await _controller!.setFlashMode(nextMode);
-      setState(() => _flashMode = nextMode);
+      if (mounted) setState(() => _flashMode = nextMode);
     } catch (e) {
       logE('Flash toggle error: $e');
     }
@@ -515,9 +524,9 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
     try {
       setState(() => _isCapturing = true);
       HapticFeedback.mediumImpact();
-      _shutterAnimController.forward().then(
-        (_) => _shutterAnimController.reverse(),
-      );
+      _shutterAnimController.forward().then((_) {
+        if (mounted) _shutterAnimController.reverse();
+      });
 
       final XFile photo = await _controller!.takePicture();
       final processedFile = await _processPhoto(photo);
@@ -527,7 +536,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
       }
     } catch (e) {
       logE('Photo capture error: $e');
-      snackbarService.showError('Failed to capture photo');
+      if (mounted) snackbarService.showError('Failed to capture photo');
     } finally {
       if (mounted) setState(() => _isCapturing = false);
     }
@@ -566,8 +575,10 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
 
       await _controller!.startVideoRecording();
 
-      if (!_isRecordingPending) {
-        await _controller!.stopVideoRecording();
+      if (!mounted || !_isRecordingPending) {
+        try {
+          await _controller!.stopVideoRecording();
+        } catch (_) {}
         return;
       }
 
@@ -575,7 +586,19 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
         _isRecording = true;
         _isRecordingPending = false;
       });
-      _recordPulseController.repeat(reverse: true);
+      final disableAnimations =
+          context
+              .getInheritedWidgetOfExactType<MediaQuery>()
+              ?.data
+              .disableAnimations ??
+          WidgetsBinding
+              .instance
+              .platformDispatcher
+              .accessibilityFeatures
+              .disableAnimations;
+      if (!disableAnimations) {
+        _recordPulseController.repeat(reverse: true);
+      }
 
       _recordingTimer = Timer.periodic(const Duration(milliseconds: 100), (
         timer,
@@ -591,11 +614,13 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
       logE('Recording start error: $e');
       _recordPulseController.stop();
       _recordPulseController.reset();
-      snackbarService.showError('Failed to start recording');
-      setState(() {
-        _isRecording = false;
-        _isRecordingPending = false;
-      });
+      if (mounted) {
+        snackbarService.showError('Failed to start recording');
+        setState(() {
+          _isRecording = false;
+          _isRecordingPending = false;
+        });
+      }
     }
   }
 
@@ -604,7 +629,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
     if (_isRecordingPending && !_isRecording) {
       _recordPulseController.stop();
       _recordPulseController.reset();
-      setState(() => _isRecordingPending = false);
+      if (mounted) setState(() => _isRecordingPending = false);
       return;
     }
     if (!_isRecording) return;
@@ -615,21 +640,24 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
       _recordPulseController.stop();
       _recordPulseController.reset();
       final XFile video = await _controller!.stopVideoRecording();
+      if (!mounted) return;
       setState(() {
         _isRecording = false;
         _isRecordingPending = false;
         _recordedClips.add(video);
       });
-      if (mounted) Navigator.pop(context, _recordedClips);
+      Navigator.pop(context, _recordedClips);
     } catch (e) {
       logE('Recording stop error: $e');
       _recordPulseController.stop();
       _recordPulseController.reset();
-      snackbarService.showError('Failed to stop recording');
-      setState(() {
-        _isRecording = false;
-        _isRecordingPending = false;
-      });
+      if (mounted) {
+        snackbarService.showError('Failed to stop recording');
+        setState(() {
+          _isRecording = false;
+          _isRecordingPending = false;
+        });
+      }
     }
   }
 
@@ -943,9 +971,9 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
             controller: _closeButtonController,
             scaleAnimation: _closeScaleAnimation,
             onTap: () {
-              _closeButtonController.forward().then(
-                (_) => _closeButtonController.reverse(),
-              );
+              _closeButtonController.forward().then((_) {
+                if (mounted) _closeButtonController.reverse();
+              });
               HapticFeedback.lightImpact();
               Navigator.pop(context);
             },
@@ -1102,14 +1130,18 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
                     height: isSelected ? 70 : 60,
                     decoration: BoxDecoration(
                       border: Border.all(
-                        color: isSelected ? const Color(0xFF00E5FF) : Colors.white38,
+                        color: isSelected
+                            ? const Color(0xFF00E5FF)
+                            : Colors.white38,
                         width: isSelected ? 3 : 1.5,
                       ),
                       borderRadius: BorderRadius.circular(12),
                       boxShadow: isSelected
                           ? [
                               BoxShadow(
-                                color: const Color(0xFF00E5FF).withValues(alpha: 0.5),
+                                color: const Color(
+                                  0xFF00E5FF,
+                                ).withValues(alpha: 0.5),
                                 blurRadius: 10,
                                 spreadRadius: 2,
                               ),
@@ -1147,8 +1179,12 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
                   AnimatedDefaultTextStyle(
                     duration: const Duration(milliseconds: 200),
                     style: TextStyle(
-                      color: isSelected ? const Color(0xFF00E5FF) : Colors.white70,
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                      color: isSelected
+                          ? const Color(0xFF00E5FF)
+                          : Colors.white70,
+                      fontWeight: isSelected
+                          ? FontWeight.bold
+                          : FontWeight.normal,
                       fontSize: isSelected ? 12 : 11,
                       shadows: isSelected
                           ? [
@@ -1193,18 +1229,11 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [
-              Color(0xFF1E293B),
-              Color(0xFF0F172A),
-            ],
+            colors: [Color(0xFF1E293B), Color(0xFF0F172A)],
           ),
         ),
         child: const Center(
-          child: Icon(
-            Icons.auto_awesome,
-            color: Colors.white38,
-            size: 22,
-          ),
+          child: Icon(Icons.auto_awesome, color: Colors.white38, size: 22),
         ),
       );
     }

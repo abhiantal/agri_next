@@ -314,8 +314,10 @@ class MemberTile extends StatelessWidget {
                                       const SizedBox(width: 4),
                                       Text(
                                         member.settings.customTitle!,
-                                        style: const TextStyle(
-                                          color: Colors.purpleAccent,
+                                        style: TextStyle(
+                                          color: isDark
+                                              ? Colors.purpleAccent
+                                              : theme.colorScheme.secondary,
                                           fontSize: 10,
                                           fontWeight: FontWeight.w800,
                                           letterSpacing: 0.3,
@@ -459,8 +461,12 @@ class MemberTile extends StatelessWidget {
       'Strategist',
       'AI Core',
     ];
+    final theme = Theme.of(context);
+    final accentColor = theme.brightness == Brightness.dark
+        ? Colors.purpleAccent
+        : theme.colorScheme.secondary;
 
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setState) {
@@ -468,13 +474,15 @@ class MemberTile extends StatelessWidget {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(24),
             ),
-            title: const Row(
+            title: Row(
               children: [
-                Icon(Icons.badge_rounded, color: Colors.purpleAccent),
-                SizedBox(width: 10),
-                Text(
-                  'Set Designation / Nickname',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                Icon(Icons.badge_rounded, color: accentColor),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text(
+                    'Set Designation / Nickname',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                  ),
                 ),
               ],
             ),
@@ -504,13 +512,13 @@ class MemberTile extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  const Text(
+                  Text(
                     'QUICK PRESETS',
                     style: TextStyle(
                       fontSize: 10.5,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 0.8,
-                      color: Colors.purpleAccent,
+                      color: accentColor,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -530,11 +538,11 @@ class MemberTile extends StatelessWidget {
                         ),
                       ),
                       ActionChip(
-                        label: const Text(
+                        label: Text(
                           'Clear',
                           style: TextStyle(
                             fontSize: 11,
-                            color: Colors.redAccent,
+                            color: theme.colorScheme.error,
                           ),
                         ),
                         onPressed: () {
@@ -555,13 +563,23 @@ class MemberTile extends StatelessWidget {
                 onPressed: () async {
                   final newTitle = controller.text.trim();
                   Navigator.pop(dialogContext);
-                  await provider.setMemberCustomTitle(member.userId, newTitle);
-                  if (context.mounted) {
-                    AppSnackbar.success(
-                      newTitle.isNotEmpty
-                          ? 'Designation set to "$newTitle"'
-                          : 'Designation cleared',
+                  try {
+                    await provider.setMemberCustomTitle(
+                      member.userId,
+                      newTitle,
                     );
+                    if (context.mounted) {
+                      AppSnackbar.success(
+                        newTitle.isNotEmpty
+                            ? 'Designation set to "$newTitle"'
+                            : 'Designation cleared',
+                      );
+                    }
+                  } catch (e) {
+                    logE('Set custom title error', error: e);
+                    if (context.mounted) {
+                      AppSnackbar.error('Failed to update designation.');
+                    }
                   }
                 },
                 child: const Text('Save'),
@@ -570,7 +588,7 @@ class MemberTile extends StatelessWidget {
           );
         },
       ),
-    );
+    ).whenComplete(controller.dispose);
   }
 
   void _showAssignRoleDialog(
@@ -618,12 +636,21 @@ class MemberTile extends StatelessWidget {
                           color: Color(0xFF00E5FF),
                         )
                       : null,
-                  onTap: () {
+                  onTap: () async {
                     Navigator.pop(dialogContext);
-                    provider.assignMemberRole(member.userId, 'admin');
-                    AppSnackbar.success(
-                      '${_getDisplayName()} assigned as Admin',
-                    );
+                    try {
+                      await provider.assignMemberRole(member.userId, 'admin');
+                      if (context.mounted) {
+                        AppSnackbar.success(
+                          '${_getDisplayName()} assigned as Admin',
+                        );
+                      }
+                    } catch (e) {
+                      logE('Assign Admin role error', error: e);
+                      if (context.mounted) {
+                        AppSnackbar.error('Failed to assign Admin role');
+                      }
+                    }
                   },
                 ),
               ),
@@ -655,12 +682,21 @@ class MemberTile extends StatelessWidget {
                           color: Colors.green,
                         )
                       : null,
-                  onTap: () {
+                  onTap: () async {
                     Navigator.pop(dialogContext);
-                    provider.assignMemberRole(member.userId, 'member');
-                    AppSnackbar.success(
-                      '${_getDisplayName()} assigned as Member',
-                    );
+                    try {
+                      await provider.assignMemberRole(member.userId, 'member');
+                      if (context.mounted) {
+                        AppSnackbar.success(
+                          '${_getDisplayName()} assigned as Member',
+                        );
+                      }
+                    } catch (e) {
+                      logE('Assign Member role error', error: e);
+                      if (context.mounted) {
+                        AppSnackbar.error('Failed to assign Member role');
+                      }
+                    }
                   },
                 ),
               ),

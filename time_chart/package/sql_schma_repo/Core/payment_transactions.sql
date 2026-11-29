@@ -10,17 +10,7 @@
 -- ============================================================
 DROP TABLE IF EXISTS public.payment_transactions CASCADE;
 
-CREATE OR REPLACE FUNCTION public.update_updated_at_column()
-RETURNS TRIGGER
-SECURITY INVOKER
-SET search_path = ''
-LANGUAGE plpgsql
-AS $$
-BEGIN
-    NEW.updated_at = NOW();
-    RETURN NEW;
-END;
-$$;
+-- Note: update_updated_at_column() trigger function is centrally defined in Data/global_shared_functions.sql
 
 -- ============================================================
 -- 1. TABLE DEFINITION
@@ -127,23 +117,14 @@ CREATE POLICY "Users can view own or squad payment transactions"
         )
     );
 
--- Hardened Security: Authenticated users can ONLY SELECT their own or squad transactions.
--- INSERT and UPDATE can ONLY be performed by the backend service_role (Edge Functions / Webhooks)
--- or via verified SECURITY DEFINER stored procedures (e.g., fn_join_squad_by_code).
+-- Hardened Security: Authenticated users can ONLY SELECT their own or joined squad transactions.
+-- All joins, host additions, removals, and Razorpay provisions MUST run through verified
+-- backend service_role Edge Functions or SECURITY DEFINER RPCs (fn_join_squad_by_code,
+-- fn_add_squad_member, fn_remove_squad_member) to avoid exposing invite codes or Razorpay secrets.
 DROP POLICY IF EXISTS "Users can insert own payment transactions" ON public.payment_transactions;
 DROP POLICY IF EXISTS "Users can update own payment transactions" ON public.payment_transactions;
 DROP POLICY IF EXISTS "Users can join active squad" ON public.payment_transactions;
-
 DROP POLICY IF EXISTS "Users can find active squad by invite code" ON public.payment_transactions;
-CREATE POLICY "Users can find active squad by invite code"
-    ON public.payment_transactions
-    FOR SELECT
-    TO authenticated
-    USING (
-        (plan_type = 'study_squad' OR plan_id = 'study_squad')
-        AND status = 'success'
-        AND metadata ? 'invite_code'
-    );
 
 DROP POLICY IF EXISTS "Service role has full access to payment transactions" ON public.payment_transactions;
 CREATE POLICY "Service role has full access to payment transactions"
@@ -153,26 +134,11 @@ CREATE POLICY "Service role has full access to payment transactions"
     USING (TRUE)
     WITH CHECK (TRUE);
 
--- Policy on user_profiles allowing squad owner to revert removed squad member tier
+-- Remove legacy direct client UPDATE policy on user_profiles (fn_remove_squad_member runs SECURITY DEFINER)
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'user_profiles') THEN
         DROP POLICY IF EXISTS "Squad owner can revert removed member subscription" ON public.user_profiles;
-        CREATE POLICY "Squad owner can revert removed member subscription"
-            ON public.user_profiles
-            FOR UPDATE
-            TO authenticated
-            USING (
-                EXISTS (
-                    SELECT 1 FROM public.payment_transactions pt
-                    WHERE pt.user_id = auth.uid()
-                      AND (pt.plan_type = 'study_squad' OR pt.plan_id = 'study_squad')
-                      AND pt.squad_members @> jsonb_build_array(jsonb_build_object('user_id', user_profiles.user_id::text))
-                )
-            )
-            WITH CHECK (
-                subscription_tier = 'free'
-            );
     END IF;
 END $$;
 
@@ -183,17 +149,18 @@ END $$;
 -- ============================================================
 
 -- 3. Table Permissions
-GRANT ALL ON TABLE public.payment_transactions TO authenticated, service_role;
-REVOKE ALL ON TABLE public.payment_transactions FROM anon, PUBLIC;
+REVOKE ALL ON TABLE public.payment_transactions FROM PUBLIC, anon;
+GRANT SELECT ON TABLE public.payment_transactions TO authenticated;
+GRANT ALL ON TABLE public.payment_transactions TO service_role, postgres;
 
 -- ============================================================
--- 10. VERIFICATION & HEALTH CHECK
+-- VERIFICATION
 -- ============================================================
 DO $$
 BEGIN
     RAISE NOTICE '✅ public.payment_transactions table & Squad Engine ready';
     RAISE NOTICE '   - Squad JSONB column: squad_members';
-    RAISE NOTICE '   - 3 RPCs: fn_join_squad_by_code, fn_remove_squad_member, fn_is_user_in_any_squad';
-    RAISE NOTICE '   - Revoked from anon/PUBLIC to satisfy Supabase security linter';
-    RAISE NOTICE '   - 4 RLS policies (owner + squad member visibility)';
+    RAISE NOTICE '   - 4 RPCs: fn_join_squad_by_code, fn_add_squad_member, fn_remove_squad_member, fn_is_user_in_any_squad';
+    RAISE NOTICE '   - Revoked from anon/PUBLIC & removed broad invite-code SELECT exposure';
+    RAISE NOTICE '   - 2 strict RLS policies (own/squad SELECT + service_role)';
 END $$;

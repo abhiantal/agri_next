@@ -50,16 +50,20 @@ class AppLinks {
   /// [USED IN]: `AuthProvider.resetPassword`
   /// [WHY]: Custom scheme callback passed to Supabase auth for password recovery.
   /// When user taps the email reset link on mobile, Supabase redirects here to open the app.
-  static const String authPasswordResetRedirectUrl = '$appScheme://reset-password';
+  static const String authPasswordResetRedirectUrl =
+      '$appScheme://reset-password';
 
   /// [USED IN]: Web browser fallback for password reset.
-  static const String authPasswordResetWebRedirectUrl = '$webBaseUrl/reset-password';
+  static const String authPasswordResetWebRedirectUrl =
+      '$webBaseUrl/reset-password';
 
   /// [USED IN]: `AuthProvider.signUp` email verification confirmation.
-  static const String authEmailConfirmationRedirectUrl = '$appScheme://login-callback';
+  static const String authEmailConfirmationRedirectUrl =
+      '$appScheme://login-callback';
 
   /// [USED IN]: OAuth sign-in providers (Google, Apple, etc.).
-  static const String authOAuthRedirectUrl = '$appPackageScheme://login-callback';
+  static const String authOAuthRedirectUrl =
+      '$appPackageScheme://login-callback';
 
   // ============================================================================
   // 3. DEEP LINK URL BUILDERS (WEB & APP SCHEME)
@@ -71,11 +75,18 @@ class AppLinks {
   /// Custom scheme Deep Link for a Post
   static String postDeepLink(String postId) => '$appScheme://post/$postId';
 
+  /// Universal Web URL for a Story
+  static String storyUrl(String storyId) => '$webBaseUrl/story/$storyId';
+
+  /// Custom scheme Deep Link for a Story
+  static String storyDeepLink(String storyId) => '$appScheme://story/$storyId';
+
   /// Universal Web URL for a User Profile
   static String profileUrl(String userId) => '$webBaseUrl/profile/$userId';
 
   /// Custom scheme Deep Link for a User Profile
-  static String profileDeepLink(String userId) => '$appScheme://profile/$userId';
+  static String profileDeepLink(String userId) =>
+      '$appScheme://profile/$userId';
 
   /// Universal Web URL for Chat / Community Invite
   static String chatInviteUrl(String chatId) => '$webBaseUrl/join?c=$chatId';
@@ -99,7 +110,8 @@ class AppLinks {
   static String bucketUrl(String bucketId) => '$webBaseUrl/bucket/$bucketId';
 
   /// Custom scheme Deep Link for a Bucket List Item
-  static String bucketDeepLink(String bucketId) => '$appScheme://bucket/$bucketId';
+  static String bucketDeepLink(String bucketId) =>
+      '$appScheme://bucket/$bucketId';
 
   /// Universal Web URL for a Diary Reflection Entry
   static String diaryUrl(String diaryId) => '$webBaseUrl/diary/$diaryId';
@@ -108,10 +120,12 @@ class AppLinks {
   static String diaryDeepLink(String diaryId) => '$appScheme://diary/$diaryId';
 
   /// Universal Web URL for Squad Join
-  static String squadInviteUrl(String squadCode) => '$webBaseUrl/squad?code=$squadCode';
+  static String squadInviteUrl(String squadCode) =>
+      '$webBaseUrl/squad?code=$squadCode';
 
   /// Custom scheme Deep Link for Squad Join
-  static String squadDeepLink(String squadCode) => '$appScheme://squad/$squadCode';
+  static String squadDeepLink(String squadCode) =>
+      '$appScheme://squad/$squadCode';
 
   /// Gamified referral reward install link
   static String referralInviteUrl(String referralCode) =>
@@ -146,7 +160,9 @@ class AppLinks {
     String? category,
   }) {
     final link = taskUrl(taskId);
-    final categoryText = category != null && category.isNotEmpty ? ' [$category]' : '';
+    final categoryText = category != null && category.isNotEmpty
+        ? ' [$category]'
+        : '';
     return '🎯 Milestone Task on Time Chart: "$title"$categoryText\n\n'
         'I am executing this task to stay consistent and master my time. Track with me:\n'
         '$link';
@@ -198,14 +214,22 @@ class AppLinks {
     final type = _normalizePostType(postType);
     switch (type) {
       case 'goal':
-        return goalShareMessage(title: title, goalId: itemId, progress: progress);
+        return goalShareMessage(
+          title: title,
+          goalId: itemId,
+          progress: progress,
+        );
       case 'bucket':
         return bucketShareMessage(title: title, bucketId: itemId);
       case 'diary':
         return diaryShareMessage(title: title, diaryId: itemId);
       case 'task':
       default:
-        return taskShareMessage(title: title, taskId: itemId, category: category);
+        return taskShareMessage(
+          title: title,
+          taskId: itemId,
+          category: category,
+        );
     }
   }
 
@@ -216,7 +240,9 @@ class AppLinks {
     String? authorName,
   }) {
     final link = postUrl(postId);
-    final byText = authorName != null && authorName.isNotEmpty ? ' by $authorName' : '';
+    final byText = authorName != null && authorName.isNotEmpty
+        ? ' by $authorName'
+        : '';
     final captionText = caption != null && caption.trim().isNotEmpty
         ? '"${caption.trim()}"\n\n'
         : '';
@@ -232,7 +258,9 @@ class AppLinks {
     int? streak,
   }) {
     final link = profileUrl(userId);
-    final streakText = streak != null && streak > 0 ? ' 🔥 $streak Day Streak' : '';
+    final streakText = streak != null && streak > 0
+        ? ' 🔥 $streak Day Streak'
+        : '';
     return '🌟 Check out @$username\'s habit profile on Time Chart!$streakText\n\n'
         'Track daily routines, goals, and productivity together:\n'
         '$link';
@@ -255,7 +283,9 @@ class AppLinks {
     String? squadName,
   }) {
     final directLink = squadInviteUrl(squadCode);
-    final name = squadName != null && squadName.isNotEmpty ? ' "$squadName"' : '';
+    final name = squadName != null && squadName.isNotEmpty
+        ? ' "$squadName"'
+        : '';
     return '🔥 Join my Squad$name on Time Chart! We get full Ultimate Elite access together.\n\n'
         '1. Open Time Chart\n'
         '2. Go to Subscription > Join Squad\n'
@@ -297,17 +327,17 @@ class AppLinks {
   // 6. LEGAL, POLICIES & COMPLIANCE LINKS
   // ============================================================================
 
-  /// Publicly accessible Terms and Conditions defining platform usage.
-  static const String termsOfServiceUrl = '$webBaseUrl/terms';
+  /// Publicly accessible Terms and Conditions hosted on GitHub Pages (no custom domain required).
+  static const String termsOfServiceUrl = '$officialWebsiteUrl#terms';
 
-  /// Privacy policy explaining zero-leak local encryption and data storage.
-  static const String privacyPolicyUrl = '$webBaseUrl/privacy';
+  /// Standalone Privacy Policy page for Play Store, App Store, OAuth & browsers.
+  static const String privacyPolicyUrl = '${officialWebsiteUrl}privacy.html';
 
-  /// Refund policy and mandate terms.
-  static const String refundPolicyUrl = '$webBaseUrl/refund-policy';
+  /// Billing, Sachet Passes, UPI & refund terms hosted on the website Terms & Billing sections.
+  static const String refundPolicyUrl = '$officialWebsiteUrl#terms';
 
-  /// Gamified reward program rules and Nova AI verification guidelines.
-  static const String gamifiedRulesUrl = '$webBaseUrl/billing#rules';
+  /// Gamified reward program rules, plans, and Nova AI token limits.
+  static const String gamifiedRulesUrl = '$officialWebsiteUrl#billing';
 
   // ============================================================================
   // 7. CUSTOMER SUPPORT & CONTACT INFORMATION

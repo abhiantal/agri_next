@@ -310,89 +310,110 @@ class ChatTaskBubble extends StatelessWidget {
               // Footer
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.event_rounded,
-                      size: 14,
-                      color: secondaryTextColor,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        dueDate != null
-                            ? DateFormat('MMM dd, hh:mm a').format(dueDate)
-                            : 'No due date',
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: secondaryTextColor,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    InkWell(
-                      onTap: () {
-                        HapticFeedback.lightImpact();
-                        AddEditDayTaskScreen.showCreateTask(
-                          context,
-                          initialTitle: title,
-                          initialDescription: description,
-                          initialDate: dueDate,
-                          initialStartTime: dueDate != null
-                              ? TimeOfDay(
-                                  hour: (dueDate.hour - 1).clamp(0, 23),
-                                  minute: dueDate.minute,
-                                )
-                              : null,
-                          initialEndTime: dueDate != null
-                              ? TimeOfDay(
-                                  hour: dueDate.hour,
-                                  minute: dueDate.minute,
-                                )
-                              : null,
-                          initialCategoryId: categoryId,
-                          initialCategoryName: categoryName,
-                          initialSubType: subType,
-                        );
-                      },
-                      borderRadius: BorderRadius.circular(12),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: themeAccent.withValues(
-                            alpha: isMe ? 0.25 : 0.9,
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.event_rounded,
+                            size: 14,
+                            color: secondaryTextColor,
                           ),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: themeAccent.withValues(alpha: 0.4),
-                            width: 0.8,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.add_task_rounded,
-                              size: 13,
-                              color: isMe ? primaryTextColor : Colors.white,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              'Add to Tasks',
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              dueDate != null
+                                  ? DateFormat(
+                                      'MMM dd, hh:mm a',
+                                    ).format(dueDate)
+                                  : 'No due date',
+                              overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.labelSmall?.copyWith(
-                                color: isMe ? primaryTextColor : Colors.white,
-                                fontWeight: FontWeight.w900,
+                                color: secondaryTextColor,
+                                fontWeight: FontWeight.bold,
                               ),
                             ),
-                          ],
+                          ),
+                        ],
+                      ),
+                      InkWell(
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          AddEditDayTaskScreen.showCreateTask(
+                            context,
+                            initialTitle: title,
+                            initialDescription: description,
+                            initialDate: dueDate,
+                            initialStartTime: dueDate != null
+                                ? TimeOfDay(
+                                    hour: (dueDate.hour - 1).clamp(0, 23),
+                                    minute: dueDate.minute,
+                                  )
+                                : null,
+                            initialEndTime: dueDate != null
+                                ? TimeOfDay(
+                                    hour: dueDate.hour,
+                                    minute: dueDate.minute,
+                                  )
+                                : null,
+                            initialCategoryId: categoryId,
+                            initialCategoryName: categoryName,
+                            initialSubType: subType,
+                          );
+                        },
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: themeAccent.withValues(
+                              alpha: isMe ? 0.25 : 0.9,
+                            ),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: themeAccent.withValues(alpha: 0.4),
+                              width: 0.8,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.add_task_rounded,
+                                size: 13,
+                                color: isMe
+                                    ? primaryTextColor
+                                    : theme.colorScheme.onPrimary,
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  'Add to Tasks',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: isMe
+                                        ? primaryTextColor
+                                        : theme.colorScheme.onPrimary,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
 

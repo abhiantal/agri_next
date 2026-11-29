@@ -142,19 +142,25 @@ class _SavedPostsScreenState extends State<SavedPostsScreen>
                                   ],
                                 ),
                               ),
-                              const PopupMenuItem(
+                              PopupMenuItem(
                                 value: 'delete',
                                 child: Row(
                                   children: [
                                     Icon(
                                       Icons.delete_outline,
                                       size: 18,
-                                      color: Colors.red,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.error,
                                     ),
-                                    SizedBox(width: 8),
+                                    const SizedBox(width: 8),
                                     Text(
                                       'Delete Collection',
-                                      style: TextStyle(color: Colors.red),
+                                      style: TextStyle(
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.error,
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -394,10 +400,13 @@ class _SavedPostsScreenState extends State<SavedPostsScreen>
         final newName = await _showRenameDialog();
         if (newName != null && newName.isNotEmpty) {
           if (!mounted) return;
-          await context.read<SaveProvider>().renameCollection(
+          final ok = await context.read<SaveProvider>().renameCollection(
             oldName: _selectedCollection!,
             newName: newName,
           );
+          if (ok && mounted) {
+            setState(() => _selectedCollection = newName);
+          }
         }
         break;
 
@@ -405,11 +414,11 @@ class _SavedPostsScreenState extends State<SavedPostsScreen>
         final confirmed = await _showDeleteConfirmation();
         if (confirmed) {
           if (!mounted) return;
-          await context.read<SaveProvider>().deleteCollection(
+          final ok = await context.read<SaveProvider>().deleteCollection(
             collectionName: _selectedCollection!,
             deleteSaves: false,
           );
-          if (mounted) {
+          if (ok && mounted) {
             setState(() => _selectedCollection = null);
           }
         }
@@ -419,30 +428,34 @@ class _SavedPostsScreenState extends State<SavedPostsScreen>
 
   Future<String?> _showRenameDialog() async {
     final controller = TextEditingController(text: _selectedCollection);
-    return showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Rename Collection'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(
-            hintText: 'Enter new name',
-            border: OutlineInputBorder(),
+    try {
+      return await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Rename Collection'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            decoration: const InputDecoration(
+              hintText: 'Enter new name',
+              border: OutlineInputBorder(),
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, controller.text.trim()),
+              child: const Text('Save'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
+      );
+    } finally {
+      controller.dispose();
+    }
   }
 
   Future<bool> _showDeleteConfirmation() async {

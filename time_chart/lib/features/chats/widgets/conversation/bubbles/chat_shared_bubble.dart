@@ -202,6 +202,17 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
     _fetchData();
   }
 
+  @override
+  void didUpdateWidget(covariant ChatSharedBubble oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.message.sharedContentId != widget.message.sharedContentId ||
+        oldWidget.message.sharedContentType !=
+            widget.message.sharedContentType ||
+        oldWidget.dataFuture != widget.dataFuture) {
+      _fetchData();
+    }
+  }
+
   void _fetchData() {
     if (widget.dataFuture != null) {
       _dataFuture = widget.dataFuture;
@@ -294,6 +305,14 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
       return _buildCard(context, parsed, isDark: isDark);
     }
 
+    final uiProvider = context.watch<ChatUIProvider>();
+    final textColor = widget.isMe
+        ? uiProvider.getOutgoingTextColor(isDark, chatId: widget.message.chatId)
+        : uiProvider.getIncomingTextColor(
+            isDark,
+            chatId: widget.message.chatId,
+          );
+    final mutedColor = textColor.withValues(alpha: 0.7);
     final typeTitle = _getFallbackTitle(widget.message.sharedContentType);
     return MessageBubbleBase(
       message: widget.message,
@@ -311,12 +330,12 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.1),
+              color: textColor.withValues(alpha: 0.1),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.help_outline_rounded,
-              color: Colors.white70,
+              color: mutedColor,
               size: 18,
             ),
           ),
@@ -328,18 +347,15 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
               children: [
                 Text(
                   '$typeTitle unavailable',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 13.5,
-                    color: Colors.white,
+                    color: textColor,
                   ),
                 ),
                 Text(
                   'Item details could not be loaded.',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: Colors.white.withValues(alpha: 0.7),
-                  ),
+                  style: TextStyle(fontSize: 11.5, color: mutedColor),
                 ),
               ],
             ),
@@ -423,7 +439,7 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
       receivedColor: Colors.transparent,
       child: Container(
         width: double.infinity,
-        constraints: const BoxConstraints(minWidth: 260, maxWidth: 320),
+        constraints: const BoxConstraints(minWidth: 200, maxWidth: 320),
         decoration: BoxDecoration(
           gradient: bgGradient,
           borderRadius: BorderRadius.circular(18),
@@ -512,7 +528,7 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
-                          color: widget.isMe ? Colors.white : accentColor,
+                          color: widget.isMe ? primaryTextColor : accentColor,
                           letterSpacing: 0.8,
                         ),
                         maxLines: 1,
@@ -527,10 +543,10 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
                           vertical: 2.5,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.08),
+                          color: primaryTextColor.withValues(alpha: 0.08),
                           borderRadius: BorderRadius.circular(6),
                           border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.15),
+                            color: primaryTextColor.withValues(alpha: 0.16),
                             width: 0.8,
                           ),
                         ),
@@ -539,7 +555,7 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w600,
-                            color: Colors.white.withValues(alpha: 0.9),
+                            color: primaryTextColor.withValues(alpha: 0.9),
                           ),
                         ),
                       ),
@@ -1406,7 +1422,10 @@ class _ChatSharedBubbleState extends State<ChatSharedBubble> {
 
   void _handleItemNavigation(BuildContext context, _SharedItemData item) {
     HapticFeedback.lightImpact();
-    final isConnected = context.read<ChatMessageProvider>().isConnected;
+    bool isConnected = true;
+    try {
+      isConnected = context.read<ChatMessageProvider>().isConnected;
+    } catch (_) {}
     if (!isConnected) {
       HapticFeedback.mediumImpact();
       AppSnackbar.warning(

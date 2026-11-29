@@ -387,6 +387,10 @@ class UserDashboardRepository {
     String userId,
     String column,
   ) async {
+    if (!_jsonbCols.contains(column)) {
+      logW('⚠️ [Repo] Invalid dashboard section requested: $column');
+      return {};
+    }
     try {
       // Try local cache first
       if (_ps.isReady) {
@@ -441,6 +445,10 @@ class UserDashboardRepository {
     String userId,
     String column,
   ) {
+    if (!_jsonbCols.contains(column)) {
+      logW('⚠️ [Repo] Invalid dashboard section watched: $column');
+      return Stream.value(<String, dynamic>{});
+    }
     if (userId != _currentUserId || !_ps.isReady) {
       return Stream.fromFuture(getDashboardSection(userId, column));
     }
@@ -512,6 +520,10 @@ class UserDashboardRepository {
     String section,
     Map<String, dynamic> data,
   ) async {
+    if (!_jsonbCols.contains(section)) {
+      logW('⚠️ [Repo] Invalid dashboard section update rejected: $section');
+      return false;
+    }
     try {
       if (!_ps.isReady) {
         logW('⚠️ [Repo] updateDashboardSection: PowerSync not ready');

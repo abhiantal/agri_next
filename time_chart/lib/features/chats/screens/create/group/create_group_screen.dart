@@ -13,6 +13,7 @@ import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import '../../../../../widgets/custom_text_field.dart';
 import 'package:time_chart/features/chats/model/chat_model.dart';
 import '../../../providers/chat_provider.dart';
+import '../../../repositories/chat_repository.dart';
 import '../../../widgets/common/user_avatar_cached.dart';
 import '../../../bottom_sheets/member_picker_bottom_sheet.dart';
 import 'group_permissions_screen.dart';
@@ -32,6 +33,14 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   bool _isCreating = false;
   File? _groupAvatarFile;
   String? _groupAvatarPath;
+
+  String _whoCanSend = 'all';
+  String _whoCanAddMembers = 'admins';
+  String _whoCanEditInfo = 'admins';
+  String _whoCanPin = 'admins';
+  bool _allowReactions = true;
+  bool _allowReplies = true;
+  bool _allowForwarding = true;
 
   bool get _isEditing => widget.existingGroup != null;
 
@@ -115,7 +124,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
         final chatId = widget.existingGroup!.id;
         final oldAvatar = widget.existingGroup!.avatar;
 
-        if (_groupAvatarFile != null && _groupAvatarPath == null) {
+        if (_groupAvatarFile != null) {
           finalAvatar = await UniversalMediaService().uploadAvatar(
             _groupAvatarFile!,
             groupId: chatId,
@@ -143,6 +152,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
         AppSnackbar.success('Group updated');
         if (mounted) context.pop();
       } else {
+        final chatRepo = context.read<ChatRepository>();
         final result = await provider.createGroupChat(
           name: _groupNameController.text.trim(),
           memberUserIds: _selectedMembers.map((m) => m.id).toList(),
@@ -151,16 +161,31 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
         );
         if (result.success) {
           final newChatId = result.data;
-          if (newChatId != null && _groupAvatarFile != null) {
-            finalAvatar = await UniversalMediaService().uploadAvatar(
-              _groupAvatarFile!,
-              groupId: newChatId,
+          if (newChatId != null) {
+            await chatRepo.updateChatPermissions(
+              chatId: newChatId,
+              whoCanSend: _whoCanSend,
+              whoCanAddMembers: _whoCanAddMembers,
+              metadata: {
+                'who_can_edit_info': _whoCanEditInfo,
+                'who_can_pin': _whoCanPin,
+                'allow_reactions': _allowReactions,
+                'allow_replies': _allowReplies,
+                'allow_forwarding': _allowForwarding,
+                'members_can_invite': _whoCanAddMembers == 'all',
+              },
             );
-            if (finalAvatar != null) {
-              await provider.updateChatInfo(
-                chatId: newChatId,
-                avatar: finalAvatar,
+            if (_groupAvatarFile != null) {
+              finalAvatar = await UniversalMediaService().uploadAvatar(
+                _groupAvatarFile!,
+                groupId: newChatId,
               );
+              if (finalAvatar != null) {
+                await provider.updateChatInfo(
+                  chatId: newChatId,
+                  avatar: finalAvatar,
+                );
+              }
             }
           }
           AppSnackbar.success('Group created!');
@@ -238,14 +263,49 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                               subtitle:
                                   'Control who can send messages and edit info',
                               trailing: const Icon(Icons.chevron_right_rounded),
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) =>
-                                        const GroupPermissionsScreen(),
-                                  ),
-                                );
+                              onTap: () async {
+                                if (_isEditing &&
+                                    widget.existingGroup != null) {
+                                  await context.pushNamed(
+                                    'groupRulesScreen',
+                                    pathParameters: {
+                                      'groupId': widget.existingGroup!.id,
+                                    },
+                                  );
+                                  return;
+                                }
+                                final result =
+                                    await Navigator.push<
+                                      GroupPermissionsResult
+                                    >(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => GroupPermissionsScreen(
+                                          initialWhoCanSend: _whoCanSend,
+                                          initialWhoCanAddMembers:
+                                              _whoCanAddMembers,
+                                          initialWhoCanEditInfo:
+                                              _whoCanEditInfo,
+                                          initialWhoCanPin: _whoCanPin,
+                                          initialAllowReactions:
+                                              _allowReactions,
+                                          initialAllowReplies: _allowReplies,
+                                          initialAllowForwarding:
+                                              _allowForwarding,
+                                        ),
+                                      ),
+                                    );
+                                if (result != null && mounted) {
+                                  setState(() {
+                                    _whoCanSend = result.whoCanSend;
+                                    _whoCanAddMembers = result.whoCanAddMembers;
+                                    _whoCanEditInfo = result.whoCanEditInfo;
+                                    _whoCanPin = result.whoCanPin;
+                                    _allowReactions = result.allowReactions;
+                                    _allowReplies = result.allowReplies;
+                                    _allowForwarding = result.allowForwarding;
+                                  });
+                                }
                               },
                             ),
                             const Divider(height: 1, indent: 56),

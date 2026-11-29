@@ -164,7 +164,10 @@ class AppRoutes {
       case 'profile':
       case 'otheruserprofilescreen':
       case 'verify':
-        return UserProfileScreen(userId: id);
+        final effectiveId = id.trim().isNotEmpty
+            ? id.trim()
+            : (Supabase.instance.client.auth.currentUser?.id ?? '');
+        return UserProfileScreen(userId: effectiveId);
       case 'task':
         return TaskDeepLinkLoader(taskId: id);
       case 'goal':
@@ -861,7 +864,9 @@ class AppRoutes {
                 channelId: extra?['channelId'] as String? ?? 'group_channel',
                 isHost: extra?['isHost'] as bool? ?? true,
                 isVideo: extra?['isVideo'] as bool? ?? true,
-                initialParticipants: extra?['initialParticipants'] as List<GroupCallParticipant>?,
+                initialParticipants:
+                    extra?['initialParticipants']
+                        as List<GroupCallParticipant>?,
                 currentUserId: extra?['currentUserId'] as String?,
                 currentUserName: extra?['currentUserName'] as String?,
                 currentUserAvatar: extra?['currentUserAvatar'] as String?,
@@ -1115,8 +1120,18 @@ class AppRoutes {
             builder: (context, state) {
               final extra = state.extra as Map<String, dynamic>?;
               return ReportUserScreen(
-                userId: extra?['targetId'] as String? ?? '',
-                userName: extra?['targetName'] as String?,
+                userId:
+                    extra?['userId'] as String? ??
+                    extra?['targetId'] as String? ??
+                    '',
+                userName:
+                    extra?['userName'] as String? ??
+                    extra?['targetName'] as String?,
+                userAvatar: extra?['userAvatar'] as String?,
+                chatId: extra?['chatId'] as String?,
+                reportedContent: extra?['reportedContent'] as String?,
+                messageId: extra?['messageId'] as String?,
+                reportType: extra?['reportType'] as String?,
               );
             },
           ),
@@ -1344,6 +1359,17 @@ class AppRoutes {
         },
       ),
       GoRoute(
+        path: '/profile',
+        name: 'myProfileRoute',
+        redirect: (context, state) {
+          final currentUid = Supabase.instance.client.auth.currentUser?.id;
+          if (currentUid != null && currentUid.isNotEmpty) {
+            return '/profile/$currentUid';
+          }
+          return '/personalNav';
+        },
+      ),
+      GoRoute(
         path: '/profile/:userId',
         name: 'publicProfile',
         pageBuilder: (context, state) {
@@ -1358,6 +1384,16 @@ class AppRoutes {
           final postId = state.pathParameters['postId']!;
           return _slidePage(state, PostDeepLinkLoader(postId: postId));
         },
+      ),
+      GoRoute(
+        path: '/explore',
+        name: 'explore',
+        pageBuilder: (context, state) => _slidePage(state, const SearchPage()),
+      ),
+      GoRoute(
+        path: '/hashtag/:tag',
+        name: 'hashtagFeed',
+        pageBuilder: (context, state) => _slidePage(state, const SearchPage()),
       ),
       GoRoute(
         path: '/join/:chatId',
@@ -1433,7 +1469,9 @@ class AppRoutes {
         name: 'loginCallback',
         pageBuilder: (context, state) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            AuthNavigationHelper.checkProfileAndNavigate(context);
+            if (context.mounted) {
+              AuthNavigationHelper.checkProfileAndNavigate(context);
+            }
           });
           return _fadePage(
             state,

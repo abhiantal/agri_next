@@ -8,10 +8,13 @@ import '../../../../notifications/services/subscription_notification_service.dar
 
 class PostRepository {
   final PowerSyncService _powerSync;
+  final SupabaseClient? _injectedSupabase;
+  SupabaseClient get _supabase => _injectedSupabase ?? Supabase.instance.client;
   static bool _hasRepairedLegacy = false;
 
   PostRepository({PowerSyncService? powerSync, SupabaseClient? supabase})
-    : _powerSync = powerSync ?? PowerSyncService();
+    : _powerSync = powerSync ?? PowerSyncService(),
+      _injectedSupabase = supabase;
 
   void _ensureRepaired() {
     if (_hasRepairedLegacy) return;
@@ -36,6 +39,9 @@ class PostRepository {
     AdData? adData,
     bool? includeCalendar,
     bool isPinned = false,
+    String? sourceType,
+    String? sourceId,
+    String? repostedByUsername,
   }) async {
     try {
       final now = DateTime.now().toUtc().toIso8601String();
@@ -64,6 +70,8 @@ class PostRepository {
         'include_calendar': includeCalendar == true ? 1 : 0,
         'include_gallery': 0,
         'is_pinned': isPinned ? 1 : 0,
+        'source_type': ?sourceType,
+        'source_id': ?sourceId,
       };
 
       await _powerSync.insert('posts', insertData);
@@ -502,6 +510,213 @@ class PostRepository {
               profileUrl: e['profile_url'] as String?,
             );
           }).toList();
+
+          // 🔄 Ingest Reposts into Home Feed so they appear in Home Feed and Reels
+          try {
+            final repostResponse = await Supabase.instance.client
+                .from('post_reposts')
+                .select('id, user_id, quote, created_at, post_id')
+                .order('created_at', ascending: false)
+                .range(offset, offset + limit - 1);
+
+            if (repostResponse.isNotEmpty) {
+              final repostList = (repostResponse as List)
+                  .map((r) => Map<String, dynamic>.from(r))
+                  .toList();
+              final postIds = repostList
+                  .map((r) => r['post_id']?.toString())
+                  .where((id) => id != null && id.isNotEmpty)
+                  .toSet()
+                  .toList();
+              final reposterIds = repostList
+                  .map((r) => r['user_id']?.toString())
+                  .where((id) => id != null && id.isNotEmpty)
+                  .toSet()
+                  .toList();
+
+              if (postIds.isNotEmpty) {
+                final Map<String, Map<String, dynamic>> reposterProfilesMap =
+                    {};
+                if (reposterIds.isNotEmpty) {
+                  try {
+                    final repProfiles = await Supabase.instance.client
+                        .from('user_profiles')
+                        .select(
+                          'id, user_id, username, display_name, profile_url',
+                        )
+                        .or(
+                          reposterIds
+                              .map((id) => 'id.eq.$id,user_id.eq.$id')
+                              .join(','),
+                        );
+                    for (final prof in repProfiles) {
+                      final uid =
+                          prof['user_id']?.toString() ?? prof['id']?.toString();
+                      if (uid != null) {
+                        reposterProfilesMap[uid] = Map<String, dynamic>.from(
+                          prof,
+                        );
+                      }
+                      if (prof['id'] != null) {
+                        reposterProfilesMap[prof['id'].toString()] =
+                            Map<String, dynamic>.from(prof);
+                      }
+                    }
+                  } catch (_) {}
+                }
+
+                final Map<String, Map<String, dynamic>> originalPostsMap = {};
+                final List<String> missingPostIds = [];
+                for (final pid in postIds) {
+                  final found = rawList
+                      .where((p) => p['id']?.toString() == pid)
+                      .firstOrNull;
+                  if (found != null) {
+                    originalPostsMap[pid!] = Map<String, dynamic>.from(found);
+                  } else if (pid != null) {
+                    missingPostIds.add(pid);
+                  }
+                }
+
+                if (missingPostIds.isNotEmpty) {
+                  try {
+                    dynamic missingResponse;
+                    try {
+                      missingResponse = await Supabase.instance.client
+                          .from('posts')
+                          .select(
+                            '*, user_profiles(username, display_name, profile_url)',
+                          )
+                          .inFilter('id', missingPostIds)
+                          .not('published_at', 'is', null)
+                          .neq('post_type', 'story');
+                    } catch (_) {
+                      missingResponse = await Supabase.instance.client
+                          .from('posts')
+                          .select('*')
+                          .inFilter('id', missingPostIds)
+                          .not('published_at', 'is', null)
+                          .neq('post_type', 'story');
+                    }
+                    if (missingResponse is List) {
+                      final missingRaw = missingResponse
+                          .map((e) => Map<String, dynamic>.from(e))
+                          .toList();
+                      await _enrichPostsWithUserProfiles(missingRaw);
+                      for (final p in missingRaw) {
+                        final id = p['id']?.toString();
+                        if (id != null) originalPostsMap[id] = p;
+                      }
+                    }
+                  } catch (_) {}
+                }
+
+                final currentUserId =
+                    Supabase.instance.client.auth.currentUser?.id;
+
+                for (final rep in repostList) {
+                  final pid = rep['post_id']?.toString();
+                  final reposterUid = rep['user_id']?.toString();
+                  if (pid != null && originalPostsMap.containsKey(pid)) {
+                    final postCopy = Map<String, dynamic>.from(
+                      originalPostsMap[pid]!,
+                    );
+                    final repProfile = reposterUid != null
+                        ? reposterProfilesMap[reposterUid]
+                        : null;
+                    final reposterName =
+                        repProfile?['username'] ??
+                        repProfile?['display_name'] ??
+                        'User';
+                    final reposterDisplayName =
+                        repProfile?['display_name'] ?? reposterName;
+                    final reposterProfileUrl =
+                        repProfile?['profile_url'] as String?;
+
+                    final ui = postCopy['user_profiles'] is List
+                        ? (postCopy['user_profiles'].isNotEmpty
+                              ? postCopy['user_profiles'][0]
+                                    as Map<String, dynamic>
+                              : null)
+                        : postCopy['user_profiles'] as Map<String, dynamic>?;
+
+                    // Preserve original author data
+                    final origUserId = postCopy['user_id']?.toString() ?? '';
+                    final origUsername =
+                        ui?['username'] ?? postCopy['username'] ?? '';
+                    final origDisplayName =
+                        ui?['display_name'] ?? postCopy['display_name'];
+                    final origProfileUrl =
+                        ui?['profile_url'] ?? postCopy['profile_url'];
+
+                    postCopy['repost_id'] = rep['id']?.toString();
+                    postCopy['reposted_by_user_id'] = reposterUid;
+                    postCopy['reposted_by_username'] = reposterName;
+                    postCopy['reposted_by_display_name'] = reposterDisplayName;
+                    postCopy['reposted_by_profile_url'] = reposterProfileUrl;
+                    postCopy['repost_quote'] = rep['quote'];
+                    if (rep['created_at'] != null) {
+                      postCopy['reposted_at'] = rep['created_at'];
+                    }
+
+                    postCopy['original_author_user_id'] = origUserId;
+                    postCopy['original_author_username'] = origUsername;
+                    postCopy['original_author_display_name'] = origDisplayName;
+                    postCopy['original_author_profile_url'] = origProfileUrl;
+
+                    postCopy['has_reposted'] =
+                        (currentUserId != null && reposterUid == currentUserId);
+
+                    final postModel = PostModel.fromJson(postCopy);
+                    posts.add(
+                      FeedPost(
+                        post: postModel,
+                        username: reposterName,
+                        displayName: reposterDisplayName,
+                        profileUrl: reposterProfileUrl,
+                      ),
+                    );
+                  }
+                }
+
+                // Populate has_reposted for original posts if current user has reposted them
+                if (currentUserId != null && posts.isNotEmpty) {
+                  try {
+                    final allPostIds = posts
+                        .map((p) => p.post.id)
+                        .toSet()
+                        .toList();
+                    final repostedRows = await Supabase.instance.client
+                        .from('post_reposts')
+                        .select('post_id')
+                        .eq('user_id', currentUserId)
+                        .inFilter('post_id', allPostIds);
+                    final repostedSet = {
+                      for (final r in repostedRows) r['post_id']?.toString(),
+                    };
+                    posts = posts.map((fp) {
+                      if (repostedSet.contains(fp.post.id)) {
+                        return fp.copyWith(
+                          post: fp.post.copyWith(hasReposted: true),
+                        );
+                      }
+                      return fp;
+                    }).toList();
+                  } catch (_) {}
+                }
+
+                posts.sort((a, b) {
+                  if (a.post.isPinned && !b.post.isPinned) return -1;
+                  if (!a.post.isPinned && b.post.isPinned) return 1;
+                  final aTime = a.post.repostedAt ?? a.post.publishedAt;
+                  final bTime = b.post.repostedAt ?? b.post.publishedAt;
+                  return bTime.compareTo(aTime);
+                });
+              }
+            }
+          } catch (repostFeedErr) {
+            logW('Feed reposts Supabase fetch warning: $repostFeedErr');
+          }
         }
       } catch (e) {
         logE(
@@ -527,21 +742,79 @@ class PostRepository {
           parameters: [limit, offset],
         );
 
-        posts = results.map((e) {
+        List<Map<String, dynamic>> repostResults = [];
+        try {
+          repostResults = await _powerSync.executeQuery(
+            '''
+            SELECT p.*, ui.username, ui.display_name, ui.profile_url,
+                   pr.id as repost_id,
+                   reposter.id as reposted_by_user_id,
+                   reposter.username as reposted_by_username,
+                   reposter.display_name as reposted_by_display_name,
+                   reposter.profile_url as reposted_by_profile_url,
+                   pr.quote as repost_quote,
+                   pr.created_at as reposted_at
+            FROM post_reposts pr
+            JOIN posts p ON pr.post_id = p.id
+            LEFT JOIN user_profiles ui ON (p.user_id = ui.user_id OR p.user_id = ui.id)
+            LEFT JOIN user_profiles reposter ON (pr.user_id = reposter.user_id OR pr.user_id = reposter.id)
+            WHERE p.published_at IS NOT NULL AND (p.post_type IS NULL OR p.post_type != 'story')
+            ORDER BY pr.created_at DESC
+            LIMIT ? OFFSET ?
+            ''',
+            parameters: [limit, offset],
+          );
+        } catch (e) {
+          logW('Local SQLite post_reposts query error in home feed: $e');
+        }
+
+        final combined = [...results, ...repostResults];
+        final curUid = PowerSyncService().currentUserId;
+        posts = combined.map((e) {
           final parsed = _powerSync.parseJsonbFields(e, [
             'media',
             'reactions_count',
             'poll_data',
             'article_data',
           ]);
+          final isRep = e['reposted_by_username'] != null;
+          if (isRep) {
+            parsed['repost_id'] = e['repost_id'];
+            parsed['reposted_by_user_id'] = e['reposted_by_user_id'];
+            parsed['reposted_by_username'] = e['reposted_by_username'];
+            parsed['reposted_by_display_name'] = e['reposted_by_display_name'];
+            parsed['reposted_by_profile_url'] = e['reposted_by_profile_url'];
+            parsed['repost_quote'] = e['repost_quote'];
+            parsed['reposted_at'] = e['reposted_at'];
+            parsed['original_author_user_id'] = e['user_id'];
+            parsed['original_author_username'] = e['username'];
+            parsed['original_author_display_name'] = e['display_name'];
+            parsed['original_author_profile_url'] = e['profile_url'];
+            parsed['has_reposted'] =
+                (curUid != null && e['reposted_by_user_id'] == curUid) ? 1 : 0;
+          }
           final post = PostModel.fromJson(parsed);
           return FeedPost(
             post: post,
-            username: e['username'],
-            displayName: e['display_name'],
-            profileUrl: e['profile_url'],
+            username: isRep
+                ? (e['reposted_by_username'] ?? e['username'])
+                : e['username'],
+            displayName: isRep
+                ? (e['reposted_by_display_name'] ?? e['display_name'])
+                : e['display_name'],
+            profileUrl: isRep
+                ? (e['reposted_by_profile_url'] ?? e['profile_url'])
+                : e['profile_url'],
           );
         }).toList();
+
+        posts.sort((a, b) {
+          if (a.post.isPinned && !b.post.isPinned) return -1;
+          if (!a.post.isPinned && b.post.isPinned) return 1;
+          final aTime = a.post.repostedAt ?? a.post.publishedAt;
+          final bTime = b.post.repostedAt ?? b.post.publishedAt;
+          return bTime.compareTo(aTime);
+        });
       } catch (e) {
         logE('❌ Error fetching home feed from local PowerSync: $e');
       }
@@ -661,7 +934,9 @@ class PostRepository {
                 .neq('post_type', 'story')
                 .order('is_pinned', ascending: false)
                 .order('published_at', ascending: false);
-            rawList = response.map((e) => Map<String, dynamic>.from(e)).toList();
+            rawList = response
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList();
           } catch (_) {}
         }
 
@@ -681,24 +956,32 @@ class PostRepository {
                 .toList();
 
             if (postIds.isNotEmpty) {
-              // Fetch the profile user's username for the reposter banner
+              // Fetch the profile user's full profile details for the reposter header
               String reposterName = 'User';
+              String? reposterDisplayName;
+              String? reposterProfileUrl;
               try {
                 final reposterProfile = await Supabase.instance.client
                     .from('user_profiles')
-                    .select('username, display_name')
-                    .eq('id', profileUserId)
+                    .select('id, user_id, username, display_name, profile_url')
+                    .or('id.eq.$profileUserId,user_id.eq.$profileUserId')
                     .maybeSingle();
-                reposterName = reposterProfile?['username'] ??
+                reposterName =
+                    reposterProfile?['username'] ??
                     reposterProfile?['display_name'] ??
                     'User';
+                reposterDisplayName =
+                    reposterProfile?['display_name'] ?? reposterName;
+                reposterProfileUrl = reposterProfile?['profile_url'] as String?;
               } catch (_) {}
 
               dynamic originalPostsResponse;
               try {
                 originalPostsResponse = await Supabase.instance.client
                     .from('posts')
-                    .select('*, user_profiles(username, display_name, profile_url)')
+                    .select(
+                      '*, user_profiles(username, display_name, profile_url)',
+                    )
                     .inFilter('id', postIds)
                     .not('published_at', 'is', null)
                     .neq('post_type', 'story');
@@ -714,19 +997,50 @@ class PostRepository {
               if (originalPostsResponse is List) {
                 final originalPostsMap = {
                   for (final p in originalPostsResponse)
-                    p['id']?.toString(): Map<String, dynamic>.from(p)
+                    p['id']?.toString(): Map<String, dynamic>.from(p),
                 };
+
+                final curAuthId = Supabase.instance.client.auth.currentUser?.id;
 
                 for (final rep in repostResponse) {
                   final pid = rep['post_id']?.toString();
                   if (pid != null && originalPostsMap.containsKey(pid)) {
-                    final postCopy = Map<String, dynamic>.from(originalPostsMap[pid]!);
+                    final postCopy = Map<String, dynamic>.from(
+                      originalPostsMap[pid]!,
+                    );
+                    final origUi = postCopy['user_profiles'] is List
+                        ? (postCopy['user_profiles'].isNotEmpty
+                              ? postCopy['user_profiles'][0]
+                                    as Map<String, dynamic>
+                              : null)
+                        : postCopy['user_profiles'] as Map<String, dynamic>?;
+
+                    // Preserve original author information for watermark & original post routing
+                    final origUserId = postCopy['user_id']?.toString() ?? '';
+                    final origUsername =
+                        origUi?['username'] ?? postCopy['username'] ?? '';
+                    final origDisplayName =
+                        origUi?['display_name'] ?? postCopy['display_name'];
+                    final origProfileUrl =
+                        origUi?['profile_url'] ?? postCopy['profile_url'];
+
+                    postCopy['repost_id'] = rep['id']?.toString();
+                    postCopy['reposted_by_user_id'] = profileUserId;
                     postCopy['reposted_by_username'] = reposterName;
+                    postCopy['reposted_by_display_name'] = reposterDisplayName;
+                    postCopy['reposted_by_profile_url'] = reposterProfileUrl;
                     postCopy['repost_quote'] = rep['quote'];
-                    postCopy['has_reposted'] = true;
                     if (rep['created_at'] != null) {
                       postCopy['reposted_at'] = rep['created_at'];
                     }
+
+                    postCopy['original_author_user_id'] = origUserId;
+                    postCopy['original_author_username'] = origUsername;
+                    postCopy['original_author_display_name'] = origDisplayName;
+                    postCopy['original_author_profile_url'] = origProfileUrl;
+
+                    postCopy['has_reposted'] =
+                        (curAuthId != null && profileUserId == curAuthId);
                     rawList.add(postCopy);
                   }
                 }
@@ -739,6 +1053,31 @@ class PostRepository {
 
         if (rawList.isNotEmpty) {
           await _enrichPostsWithUserProfiles(rawList);
+
+          // Populate has_reposted for current user
+          final curAuthId = Supabase.instance.client.auth.currentUser?.id;
+          if (curAuthId != null) {
+            try {
+              final allPids = rawList
+                  .map((p) => p['id']?.toString())
+                  .where((id) => id != null)
+                  .toSet()
+                  .toList();
+              final repostedRows = await Supabase.instance.client
+                  .from('post_reposts')
+                  .select('post_id')
+                  .eq('user_id', curAuthId)
+                  .inFilter('post_id', allPids);
+              final repostedSet = {
+                for (final r in repostedRows) r['post_id']?.toString(),
+              };
+              for (final p in rawList) {
+                if (repostedSet.contains(p['id']?.toString())) {
+                  p['has_reposted'] = true;
+                }
+              }
+            } catch (_) {}
+          }
 
           final postModels = rawList.map((e) {
             final ui = e['user_profiles'] is List
@@ -777,7 +1116,11 @@ class PostRepository {
         repostResults = await _powerSync.db.getAll(
           '''
           SELECT p.*, ui.username, ui.display_name, ui.profile_url,
+                 pr.id as repost_id,
+                 reposter.id as reposted_by_user_id,
                  reposter.username as reposted_by_username,
+                 reposter.display_name as reposted_by_display_name,
+                 reposter.profile_url as reposted_by_profile_url,
                  pr.quote as repost_quote,
                  pr.created_at as reposted_at
           FROM post_reposts pr
@@ -794,6 +1137,7 @@ class PostRepository {
       }
 
       final combined = [...results, ...repostResults];
+      final curUid = PowerSyncService().currentUserId;
       final parsedList = combined.map((e) {
         final parsed = _powerSync.parseJsonbFields(e, [
           'media',
@@ -802,7 +1146,19 @@ class PostRepository {
           'article_data',
         ]);
         if (e['reposted_by_username'] != null) {
-          parsed['has_reposted'] = 1;
+          parsed['repost_id'] = e['repost_id'];
+          parsed['reposted_by_user_id'] = e['reposted_by_user_id'];
+          parsed['reposted_by_username'] = e['reposted_by_username'];
+          parsed['reposted_by_display_name'] = e['reposted_by_display_name'];
+          parsed['reposted_by_profile_url'] = e['reposted_by_profile_url'];
+          parsed['repost_quote'] = e['repost_quote'];
+          parsed['reposted_at'] = e['reposted_at'];
+          parsed['original_author_user_id'] = e['user_id'];
+          parsed['original_author_username'] = e['username'];
+          parsed['original_author_display_name'] = e['display_name'];
+          parsed['original_author_profile_url'] = e['profile_url'];
+          parsed['has_reposted'] =
+              (curUid != null && e['reposted_by_user_id'] == curUid) ? 1 : 0;
         }
         return PostModel.fromJson(parsed);
       }).toList();
@@ -896,9 +1252,12 @@ class PostRepository {
 
       if (updates.isEmpty) return true;
 
-      await _powerSync.db.execute(
+      final currentUserId = _supabase.auth.currentUser?.id;
+      if (currentUserId == null || currentUserId.isEmpty) return false;
+
+      await _powerSync.execute(
         '''
-        UPDATE posts 
+        UPDATE posts
         SET caption = COALESCE(?, caption),
             visibility = COALESCE(?, visibility),
             media = COALESCE(?, media),
@@ -912,7 +1271,7 @@ class PostRepository {
             include_gallery = COALESCE(?, include_gallery),
             is_pinned = COALESCE(?, is_pinned),
             updated_at = ?
-        WHERE id = ?
+        WHERE id = ? AND user_id = ?
         ''',
         [
           caption,
@@ -929,6 +1288,7 @@ class PostRepository {
           updates['is_pinned'],
           now,
           postId,
+          currentUserId,
         ],
       );
 
@@ -967,10 +1327,11 @@ class PostRepository {
             supabaseUpdates['is_pinned'] = isPinned;
           }
 
-          await Supabase.instance.client
+          await _supabase
               .from('posts')
               .update(supabaseUpdates)
-              .eq('id', postId);
+              .eq('id', postId)
+              .eq('user_id', currentUserId);
         } catch (supaErr) {
           logW('Direct Supabase update post warning: $supaErr');
         }
@@ -983,26 +1344,30 @@ class PostRepository {
     }
   }
 
-  /// Toggles post pinned status in both SQLite and Supabase
+  /// Toggles post pinned status in both SQLite and Supabase (owner only)
   Future<bool> togglePinPost(String postId, bool isPinned) async {
     await _powerSync.waitForReady();
     try {
+      final currentUserId = _supabase.auth.currentUser?.id;
+      if (currentUserId == null || currentUserId.isEmpty) return false;
+
       final now = DateTime.now().toUtc().toIso8601String();
-      await _powerSync.db.execute(
+      await _powerSync.execute(
         '''
-        UPDATE posts 
+        UPDATE posts
         SET is_pinned = ?, updated_at = ?
-        WHERE id = ?
+        WHERE id = ? AND user_id = ?
         ''',
-        [isPinned ? 1 : 0, now, postId],
+        [isPinned ? 1 : 0, now, postId, currentUserId],
       );
 
       if (_powerSync.isOnline) {
         try {
-          await Supabase.instance.client
+          await _supabase
               .from('posts')
               .update({'is_pinned': isPinned, 'updated_at': now})
-              .eq('id', postId);
+              .eq('id', postId)
+              .eq('user_id', currentUserId);
         } catch (supaErr) {
           logW('Direct Supabase update pin warning: $supaErr');
         }
@@ -1014,27 +1379,34 @@ class PostRepository {
     }
   }
 
-  /// Self-healing query: Fixes any legacy local posts that have media but are marked as 'text'
+  /// Self-healing query: Fixes legacy local posts owned by current user that have media but are marked as 'text'
   Future<void> repairLegacyTextPostsWithMedia() async {
     try {
+      final currentUserId = _supabase.auth.currentUser?.id;
+      if (currentUserId == null || currentUserId.isEmpty) return;
+
       await _powerSync.waitForReady();
-      await _powerSync.db.execute('''
+      await _powerSync.execute(
+        '''
         UPDATE posts
         SET post_type = CASE
               WHEN media LIKE '%"type":"video"%' OR media LIKE '%.mp4%' OR media LIKE '%.mov%' THEN 'video'
               WHEN media LIKE '%"type":"audio"%' OR media LIKE '%.mp3%' OR media LIKE '%.wav%' THEN 'audio'
               ELSE 'image'
             END,
-            media_count = CASE 
+            media_count = CASE
               WHEN media_count > 0 THEN media_count
               WHEN media IS NOT NULL AND media != '[]' AND media != '' THEN 1
               ELSE 0
             END
-        WHERE post_type = 'text' 
-          AND media IS NOT NULL 
-          AND media != '[]' 
+        WHERE user_id = ?
+          AND post_type = 'text'
+          AND media IS NOT NULL
+          AND media != '[]'
           AND media != ''
-      ''');
+      ''',
+        [currentUserId],
+      );
     } catch (e) {
       logW('repairLegacyTextPostsWithMedia non-fatal error: $e');
     }
@@ -1043,11 +1415,49 @@ class PostRepository {
   Future<bool> deletePost(String postId) async {
     await _powerSync.waitForReady();
     try {
+      final currentUserId = _supabase.auth.currentUser?.id;
+      if (currentUserId == null || currentUserId.isEmpty) return false;
       final post = await getPostById(postId);
-      await _powerSync.db.execute('DELETE FROM posts WHERE id = ?', [postId]);
+
+      // REPOST DELETION BRANCH: If user does not own the original post, delete only their repost record
+      if (post == null || post.userId != currentUserId) {
+        try {
+          if (_powerSync.isInitialized) {
+            await _powerSync.execute(
+              'DELETE FROM post_reposts WHERE post_id = ? AND user_id = ?',
+              [postId, currentUserId],
+            );
+          }
+          if (_powerSync.isOnline) {
+            await _supabase
+                .from('post_reposts')
+                .delete()
+                .eq('post_id', postId)
+                .eq('user_id', currentUserId);
+          }
+          return true;
+        } catch (repostDelErr) {
+          logW('Deleting repost warning: $repostDelErr');
+          return false;
+        }
+      }
+
+      await _powerSync.execute(
+        'DELETE FROM posts WHERE id = ? AND user_id = ?',
+        [postId, currentUserId],
+      );
+      if (_powerSync.isOnline) {
+        try {
+          await _supabase
+              .from('posts')
+              .delete()
+              .eq('id', postId)
+              .eq('user_id', currentUserId);
+        } catch (_) {}
+      }
 
       // If this post was created from a source, we should also clear the source's social_info
-      if (post != null && post.isShared && post.sourceId != null) {
+      if (post.isShared && post.sourceId != null) {
         String? tableName;
         switch (post.postType.name) {
           case 'day_task':
@@ -1072,7 +1482,7 @@ class PostRepository {
             'post_id': null,
             'posted_at': null,
           });
-          await _powerSync.db.execute(
+          await _powerSync.execute(
             'UPDATE $tableName SET social_info = ? WHERE id = ?',
             [socialInfoJson, post.sourceId],
           );
@@ -1086,20 +1496,20 @@ class PostRepository {
     }
   }
 
-  Future<void> votePoll({
+  Future<bool> votePoll({
     required String postId,
     required String optionId,
   }) async {
     await _powerSync.waitForReady();
     try {
-      final userId = Supabase.instance.client.auth.currentUser?.id;
-      if (userId == null) return;
+      final userId = _supabase.auth.currentUser?.id;
+      if (userId == null) return false;
 
       final post = await getPostById(postId);
-      if (post == null || post.pollData == null) return;
+      if (post == null || post.pollData == null) return false;
 
       final poll = post.pollData!;
-      if (poll.voters.contains(userId)) return;
+      if (poll.voters.contains(userId)) return true;
 
       final updatedOptions = poll.options.map((o) {
         if (o.id == optionId) {
@@ -1127,23 +1537,36 @@ class PostRepository {
       );
 
       final pollJson = updatedPoll.toJson();
-      await _powerSync.db.execute(
-        'UPDATE posts SET poll_data = ? WHERE id = ?',
-        [jsonEncode(pollJson), postId],
-      );
+      final currentUserId = _supabase.auth.currentUser?.id;
+      if (currentUserId != userId) {
+        logW('votePoll rejected: caller mismatch ($currentUserId vs $userId)');
+        return false;
+      }
 
       if (_powerSync.isOnline) {
-        try {
-          await Supabase.instance.client
-              .from('posts')
-              .update({'poll_data': pollJson})
-              .eq('id', postId);
-        } catch (supaErr) {
-          logW('Could not sync poll vote to Supabase: $supaErr');
-        }
+        await _supabase.rpc(
+          'vote_poll',
+          params: {
+            'p_post_id': postId,
+            'p_user_id': userId,
+            'p_option_id': optionId,
+          },
+        );
+        return true;
       }
+
+      // Local-only vote mutation if user owns the poll post
+      if (post.userId == userId && _powerSync.isInitialized) {
+        await _powerSync.execute(
+          'UPDATE posts SET poll_data = ? WHERE id = ?',
+          [jsonEncode(pollJson), postId],
+        );
+        return true;
+      }
+      return false;
     } catch (e) {
       logE('voting poll: $e');
+      return false;
     }
   }
 
@@ -1324,36 +1747,40 @@ class PostRepository {
   }
 
   String _getVisibilityWhereClause(String? currentUserId) {
-    if (currentUserId == null) {
+    if (currentUserId == null || currentUserId.trim().isEmpty) {
+      return "p.visibility = 'public'";
+    }
+    final safeUid = currentUserId.replaceAll("'", "''").trim();
+    if (!RegExp(r'^[0-9a-fA-F-]+$').hasMatch(safeUid)) {
       return "p.visibility = 'public'";
     }
 
-    // A post is visible if:
-    // 1. It's public
-    // 2. It's yours
-    // 3. It's 'followers' and you follow them
-    // 4. It's 'friends' and you are friends (relationship includes 'friend', 'close_friend', 'favorite')
-    // 5. It's 'custom' and you are in the visible_to list OR NOT in hide_from list
     return '''
       (
         p.visibility = 'public' OR 
-        p.user_id = '$currentUserId' OR
+        p.user_id = '$safeUid' OR
         (p.visibility = 'followers' AND EXISTS (
           SELECT 1 FROM follows f 
-          WHERE f.follower_id = '$currentUserId' 
+          WHERE f.follower_id = '$safeUid' 
           AND f.following_id = p.user_id 
+          AND f.status = 'active'
+        )) OR
+        (p.visibility = 'following' AND EXISTS (
+          SELECT 1 FROM follows f 
+          WHERE f.follower_id = p.user_id 
+          AND f.following_id = '$safeUid' 
           AND f.status = 'active'
         )) OR
         (p.visibility = 'friends' AND EXISTS (
           SELECT 1 FROM follows f 
-          WHERE f.follower_id = '$currentUserId' 
+          WHERE f.follower_id = '$safeUid' 
           AND f.following_id = p.user_id 
           AND f.status = 'active' 
           AND f.relationship IN ('friend', 'close_friend', 'favorite')
         )) OR
         (p.visibility = 'custom' AND (
-          (p.visible_to IS NOT NULL AND p.visible_to LIKE '%$currentUserId%') OR
-          (p.visible_to IS NULL AND p.hide_from IS NOT NULL AND p.hide_from NOT LIKE '%$currentUserId%')
+          (p.visible_to IS NOT NULL AND p.visible_to LIKE '%$safeUid%') OR
+          (p.visible_to IS NULL AND p.hide_from IS NOT NULL AND p.hide_from NOT LIKE '%$safeUid%')
         ))
       )
     ''';
@@ -1481,38 +1908,14 @@ class PostRepository {
     return false;
   }
 
-  /// Increments the share count for a post locally in PowerSync and on Supabase
+  /// Increments the share count for a post via SECURITY DEFINER RPC on Supabase
   Future<void> incrementSharesCount(String postId) async {
     try {
-      if (_powerSync.isInitialized) {
-        try {
-          await _powerSync.execute(
-            'UPDATE posts SET shares_count = COALESCE(shares_count, 0) + 1 WHERE id = ?',
-            [postId],
-          );
-        } catch (_) {}
-      }
-
       if (_powerSync.isOnline) {
-        try {
-          // Attempt RPC or direct update
-          await Supabase.instance.client
-              .rpc('increment_post_shares', params: {'p_post_id': postId})
-              .catchError((_) async {
-                final row = await Supabase.instance.client
-                    .from('posts')
-                    .select('shares_count')
-                    .eq('id', postId)
-                    .maybeSingle();
-                final count = (row?['shares_count'] as num?)?.toInt() ?? 0;
-                await Supabase.instance.client
-                    .from('posts')
-                    .update({'shares_count': count + 1})
-                    .eq('id', postId);
-              });
-        } catch (e) {
-          logW('Online incrementSharesCount warning: $e');
-        }
+        await _supabase.rpc(
+          'increment_post_shares',
+          params: {'p_post_id': postId},
+        );
       }
     } catch (e) {
       logW('Error incrementing shares count: $e');

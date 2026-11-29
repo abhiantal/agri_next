@@ -33,6 +33,7 @@ class _FollowingScreenState extends State<FollowingScreen>
   final ScrollController _scrollController = ScrollController();
   final TextEditingController _searchController = TextEditingController();
   final Map<String, String?> _avatarCache = {};
+  final Set<String> _loadingAvatars = {};
   bool _isLoading = false;
   String? _searchQuery;
   FollowRelationship? _selectedFilter;
@@ -123,13 +124,22 @@ class _FollowingScreenState extends State<FollowingScreen>
   }
 
   Future<void> _loadAvatar(String userId, String? url) async {
-    if (url == null || _avatarCache.containsKey(userId)) return;
+    if (url == null ||
+        _avatarCache.containsKey(userId) ||
+        _loadingAvatars.contains(userId)) {
+      return;
+    }
 
-    final validUrl = await mediaService.getValidSignedUrl(url);
-    if (mounted) {
-      setState(() {
-        _avatarCache[userId] = validUrl;
-      });
+    _loadingAvatars.add(userId);
+    try {
+      final validUrl = await mediaService.getValidSignedUrl(url);
+      if (mounted) {
+        setState(() {
+          _avatarCache[userId] = validUrl;
+        });
+      }
+    } finally {
+      _loadingAvatars.remove(userId);
     }
   }
 
@@ -353,7 +363,11 @@ class _FollowingScreenState extends State<FollowingScreen>
               if (user.isVerified)
                 Padding(
                   padding: const EdgeInsets.only(left: 4),
-                  child: Icon(Icons.verified, size: 16, color: Colors.blue),
+                  child: Icon(
+                    Icons.verified,
+                    size: 16,
+                    color: theme.colorScheme.primary,
+                  ),
                 ),
             ],
           ),
@@ -365,6 +379,8 @@ class _FollowingScreenState extends State<FollowingScreen>
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
               const SizedBox(height: 4),
               Row(
@@ -375,21 +391,33 @@ class _FollowingScreenState extends State<FollowingScreen>
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                   const SizedBox(width: 4),
-                  Text(
-                    'Since ${user.followedTimeAgo}',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                  Flexible(
+                    child: Text(
+                      'Since ${user.followedTimeAgo}',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                   if (user.isCloseFriend) ...[
                     const SizedBox(width: 8),
-                    Icon(Icons.star, size: 12, color: Colors.green),
+                    Icon(
+                      Icons.star,
+                      size: 12,
+                      color: theme.colorScheme.secondary,
+                    ),
                     const SizedBox(width: 4),
-                    Text(
-                      'Close Friend',
-                      style: theme.textScheme.labelSmall?.copyWith(
-                        color: Colors.green,
-                        fontWeight: FontWeight.w600,
+                    Flexible(
+                      child: Text(
+                        'Close Friend',
+                        style: theme.textScheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.secondary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ],
@@ -409,7 +437,9 @@ class _FollowingScreenState extends State<FollowingScreen>
                         children: [
                           Icon(
                             user.isCloseFriend ? Icons.star_border : Icons.star,
-                            color: user.isCloseFriend ? null : Colors.green,
+                            color: user.isCloseFriend
+                                ? null
+                                : theme.colorScheme.secondary,
                           ),
                           const SizedBox(width: 8),
                           Text(
@@ -436,7 +466,10 @@ class _FollowingScreenState extends State<FollowingScreen>
                       value: 'unfollow',
                       child: Row(
                         children: [
-                          const Icon(Icons.person_remove, color: Colors.red),
+                          Icon(
+                            Icons.person_remove,
+                            color: theme.colorScheme.error,
+                          ),
                           const SizedBox(width: 8),
                           Text('Unfollow', style: TextStyle(color: Colors.red)),
                         ],

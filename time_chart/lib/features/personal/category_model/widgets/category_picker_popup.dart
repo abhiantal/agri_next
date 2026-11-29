@@ -155,6 +155,7 @@ class CategoryPickerContent extends StatefulWidget {
 }
 
 class _CategoryPickerContentState extends State<CategoryPickerContent> {
+  final TextEditingController _searchController = TextEditingController();
   Category? _selectedCategory;
   String? _selectedSubType;
   String _searchQuery = '';
@@ -167,6 +168,12 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
     _loadCategories();
   }
 
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
   void _initializeSelection() {
     if (widget.initialSelection != null) {
       _selectedCategory = widget.initialSelection!.category;
@@ -176,8 +183,8 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
 
   void _loadCategories() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final provider = context.read<CategoryProvider>();
-      provider.loadCategoriesByType(widget.categoryFor);
+      if (!mounted) return;
+      context.read<CategoryProvider>().loadCategoriesByType(widget.categoryFor);
     });
   }
 
@@ -300,7 +307,8 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
     if (confirm == true && mounted) {
       final categoryProvider = context.read<CategoryProvider>();
       final success = await categoryProvider.deleteCategory(category.id);
-      if (success && mounted) {
+      if (!mounted) return;
+      if (success) {
         AppSnackbar.success('Category deleted');
         if (_selectedCategory?.id == category.id) {
           setState(() {
@@ -308,6 +316,10 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
             _selectedSubType = null;
           });
         }
+      } else {
+        AppSnackbar.error(
+          categoryProvider.error ?? 'Failed to delete category',
+        );
       }
     }
   }
@@ -329,10 +341,10 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
 
         const SizedBox(height: 8),
 
-        // Search Bar (Matching Image 1)
+        // Search Bar
         _buildSearchBar(context, colorScheme, isDark),
 
-        // Filter Pills & "+ NEW" Button Row (Matching Image 1)
+        // Filter Pills & "+ NEW" Button Row
         _buildFilterRow(context, colorScheme, isDark),
 
         Divider(
@@ -342,7 +354,7 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
               : colorScheme.outline.withValues(alpha: 0.15),
         ),
 
-        // Categories List (Matching Image 1 cards)
+        // Categories List
         Expanded(
           child: Consumer<CategoryProvider>(
             builder: (context, categoryProvider, _) {
@@ -355,6 +367,40 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
               );
 
               if (filteredCategories.isEmpty) {
+                if (categoryProvider.error != null) {
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.error_outline_rounded,
+                              size: 48,
+                              color: colorScheme.error,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              categoryProvider.error!,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            FilledButton.icon(
+                              onPressed: () => categoryProvider
+                                  .refreshCategories(widget.categoryFor),
+                              icon: const Icon(Icons.refresh_rounded, size: 18),
+                              label: const Text('Retry'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }
                 return _buildEmptyState(context, isDark);
               }
 
@@ -418,6 +464,7 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
           ),
         ),
         child: TextField(
+          controller: _searchController,
           onChanged: (value) => setState(() => _searchQuery = value),
           style: TextStyle(
             color: isDark ? Colors.white : colorScheme.onSurface,
@@ -444,7 +491,10 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
                           ? Colors.grey[400]
                           : colorScheme.onSurfaceVariant,
                     ),
-                    onPressed: () => setState(() => _searchQuery = ''),
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() => _searchQuery = '');
+                    },
                   )
                 : null,
             border: InputBorder.none,
@@ -474,65 +524,87 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
       child: Row(
         children: [
-          // "All" Pill
-          InkWell(
-            onTap: () {
-              HapticFeedback.selectionClick();
-              setState(() => _showOnlyUserCategories = false);
-            },
-            borderRadius: BorderRadius.circular(16),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-              decoration: BoxDecoration(
-                color: !_showOnlyUserCategories
-                    ? activePillColor
-                    : inactivePillColor,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Text(
-                'All',
-                style: TextStyle(
-                  color: !_showOnlyUserCategories
-                      ? (isDark ? Colors.black : Colors.white)
-                      : (isDark ? Colors.white70 : colorScheme.onSurface),
-                  fontWeight: FontWeight.w800,
-                  fontSize: 13,
-                ),
+          Flexible(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // "All" Pill
+                  InkWell(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(() => _showOnlyUserCategories = false);
+                    },
+                    borderRadius: BorderRadius.circular(16),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: !_showOnlyUserCategories
+                            ? activePillColor
+                            : inactivePillColor,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Text(
+                        'All',
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: !_showOnlyUserCategories
+                              ? (isDark ? Colors.black : Colors.white)
+                              : (isDark
+                                    ? Colors.white70
+                                    : colorScheme.onSurface),
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  // "Custom" Pill
+                  InkWell(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(() => _showOnlyUserCategories = true);
+                    },
+                    borderRadius: BorderRadius.circular(16),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _showOnlyUserCategories
+                            ? activePillColor
+                            : inactivePillColor,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Text(
+                        'Custom',
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: _showOnlyUserCategories
+                              ? (isDark ? Colors.black : Colors.white)
+                              : (isDark
+                                    ? Colors.white70
+                                    : colorScheme.onSurface),
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-          const SizedBox(width: 10),
-          // "Custom" Pill
-          InkWell(
-            onTap: () {
-              HapticFeedback.selectionClick();
-              setState(() => _showOnlyUserCategories = true);
-            },
-            borderRadius: BorderRadius.circular(16),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-              decoration: BoxDecoration(
-                color: _showOnlyUserCategories
-                    ? activePillColor
-                    : inactivePillColor,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Text(
-                'Custom',
-                style: TextStyle(
-                  color: _showOnlyUserCategories
-                      ? (isDark ? Colors.black : Colors.white)
-                      : (isDark ? Colors.white70 : colorScheme.onSurface),
-                  fontWeight: FontWeight.w800,
-                  fontSize: 13,
-                ),
-              ),
-            ),
-          ),
-          const Spacer(),
-          // "+ NEW" Button (Image 1 cyan button)
+          const SizedBox(width: 8),
+          // "+ NEW" Button
           if (widget.allowCreate)
             InkWell(
               onTap: () {
@@ -542,7 +614,7 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
               borderRadius: BorderRadius.circular(16),
               child: Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
+                  horizontal: 14,
                   vertical: 8,
                 ),
                 decoration: BoxDecoration(
@@ -563,6 +635,7 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
                     SizedBox(width: 4),
                     Text(
                       'NEW',
+                      maxLines: 1,
                       style: TextStyle(
                         color: Colors.black,
                         fontWeight: FontWeight.w900,
@@ -851,7 +924,10 @@ class _CategoryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final categoryColor = _parseColor(category.color);
+    final categoryColor = Category.parseHexColor(
+      category.color,
+      fallback: const Color(0xFF22D3EE),
+    );
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -1168,14 +1244,5 @@ class _CategoryCard extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  Color _parseColor(String hexColor) {
-    try {
-      final hexCode = hexColor.replaceAll('#', '');
-      return Color(int.parse('FF$hexCode', radix: 16));
-    } catch (e) {
-      return const Color(0xFF22D3EE);
-    }
   }
 }

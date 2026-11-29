@@ -31,7 +31,6 @@ class SavedPostGrid extends StatefulWidget {
 class _SavedPostGridState extends State<SavedPostGrid>
     with AutomaticKeepAliveClientMixin {
   final ScrollController _scrollController = ScrollController();
-  final Map<String, String?> _avatarCache = {};
   bool _isLoading = false;
   String? _currentCollection;
 
@@ -46,6 +45,15 @@ class _SavedPostGridState extends State<SavedPostGrid>
       if (mounted) _loadSavedPosts();
     });
     _scrollController.addListener(_onScroll);
+  }
+
+  @override
+  void didUpdateWidget(covariant SavedPostGrid oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialCollection != oldWidget.initialCollection) {
+      _currentCollection = widget.initialCollection;
+      _loadSavedPosts(refresh: true);
+    }
   }
 
   @override
@@ -79,17 +87,6 @@ class _SavedPostGridState extends State<SavedPostGrid>
     final provider = context.read<SaveProvider>();
     if (provider.savedPosts.hasMore && !_isLoading) {
       await provider.loadMoreSavedPosts();
-    }
-  }
-
-  Future<void> _loadAvatar(String userId, String? url) async {
-    if (url == null || _avatarCache.containsKey(userId)) return;
-
-    final validUrl = await mediaService.getValidSignedUrl(url);
-    if (mounted) {
-      setState(() {
-        _avatarCache[userId] = validUrl;
-      });
     }
   }
 
@@ -196,6 +193,8 @@ class _SavedPostGridState extends State<SavedPostGrid>
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.5,
                   ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 6),
                 Container(
@@ -283,20 +282,20 @@ class _SavedPostGridState extends State<SavedPostGrid>
                       ],
                     ),
                   ),
-                  const PopupMenuItem(
+                  PopupMenuItem(
                     value: 'delete',
                     child: Row(
                       children: [
                         Icon(
                           Icons.delete_outline_rounded,
                           size: 20,
-                          color: Colors.redAccent,
+                          color: theme.colorScheme.error,
                         ),
-                        SizedBox(width: 12),
+                        const SizedBox(width: 12),
                         Text(
                           'Delete Collection',
                           style: TextStyle(
-                            color: Colors.redAccent,
+                            color: theme.colorScheme.error,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
@@ -326,7 +325,6 @@ class _SavedPostGridState extends State<SavedPostGrid>
         ),
         delegate: SliverChildBuilderDelegate((context, index) {
           final post = posts[index];
-          _loadAvatar(post.postUserId, post.postProfileUrl);
 
           IconData? customTaskIcon;
           final pType = post.postType?.toLowerCase() ?? '';
@@ -720,26 +718,30 @@ class _SavedPostGridState extends State<SavedPostGrid>
     switch (action) {
       case 'rename':
         final newName = await _showRenameDialog(ctx, collectionName);
-        if (newName != null) {
-          if (!mounted || !ctx.mounted) return;
-          await ctx.read<SaveProvider>().renameCollection(
+        if (newName != null && newName.isNotEmpty) {
+          if (!mounted) return;
+          final ok = await context.read<SaveProvider>().renameCollection(
             oldName: collectionName,
             newName: newName,
           );
-          setState(() => _currentCollection = newName);
+          if (ok && mounted) {
+            setState(() => _currentCollection = newName);
+          }
         }
         break;
 
       case 'delete':
         final confirmed = await _showDeleteCollectionDialog(ctx);
         if (confirmed) {
-          if (!mounted || !ctx.mounted) return;
-          await ctx.read<SaveProvider>().deleteCollection(
+          if (!mounted) return;
+          final ok = await context.read<SaveProvider>().deleteCollection(
             collectionName: collectionName,
             deleteSaves: false,
           );
-          setState(() => _currentCollection = null);
-          if (ctx.mounted) Navigator.pop(ctx);
+          if (ok && mounted) {
+            setState(() => _currentCollection = null);
+            if (ctx.mounted && Navigator.canPop(ctx)) Navigator.pop(ctx);
+          }
         }
         break;
     }
@@ -750,27 +752,31 @@ class _SavedPostGridState extends State<SavedPostGrid>
     String currentName,
   ) async {
     final controller = TextEditingController(text: currentName);
-    return showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Rename collection'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(hintText: 'Enter new name'),
+    try {
+      return await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Rename collection'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            decoration: const InputDecoration(hintText: 'Enter new name'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, controller.text.trim()),
+              child: const Text('Save'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
+      );
+    } finally {
+      controller.dispose();
+    }
   }
 
   Future<bool> _showDeleteCollectionDialog(BuildContext context) async {

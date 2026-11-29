@@ -42,7 +42,6 @@ class _PomodoroTimekeeperHomeScreenState
   @override
   void dispose() {
     _pageController.dispose();
-    _pomodoroProvider.dispose();
     _timekeeperProvider.dispose();
     super.dispose();
   }
@@ -127,15 +126,18 @@ class _PomodoroTimekeeperHomeScreenState
                                   : const Color(0xFFFF5252),
                             ),
                             const SizedBox(width: 8),
-                            Text(
-                              _currentIndex == 0
-                                  ? 'Pomodoro Focus'
-                                  : 'Timekeeper Alarms',
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 18,
-                                letterSpacing: -0.3,
-                                color: colorScheme.onSurface,
+                            Flexible(
+                              child: Text(
+                                _currentIndex == 0
+                                    ? 'Pomodoro Focus'
+                                    : 'Timekeeper Alarms',
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 18,
+                                  letterSpacing: -0.3,
+                                  color: colorScheme.onSurface,
+                                ),
                               ),
                             ),
                           ],
@@ -350,14 +352,18 @@ class _PomodoroTimekeeperHomeScreenState
                   : colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
             ),
             const SizedBox(width: 8),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                color: isSelected
-                    ? colorScheme.onSurface
-                    : colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  color: isSelected
+                      ? colorScheme.onSurface
+                      : colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                ),
               ),
             ),
           ],

@@ -84,49 +84,55 @@ class AttachmentPickerSheet extends StatelessWidget {
       ),
     ];
 
-    return SafeArea(
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            StandardBottomSheetHeader(
-              title: 'Share Content',
-              subtitle: 'Send media, polls, audio or tasks to conversation',
-              icon: Icons.attachment_rounded,
-              showDragHandle: true,
-            ),
-            const SizedBox(height: 16),
-
-            // Grid
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-              child: GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  mainAxisSpacing: 16,
-                  crossAxisSpacing: 16,
-                  childAspectRatio: context.responsive(
-                    standard: 1.0,
-                    compact: 0.95,
-                    tablet: 1.1,
-                  ),
-                ),
-                itemCount: attachments.length,
-                itemBuilder: (context, index) {
-                  final attachment = attachments[index];
-                  return _AttachmentButton(
-                    attachment: attachment,
-                    onTap: () {
-                      HapticFeedback.lightImpact();
-                      Navigator.pop(context, attachment.type);
-                    },
-                  );
-                },
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.surface,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              StandardBottomSheetHeader(
+                title: 'Share Content',
+                subtitle: 'Send media, polls, audio or tasks to conversation',
+                icon: Icons.attachment_rounded,
+                showDragHandle: true,
               ),
-            ),
-          ],
+              const SizedBox(height: 16),
+
+              // Grid
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                child: GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    mainAxisSpacing: 16,
+                    crossAxisSpacing: 16,
+                    childAspectRatio: context.responsive(
+                      standard: 0.9,
+                      compact: 0.8,
+                      tablet: 1.05,
+                    ),
+                  ),
+                  itemCount: attachments.length,
+                  itemBuilder: (context, index) {
+                    final attachment = attachments[index];
+                    return _AttachmentButton(
+                      attachment: attachment,
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        Navigator.pop(context, attachment.type);
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -189,6 +195,9 @@ class _AttachmentButton extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             attachment.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
             style: theme.textTheme.labelMedium?.copyWith(
               fontWeight: FontWeight.w500,
             ),

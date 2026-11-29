@@ -42,7 +42,12 @@ class TaskSidebarItem {
 
 class TaskSidebarController extends GetxController
     with GetTickerProviderStateMixin {
-  static TaskSidebarController get to => Get.find();
+  static TaskSidebarController get to {
+    if (!Get.isRegistered<TaskSidebarController>()) {
+      return Get.put(TaskSidebarController());
+    }
+    return Get.find<TaskSidebarController>();
+  }
 
   final RxBool _isOpen = false.obs;
   final RxInt _selectedIndex = 0.obs;
@@ -355,49 +360,18 @@ class _TaskSidebarContent extends StatefulWidget {
 }
 
 class _TaskSidebarContentState extends State<_TaskSidebarContent>
-    with TickerProviderStateMixin {
-  late AnimationController _shimmerController;
-  late AnimationController _pulseController;
-  late AnimationController _floatingController;
+    with SingleTickerProviderStateMixin {
   late AnimationController _waveController;
-  late AnimationController _glowController;
-  late AnimationController _particleController;
-
   late Animation<double> _waveAnimation;
 
   @override
   void initState() {
     super.initState();
 
-    _shimmerController = AnimationController(
-      duration: const Duration(seconds: 2),
-      vsync: this,
-    )..repeat();
-
-    _pulseController = AnimationController(
-      duration: const Duration(seconds: 2),
-      vsync: this,
-    )..repeat(reverse: true);
-
-    _floatingController = AnimationController(
-      duration: const Duration(seconds: 3),
-      vsync: this,
-    )..repeat(reverse: true);
-
     _waveController = AnimationController(
       duration: const Duration(seconds: 4),
       vsync: this,
-    )..repeat();
-
-    _glowController = AnimationController(
-      duration: const Duration(milliseconds: 1500),
-      vsync: this,
-    )..repeat(reverse: true);
-
-    _particleController = AnimationController(
-      duration: const Duration(seconds: 5),
-      vsync: this,
-    )..repeat();
+    );
 
     _waveAnimation = Tween<double>(
       begin: 0,
@@ -406,13 +380,23 @@ class _TaskSidebarContentState extends State<_TaskSidebarContent>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      if (_waveController.isAnimating) {
+        _waveController.stop();
+      }
+      _waveController.value = 0.0;
+    } else if (!_waveController.isAnimating) {
+      _waveController.repeat();
+    }
+  }
+
+  @override
   void dispose() {
-    _shimmerController.dispose();
-    _pulseController.dispose();
-    _floatingController.dispose();
     _waveController.dispose();
-    _glowController.dispose();
-    _particleController.dispose();
     super.dispose();
   }
 

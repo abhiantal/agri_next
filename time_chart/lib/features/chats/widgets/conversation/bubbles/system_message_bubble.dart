@@ -113,26 +113,26 @@ class SystemMessageBubble extends StatelessWidget {
 
       case SystemEventType.memberAdded:
         final addedBy = data['added_by'] != null
-            ? ' by ${_formatUserId(data['added_by'])}'
+            ? ' by ${_formatUserId(data['added_by'], isTargetSubject: false)}'
             : '';
         return '${_formatUserId(data['user_id'])} was added$addedBy';
 
       case SystemEventType.memberRemoved:
         final removedBy = data['removed_by'] != null
-            ? ' by ${_formatUserId(data['removed_by'])}'
+            ? ' by ${_formatUserId(data['removed_by'], isTargetSubject: false)}'
             : '';
         return '${_formatUserId(data['user_id'])} was removed$removedBy';
 
       case SystemEventType.memberPromoted:
         final promotedBy = data['promoted_by'] != null
-            ? ' by ${_formatUserId(data['promoted_by'])}'
+            ? ' by ${_formatUserId(data['promoted_by'], isTargetSubject: false)}'
             : '';
         final role = data['new_role'] == 'owner' ? 'owner' : 'admin';
         return '${_formatUserId(data['user_id'])} was promoted to $role$promotedBy';
 
       case SystemEventType.memberDemoted:
         final demotedBy = data['demoted_by'] != null
-            ? ' by ${_formatUserId(data['demoted_by'])}'
+            ? ' by ${_formatUserId(data['demoted_by'], isTargetSubject: false)}'
             : '';
         return '${_formatUserId(data['user_id'])} was demoted to member$demotedBy';
 
@@ -158,9 +158,9 @@ class SystemMessageBubble extends StatelessWidget {
     }
   }
 
-  String _formatUserId(dynamic userId) {
+  String _formatUserId(dynamic userId, {bool isTargetSubject = true}) {
     if (userId == null) return 'Someone';
-    if (message.systemEventData?['user_name'] != null) {
+    if (isTargetSubject && message.systemEventData?['user_name'] != null) {
       return message.systemEventData!['user_name'].toString();
     }
     final idStr = userId.toString();

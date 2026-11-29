@@ -22,9 +22,48 @@ import 'package:time_chart/ai_services/features/personal/day_task_ai_service.dar
 class DayTaskProvider extends ChangeNotifier {
   final DayTaskRepository _repository;
   final DayTaskAIService _aiService;
+  UniversalMediaService? _mediaServiceOverride;
+  DayTaskNotificationService? _notificationServiceOverride;
+  PostRepository? _postRepositoryOverride;
+  ChatRepository? _chatRepositoryOverride;
   StreamSubscription<List<DayTaskModel>>? _tasksSubscription;
   Timer? _evaluationTimer;
   final Set<String> _evaluatingTaskIds = <String>{};
+  final Set<String> _submittingFeedbackIds = <String>{};
+  bool _disposed = false;
+
+  UniversalMediaService get _mediaService =>
+      _mediaServiceOverride ??= UniversalMediaService();
+
+  DayTaskNotificationService get _notificationService =>
+      _notificationServiceOverride ??= DayTaskNotificationService();
+
+  PostRepository get _postRepository =>
+      _postRepositoryOverride ??= PostRepository();
+
+  ChatRepository get _chatRepository =>
+      _chatRepositoryOverride ??= ChatRepository();
+
+  String? _safeAuthUserId() {
+    try {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _notifySafely() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  @override
+  void notifyListeners() {
+    if (!_disposed) {
+      super.notifyListeners();
+    }
+  }
 
   List<DayTaskModel> _tasks = [];
   bool _isLoading = false;
@@ -77,11 +116,24 @@ class DayTaskProvider extends ChangeNotifier {
   // INITIALIZATION
   // -------------------------------------------------------------------------
 
-  DayTaskProvider({DayTaskRepository? repository, DayTaskAIService? aiService})
-    : _repository = repository ?? DayTaskRepository(),
-      _aiService = aiService ?? DayTaskAIService() {
-    _startEvaluationTimer();
-    final uid = Supabase.instance.client.auth.currentUser?.id;
+  DayTaskProvider({
+    DayTaskRepository? repository,
+    DayTaskAIService? aiService,
+    UniversalMediaService? mediaService,
+    DayTaskNotificationService? notificationService,
+    PostRepository? postRepository,
+    ChatRepository? chatRepository,
+    bool startTimer = true,
+  }) : _repository = repository ?? DayTaskRepository(),
+       _aiService = aiService ?? DayTaskAIService(),
+       _mediaServiceOverride = mediaService,
+       _notificationServiceOverride = notificationService,
+       _postRepositoryOverride = postRepository,
+       _chatRepositoryOverride = chatRepository {
+    if (startTimer) {
+      _startEvaluationTimer();
+    }
+    final uid = _safeAuthUserId();
     if (uid != null) {
       _currentUserId = uid;
       loadTasks();
@@ -95,13 +147,12 @@ class DayTaskProvider extends ChangeNotifier {
     _currentUserId = null;
     _isLoading = false;
     _error = null;
-    notifyListeners();
+    _notifySafely();
   }
 
   void updateAuth(AuthProvider auth) {
     final isAuthenticated = auth.isAuthenticated;
-    final newUserId =
-        auth.currentUser?.id ?? Supabase.instance.client.auth.currentUser?.id;
+    final newUserId = auth.currentUser?.id ?? _safeAuthUserId();
 
     if (!isAuthenticated || newUserId == null) {
       if (_currentUserId != null) {
@@ -135,6 +186,7 @@ class DayTaskProvider extends ChangeNotifier {
   void _startEvaluationTimer() {
     _evaluationTimer?.cancel();
     _evaluationTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (_disposed) return;
       _autoEvaluateCompletedTasks();
       _updateTaskStatuses();
     });
@@ -157,7 +209,7 @@ class DayTaskProvider extends ChangeNotifier {
           } else {
             _tasks.add(task);
           }
-          notifyListeners();
+          _notifySafely();
         }
         return task;
       } catch (e) {
@@ -178,12 +230,18 @@ class DayTaskProvider extends ChangeNotifier {
     List<String>? challengesFaced,
     List<String>? mediaUrls,
   }) async {
-    try {
-      if (taskId.isEmpty) {
-        logE('❌ Cannot add feedback: task_id is empty');
-        return false;
-      }
+    if (taskId.isEmpty) {
+      logE('❌ Cannot add feedback: task_id is empty');
+      return false;
+    }
+    if (_submittingFeedbackIds.contains(taskId)) {
+      _error = 'Feedback submission already in progress';
+      _notifySafely();
+      return false;
+    }
 
+    _submittingFeedbackIds.add(taskId);
+    try {
       final taskIndex = _tasks.indexWhere((t) => t.id == taskId);
       if (taskIndex == -1) {
         logE('❌ Task not found locally: $taskId');
@@ -196,13 +254,11 @@ class DayTaskProvider extends ChangeNotifier {
       final now = DateTime.now();
       if (now.isBefore(task.timeline.startingTime)) {
         _error = 'Cannot submit feedback before task starts';
-        notifyListeners();
+        _notifySafely();
         return false;
       }
 
-      final taskDate =
-          DateTime.tryParse(task.timeline.taskDate) ??
-          task.timeline.startingTime;
+      final taskDate = task.scheduledDate;
       final endOfDay = DateTime(
         taskDate.year,
         taskDate.month,
@@ -215,7 +271,7 @@ class DayTaskProvider extends ChangeNotifier {
 
       if (now.isAfter(endOfDay)) {
         _error = 'Task is locked. Feedback window closed at midnight.';
-        notifyListeners();
+        _notifySafely();
         return false;
       }
 
@@ -248,6 +304,7 @@ class DayTaskProvider extends ChangeNotifier {
           completionTime: isPastEnding
               ? (task.timeline.completionTime ?? localNow)
               : null,
+          clearCompletionTime: !isPastEnding,
           overdue: isPastEnding ? false : task.timeline.overdue,
         ),
         metadata: task.metadata.copyWith(
@@ -263,13 +320,13 @@ class DayTaskProvider extends ChangeNotifier {
         final idx = _tasks.indexWhere((t) => t.id == taskId);
         if (idx != -1) {
           _tasks[idx] = result;
-          notifyListeners();
+          _notifySafely();
         }
 
         // Only evaluate and cancel notifications when session has concluded (past ending time)
         if (isPastEnding) {
           // Immediately cancel any pending local notifications and overdue alarms
-          await DayTaskNotificationService().cancelNotificationsForTask(taskId);
+          await _notificationService.cancelNotificationsForTask(taskId);
 
           // Run AI evaluation in background ONLY ONCE upon completion
           if (result.metadata.taskInsights == null) {
@@ -282,6 +339,8 @@ class DayTaskProvider extends ChangeNotifier {
     } catch (e, stack) {
       logE('❌ Error adding feedback', error: e, stackTrace: stack);
       return false;
+    } finally {
+      _submittingFeedbackIds.remove(taskId);
     }
   }
 
@@ -304,7 +363,7 @@ class DayTaskProvider extends ChangeNotifier {
           final index = _tasks.indexWhere((t) => t.id == taskId);
           if (index != -1) {
             _tasks[index] = updated;
-            notifyListeners();
+            _notifySafely();
           }
         }
       }
@@ -348,7 +407,7 @@ class DayTaskProvider extends ChangeNotifier {
             final index = _tasks.indexWhere((t) => t.id == taskId);
             if (index != -1) {
               _tasks[index] = updated;
-              notifyListeners();
+              _notifySafely();
             }
           }
         }
@@ -363,17 +422,17 @@ class DayTaskProvider extends ChangeNotifier {
   // -------------------------------------------------------------------------
 
   Future<void> _autoEvaluateCompletedTasks() async {
+    if (_disposed) return;
     try {
-      _currentUserId ??= Supabase.instance.client.auth.currentUser?.id;
+      _currentUserId ??= _safeAuthUserId();
       if (_tasks.isEmpty || _currentUserId == null) return;
 
       final now = DateTime.now();
       bool hasUpdates = false;
 
       for (final task in _tasks) {
-        final taskDate =
-            DateTime.tryParse(task.timeline.taskDate) ??
-            task.timeline.startingTime;
+        if (_disposed) return;
+        final taskDate = task.scheduledDate;
         final endOfDay = DateTime(
           taskDate.year,
           taskDate.month,
@@ -441,7 +500,7 @@ class DayTaskProvider extends ChangeNotifier {
       }
 
       if (hasUpdates) {
-        notifyListeners();
+        _notifySafely();
       }
     } catch (e, stack) {
       logE('❌ Error in auto-evaluation', error: e, stackTrace: stack);
@@ -471,7 +530,7 @@ class DayTaskProvider extends ChangeNotifier {
 
     _evaluatingTaskIds.add(task.id);
     try {
-      _currentUserId ??= Supabase.instance.client.auth.currentUser?.id;
+      _currentUserId ??= _safeAuthUserId();
       if (_currentUserId == null) return;
 
       logI(
@@ -510,16 +569,15 @@ class DayTaskProvider extends ChangeNotifier {
           final idx = _tasks.indexWhere((t) => t.id == task.id);
           if (idx != -1) {
             _tasks[idx] = updated;
-            notifyListeners();
+            _notifySafely();
           }
           if (shouldComplete) {
-            await DayTaskNotificationService().cancelNotificationsForTask(
-              task.id,
-            );
+            await _notificationService.cancelNotificationsForTask(task.id);
           }
           if (finalTask.metadata.penalty?.aiPenaltyApplied == true) {
-            await DayTaskNotificationService()
-                .triggerVerificationFailedNotification(finalTask);
+            await _notificationService.triggerVerificationFailedNotification(
+              finalTask,
+            );
           }
         }
       }
@@ -535,11 +593,14 @@ class DayTaskProvider extends ChangeNotifier {
   // -------------------------------------------------------------------------
 
   Future<void> _autoFailTask(DayTaskModel task) async {
+    if (_evaluatingTaskIds.contains(task.id)) return;
+    _evaluatingTaskIds.add(task.id);
     try {
       if (task.metadata.taskInsights != null) return; // Already evaluated
 
       final now = DateTime.now();
-      final status = task.indicators.priority == 'high' ? 'failed' : 'missed';
+      final p = task.indicators.priority.toLowerCase();
+      final status = (p == 'high' || p == 'urgent') ? 'failed' : 'missed';
       final reason =
           'Task $status - no feedback submitted before midnight lock';
 
@@ -570,10 +631,12 @@ class DayTaskProvider extends ChangeNotifier {
         if (idx != -1) {
           _tasks[idx] = updated;
         }
-        await DayTaskNotificationService().cancelNotificationsForTask(task.id);
+        await _notificationService.cancelNotificationsForTask(task.id);
       }
     } catch (e, stack) {
       logE('❌ Error auto-failing task', error: e, stackTrace: stack);
+    } finally {
+      _evaluatingTaskIds.remove(task.id);
     }
   }
 
@@ -582,8 +645,9 @@ class DayTaskProvider extends ChangeNotifier {
   // -------------------------------------------------------------------------
 
   Future<void> _updateTaskStatuses() async {
+    if (_disposed) return;
     try {
-      _currentUserId ??= Supabase.instance.client.auth.currentUser?.id;
+      _currentUserId ??= _safeAuthUserId();
       if (_tasks.isEmpty || _currentUserId == null) return;
 
       final now = DateTime.now();
@@ -591,6 +655,7 @@ class DayTaskProvider extends ChangeNotifier {
       final List<DayTaskModel> updatedTasks = List.from(_tasks);
 
       for (var i = 0; i < updatedTasks.length; i++) {
+        if (_disposed) return;
         var task = updatedTasks[i];
         if (task.metadata.isComplete) continue;
 
@@ -609,7 +674,7 @@ class DayTaskProvider extends ChangeNotifier {
 
       if (hasUpdates) {
         _tasks = updatedTasks;
-        notifyListeners();
+        _notifySafely();
       }
     } catch (e, stack) {
       logE('❌ Error updating task statuses', error: e, stackTrace: stack);
@@ -618,6 +683,7 @@ class DayTaskProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _tasksSubscription?.cancel();
     _evaluationTimer?.cancel();
     super.dispose();
@@ -633,19 +699,23 @@ class DayTaskProvider extends ChangeNotifier {
     DateTime? endDate,
     String? status,
   }) async {
-    _currentUserId ??= Supabase.instance.client.auth.currentUser?.id;
+    _currentUserId ??= _safeAuthUserId();
     if (_currentUserId == null) {
       _error = 'No authenticated user';
-      notifyListeners();
+      _notifySafely();
       return;
     }
 
     _isLoading = true;
     _error = null;
-    notifyListeners();
+    _notifySafely();
 
     try {
-      await _tasksSubscription?.cancel();
+      final previousSub = _tasksSubscription;
+      _tasksSubscription = null;
+      if (previousSub != null) {
+        unawaited(previousSub.cancel());
+      }
 
       _tasksSubscription = _repository
           .watchUserTasks(_currentUserId!, status: status, limit: 1000)
@@ -658,20 +728,20 @@ class DayTaskProvider extends ChangeNotifier {
               );
               _autoEvaluateCompletedTasks();
               _updateTaskStatuses();
-              notifyListeners();
+              _notifySafely();
             },
             onError: (e) {
               _error = e.toString();
               _isLoading = false;
               logE('Error watching tasks', error: e);
-              notifyListeners();
+              _notifySafely();
             },
           );
     } catch (e, stack) {
       _error = e.toString();
       _isLoading = false;
       logE('Error loading tasks', error: e, stackTrace: stack);
-      notifyListeners();
+      _notifySafely();
     }
   }
 
@@ -696,16 +766,15 @@ class DayTaskProvider extends ChangeNotifier {
     String? timezone,
     TaskLocationModel? location,
   }) async {
-    _currentUserId ??= Supabase.instance.client.auth.currentUser?.id;
+    _currentUserId ??= _safeAuthUserId();
     if (_currentUserId == null) {
       _error = 'User not authenticated';
-      notifyListeners();
+      _notifySafely();
       return false;
     }
 
-    _isLoading = true;
     _error = null;
-    notifyListeners();
+    String? optimisticTaskId;
 
     try {
       final now = DateTime.now();
@@ -779,32 +848,35 @@ class DayTaskProvider extends ChangeNotifier {
         metadata: task.metadata.copyWith(taskColor: initialColor),
       );
 
-      // Optimistic update
+      // Instant optimistic update (0ms latency)
+      optimisticTaskId = taskWithColor.id;
       _tasks.insert(0, taskWithColor);
       _tasks.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      notifyListeners();
+      _notifySafely();
 
       final created = await _repository.createTask(taskWithColor);
       if (created != null) {
         final idx = _tasks.indexWhere((t) => t.id == taskWithColor.id);
         if (idx != -1) {
           _tasks[idx] = created;
-          notifyListeners();
+          _notifySafely();
         }
         return true;
       }
 
-      // Rollback
+      // Rollback on genuine failure
       _tasks.removeWhere((t) => t.id == taskWithColor.id);
       _error = 'Failed to create task';
+      _notifySafely();
       return false;
     } catch (e, stack) {
+      if (optimisticTaskId != null) {
+        _tasks.removeWhere((t) => t.id == optimisticTaskId);
+      }
       _error = e.toString();
       logE('❌ Error creating task', error: e, stackTrace: stack);
+      _notifySafely();
       return false;
-    } finally {
-      _isLoading = false;
-      notifyListeners();
     }
   }
 
@@ -825,8 +897,10 @@ class DayTaskProvider extends ChangeNotifier {
   // -------------------------------------------------------------------------
 
   Future<bool> completeTaskManually(String taskId) async {
+    int optimisticIdx = -1;
+    DayTaskModel? originalTask;
     try {
-      _currentUserId ??= Supabase.instance.client.auth.currentUser?.id;
+      _currentUserId ??= _safeAuthUserId();
       if (_currentUserId == null) return false;
 
       final task = _tasks.firstWhere((t) => t.id == taskId);
@@ -834,7 +908,7 @@ class DayTaskProvider extends ChangeNotifier {
       // Must have feedback to complete
       if (task.feedbackCount == 0) {
         _error = 'Please submit feedback before completing the task';
-        notifyListeners();
+        _notifySafely();
         return false;
       }
 
@@ -854,24 +928,43 @@ class DayTaskProvider extends ChangeNotifier {
         updatedAt: now,
       );
 
+      // Instant optimistic UI update (0ms)
+      optimisticIdx = _tasks.indexWhere((t) => t.id == taskId);
+      if (optimisticIdx != -1) {
+        originalTask = task;
+        _tasks[optimisticIdx] = completedTask;
+        _notifySafely();
+      }
+
       final updated = await _repository.updateTask(completedTask);
       if (updated != null) {
-        final idx = _tasks.indexWhere((t) => t.id == taskId);
-        if (idx != -1) {
-          _tasks[idx] = updated;
-          notifyListeners();
+        if (optimisticIdx != -1) {
+          _tasks[optimisticIdx] = updated;
+          _notifySafely();
         }
-        await DayTaskNotificationService().cancelNotificationsForTask(taskId);
+        await _notificationService.cancelNotificationsForTask(taskId);
         // Run AI evaluation once
         if (updated.metadata.taskInsights == null) {
           unawaited(_evaluateTask(updated, forceComplete: true));
         }
         return true;
       }
+
+      // Rollback on genuine failure
+      if (optimisticIdx != -1) {
+        _tasks[optimisticIdx] = task;
+        _notifySafely();
+      }
       return false;
     } catch (e, stack) {
+      if (optimisticIdx != -1 &&
+          originalTask != null &&
+          optimisticIdx < _tasks.length) {
+        _tasks[optimisticIdx] = originalTask;
+      }
       _error = e.toString();
       logE('❌ Error completing task', error: e, stackTrace: stack);
+      _notifySafely();
       return false;
     }
   }
@@ -907,9 +1000,9 @@ class DayTaskProvider extends ChangeNotifier {
         final idx = _tasks.indexWhere((t) => t.id == taskId);
         if (idx != -1) {
           _tasks[idx] = updated;
-          notifyListeners();
+          _notifySafely();
         }
-        await DayTaskNotificationService().cancelNotificationsForTask(taskId);
+        await _notificationService.cancelNotificationsForTask(taskId);
         return true;
       }
       return false;
@@ -965,9 +1058,9 @@ class DayTaskProvider extends ChangeNotifier {
         final idx = _tasks.indexWhere((t) => t.id == taskId);
         if (idx != -1) {
           _tasks[idx] = updated;
-          notifyListeners();
+          _notifySafely();
         }
-        await DayTaskNotificationService().cancelNotificationsForTask(taskId);
+        await _notificationService.cancelNotificationsForTask(taskId);
         return true;
       }
       return false;
@@ -1006,8 +1099,9 @@ class DayTaskProvider extends ChangeNotifier {
         final idx = _tasks.indexWhere((t) => t.id == taskId);
         if (idx != -1) {
           _tasks[idx] = updated;
-          notifyListeners();
+          _notifySafely();
         }
+        await _notificationService.cancelNotificationsForTask(taskId);
         return true;
       }
       return false;
@@ -1023,22 +1117,41 @@ class DayTaskProvider extends ChangeNotifier {
   // -------------------------------------------------------------------------
 
   Future<bool> updateProgress(String taskId, int progress) async {
+    int idx = -1;
+    DayTaskModel? originalTask;
     try {
+      idx = _tasks.indexWhere((t) => t.id == taskId);
+      if (idx != -1) {
+        originalTask = _tasks[idx];
+        _tasks[idx] = originalTask.copyWith(
+          metadata: originalTask.metadata.copyWith(progress: progress),
+        );
+        _notifySafely();
+      }
+
       final success = await _repository.updateProgress(taskId, progress);
       if (success) {
         final updatedTask = await _repository.getTaskById(taskId);
-        if (updatedTask != null) {
-          final idx = _tasks.indexWhere((t) => t.id == taskId);
-          if (idx != -1) {
-            _tasks[idx] = updatedTask;
-            notifyListeners();
-          }
+        if (updatedTask != null && idx != -1) {
+          _tasks[idx] = updatedTask;
+          _notifySafely();
         }
+        return true;
       }
-      return success;
+
+      // Rollback on failure
+      if (idx != -1 && originalTask != null) {
+        _tasks[idx] = originalTask;
+        _notifySafely();
+      }
+      return false;
     } catch (e, stack) {
+      if (idx != -1 && originalTask != null && idx < _tasks.length) {
+        _tasks[idx] = originalTask;
+      }
       _error = e.toString();
       logE('❌ Error updating progress', error: e, stackTrace: stack);
+      _notifySafely();
       return false;
     }
   }
@@ -1048,36 +1161,17 @@ class DayTaskProvider extends ChangeNotifier {
   // -------------------------------------------------------------------------
 
   Future<bool> updateTask(DayTaskModel task) async {
-    _isLoading = true;
     _error = null;
-    notifyListeners();
+    DayTaskModel? previousTask;
 
     try {
-      final existingTask = await getDayTask(task.id);
-      if (existingTask != null) {
-        final oldMediaUrl = existingTask.aboutTask.mediaUrl;
-        final newMediaUrl = task.aboutTask.mediaUrl;
-        if (oldMediaUrl != null && oldMediaUrl != newMediaUrl) {
-          try {
-            await UniversalMediaService().deleteSingle(
-              mediaUrl: oldMediaUrl,
-              bucket: MediaBucket.dailyTaskMedia,
-            );
-            logI(
-              '🗑️ Automatically deleted old media for day task: ${task.id}',
-            );
-          } catch (_) {}
-        }
-      }
-
-      // Optimistic update
+      // Instant optimistic update (0ms UI reaction)
       final index = _tasks.indexWhere((t) => t.id == task.id);
-      DayTaskModel? previousTask;
       if (index != -1) {
         previousTask = _tasks[index];
         _tasks[index] = task;
         _tasks.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-        notifyListeners();
+        _notifySafely();
       }
 
       final updated = await _repository.updateTask(task);
@@ -1087,30 +1181,51 @@ class DayTaskProvider extends ChangeNotifier {
           if (newIndex != -1) {
             _tasks[newIndex] = updated;
             _tasks.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-            notifyListeners();
+            _notifySafely();
           }
+        }
+
+        // Background garbage collection of old media AFTER DB persistence succeeds
+        final oldMediaUrl = previousTask?.aboutTask.mediaUrl;
+        final newMediaUrl = task.aboutTask.mediaUrl;
+        if (oldMediaUrl != null &&
+            oldMediaUrl != newMediaUrl &&
+            oldMediaUrl.isNotEmpty) {
+          unawaited(
+            _mediaService
+                .deleteSingle(
+                  mediaUrl: oldMediaUrl,
+                  bucket: MediaBucket.dailyTaskMedia,
+                )
+                .catchError((_) => false),
+          );
         }
         return true;
       }
 
-      // Rollback
+      // Rollback on genuine failure
       if (previousTask != null) {
         final newIndex = _tasks.indexWhere((t) => t.id == task.id);
         if (newIndex != -1) {
           _tasks[newIndex] = previousTask;
           _tasks.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-          notifyListeners();
+          _notifySafely();
         }
       }
       _error = 'Failed to update task';
       return false;
     } catch (e, stack) {
+      if (previousTask != null) {
+        final newIndex = _tasks.indexWhere((t) => t.id == task.id);
+        if (newIndex != -1) {
+          _tasks[newIndex] = previousTask;
+          _tasks.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        }
+      }
       _error = e.toString();
       logE('Error updating task', error: e, stackTrace: stack);
+      _notifySafely();
       return false;
-    } finally {
-      _isLoading = false;
-      notifyListeners();
     }
   }
 
@@ -1134,8 +1249,7 @@ class DayTaskProvider extends ChangeNotifier {
               ? await _aiService.generateCaption(task, _currentUserId!)
               : null);
 
-      final postRepo = PostRepository();
-      final post = await postRepo.createPostFromSource(
+      final post = await _postRepository.createPostFromSource(
         postType: 'day_task',
         sourceId: taskId,
         caption: finalCaption,
@@ -1173,9 +1287,7 @@ class DayTaskProvider extends ChangeNotifier {
         return false;
       }
 
-      final success = await PostRepository().deletePost(
-        task.socialInfo.postId!,
-      );
+      final success = await _postRepository.deletePost(task.socialInfo.postId!);
       if (success) {
         return await updateTask(
           task.copyWith(
@@ -1212,8 +1324,7 @@ class DayTaskProvider extends ChangeNotifier {
       final taskIndex = _tasks.indexWhere((t) => t.id == taskId);
       final task = taskIndex != -1 ? _tasks[taskIndex] : null;
 
-      final chatRepo = ChatRepository();
-      await chatRepo.sendSharedContent(
+      await _chatRepository.sendSharedContent(
         chatId: chatId,
         contentType: SharedContentType.dayTask,
         contentId: taskId,
@@ -1251,7 +1362,7 @@ class DayTaskProvider extends ChangeNotifier {
       final result = await _repository.updateTask(updatedTask);
       if (result != null) {
         _tasks[taskIndex] = result;
-        notifyListeners();
+        _notifySafely();
       }
       return true;
     } catch (e, stack) {
@@ -1353,51 +1464,68 @@ class DayTaskProvider extends ChangeNotifier {
   // -------------------------------------------------------------------------
 
   Future<bool> deleteDayTask(String taskId) async {
+    int taskIndex = -1;
+    DayTaskModel? removedTask;
     try {
-      final taskIndex = _tasks.indexWhere((t) => t.id == taskId);
+      taskIndex = _tasks.indexWhere((t) => t.id == taskId);
       final task = taskIndex != -1
           ? _tasks[taskIndex]
           : await _repository.getTaskById(taskId);
 
-      // Delete associated media files if found
-      if (task != null) {
-        final mediaService = UniversalMediaService();
-
-        // Main goal media
-        if (task.aboutTask.mediaUrl != null &&
-            task.aboutTask.mediaUrl!.isNotEmpty) {
-          await mediaService.deleteSingle(
-            mediaUrl: task.aboutTask.mediaUrl!,
-            bucket: MediaBucket.dailyTaskMedia,
-          );
-        }
-
-        // Feedback media
-        if (task.feedback.comments.items.isNotEmpty) {
-          for (final item in task.feedback.comments.items) {
-            for (final media in item.mediaUrls) {
-              if (media.isNotEmpty) {
-                await mediaService.deleteSingle(
-                  mediaUrl: media,
-                  bucket: MediaBucket.dailyTaskMedia,
-                );
-              }
-            }
-          }
-        }
+      // Instant optimistic removal from UI (0ms latency)
+      if (taskIndex != -1) {
+        removedTask = _tasks.removeAt(taskIndex);
+        _notifySafely();
       }
 
-      // Delete from local/remote DB with full cascade
+      // Delete from local/remote DB with full cascade FIRST
       final success = await _repository.deleteTask(taskId);
       if (success) {
-        if (taskIndex != -1) {
-          _tasks.removeAt(taskIndex);
+        // Background non-blocking media garbage collection AFTER DB delete succeeds
+        if (task != null) {
+          unawaited(
+            Future(() async {
+              if (task.aboutTask.mediaUrl != null &&
+                  task.aboutTask.mediaUrl!.isNotEmpty) {
+                await _mediaService
+                    .deleteSingle(
+                      mediaUrl: task.aboutTask.mediaUrl!,
+                      bucket: MediaBucket.dailyTaskMedia,
+                    )
+                    .catchError((_) => false);
+              }
+
+              if (task.feedback.comments.items.isNotEmpty) {
+                for (final item in task.feedback.comments.items) {
+                  for (final media in item.mediaUrls) {
+                    if (media.isNotEmpty) {
+                      await _mediaService
+                          .deleteSingle(
+                            mediaUrl: media,
+                            bucket: MediaBucket.dailyTaskMedia,
+                          )
+                          .catchError((_) => false);
+                    }
+                  }
+                }
+              }
+            }),
+          );
         }
-        notifyListeners();
         return true;
+      }
+
+      // Rollback on genuine DB error
+      if (removedTask != null) {
+        _tasks.insert(taskIndex.clamp(0, _tasks.length), removedTask);
+        _notifySafely();
       }
       return false;
     } catch (e, stack) {
+      if (removedTask != null && !_tasks.any((t) => t.id == removedTask!.id)) {
+        _tasks.insert(taskIndex.clamp(0, _tasks.length), removedTask);
+        _notifySafely();
+      }
       logE('❌ Error deleting task', error: e, stackTrace: stack);
       return false;
     }

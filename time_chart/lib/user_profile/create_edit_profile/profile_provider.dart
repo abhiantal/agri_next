@@ -90,7 +90,9 @@ class ProfileProvider extends ChangeNotifier {
 
   /// Current user ID
   String? get currentUserId =>
-      _repository.currentUserId ?? _authProvider?.currentUser?.id;
+      _repository.currentUserId ??
+      _authProvider?.currentUser?.id ??
+      AuthNavigationHelper.activeUserIdOrCached;
 
   /// Profile completion percentage (0.0 - 1.0)
   double get completionPercentage =>
@@ -464,6 +466,16 @@ class ProfileProvider extends ChangeNotifier {
       _currentProfile = profile;
       _setStatus(ProfileStatus.loaded);
 
+      if (profile.onboardingCompleted) {
+        final uid = profile.userId.isNotEmpty ? profile.userId : (currentUserId ?? '');
+        if (uid.isNotEmpty) {
+          AuthNavigationHelper.saveLoginSession(uid, onboardingCompleted: true).ignore();
+          SharedPreferences.getInstance().then((prefs) {
+            prefs.setBool('onboarding_completed_$uid', true);
+          }).ignore();
+        }
+      }
+
       return true;
     } catch (e, s) {
       _setError('Failed to create profile');
@@ -525,78 +537,92 @@ class ProfileProvider extends ChangeNotifier {
       notifyListeners();
     }
 
-    unawaited(
-      (() async {
-        try {
-          // Auto-resolve timezone if address or organizationLocation changed
-          String? resolvedTimezone;
-          if (updates.address != null &&
-              updates.address != previousProfile?.address &&
-              updates.address!.trim().isNotEmpty) {
-            resolvedTimezone =
-                await LocationTimezoneService.getTimezoneFromAddress(
-                  updates.address!,
-                );
-          } else if (updates.orgLocation != null &&
-              updates.orgLocation != previousProfile?.organizationLocation &&
-              updates.orgLocation!.trim().isNotEmpty) {
-            resolvedTimezone =
-                await LocationTimezoneService.getTimezoneFromAddress(
-                  updates.orgLocation!,
-                );
-          }
-
-          if (resolvedTimezone != null) {
-            updates = ProfileUpdateDto(
-              username: updates.username,
-              displayName: updates.displayName,
-              profileUrl: updates.profileUrl,
-              address: updates.address,
-              orgName: updates.orgName,
-              orgLocation: updates.orgLocation,
-              orgRole: updates.orgRole,
-              about: updates.about,
-              isProfilePublic: updates.isProfilePublic,
-              openToChat: updates.openToChat,
-              promotedCommunityIds: updates.promotedCommunityIds,
-              subscriptionTier: updates.subscriptionTier,
-              onboardingCompleted: updates.onboardingCompleted,
-              timezone: resolvedTimezone,
+    try {
+      // Auto-resolve timezone if address or organizationLocation changed
+      String? resolvedTimezone;
+      if (updates.address != null &&
+          updates.address != previousProfile?.address &&
+          updates.address!.trim().isNotEmpty) {
+        resolvedTimezone =
+            await LocationTimezoneService.getTimezoneFromAddress(
+              updates.address!,
             );
+      } else if (updates.orgLocation != null &&
+          updates.orgLocation != previousProfile?.organizationLocation &&
+          updates.orgLocation!.trim().isNotEmpty) {
+        resolvedTimezone =
+            await LocationTimezoneService.getTimezoneFromAddress(
+              updates.orgLocation!,
+            );
+      }
 
-            // Update optimistic profile with timezone
-            if (_currentProfile != null) {
-              _currentProfile = _currentProfile!.copyWith(
-                timezone: resolvedTimezone,
-              );
-              notifyListeners();
-            }
-          }
+      if (resolvedTimezone != null) {
+        updates = ProfileUpdateDto(
+          username: updates.username,
+          displayName: updates.displayName,
+          profileUrl: updates.profileUrl,
+          address: updates.address,
+          affiliationType: updates.affiliationType,
+          orgName: updates.orgName,
+          orgLocation: updates.orgLocation,
+          orgRole: updates.orgRole,
+          about: updates.about,
+          isProfilePublic: updates.isProfilePublic,
+          openToChat: updates.openToChat,
+          promotedCommunityIds: updates.promotedCommunityIds,
+          subscriptionTier: updates.subscriptionTier,
+          onboardingCompleted: updates.onboardingCompleted,
+          timezone: resolvedTimezone,
+        );
 
-          final updatedProfile = await _repository.updateMyProfile(updates);
-          _currentProfile = updatedProfile;
-          notifyListeners();
-
-          logI('Profile updated: $updates');
-        } on ProfileException catch (e) {
-          // Rollback
-          _currentProfile = previousProfile;
-          _setError(e.message);
-          AppSnackbar.error('Failed to update profile', description: e.message);
-        } catch (e, s) {
-          // Rollback
-          _currentProfile = previousProfile;
-          _setError('Failed to update profile');
-          logE('Failed to update profile', error: e, stackTrace: s);
-          AppSnackbar.error(
-            'Failed to update profile',
-            description: 'Could not save profile changes. Please try again.',
+        // Update optimistic profile with timezone
+        if (_currentProfile != null) {
+          _currentProfile = _currentProfile!.copyWith(
+            timezone: resolvedTimezone,
           );
+          notifyListeners();
         }
-      })(),
-    );
+      }
 
-    return true;
+      final updatedProfile = await _repository.updateMyProfile(updates);
+      _currentProfile = updatedProfile;
+      if (updatedProfile.onboardingCompleted) {
+        final uid = updatedProfile.userId.isNotEmpty
+            ? updatedProfile.userId
+            : (currentUserId ?? '');
+        if (uid.isNotEmpty) {
+          AuthNavigationHelper.saveLoginSession(
+            uid,
+            onboardingCompleted: true,
+          ).ignore();
+          SharedPreferences.getInstance().then((prefs) {
+            prefs.setBool('onboarding_completed_$uid', true);
+          }).ignore();
+        }
+      }
+      notifyListeners();
+
+      logI('Profile updated: ${_currentProfile?.id}');
+      return true;
+    } on ProfileException catch (e) {
+      // Rollback
+      _currentProfile = previousProfile;
+      _setError(e.message);
+      notifyListeners();
+      AppSnackbar.error('Failed to update profile', description: e.message);
+      return false;
+    } catch (e, s) {
+      // Rollback
+      _currentProfile = previousProfile;
+      _setError('Failed to update profile');
+      notifyListeners();
+      logE('Failed to update profile', error: e, stackTrace: s);
+      AppSnackbar.error(
+        'Failed to update profile',
+        description: 'Could not save profile changes. Please try again.',
+      );
+      return false;
+    }
   }
 
   /// Update basic info (username, address)
@@ -619,9 +645,15 @@ class ProfileProvider extends ChangeNotifier {
     String? name,
     String? location,
     String? role,
+    String? affiliationType,
   }) async {
     return updateProfile(
-      ProfileUpdateDto(orgName: name, orgLocation: location, orgRole: role),
+      ProfileUpdateDto(
+        affiliationType: affiliationType,
+        orgName: name,
+        orgLocation: location,
+        orgRole: role,
+      ),
     );
   }
 
@@ -715,7 +747,7 @@ class ProfileProvider extends ChangeNotifier {
     try {
       await _repository.deleteAvatar();
 
-      _currentProfile = _currentProfile?.copyWith(profileUrl: null);
+      _currentProfile = _currentProfile?.copyWith(clearProfileUrl: true);
       notifyListeners();
 
       return true;
@@ -905,6 +937,7 @@ class ProfileProvider extends ChangeNotifier {
       displayName: updates.displayName ?? profile.displayName,
       profileUrl: updates.profileUrl ?? profile.profileUrl,
       address: updates.address ?? profile.address,
+      affiliationType: updates.affiliationType ?? profile.affiliationType,
       organizationName: updates.orgName ?? profile.organizationName,
       organizationLocation: updates.orgLocation ?? profile.organizationLocation,
       organizationRole: updates.orgRole ?? profile.organizationRole,
@@ -953,11 +986,17 @@ extension ProfileProviderExtension on ProfileProvider {
 
   /// Get subscription badge text
   String get subscriptionBadge {
-    switch (subscriptionTier) {
+    switch (subscriptionTier.toLowerCase()) {
       case 'pro':
         return 'PRO';
       case 'elite':
         return 'ELITE';
+      case 'ultimate':
+        return 'ULTIMATE';
+      case 'creator_vip':
+        return 'CREATOR VIP';
+      case 'vip':
+        return 'VIP';
       default:
         return 'FREE';
     }

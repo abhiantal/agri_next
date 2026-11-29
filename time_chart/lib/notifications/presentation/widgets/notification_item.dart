@@ -196,12 +196,21 @@ class NotificationItem extends StatelessWidget {
     return copy.title;
   }
 
+  bool _isValidHttpUrl(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return false;
+    final uri = Uri.tryParse(raw.trim());
+    return uri != null &&
+        uri.hasScheme &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.isNotEmpty;
+  }
+
   Widget _buildLeading(BuildContext context) {
     final theme = Theme.of(context);
 
     if (notification.hasPersonAvatar) {
       final avatarUrl = notification.senderAvatar;
-      if (avatarUrl != null && avatarUrl.isNotEmpty) {
+      if (avatarUrl != null && _isValidHttpUrl(avatarUrl)) {
         return Stack(
           children: [
             UserAvatarCached(

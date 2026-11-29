@@ -18,12 +18,14 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
   bool _hasCommonPin = false;
   bool _canCheckBiometrics = false;
   bool _isBiometricEnabled = false;
+  bool _isVaultLockEnabled = true;
   final Map<String, bool> _hasModulePin = {
     'diary': false,
     'bucket': false,
     'chat': false,
     'battle': false,
     'mentoring': false,
+    'secret_vault': false,
   };
 
   @override
@@ -36,6 +38,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
     final hasCommon = await SecurityService().hasPinSet();
     final canBio = await SecurityService().canCheckBiometrics();
     final isBio = await SecurityService().isBiometricEnabled();
+    final isVaultLocked = await SecurityService().isModuleLockEnabled('secret_vault');
     final Map<String, bool> modulePins = {};
     for (final key in _hasModulePin.keys) {
       modulePins[key] = await SecurityService().hasSeparatePinForModule(key);
@@ -46,6 +49,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
         _hasCommonPin = hasCommon;
         _canCheckBiometrics = canBio;
         _isBiometricEnabled = isBio;
+        _isVaultLockEnabled = isVaultLocked;
         _hasModulePin.addAll(modulePins);
       });
     }
@@ -98,9 +102,12 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
       MaterialPageRoute(
         builder: (context) => PinEntryScreen(
           title: 'Set $moduleName PIN',
-          message: 'Enter a separate 4-digit PIN exclusively for $moduleName.',
+          message: moduleKey == 'secret_vault'
+              ? 'Enter a separate 6-digit PIN exclusively for $moduleName.'
+              : 'Enter a separate 4-digit PIN exclusively for $moduleName.',
           isSettingPin: true,
           moduleKey: moduleKey,
+          pinLength: moduleKey == 'secret_vault' ? 6 : 4,
         ),
       ),
     );
@@ -536,6 +543,26 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                   requireAuthFor: security.requireAuthFor.copyWith(mentoring: val),
                 );
                 await provider.updateSecurity(updated);
+              },
+            ),
+            const SizedBox(height: 12),
+
+            // F) SECRET VAULT LOCK
+            _buildModuleLockCard(
+              moduleKey: 'secret_vault',
+              moduleName: 'Secret Vault',
+              description: 'Confidential self-destructing messages, notes & media',
+              icon: Icons.shield_rounded,
+              isLocked: _isVaultLockEnabled,
+              hasSeparatePin: _hasModulePin['secret_vault'] ?? false,
+              provider: provider,
+              onToggle: (val) async {
+                if (val) {
+                  final hasPin = await _ensureModuleOrCommonPin('secret_vault');
+                  if (!hasPin) return;
+                }
+                await SecurityService().setModuleLockEnabled('secret_vault', val);
+                setState(() => _isVaultLockEnabled = val);
               },
             ),
           ],

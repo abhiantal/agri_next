@@ -101,7 +101,9 @@ class _ReactionButtonState extends State<ReactionButton>
     if (_isLoading) return;
 
     HapticFeedback.lightImpact();
-    _animationController.forward().then((_) => _animationController.reverse());
+    _animationController.forward().then((_) {
+      if (mounted) _animationController.reverse();
+    });
 
     if (widget.onTap != null) {
       widget.onTap!();
@@ -112,43 +114,15 @@ class _ReactionButtonState extends State<ReactionButton>
 
     try {
       final provider = context.read<ReactionProvider>();
+      final result = await provider.toggleReaction(
+        targetType: widget.targetType,
+        targetId: widget.targetId,
+        reactionType: ReactionType.like,
+      );
 
-      ToggleReactionResult? result;
-
-      if (widget.style == ReactionButtonStyle.youtube) {
-        // YouTube style: toggle between like and no reaction
-        if (_currentReaction == ReactionType.like) {
-          result = await provider.toggleReaction(
-            targetType: widget.targetType,
-            targetId: widget.targetId,
-            reactionType: ReactionType.like,
-          );
-        } else {
-          result = await provider.toggleReaction(
-            targetType: widget.targetType,
-            targetId: widget.targetId,
-            reactionType: ReactionType.like,
-          );
-        }
-      } else {
-        // Default: toggle like
-        if (_currentReaction == ReactionType.like) {
-          result = await provider.toggleReaction(
-            targetType: widget.targetType,
-            targetId: widget.targetId,
-            reactionType: ReactionType.like,
-          );
-        } else {
-          result = await provider.toggleReaction(
-            targetType: widget.targetType,
-            targetId: widget.targetId,
-            reactionType: ReactionType.like,
-          );
-        }
-      }
-
+      if (!mounted) return;
       if (result != null && result.success) {
-        final toggleResult = result; // Promote to non-nullable
+        final toggleResult = result;
         setState(() {
           _currentReaction = toggleResult.reactionType;
           if (toggleResult.isAdded) {
@@ -161,7 +135,7 @@ class _ReactionButtonState extends State<ReactionButton>
 
         widget.onReactionChanged?.call(_currentReaction);
 
-        if (widget.targetType == ReactionTargetType.post && mounted) {
+        if (widget.targetType == ReactionTargetType.post) {
           try {
             final state = provider.getReactionState(
               widget.targetType,
@@ -178,7 +152,7 @@ class _ReactionButtonState extends State<ReactionButton>
         setState(() => _isLoading = false);
       }
     } catch (e) {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -188,7 +162,10 @@ class _ReactionButtonState extends State<ReactionButton>
     final renderBox = context.findRenderObject() as RenderBox;
     final offset = renderBox.localToGlobal(Offset.zero);
     final provider = context.read<ReactionProvider>();
-    final postProvider = context.read<PostProvider>();
+    PostProvider? postProvider;
+    try {
+      postProvider = context.read<PostProvider>();
+    } catch (_) {}
 
     final selectedReaction = await showDialog<ReactionType>(
       context: context,
@@ -204,48 +181,54 @@ class _ReactionButtonState extends State<ReactionButton>
     if (selectedReaction != null && mounted) {
       setState(() => _isLoading = true);
 
-      final result = await provider.toggleReaction(
-        targetType: widget.targetType,
-        targetId: widget.targetId,
-        reactionType: selectedReaction,
-      );
+      try {
+        final result = await provider.toggleReaction(
+          targetType: widget.targetType,
+          targetId: widget.targetId,
+          reactionType: selectedReaction,
+        );
 
-      if (result != null && result.success) {
-        final toggleResult = result; // Promote to non-nullable
-        setState(() {
-          _currentReaction = toggleResult.reactionType;
-          if (toggleResult.isAdded) {
-            _currentCount += 1;
-          } else if (toggleResult.isRemoved) {
-            _currentCount -= 1;
-          } else if (toggleResult.isChanged) {
-            // Count stays the same
+        if (!mounted) return;
+        if (result != null && result.success) {
+          final toggleResult = result;
+          setState(() {
+            _currentReaction = toggleResult.reactionType;
+            if (toggleResult.isAdded) {
+              _currentCount += 1;
+            } else if (toggleResult.isRemoved) {
+              _currentCount = (_currentCount > 0) ? _currentCount - 1 : 0;
+            }
+            _isLoading = false;
+          });
+
+          widget.onReactionChanged?.call(_currentReaction);
+
+          if (widget.targetType == ReactionTargetType.post &&
+              postProvider != null) {
+            try {
+              final state = provider.getReactionState(
+                widget.targetType,
+                widget.targetId,
+              );
+              postProvider.syncPostReaction(
+                postId: widget.targetId,
+                userReaction: state.currentReaction?.name,
+                reactionsCount: state.counts,
+              );
+            } catch (_) {}
           }
-          _isLoading = false;
-        });
 
-        widget.onReactionChanged?.call(_currentReaction);
-
-        if (widget.targetType == ReactionTargetType.post) {
-          try {
-            final state = provider.getReactionState(
-              widget.targetType,
-              widget.targetId,
+          // Show snackbar for non-like reactions
+          if (selectedReaction != ReactionType.like && toggleResult.isAdded) {
+            AppSnackbar.info(
+              title: '${selectedReaction.emoji} ${selectedReaction.label}',
             );
-            postProvider.syncPostReaction(
-              postId: widget.targetId,
-              userReaction: state.currentReaction?.name,
-              reactionsCount: state.counts,
-            );
-          } catch (_) {}
+          }
+        } else {
+          setState(() => _isLoading = false);
         }
-
-        // Show snackbar for non-like reactions
-        if (selectedReaction != ReactionType.like && toggleResult.isAdded) {
-          AppSnackbar.info(
-            title: '${selectedReaction.emoji} ${selectedReaction.label}',
-          );
-        }
+      } catch (_) {
+        if (mounted) setState(() => _isLoading = false);
       }
     }
   }
@@ -524,30 +507,33 @@ class _LikeDislikeButtonState extends State<LikeDislikeButton>
     if (widget.targetId != oldWidget.targetId ||
         widget.initialLikeCount != oldWidget.initialLikeCount ||
         widget.initialReaction != oldWidget.initialReaction) {
-      final provider = context.read<ReactionProvider>();
-      final state = provider.getReactionState(
-        widget.targetType,
-        widget.targetId,
-      );
-      if (state.counts.isEmpty) {
-        final counts = {
-          'like': widget.initialLikeCount,
-          'total': widget.initialLikeCount,
-        };
-        if (widget.targetType == ReactionTargetType.post) {
-          provider.initializePostState(
-            postId: widget.targetId,
-            reactionsCount: counts,
-            userReaction: widget.initialReaction?.name,
-          );
-        } else if (widget.targetType == ReactionTargetType.comment) {
-          provider.initializeCommentState(
-            commentId: widget.targetId,
-            reactionsCount: counts,
-            userReaction: widget.initialReaction?.name,
-          );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final provider = context.read<ReactionProvider>();
+        final state = provider.getReactionState(
+          widget.targetType,
+          widget.targetId,
+        );
+        if (state.counts.isEmpty) {
+          final counts = {
+            'like': widget.initialLikeCount,
+            'total': widget.initialLikeCount,
+          };
+          if (widget.targetType == ReactionTargetType.post) {
+            provider.initializePostState(
+              postId: widget.targetId,
+              reactionsCount: counts,
+              userReaction: widget.initialReaction?.name,
+            );
+          } else if (widget.targetType == ReactionTargetType.comment) {
+            provider.initializeCommentState(
+              commentId: widget.targetId,
+              reactionsCount: counts,
+              userReaction: widget.initialReaction?.name,
+            );
+          }
         }
-      }
+      });
     }
   }
 
@@ -560,7 +546,9 @@ class _LikeDislikeButtonState extends State<LikeDislikeButton>
   Future<void> _handleTap(ReactionType type) async {
     if (_isLoading) return;
     HapticFeedback.lightImpact();
-    _animationController.forward().then((_) => _animationController.reverse());
+    _animationController.forward().then((_) {
+      if (mounted) _animationController.reverse();
+    });
     setState(() => _isLoading = true);
 
     try {

@@ -14,11 +14,13 @@ CREATE OR REPLACE FUNCTION internal.fn_guard_diary_entry_billing()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 AS $$
 DECLARE
     v_tier TEXT;
     v_entry_count INT := 0;
+    v_tz TEXT;
+    v_local_today DATE;
 BEGIN
     IF auth.role() = 'service_role' OR auth.uid() IS NULL THEN
         RETURN NEW;
@@ -35,12 +37,15 @@ BEGIN
         RETURN NEW;
     END IF;
 
+    v_tz := COALESCE(internal.fn_get_user_tz(NEW.user_id), 'UTC');
+    v_local_today := (NOW() AT TIME ZONE v_tz)::DATE;
+
     SELECT COUNT(*) INTO v_entry_count
     FROM public.diary_entries
     WHERE user_id = NEW.user_id
       AND id != COALESCE(NEW.id, '00000000-0000-0000-0000-000000000000'::UUID)
-      AND entry_date >= date_trunc('month', CURRENT_DATE)::DATE
-      AND entry_date < (date_trunc('month', CURRENT_DATE) + INTERVAL '1 month')::DATE;
+      AND entry_date >= date_trunc('month', v_local_today)::DATE
+      AND entry_date < (date_trunc('month', v_local_today) + INTERVAL '1 month')::DATE;
 
     IF v_tier = 'free' AND v_entry_count >= 15 THEN
         RAISE EXCEPTION 'Personal Diary limit reached: Free Starter accounts allow up to 15 diary entries per month. Upgrade to Pro for unlimited journaling.';
@@ -50,8 +55,8 @@ BEGIN
 END;
 $$;
 
-REVOKE EXECUTE ON FUNCTION internal.fn_guard_diary_entry_billing() FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION internal.fn_guard_diary_entry_billing() TO postgres, service_role, authenticated;
+REVOKE EXECUTE ON FUNCTION internal.fn_guard_diary_entry_billing() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION internal.fn_guard_diary_entry_billing() TO postgres, service_role;
 
 -- ============================================================
 -- TRIGGER: trg_guard_diary_entry_billing
@@ -61,3 +66,11 @@ CREATE TRIGGER trg_guard_diary_entry_billing
     BEFORE INSERT ON public.diary_entries
     FOR EACH ROW
     EXECUTE FUNCTION internal.fn_guard_diary_entry_billing();
+
+-- ============================================================
+-- VERIFICATION
+-- ============================================================
+DO $$
+BEGIN
+    RAISE NOTICE '✅ diary tier billing guard ready';
+END $$;

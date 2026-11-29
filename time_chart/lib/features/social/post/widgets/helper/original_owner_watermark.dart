@@ -48,29 +48,43 @@ class OriginalOwnerWatermark extends StatelessWidget {
       onTap!();
       return;
     }
-    if (post.userId.isNotEmpty) {
+    final targetUserId = post.originalAuthorUserId ?? post.userId;
+    if (targetUserId.isNotEmpty) {
       context.pushNamed(
         'otherUserProfileScreen',
-        pathParameters: {'userId': post.userId},
+        pathParameters: {'userId': targetUserId},
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    // Only display watermark if this post is a confirmed repost
+    // Only display watermark if this post is a confirmed repost or remix
+    final bool isRemix = post.sourceType == 'remix';
     final bool isRepost =
+        post.isRepost ||
         (post.repostedByUsername != null &&
             post.repostedByUsername!.isNotEmpty) ||
         (post.repostQuote != null && post.repostQuote!.isNotEmpty) ||
-        post.sourceType == 'repost';
+        post.sourceType == 'repost' ||
+        isRemix;
 
     if (!isRepost) return const SizedBox.shrink();
 
-    final ownerName = post.displayName?.isNotEmpty == true
-        ? post.displayName!
-        : (post.username ?? 'Original Creator');
-    final ownerUsername = post.username ?? '';
+    // If it's a remix, repostedByUsername stores original creator's identifier
+    final ownerName = isRemix
+        ? (post.repostedByUsername ?? 'Original Creator')
+        : (post.originalAuthorDisplayName?.isNotEmpty == true
+              ? post.originalAuthorDisplayName!
+              : (post.displayName?.isNotEmpty == true
+                    ? post.displayName!
+                    : (post.originalAuthorUsername ??
+                          post.username ??
+                          'Original Creator')));
+    final ownerUsername = isRemix
+        ? (post.repostedByUsername ?? '')
+        : (post.originalAuthorUsername ?? post.username ?? '');
+    final ownerAvatar = post.originalAuthorProfileUrl ?? post.profileUrl;
 
     Widget content = InkWell(
       onTap: () => _handleTap(context),
@@ -128,7 +142,7 @@ class OriginalOwnerWatermark extends StatelessWidget {
 
                 // Real Owner Mini Avatar
                 UserAvatarCached(
-                  imageUrl: post.profileUrl,
+                  imageUrl: ownerAvatar,
                   name: ownerName,
                   size: isCompact ? 18 : 22,
                 ),
@@ -144,7 +158,7 @@ class OriginalOwnerWatermark extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            'ORIGINAL',
+                            isRemix ? 'REMIXED FROM' : 'ORIGINAL',
                             style: TextStyle(
                               fontSize: 8.5,
                               fontWeight: FontWeight.w900,
@@ -155,11 +169,12 @@ class OriginalOwnerWatermark extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 3),
-                          const Icon(
-                            Icons.verified_rounded,
-                            size: 10,
-                            color: Color(0xFF38BDF8),
-                          ),
+                          if (post.isVerified)
+                            const Icon(
+                              Icons.verified_rounded,
+                              size: 10,
+                              color: Color(0xFF38BDF8),
+                            ),
                         ],
                       ),
                     Text(

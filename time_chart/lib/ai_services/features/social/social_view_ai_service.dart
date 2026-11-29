@@ -6,6 +6,7 @@ import 'package:time_chart/ai_services/services/token_manager_service.dart';
 import 'package:time_chart/ai_services/services/universal_ai_service.dart';
 import 'package:time_chart/features/social/views/models/post_views_model.dart';
 import 'package:time_chart/widgets/logger.dart';
+import 'package:time_chart/widgets/app_snackbar.dart';
 
 /// Elite AI service dedicated to the Social View Model & Profile Telemetry.
 /// Powers dual-perspective intelligence:
@@ -49,6 +50,10 @@ class SocialViewAIService {
     if (!hasInternet) {
       logI(
         'SocialViewAIService: Device offline; generating deterministic creator audit',
+      );
+      AppSnackbar.warning(
+        'No Internet Connection',
+        description: 'Generating on-device creator audit.',
       );
       final fallback = _buildDeterministicCreatorAudit(data);
       _insightCache[cacheKey] = (fallback, DateTime.now());
@@ -193,6 +198,10 @@ Return ONLY raw valid JSON matching the schema requested. No markdown fences, no
     }
 
     if (!hasInternet) {
+      AppSnackbar.warning(
+        'No Internet Connection',
+        description: 'Generating on-device community pulse.',
+      );
       final fallback = _buildDeterministicPublicPulse(data);
       _insightCache[cacheKey] = (fallback, DateTime.now());
       return fallback;

@@ -22,6 +22,7 @@ import 'package:time_chart/features/personal/task_model/long_goal/models/long_go
 import 'package:time_chart/features/personal/task_model/week_task/models/week_task_model.dart';
 import 'package:time_chart/user_settings/providers/settings_provider.dart';
 import 'package:time_chart/widgets/logger.dart';
+import 'package:time_chart/widgets/app_snackbar.dart';
 
 /// Model representing a verified skill earned from proof-of-action
 class VerifiedActionSkill {
@@ -324,6 +325,10 @@ class ProfileActionSkillsAIService {
       final hasInternet =
           connectivity.any((r) => r != ConnectivityResult.none);
       if (!hasInternet) {
+        AppSnackbar.warning(
+          'No Internet Connection',
+          description: 'Generating on-device verified action skills.',
+        );
         return extractSkillsFromCompletedActions(
           completedGoals: goals,
           completedTasks: dayTasks,

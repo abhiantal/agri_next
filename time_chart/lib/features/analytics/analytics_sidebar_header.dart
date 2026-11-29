@@ -35,12 +35,26 @@ class _SolarSystem3DHeaderState extends State<SolarSystem3DHeader>
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 120),
-    )..repeat();
+    );
 
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2500),
-    )..repeat(reverse: true);
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      if (_controller.isAnimating) _controller.stop();
+      if (_pulseController.isAnimating) _pulseController.stop();
+    } else {
+      if (!_controller.isAnimating) _controller.repeat();
+      if (!_pulseController.isAnimating) _pulseController.repeat(reverse: true);
+    }
   }
 
   @override

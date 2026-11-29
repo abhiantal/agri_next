@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // FILE: lib/features/analytics/leaderboard/providers/leaderboard_provider.dart
 //
 // ChangeNotifier provider for the unified global leaderboard.
@@ -117,15 +117,20 @@ class LeaderboardProvider extends ChangeNotifier {
   // ============================================================
 
   Future<void> refresh() async {
+    _error = null;
     _setLoading(true);
     try {
       final entries = await _repo.getLeaderboard();
+      if (_disposed) return;
       _leaderboard = entries;
       _lastFetched = DateTime.now();
+      _error = null;
       _notifyDebounced();
     } catch (e) {
       logE('[LeaderboardProvider] Refresh error', error: e);
-      _error = 'Refresh failed';
+      if (!_disposed) {
+        _error = 'Refresh failed';
+      }
     } finally {
       _setLoading(false);
     }
@@ -202,6 +207,13 @@ class LeaderboardProvider extends ChangeNotifier {
   // ============================================================
   // DISPOSE
   // ============================================================
+
+  @override
+  void notifyListeners() {
+    if (!_disposed) {
+      super.notifyListeners();
+    }
+  }
 
   @override
   void dispose() {

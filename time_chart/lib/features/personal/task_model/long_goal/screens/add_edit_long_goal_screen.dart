@@ -58,7 +58,6 @@ class _AddEditLongGoalScreenState extends State<AddEditLongGoalScreen>
   late final String _goalId;
   String? _mediaUrl;
   TaskLocationModel? _selectedLocation;
-  final bool _uploadingMedia = false;
 
   DateTime? _startDate;
   DateTime? _endDate;
@@ -82,6 +81,14 @@ class _AddEditLongGoalScreenState extends State<AddEditLongGoalScreen>
     _tabController;
   }
 
+  String? _safeCurrentUserId() {
+    try {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -90,8 +97,11 @@ class _AddEditLongGoalScreenState extends State<AddEditLongGoalScreen>
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      final uid = Supabase.instance.client.auth.currentUser?.id;
-      if (uid != null) await context.read<LongGoalsProvider>().initialize(uid);
+      final provider = context.read<LongGoalsProvider>();
+      final uid = provider.userId ?? _safeCurrentUserId();
+      if (uid != null && uid.trim().isNotEmpty) {
+        await provider.initialize(uid);
+      }
       if (!mounted) return;
       await context.read<CategoryProvider>().loadCategoriesByType('long_goal');
       if (!mounted) return;
@@ -181,24 +191,26 @@ class _AddEditLongGoalScreenState extends State<AddEditLongGoalScreen>
     _workDays = Set.from(g.timeline?.workingDays ?? []);
 
     final slot = g.timeline?.dailyTimeSlot;
-    if (slot != null && slot.startTime != null) {
+    if (slot != null && (slot.startTime?.isNotEmpty ?? false)) {
       final startParts = slot.startTime!.split(':');
-      final endParts = slot.endTime!.split(':');
       if (startParts.length >= 2) {
         _startTime = TimeOfDay(
           hour: int.tryParse(startParts[0]) ?? 9,
           minute: int.tryParse(startParts[1]) ?? 0,
         );
       }
-      if (endParts.length >= 2) {
-        _endTime = TimeOfDay(
-          hour: int.tryParse(endParts[0]) ?? 17,
-          minute: int.tryParse(endParts[1]) ?? 0,
-        );
+      if (slot.endTime != null && slot.endTime!.isNotEmpty) {
+        final endParts = slot.endTime!.split(':');
+        if (endParts.length >= 2) {
+          _endTime = TimeOfDay(
+            hour: int.tryParse(endParts[0]) ?? 17,
+            minute: int.tryParse(endParts[1]) ?? 0,
+          );
+        }
       }
     }
 
-    _priority = g.indicators?.priority ?? 'medium';
+    _priority = (g.indicators?.priority ?? 'medium').toLowerCase();
     if (g.categoryId != null) {
       final cat = context.read<CategoryProvider>().getCategoryById(
         g.categoryId!,
@@ -257,11 +269,13 @@ class _AddEditLongGoalScreenState extends State<AddEditLongGoalScreen>
           autoCompress: true,
         ),
       );
-      if (file != null) {
+      if (file != null && mounted) {
         setState(() => _mediaUrl = file.path);
       }
     } catch (e) {
-      AppSnackbar.error('Failed to pick media');
+      if (mounted) {
+        AppSnackbar.error('Failed to pick media');
+      }
     }
   }
 
@@ -430,7 +444,7 @@ class _AddEditLongGoalScreenState extends State<AddEditLongGoalScreen>
                       category: _category,
                       priority: _priority,
                       mediaUrls: _mediaUrl != null ? [_mediaUrl!] : [],
-                      uploadingMedia: _uploadingMedia,
+                      uploadingMedia: false,
                       onPickMedia: _pickMedia,
                       onRemoveMedia: (id) => setState(() {
                         _mediaUrl = null;
@@ -545,6 +559,7 @@ class _AddEditLongGoalScreenState extends State<AddEditLongGoalScreen>
 
     // 1. Strict internet connection check for goal plan generation
     final isOnline = await UniversalAIService().hasInternet();
+    if (!mounted) return;
     if (!isOnline) {
       AppSnackbar.error(
         'Internet Connection Required',
@@ -554,9 +569,8 @@ class _AddEditLongGoalScreenState extends State<AddEditLongGoalScreen>
       return;
     }
 
-    if (!mounted) return;
-
-    final uid = Supabase.instance.client.auth.currentUser?.id;
+    final uid =
+        context.read<LongGoalsProvider>().userId ?? _safeCurrentUserId();
     if (uid == null) {
       AppSnackbar.error(
         'Authentication Required',
@@ -571,6 +585,7 @@ class _AddEditLongGoalScreenState extends State<AddEditLongGoalScreen>
       2500,
       showSnackbar: true,
     );
+    if (!mounted) return;
     if (!hasTokens) {
       return;
     }
@@ -718,23 +733,24 @@ class _AddEditLongGoalScreenState extends State<AddEditLongGoalScreen>
     if (_weeklyGoals.isEmpty) {
       final go = await showDialog<bool>(
         context: context,
-        builder: (_) => AlertDialog(
+        builder: (dialogContext) => AlertDialog(
           title: const Text('No weekly goals?'),
           content: const Text(
             'We strongly recommend generating weekly sub-goals to make your long goal actionable.',
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context, false),
+              onPressed: () => Navigator.pop(dialogContext, false),
               child: const Text('Generate first'),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(context, true),
+              onPressed: () => Navigator.pop(dialogContext, true),
               child: const Text('Continue'),
             ),
           ],
         ),
       );
+      if (!mounted) return;
       if (go != true) {
         await _generateWeeklyGoals();
         return;
@@ -744,8 +760,8 @@ class _AddEditLongGoalScreenState extends State<AddEditLongGoalScreen>
     if (!_validateBasic() || !_validateTimeline()) return;
 
     setState(() => _saving = true);
-    final userId = Supabase.instance.client.auth.currentUser?.id;
     final goalsProvider = context.read<LongGoalsProvider>();
+    final userId = goalsProvider.userId ?? _safeCurrentUserId();
     final settings = context.read<SettingsProvider>().settings;
     final timezone = settings?.localization.timezone;
 
@@ -775,12 +791,16 @@ class _AddEditLongGoalScreenState extends State<AddEditLongGoalScreen>
           weeklyGoal: input.weeklyGoal,
           mood: input.mood,
           isCompleted: false,
-          startDate: start
-              .add(Duration(days: (input.weekNumber - 1) * 7))
-              .toIso8601String(),
-          endDate: start
-              .add(Duration(days: input.weekNumber * 7 - 1))
-              .toIso8601String(),
+          startDate: DateTime(
+            start.year,
+            start.month,
+            start.day + (input.weekNumber - 1) * 7,
+          ).toIso8601String(),
+          endDate: DateTime(
+            start.year,
+            start.month,
+            start.day + input.weekNumber * 7 - 1,
+          ).toIso8601String(),
           weeklyPlan: input.weeklyPlan,
         );
       }).toList();
@@ -847,8 +867,8 @@ class _AddEditLongGoalScreenState extends State<AddEditLongGoalScreen>
     if (!_validateBasic() || !_validateTimeline()) return;
 
     setState(() => _saving = true);
-    final userId = Supabase.instance.client.auth.currentUser?.id;
     final goalsProvider = context.read<LongGoalsProvider>();
+    final userId = goalsProvider.userId ?? _safeCurrentUserId();
     final settings = context.read<SettingsProvider>().settings;
     final timezone = settings?.localization.timezone;
 
@@ -885,12 +905,16 @@ class _AddEditLongGoalScreenState extends State<AddEditLongGoalScreen>
           weeklyGoal: input.weeklyGoal,
           mood: input.mood,
           weeklyPlan: input.weeklyPlan,
-          startDate: start
-              .add(Duration(days: (input.weekNumber - 1) * 7))
-              .toIso8601String(),
-          endDate: start
-              .add(Duration(days: input.weekNumber * 7 - 1))
-              .toIso8601String(),
+          startDate: DateTime(
+            start.year,
+            start.month,
+            start.day + (input.weekNumber - 1) * 7,
+          ).toIso8601String(),
+          endDate: DateTime(
+            start.year,
+            start.month,
+            start.day + input.weekNumber * 7 - 1,
+          ).toIso8601String(),
         );
       }).toList();
 
@@ -1246,43 +1270,71 @@ class _TimelineTab extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           TaskFormCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const TaskSectionHeader(
-                  icon: Icons.date_range_rounded,
-                  title: 'Duration',
-                ),
-                const SizedBox(height: 8),
-                TaskDateTile(
-                  label: 'Start date',
-                  date: startDate,
-                  firstDate: DateTime.now(),
-                  lastDate: DateTime.now().add(const Duration(days: 1095)),
-                  onPicked: onStartDatePicked,
-                ),
-                const Divider(height: 16),
-                TaskDateTile(
-                  label: 'End date',
-                  date: endDate,
-                  firstDate: startDate ?? DateTime.now(),
-                  lastDate: DateTime.now().add(const Duration(days: 1095)),
-                  onPicked: onEndDatePicked,
-                ),
-                if (startDate != null && endDate != null) ...[
-                  const Divider(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      _Stat(label: 'Weeks', value: '$weeks'),
-                      _Stat(
-                        label: 'Days',
-                        value: '${endDate!.difference(startDate!).inDays}',
+            child: Builder(
+              builder: (context) {
+                final now = DateTime.now();
+                final today = DateTime(now.year, now.month, now.day);
+                final minStartDate =
+                    (startDate != null && startDate!.isBefore(today))
+                    ? DateTime(
+                        startDate!.year,
+                        startDate!.month,
+                        startDate!.day,
+                      )
+                    : today;
+                final defaultLast = DateTime(
+                  now.year,
+                  now.month,
+                  now.day + 1095,
+                );
+                final maxDate =
+                    (endDate != null && endDate!.isAfter(defaultLast))
+                    ? endDate!
+                    : defaultLast;
+                final minEndDate =
+                    (endDate != null && endDate!.isBefore(startDate ?? today))
+                    ? DateTime(endDate!.year, endDate!.month, endDate!.day)
+                    : (startDate ?? today);
+
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const TaskSectionHeader(
+                      icon: Icons.date_range_rounded,
+                      title: 'Duration',
+                    ),
+                    const SizedBox(height: 8),
+                    TaskDateTile(
+                      label: 'Start date',
+                      date: startDate,
+                      firstDate: minStartDate,
+                      lastDate: maxDate,
+                      onPicked: onStartDatePicked,
+                    ),
+                    const Divider(height: 16),
+                    TaskDateTile(
+                      label: 'End date',
+                      date: endDate,
+                      firstDate: minEndDate,
+                      lastDate: maxDate,
+                      onPicked: onEndDatePicked,
+                    ),
+                    if (startDate != null && endDate != null) ...[
+                      const Divider(height: 16),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceAround,
+                        children: [
+                          _Stat(label: 'Weeks', value: '$weeks'),
+                          _Stat(
+                            label: 'Days',
+                            value: '${endDate!.difference(startDate!).inDays}',
+                          ),
+                        ],
                       ),
                     ],
-                  ),
-                ],
-              ],
+                  ],
+                );
+              },
             ),
           ),
           const SizedBox(height: 14),
@@ -1563,14 +1615,18 @@ class _WeeklyGoalsTab extends StatelessWidget {
                                   color: Theme.of(context).colorScheme.primary,
                                 ),
                                 const SizedBox(width: 6),
-                                Text(
-                                  'Daily Plan Schedule (Editable)',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.primary,
+                                Expanded(
+                                  child: Text(
+                                    'Daily Plan Schedule (Editable)',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.primary,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -1792,7 +1848,11 @@ class _BottomBar extends StatelessWidget {
                       : Icons.close_rounded,
                   size: 18,
                 ),
-                label: Text(currentTab > 0 ? 'Previous' : 'Cancel'),
+                label: Text(
+                  currentTab > 0 ? 'Previous' : 'Cancel',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
@@ -1829,6 +1889,8 @@ class _BottomBar extends StatelessWidget {
                             : (currentTab == 1
                                   ? 'Next: Curriculum'
                                   : (isEdit ? 'Save Changes' : 'Create Goal'))),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.bold,

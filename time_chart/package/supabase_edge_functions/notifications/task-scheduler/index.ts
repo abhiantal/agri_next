@@ -7,6 +7,7 @@ import {
   saveNotificationToDatabase,
   getUnreadCountForUser,
   getChannelId,
+  isAuthorizedServiceRole,
   NotificationPayload,
   log,
   logError,
@@ -26,7 +27,14 @@ interface SendPayload {
   priority?: "high" | "normal";
 }
 
-Deno.serve(async (_req: Request) => {
+Deno.serve(async (req: Request) => {
+  if (!(await isAuthorizedServiceRole(req))) {
+    return new Response(
+      JSON.stringify({ success: false, error: "Forbidden: service_role authorization required" }),
+      { status: 403, headers: { "Content-Type": "application/json" } }
+    );
+  }
+
   const start = Date.now();
   log("========== task-scheduler ==========");
 

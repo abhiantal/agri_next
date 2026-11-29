@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import 'package:time_chart/widgets/app_snackbar.dart';
-import '../../../../widgets/error_handler.dart';
+import 'package:time_chart/widgets/logger.dart';
 import '../../../social/follow/providers/follow_provider.dart';
 import '../../model/chat_model.dart';
 import '../../providers/chat_provider.dart';
@@ -54,7 +54,10 @@ class _BlockedChatsScreenState extends State<BlockedChatsScreen>
         }),
       ]);
     } catch (e, st) {
-      ErrorHandler.handleError(e, st, 'BlockedChatsScreen.loadData');
+      logE('BlockedChatsScreen.loadData error', error: e, stackTrace: st);
+      if (mounted) {
+        AppSnackbar.error('Could not load blocked chats.');
+      }
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);

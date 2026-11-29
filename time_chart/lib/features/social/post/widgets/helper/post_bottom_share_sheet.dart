@@ -326,18 +326,26 @@ class PostBottomShareSheet {
     }
   }
 
-  static void _shareToExternal(BuildContext context, FeedPost post) {
+  static Future<void> _shareToExternal(
+    BuildContext context,
+    FeedPost post,
+  ) async {
     final message = AppLinks.postShareMessage(
       postId: post.post.id,
       caption: post.post.caption,
       authorName: post.displayName ?? post.username,
     );
-    // ignore: deprecated_member_use
-    Share.share(message);
-    if (context.mounted) {
-      try {
-        context.read<PostProvider>().incrementPostShare(postId: post.post.id);
-      } catch (_) {}
+    try {
+      final result = await SharePlus.instance.share(ShareParams(text: message));
+      if (result.status != ShareResultStatus.dismissed && context.mounted) {
+        try {
+          context.read<PostProvider>().incrementPostShare(postId: post.post.id);
+        } catch (_) {}
+      }
+    } catch (_) {
+      if (context.mounted) {
+        AppSnackbar.error('Could not share post');
+      }
     }
   }
 

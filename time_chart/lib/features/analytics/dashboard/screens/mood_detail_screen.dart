@@ -5,6 +5,7 @@
 //       MoodTrendChart (as-is), mood_streak_activity_widgets.dart
 // ============================================================
 
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -58,16 +59,21 @@ class _MoodDetailScreenState extends State<MoodDetailScreen>
     ).animate(CurvedAnimation(parent: _heroCtrl, curve: Curves.easeOut));
     _bodyFade = CurvedAnimation(parent: _bodyCtrl, curve: Curves.easeOut);
 
-    Future.delayed(const Duration(milliseconds: 80), () {
+    _heroTimer = Timer(const Duration(milliseconds: 80), () {
       if (mounted) _heroCtrl.forward();
-      Future.delayed(const Duration(milliseconds: 260), () {
+      _bodyTimer = Timer(const Duration(milliseconds: 260), () {
         if (mounted) _bodyCtrl.forward();
       });
     });
   }
 
+  Timer? _heroTimer;
+  Timer? _bodyTimer;
+
   @override
   void dispose() {
+    _heroTimer?.cancel();
+    _bodyTimer?.cancel();
     _heroCtrl.dispose();
     _bodyCtrl.dispose();
     super.dispose();
@@ -283,8 +289,8 @@ class _MoodHeroHeader extends StatelessWidget {
                   const Color(0xFF0A0A14),
                 ]
               : [
-                  Color.lerp(moodColor, Colors.white, 0.1)!,
-                  Color.lerp(moodColor, Colors.white, 0.45)!,
+                  moodColor,
+                  Color.lerp(moodColor, const Color(0xFF0F172A), 0.35)!,
                 ],
         ),
       ),
@@ -334,10 +340,16 @@ class _MoodHeroHeader extends StatelessWidget {
                                   color: Colors.white.withValues(alpha: 0.8),
                                 ),
                                 const SizedBox(width: 4),
-                                Text(
-                                  'Mood is ${mood.trend.isEmpty ? 'stable' : mood.trend}',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: Colors.white.withValues(alpha: 0.75),
+                                Flexible(
+                                  child: Text(
+                                    'Mood is ${mood.trend.isEmpty ? 'stable' : mood.trend}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.75,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ],
@@ -473,6 +485,8 @@ class _HeroStat extends StatelessWidget {
           ),
           Text(
             label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.6),
@@ -670,12 +684,17 @@ class _ConsistRow extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          label,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+            ),
           ),
         ),
+        const SizedBox(width: 8),
         Text(
           value,
           style: theme.textTheme.labelMedium?.copyWith(

@@ -5,6 +5,7 @@
 // ============================================================
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { timingSafeEqual } from "node:crypto";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.0";
 
 const corsHeaders = {
@@ -104,16 +105,63 @@ async function resolveCanonicalUser(
   };
 }
 
+function resolvePlanType(canonicalPlanId: string): string {
+  if (canonicalPlanId === "study_squad") return "study_squad";
+  if (canonicalPlanId.startsWith("pass_")) return "pass";
+  if (canonicalPlanId.startsWith("boost_")) return "boost";
+  return "subscription";
+}
+
+async function constantTimeEqual(a: string, b: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const [da, db] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(a)),
+    crypto.subtle.digest("SHA-256", enc.encode(b)),
+  ]);
+  return timingSafeEqual(new Uint8Array(da), new Uint8Array(db));
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
 
   try {
+    const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    if (!supabaseUrl || !supabaseServiceKey) {
+      throw new Error("Supabase environment secrets not configured");
+    }
+    const supabase = createClient(supabaseUrl, supabaseServiceKey);
+
+    // 1. Verify caller Bearer JWT or service_role secret
+    const authHeader = req.headers.get("authorization") ?? req.headers.get("Authorization") ?? "";
+    const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+    if (!bearerToken) {
+      return new Response(JSON.stringify({ error: "Authentication required" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const isServiceCaller = await constantTimeEqual(bearerToken, supabaseServiceKey);
+    let authUserId: string | null = null;
+    if (!isServiceCaller) {
+      const { data: userData, error: userErr } = await supabase.auth.getUser(bearerToken);
+      if (userErr || !userData?.user?.id) {
+        return new Response(JSON.stringify({ error: "Invalid or expired session token" }), {
+          status: 401,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      authUserId = userData.user.id;
+    }
+
     const { plan_id, billing_cycle = "monthly", user_id } = await req.json();
 
-    if (!user_id || !user_id.toString().trim()) {
-      return new Response(JSON.stringify({ error: "user_id or account email is required" }), {
+    const rawIdentifier = (user_id ?? authUserId ?? "").toString().trim();
+    if (!rawIdentifier) {
+      return new Response(JSON.stringify({ error: "user_id or authenticated session is required" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -128,16 +176,18 @@ serve(async (req) => {
     }
 
     const canonicalPlan = normalizePlanId(plan_id);
+    const planType = resolvePlanType(canonicalPlan);
+    const requestedCycle = billing_cycle?.toString().trim() || "monthly";
+    if (!["monthly", "annual", "one_time"].includes(requestedCycle)) {
+      return new Response(JSON.stringify({ error: `Invalid billing_cycle: ${billing_cycle}` }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const effectiveCycle = (planType === "pass" || planType === "boost") ? "one_time" : requestedCycle;
 
     // Resolve user identifier to canonical auth UUID
-    const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-    if (!supabaseUrl || !supabaseServiceKey) {
-      throw new Error("Supabase environment secrets not configured");
-    }
-    const supabase = createClient(supabaseUrl, supabaseServiceKey);
-
-    const userResolution = await resolveCanonicalUser(supabase, user_id.toString());
+    const userResolution = await resolveCanonicalUser(supabase, rawIdentifier);
     if (!userResolution.userId) {
       return new Response(
         JSON.stringify({ error: userResolution.error || "User account not found." }),
@@ -150,8 +200,19 @@ serve(async (req) => {
 
     const canonicalUserId = userResolution.userId;
 
+    if (authUserId && canonicalUserId.toLowerCase() !== authUserId.toLowerCase()) {
+      return new Response(
+        JSON.stringify({ error: "Forbidden: Caller does not match target user_id." }),
+        {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        }
+      );
+    }
+
     // Strict First-Time Trial Pass Enforcement:
     // The ₹9 Crunch Pass and ₹19 Sprint Pass are one-time trial intro offers ONLY.
+    // Free ₹0 streak/referral rewards do not disqualify starter pass eligibility.
     if (canonicalPlan === "pass_24h" || canonicalPlan === "pass_7d") {
       const { data: pastOrders } = await supabase
         .from("payment_transactions")
@@ -159,6 +220,7 @@ serve(async (req) => {
         .eq("user_id", canonicalUserId)
         .eq("status", "success")
         .in("plan_type", ["pass", "subscription"])
+        .gt("amount_inr", 0)
         .limit(1);
 
       if (pastOrders && pastOrders.length > 0) {
@@ -175,7 +237,7 @@ serve(async (req) => {
     }
 
     // Determine strict price in INR
-    const priceINR = billing_cycle === "annual" && plan.annual ? plan.annual : plan.monthly;
+    const priceINR = effectiveCycle === "annual" && plan.annual ? plan.annual : plan.monthly;
     const amountInPaise = priceINR * 100;
 
     const keyId = Deno.env.get("RAZORPAY_KEY_ID");
@@ -185,12 +247,12 @@ serve(async (req) => {
       throw new Error("Razorpay API credentials not configured in Supabase environment secrets");
     }
 
-    const authHeader = "Basic " + btoa(`${keyId}:${keySecret}`);
+    const authHeaderRzp = "Basic " + btoa(`${keyId}:${keySecret}`);
 
     const rzpResponse = await fetch("https://api.razorpay.com/v1/orders", {
       method: "POST",
       headers: {
-        Authorization: authHeader,
+        Authorization: authHeaderRzp,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
@@ -199,10 +261,11 @@ serve(async (req) => {
         receipt: `rcpt_${Date.now()}`,
         notes: {
           user_id: canonicalUserId,
-          account_identifier: user_id.toString().trim(),
+          account_identifier: rawIdentifier,
           plan_id: canonicalPlan,
+          plan_type: planType,
           raw_plan_id: plan_id,
-          billing_cycle,
+          billing_cycle: effectiveCycle,
         },
       }),
     });

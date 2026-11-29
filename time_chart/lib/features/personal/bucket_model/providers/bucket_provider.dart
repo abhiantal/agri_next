@@ -19,6 +19,7 @@ import 'package:flutter/foundation.dart';
 import 'package:time_chart/features/personal/bucket_model/models/bucket_model.dart';
 import 'package:time_chart/features/personal/bucket_model/repositories/bucket_repository.dart';
 import 'package:time_chart/ai_services/features/personal/bucket_ai_service.dart';
+import 'package:time_chart/notifications/services/bucket_notification_service.dart';
 import 'package:time_chart/features/chats/repositories/chat_repository.dart';
 import 'package:time_chart/features/chats/model/chat_message_model.dart';
 import 'package:time_chart/widgets/app_snackbar.dart';
@@ -29,14 +30,31 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:time_chart/Authentication/provider/auth_provider.dart';
 
 class BucketProvider extends ChangeNotifier {
-  final BucketRepository _repository = BucketRepository();
-  final BucketAiService _aiService = BucketAiService();
+  final BucketRepository _repository;
+  final BucketAiService _aiService;
+  final BucketNotificationService _notificationService;
+
+  BucketProvider({
+    BucketRepository? repository,
+    BucketAiService? aiService,
+    BucketNotificationService? notificationService,
+  }) : _repository = repository ?? BucketRepository(),
+       _aiService = aiService ?? BucketAiService(),
+       _notificationService =
+           notificationService ?? BucketNotificationService();
 
   List<BucketModel> _buckets = [];
   bool _isLoading = false;
+  bool _isDisposed = false;
   String? _error;
   String? _userId;
   StreamSubscription<List<BucketModel>>? _bucketsSubscription;
+
+  @override
+  void notifyListeners() {
+    if (_isDisposed) return;
+    super.notifyListeners();
+  }
 
   // ── Insight Loading States ──────────────────────────────────────────────
   final Set<String> _loadingInsights = {};
@@ -160,8 +178,13 @@ class BucketProvider extends ChangeNotifier {
 
   void updateAuth(AuthProvider auth) {
     final isAuthenticated = auth.isAuthenticated;
-    final newUserId =
-        auth.currentUser?.id ?? Supabase.instance.client.auth.currentUser?.id;
+    String? fallbackAuthId;
+    try {
+      fallbackAuthId = Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      fallbackAuthId = null;
+    }
+    final newUserId = auth.currentUser?.id ?? fallbackAuthId;
 
     if (!isAuthenticated || newUserId == null) {
       if (_userId != null) {
@@ -178,10 +201,13 @@ class BucketProvider extends ChangeNotifier {
     }
   }
 
+  /// Loads buckets for [userId]; attaches a live PowerSync stream when [refresh]
+  /// is true, or appends the next page when paginating offline.
   Future<void> loadBuckets(String userId, {bool refresh = true}) async {
     _userId = userId;
-    // When refresh is true, cancel any existing stream and subscribe to the real-time stream
     if (refresh) {
+      _offset = 0;
+      _hasMore = false; // Live stream returns full user dataset (limit 1000)
       _setLoading(true);
       await _bucketsSubscription?.cancel();
       _bucketsSubscription = _repository
@@ -189,6 +215,7 @@ class BucketProvider extends ChangeNotifier {
           .listen(
             (buckets) {
               _buckets = _deduplicateBuckets(buckets);
+              _offset = _buckets.length;
               _error = null;
               _setLoading(false);
               notifyListeners();
@@ -197,23 +224,18 @@ class BucketProvider extends ChangeNotifier {
             },
             onError: (e, s) {
               logE('Bucket stream error', error: e, stackTrace: s);
-              _error = e.toString();
+              _error = 'Failed to sync buckets';
               _setLoading(false);
               notifyListeners();
             },
           );
       return;
     }
-    // Pagination / manual refresh path (legacy)
+
+    // Legacy / manual pagination path when called with refresh = false
     try {
-      if (refresh) {
-        _offset = 0;
-        _hasMore = true;
-        _setLoading(true);
-      } else {
-        if (!_hasMore || _isLoading) return;
-        _isLoading = true;
-      }
+      if (!_hasMore || _isLoading) return;
+      _isLoading = true;
 
       logI('Loading buckets for $userId (offset: $_offset)');
 
@@ -223,12 +245,7 @@ class BucketProvider extends ChangeNotifier {
         offset: _offset,
       );
 
-      if (refresh) {
-        _buckets = _deduplicateBuckets(fetched);
-      } else {
-        _buckets = _deduplicateBuckets([..._buckets, ...fetched]);
-      }
-
+      _buckets = _deduplicateBuckets([..._buckets, ...fetched]);
       _hasMore = fetched.length >= _pageSize;
       _offset += fetched.length;
       _error = null;
@@ -239,15 +256,11 @@ class BucketProvider extends ChangeNotifier {
       _runFinalisationPass(userId);
     } catch (e, s) {
       logE('Error loading buckets', error: e, stackTrace: s);
-      _error = e.toString();
+      _error = 'Failed to load buckets';
       AppSnackbar.error('Failed to load buckets');
     } finally {
-      if (refresh) {
-        _setLoading(false);
-      } else {
-        _isLoading = false;
-        notifyListeners();
-      }
+      _isLoading = false;
+      notifyListeners();
     }
   }
 
@@ -314,8 +327,9 @@ class BucketProvider extends ChangeNotifier {
       }
       notifyListeners();
 
-      // Initial AI summary (plan / suggestion)
+      // Initial AI summary & local notification schedule
       _generateAISummaryAsync(created);
+      unawaited(_notificationService.scheduleNotificationsForBucket(created));
 
       return created;
     } catch (e, s) {
@@ -340,23 +354,9 @@ class BucketProvider extends ChangeNotifier {
         return false;
       }
 
-      // ── Auto Garbage Collection ─────────────────────────────────────────
       final oldMedia = existing.details.mediaUrl;
       final newMedia = bucket.details.mediaUrl;
       final toDelete = oldMedia.where((m) => !newMedia.contains(m)).toList();
-
-      for (final media in toDelete) {
-        if (media.isNotEmpty) {
-          try {
-            await UniversalMediaService().deleteSingle(
-              mediaUrl: media,
-              bucket: MediaBucket.bucketMedia,
-            );
-            logI('🗑️ Deleted old media: $media');
-          } catch (_) {}
-        }
-      }
-      // ───────────────────────────────────────────────────────────────────
 
       BucketModel updated;
       try {
@@ -367,17 +367,39 @@ class BucketProvider extends ChangeNotifier {
         return false;
       }
 
-      // Optimistic update
+      // Optimistic update (0ms latency)
       final previousBucket = existing;
       _patchInMemory(updated);
 
       final wasCompleted = existing.isCompleted;
       final success = await _repository.updateBucket(updated);
       if (!success) {
-        // Rollback
+        // Rollback before touching media files
         _patchInMemory(previousBucket);
         return false;
       }
+
+      // Delete removed storage media only AFTER DB persistence succeeds
+      if (toDelete.isNotEmpty) {
+        unawaited(
+          Future(() async {
+            for (final media in toDelete) {
+              if (media.isNotEmpty) {
+                try {
+                  await UniversalMediaService().deleteSingle(
+                    mediaUrl: media,
+                    bucket: MediaBucket.bucketMedia,
+                  );
+                  logI('🗑️ Deleted old media: $media');
+                } catch (_) {}
+              }
+            }
+          }),
+        );
+      }
+
+      // Reschedule local notifications for updated timeline/status
+      unawaited(_notificationService.scheduleNotificationsForBucket(updated));
 
       // On first completion: fire all AI pipelines
       if (updated.isCompleted && !wasCompleted) {
@@ -775,7 +797,10 @@ class BucketProvider extends ChangeNotifier {
       AppSnackbar.loading(title: 'Generating AI Summary…');
 
       final bucket = getById(bucketId);
-      if (bucket == null) return false;
+      if (bucket == null) {
+        AppSnackbar.hideLoading();
+        return false;
+      }
 
       final summary = await _aiService.generateBucketSummary(
         bucket: bucket,
@@ -984,15 +1009,24 @@ class BucketProvider extends ChangeNotifier {
   Future<bool> deleteBucket(String bucketId) async {
     try {
       final index = _buckets.indexWhere((b) => b.id == bucketId);
+      final removedBucket = index != -1 ? _buckets[index] : null;
+
+      // Instant optimistic UI removal (0ms)
+      if (index != -1) {
+        _buckets.removeAt(index);
+        notifyListeners();
+      }
 
       // Delete from local/remote DB with full cascade (exclusions, storage media, Supabase cloud, notifications)
       final success = await _repository.deleteBucket(bucketId);
       if (success) {
-        if (index != -1) {
-          _buckets.removeAt(index);
-        }
-        notifyListeners();
         return true;
+      }
+
+      // Rollback on genuine DB error
+      if (removedBucket != null) {
+        _buckets.insert(index.clamp(0, _buckets.length), removedBucket);
+        notifyListeners();
       }
       return false;
     } catch (e, stack) {
@@ -1038,6 +1072,7 @@ class BucketProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _isDisposed = true;
     _bucketsSubscription?.cancel();
     _buckets.clear();
     _loadingInsights.clear();

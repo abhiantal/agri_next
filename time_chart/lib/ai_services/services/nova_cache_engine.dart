@@ -1,5 +1,7 @@
 // lib/ai_services/services/nova_cache_engine.dart
 import 'dart:async';
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'package:time_chart/widgets/logger.dart';
 
 class NovaCachedItem {
@@ -29,14 +31,15 @@ class NovaCacheEngine {
   static const int _maxCacheSize = 250;
   static const Duration _defaultTTL = Duration(hours: 2);
 
-  /// Generates a standardized cache key
+  /// Generates a deterministic, collision-resistant SHA-256 cache key scoped by user.
   String generateKey({
     required String prompt,
     String? systemPrompt,
     String contextType = 'general',
+    String? userId,
   }) {
-    final combined = '$contextType:$systemPrompt:$prompt';
-    return combined.hashCode.toString();
+    final combined = '${userId ?? 'anon'}:$contextType:${systemPrompt ?? ''}:$prompt';
+    return sha256.convert(utf8.encode(combined)).toString();
   }
 
   /// Get cached response if still valid
@@ -59,10 +62,12 @@ class NovaCacheEngine {
     required int tokens,
     Duration? ttl,
   }) {
-    if (_memoryCache.length >= _maxCacheSize) {
-      // Evict oldest item
-      final oldestKey = _memoryCache.keys.first;
-      _memoryCache.remove(oldestKey);
+    if (_memoryCache.length >= _maxCacheSize && !_memoryCache.containsKey(key)) {
+      _memoryCache.removeWhere((_, v) => v.isExpired);
+      if (_memoryCache.length >= _maxCacheSize) {
+        final oldestKey = _memoryCache.keys.first;
+        _memoryCache.remove(oldestKey);
+      }
     }
 
     _memoryCache[key] = NovaCachedItem(

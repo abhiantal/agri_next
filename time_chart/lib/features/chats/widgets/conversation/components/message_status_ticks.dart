@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // FILE: lib/features/chat/widgets/conversation/components/message_status_ticks.dart
 // PURPOSE: WhatsApp-style message status indicators (ticks)
 // STYLE: Single tick, double tick, blue double tick
@@ -105,7 +105,8 @@ class _PendingIconState extends State<_PendingIcon>
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.animate) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (!widget.animate || reduceMotion) {
       return Icon(
         Icons.access_time_rounded,
         size: widget.size,
@@ -207,10 +208,11 @@ class GroupReadReceipts extends StatelessWidget {
     final colorScheme = theme.colorScheme;
 
     // Determine overall status
+    final others = (totalMembers - 1).clamp(0, 1000000);
     MessageStatus status;
-    if (readCount == totalMembers - 1) {
+    if (others > 0 && readCount >= others) {
       status = MessageStatus.read;
-    } else if (deliveredCount == totalMembers - 1) {
+    } else if (others > 0 && deliveredCount >= others) {
       status = MessageStatus.delivered;
     } else {
       status = MessageStatus.sent;
@@ -239,12 +241,13 @@ class GroupReadReceipts extends StatelessWidget {
   }
 
   String _getStatusText() {
-    final others = totalMembers - 1;
-    if (readCount == others) {
+    final others = (totalMembers - 1).clamp(0, 1000000);
+    if (others == 0) return 'Sent';
+    if (readCount >= others) {
       return 'Seen by all';
     } else if (readCount > 0) {
       return 'Seen by $readCount of $others';
-    } else if (deliveredCount == others) {
+    } else if (deliveredCount >= others) {
       return 'Delivered to all';
     } else if (deliveredCount > 0) {
       return 'Delivered to $deliveredCount of $others';

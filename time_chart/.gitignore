@@ -7,6 +7,10 @@
 *.key
 *.keystore
 *.jks
+*.spl
+*service_account*.json
+package/terminal_key/
+package/supabase/.temp/
 local.properties
 android/local.properties
 android/key.properties

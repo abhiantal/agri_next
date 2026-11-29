@@ -12,7 +12,6 @@ import '../models/settings_model.dart';
 import '../providers/settings_provider.dart';
 import '../widgets/settings_widgets.dart';
 import 'ai_settings_screen.dart';
-import 'feedback_screen.dart';
 import 'appearance_settings_screen.dart';
 import 'chat_settings_screen.dart';
 import 'modules_settings_screen.dart';
@@ -25,16 +24,12 @@ import '../../widgets/app_snackbar.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/error_handler.dart';
 import '../../widgets/logger.dart';
-import 'dart:async';
 import 'social_settings_screen.dart';
 import 'security_settings_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/powersync_service.dart';
 import '../../media_utility/universal_media_service.dart';
-import 'about_screen.dart';
-import 'terms_and_conditions_screen.dart';
 import '../../subscription/models/subscription_models.dart';
-import 'all_plans_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -216,20 +211,19 @@ class SettingsScreen extends StatelessWidget {
               icon: Icons.feedback_outlined,
               title: 'App Feedback',
               subtitle: 'Report bugs or request features',
-              onTap: () => _navigateTo(context, const FeedbackScreen()),
+              onTap: () => context.pushNamed('feedbackScreen'),
             ),
             SettingsTile(
               icon: Icons.help_outline_rounded,
               title: 'About',
               subtitle: 'App version, licenses & credits',
-              onTap: () => _navigateTo(context, const AboutScreen()),
+              onTap: () => context.pushNamed('aboutScreen'),
             ),
             SettingsTile(
               icon: Icons.description_outlined,
               title: 'Terms & Conditions',
               subtitle: 'Legal agreements & policies',
-              onTap: () =>
-                  _navigateTo(context, const TermsAndConditionsScreen()),
+              onTap: () => context.pushNamed('termsAndConditionsScreen'),
             ),
           ],
         ),
@@ -443,7 +437,7 @@ class SettingsScreen extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(20),
         child: InkWell(
-          onTap: () => _navigateTo(context, const AllPlansScreen()),
+          onTap: () => context.pushNamed('allPlansScreen'),
           child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -621,12 +615,14 @@ class SettingsScreen extends StatelessWidget {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () {
+              if (Navigator.canPop(context)) Navigator.pop(context);
+            },
             child: const Text('Cancel'),
           ),
           ElevatedButton(
             onPressed: () async {
-              Navigator.pop(context);
+              if (Navigator.canPop(context)) Navigator.pop(context);
               AppSnackbar.loading(title: 'Resetting settings...');
               try {
                 final success = await provider.resetAllSettings();
@@ -684,12 +680,16 @@ class SettingsScreen extends StatelessWidget {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
+            onPressed: () {
+              if (Navigator.canPop(dialogContext)) Navigator.pop(dialogContext);
+            },
             child: const Text('Cancel'),
           ),
           ElevatedButton(
             onPressed: () async {
-              Navigator.pop(dialogContext); // Close dialog
+              if (Navigator.canPop(dialogContext)) {
+                Navigator.pop(dialogContext); // Close dialog
+              }
               AppSnackbar.loading(title: 'Signing out...');
 
               try {
@@ -728,7 +728,7 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
-  void _showChangePasswordDialog(BuildContext context) {
+  Future<void> _showChangePasswordDialog(BuildContext context) async {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final passwordController = TextEditingController();
@@ -738,166 +738,183 @@ class SettingsScreen extends StatelessWidget {
 
     final parentContext = context;
 
-    showDialog(
-      context: parentContext,
-      barrierDismissible: false,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-          ),
-          title: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: colorScheme.primary.withValues(alpha: 0.1),
-                  shape: BoxShape.circle,
+    try {
+      await showDialog<void>(
+        context: parentContext,
+        barrierDismissible: false,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setState) => AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+            ),
+            title: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primary.withValues(alpha: 0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.lock_reset_rounded,
+                    color: colorScheme.primary,
+                  ),
                 ),
-                child: Icon(
-                  Icons.lock_reset_rounded,
-                  color: colorScheme.primary,
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text(
+                    'Change Password',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            content: Form(
+              key: formKey,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Ensure your new password is at least 6 characters long and includes a mix of characters.',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+
+                    // New Password Field
+                    CustomTextField.password(
+                      controller: passwordController,
+                      label: 'New Password',
+                      hint: 'Enter new password',
+                      validator: (value) {
+                        if (value == null || value.isEmpty) {
+                          return 'Please enter a password';
+                        }
+                        if (value.length < 6) {
+                          return 'Minimum 6 characters required';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Confirm Password Field
+                    CustomTextField.password(
+                      controller: confirmPasswordController,
+                      label: 'Confirm Password',
+                      hint: 'Repeat your password',
+                      validator: (value) {
+                        if (value == null || value.isEmpty) {
+                          return 'Please confirm your password';
+                        }
+                        if (value != passwordController.text) {
+                          return 'Passwords do not match';
+                        }
+                        return null;
+                      },
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 12),
-              const Expanded(
+            ),
+            actionsPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 12,
+            ),
+            actions: [
+              TextButton(
+                onPressed: isLoading
+                    ? null
+                    : () {
+                        if (Navigator.canPop(dialogContext)) {
+                          Navigator.pop(dialogContext);
+                        }
+                      },
                 child: Text(
-                  'Change Password',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  'Cancel',
+                  style: TextStyle(color: colorScheme.onSurfaceVariant),
                 ),
+              ),
+              ElevatedButton(
+                onPressed: isLoading
+                    ? null
+                    : () async {
+                        if (formKey.currentState!.validate()) {
+                          final connectivity = await Connectivity()
+                              .checkConnectivity();
+                          final hasInternet = connectivity.any(
+                            (r) => r != ConnectivityResult.none,
+                          );
+                          if (!hasInternet) {
+                            ErrorHandler.showErrorSnackbar(
+                              'No internet connection. Please connect to the internet to update your password.',
+                            );
+                            if (dialogContext.mounted &&
+                                Navigator.canPop(dialogContext)) {
+                              Navigator.pop(dialogContext);
+                            }
+                            return;
+                          }
+                          setState(() => isLoading = true);
+                          try {
+                            await Supabase.instance.client.auth
+                                .updateUser(
+                                  UserAttributes(
+                                    password: passwordController.text,
+                                  ),
+                                )
+                                .timeout(const Duration(seconds: 15));
+                            if (dialogContext.mounted &&
+                                Navigator.canPop(dialogContext)) {
+                              Navigator.pop(dialogContext);
+                            }
+                            ErrorHandler.showSuccessSnackbar(
+                              'Password updated successfully',
+                            );
+                          } catch (e) {
+                            if (dialogContext.mounted) {
+                              setState(() => isLoading = false);
+                            }
+                            ErrorHandler.showErrorSnackbar(
+                              'Failed to update password. Please verify your current password and try again.',
+                            );
+                          }
+                        }
+                      },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: colorScheme.primary,
+                  foregroundColor: colorScheme.onPrimary,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  elevation: 0,
+                ),
+                child: isLoading
+                    ? SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: FuturisticLoadingIndicator(
+                          strokeWidth: 2.5,
+                          color: colorScheme.onPrimary,
+                        ),
+                      )
+                    : const Text(
+                        'Update Password',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
               ),
             ],
           ),
-          content: Form(
-            key: formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Ensure your new password is at least 6 characters long and includes a mix of characters.',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-
-                  // New Password Field
-                  CustomTextField.password(
-                    controller: passwordController,
-                    label: 'New Password',
-                    hint: 'Enter new password',
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return 'Please enter a password';
-                      }
-                      if (value.length < 6) {
-                        return 'Minimum 6 characters required';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Confirm Password Field
-                  CustomTextField.password(
-                    controller: confirmPasswordController,
-                    label: 'Confirm Password',
-                    hint: 'Repeat your password',
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return 'Please confirm your password';
-                      }
-                      if (value != passwordController.text) {
-                        return 'Passwords do not match';
-                      }
-                      return null;
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actionsPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 12,
-          ),
-          actions: [
-            TextButton(
-              onPressed: isLoading ? null : () => Navigator.pop(context),
-              child: Text(
-                'Cancel',
-                style: TextStyle(color: colorScheme.onSurfaceVariant),
-              ),
-            ),
-            ElevatedButton(
-              onPressed: isLoading
-                  ? null
-                  : () async {
-                      if (formKey.currentState!.validate()) {
-                        final connectivity = await Connectivity()
-                            .checkConnectivity();
-                        final hasInternet = connectivity.any(
-                          (r) => r != ConnectivityResult.none,
-                        );
-                        if (!hasInternet) {
-                          ErrorHandler.showErrorSnackbar(
-                            'No internet connection. Please connect to the internet to update your password.',
-                          );
-                          if (dialogContext.mounted) {
-                            Navigator.pop(dialogContext);
-                          }
-                          return;
-                        }
-                        setState(() => isLoading = true);
-                        try {
-                          await Supabase.instance.client.auth.updateUser(
-                            UserAttributes(password: passwordController.text),
-                          );
-                          if (dialogContext.mounted) {
-                            Navigator.pop(dialogContext);
-                          }
-                          ErrorHandler.showSuccessSnackbar(
-                            'Password updated successfully',
-                          );
-                        } catch (e) {
-                          if (dialogContext.mounted) {
-                            setState(() => isLoading = false);
-                          }
-                          ErrorHandler.showErrorSnackbar(
-                            'Failed to update password. Please verify your current password and try again.',
-                          );
-                        }
-                      }
-                    },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: colorScheme.primary,
-                foregroundColor: colorScheme.onPrimary,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                elevation: 0,
-              ),
-              child: isLoading
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: FuturisticLoadingIndicator(
-                        strokeWidth: 2.5,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Text(
-                      'Update Password',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-            ),
-          ],
         ),
-      ),
-    );
+      );
+    } finally {
+      passwordController.dispose();
+      confirmPasswordController.dispose();
+    }
   }
 
   void _showDeleteAccountConfirmation(BuildContext context) {
@@ -946,12 +963,14 @@ class SettingsScreen extends StatelessWidget {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
+            onPressed: () {
+              if (Navigator.canPop(dialogContext)) Navigator.pop(dialogContext);
+            },
             child: const Text('Cancel'),
           ),
           ElevatedButton(
             onPressed: () {
-              Navigator.pop(dialogContext);
+              if (Navigator.canPop(dialogContext)) Navigator.pop(dialogContext);
               _showFinalDeleteAccountConfirmation(parentContext);
             },
             style: ElevatedButton.styleFrom(
@@ -977,17 +996,19 @@ class SettingsScreen extends StatelessWidget {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
+            onPressed: () {
+              if (Navigator.canPop(dialogContext)) Navigator.pop(dialogContext);
+            },
             child: const Text('Go Back'),
           ),
           ElevatedButton(
             onPressed: () {
-              Navigator.pop(dialogContext);
+              if (Navigator.canPop(dialogContext)) Navigator.pop(dialogContext);
               _executeDeleteAccount(parentContext);
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.black,
-              foregroundColor: Colors.white,
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
             ),
             child: const Text('YES, DELETE ALL'),
           ),

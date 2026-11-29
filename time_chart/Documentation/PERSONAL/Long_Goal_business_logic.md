@@ -39,8 +39,8 @@ Each calendar week inside the long goal has its own completion state:
   * During the week window -> Week is **`in_progress`** *(Working days are open for feedback)*.
 * **Week Ended (`is_completed = true`)**:
   * All scheduled working days in the week had feedback submitted -> Week is marked **`completed`** (`is_completed = true`).
-* **Week Ended with Missed Days**:
-  * The week ended with one or more missed scheduled days -> Week is **`incomplete`** (`is_completed = false`, missed days each incur -100 pts penalty).
+* **Week Ended with Overdue / Missed Days**:
+  * The week ended with one or more incomplete scheduled days -> Week is **`incomplete`** (`is_completed = false`, overdue days incur `-10 pts/day` up to `-100 pts` max per day; missed days after `endDate` incur `-100 pts`).
 
 ---
 
@@ -52,11 +52,12 @@ Each individual scheduled working day inside a week follows the same lifecycle:
   * Within 1 hour before `startingTime` -> **`upcoming`** *(Preparing to start daily session)*.
 * **Active Working Session**:
   * Between `startingTime` and `endingTime` -> Strictly **`inProgress`** *(Active daily working session)*.
-* **Session End**:
-  * If feedback is logged before or at `endingTime` -> **`completed`** *(Points awarded)*.
-  * If no feedback was logged by `endingTime` -> **`overdue`** *(User can still submit until the end of the day)*.
-  * After midnight without any feedback submitted -> **`missed`** *(Earns 0 points, incurs -100 point penalty)*.
-* ⚠️ **LONG GOALS ALLOW OVERDUE**: Unlike Weekly Tasks, Long Goal daily sessions allow an overdue window until end-of-day (unlike strict weekly sessions). Feedback submitted during the overdue window still counts.
+* **Session End (Overdue Window Open Until Goal `endDate`)**:
+  * If feedback is logged before or at `endingTime` -> **`completed`** *(On-time `+20` bonus awarded)*.
+  * If no feedback was logged by `endingTime` while the goal is still within its overall `[startDate, endDate]` window -> **`overdue`** *(Incurs `-10 pts` per day overdue: Day 1 = `-10`, Day 2 = `-20`, Day 3 = `-30`, ..., capped at a maximum of **`-100 pts` per daily feedback**, while late feedback remains open until goal `endDate`)*.
+  * If late feedback is submitted while `overdue` -> Day transitions to **`completed`** *(Earns quality points for the submission, no on-time bonus, retains the accumulated overdue penalty up to `-100 pts` max)*.
+  * After goal `endDate` passes without any feedback submitted -> **`missed`** *(Earns `0` pts, incurs `-100 pts` missed day penalty per original plan)*.
+* ⚠️ **LONG GOALS ALLOW OVERDUE**: Unlike Weekly Tasks, Long Goal daily sessions remain in **`overdue`** (`-10 pts/day overdue`, max **`-100 pts`**) with late feedback enabled until the goal's overall `endDate` closes.
 * **Rest Days**: Any calendar day outside the selected `working_days` evaluates to **`restDay`**.
 
 ---
@@ -78,7 +79,7 @@ Each individual scheduled working day inside a week follows the same lifecycle:
 | Week has not started yet | `false` | Week is pending / not yet active |
 | Week is currently in progress | `false` | Working days open for feedback |
 | All scheduled days in the week submitted feedback | `true` | Week fully completed |
-| Week ended with one or more missed days | `false` | Week incomplete; missed days penalized |
+| Week ended with one or more overdue/missed days | `false` | Week incomplete; `-10 pts/day` overdue (max `-100`), `-100 pts` per missed day |
 
 #### Table 3: Daily Working Day Status (`daily_feedbacks[j].metrics.status`)
 | Condition / Time Window | Status | Description |
@@ -87,9 +88,9 @@ Each individual scheduled working day inside a week follows the same lifecycle:
 | Before `startingTime` (more than 1 hour) | `pending` | Scheduled session in the future |
 | Within 1 hour before `startingTime` | `upcoming` | Preparing to start daily session |
 | Between `startingTime` and `endingTime` | `inProgress` | Active daily working session |
-| Past `endingTime` without feedback (before midnight) | `overdue` | Late but can still submit feedback |
-| Feedback submitted (during session or overdue) | `completed` | Successfully completed session |
-| After midnight with zero feedback submitted | `missed` | Missed session (0 pts, -100 penalty) |
+| Past `endingTime` without feedback (while goal `[startDate, endDate]` is still active) | `overdue` | `-10 pts/day overdue` (`-10, -20, ...`, max `-100 pts`); late feedback remains open until goal `endDate` |
+| Feedback submitted on time (or late during `overdue`) | `completed` | Successfully completed (`+20` on-time bonus if on time; accumulated `-10/day` penalty up to `-100` retained if late) |
+| Goal `endDate` passed with zero feedback submitted | `missed` | Missed session (`0` pts earned, `-100 pts` original max daily penalty) |
 
 
 
@@ -154,8 +155,9 @@ As accumulated points increase, the goal unlocks higher gamified tiers:
 8. **Nova Legend**: `12,001+ pts`
 
 ### E. Penalties
-* **Missed Goal Penalty**: `-100 pts` if the goal expires past `endDate` without meeting completion criteria.
-* **Incomplete Days**: Missing a scheduled day earns `0 dayPointsEarned` for that day, but does **NOT wipe the goal's overall base duration points**.
+* **Overdue Scheduled Day Penalty**: `-10 pts` per day overdue once its daily `endingTime` passes without feedback while the goal is still within its `[startDate, endDate]` window (`Day 1 = -10`, `Day 2 = -20`, ..., capped at a **maximum of `-100 pts` per daily feedback**). Submitting late feedback converts the day to `completed` and earns quality points, while retaining that accumulated overdue penalty (max `-100`).
+* **Missed Scheduled Day Penalty**: `-100 pts` (maximum daily feedback penalty per original plan) per unfulfilled scheduled day once the goal's `endDate` expires without feedback (`overdue` -> `missed`).
+* **Missed Goal Penalty**: `-100 pts` if the goal expires past `endDate` without meeting completion criteria (adds on top of day penalties; earned points from completed days are never wiped).
 
 ---
 
@@ -404,8 +406,9 @@ Points earned during individual daily sessions that make up the long-term goal:
   * **On-Time Bonus**: +20 points if submitted before or at scheduled ending time.
 * **Concrete Example**:
   * 1 verified comment (5 pts) + 1 photo (10 pts) + 20 words (40 pts) + on-time (20 pts) = **75 Points Earned**.
-* **Missed Day Rule**:
-  * If a scheduled day is missed: Earns 0 points, incurs a -100 point penalty (`Day Net Points = -100`).
+* **Overdue / Missed Day Rule**:
+  * **Overdue Day** *(past daily `endingTime` while goal `[startDate, endDate]` is active)*: Incurs **-10 pts per day overdue**, capped at a **maximum of -100 penalty points per daily feedback** (`Day 1 = -10`, `Day 2 = -20`, `Day 3 = -30`, ..., `Day 10+ = -100`). Submitting late feedback during the overdue window turns status to `completed` and earns comment/word/media points (no `+20` on-time bonus), retaining the accumulated overdue penalty (max `-100`).
+  * **Missed Day** *(goal `endDate` passed with zero feedback)*: Earns 0 points, incurs **-100 penalty points** per original plan (`Day Net Points = -100`).
 
 ---
 
@@ -416,7 +419,7 @@ Rolls up all scheduled days within each calendar week of the goal:
   * Sum of all positive points earned on completed days during the week.
   * Example: 3 completed days earning 75 points each = **225 Weekly Points Earned**.
 * **Weekly Penalty Points**:
-  * -100 penalty points for every missed scheduled day in that week.
+  * `-10 pts/day` overdue (up to `-100 pts` max) for overdue/late-submitted days, and `-100 pts` for each missed scheduled day in that week.
   * Example: 1 missed scheduled day = **-100 Weekly Penalty Points**.
 * **Weekly Net Points**:
   * `Weekly Net Points = (Weekly Points Earned) - (Weekly Penalties)`
@@ -479,16 +482,16 @@ The overall status of a long goal is determined by the following clear rules:
 * **Pending / Not Started**: Current date is before the week's `start_date`.
 * **In Progress**: Current date is within the week's window.
 * **`completed`** (`is_completed = true`): All scheduled working days in the week had feedback submitted.
-* **Incomplete** (`is_completed = false`): Week ended with one or more missed scheduled days. Each missed day incurs -100 penalty points.
+* **Incomplete** (`is_completed = false`): Week ended with one or more overdue/missed scheduled days (`-10 pts/day` overdue up to `-100` max per day; `-100 pts` per missed day).
 
 #### Daily Working Day Status (`daily_feedbacks[j].metrics.status`)
 * **`restDay`**: Calendar day is not in the scheduled `working_days` list.
 * **`pending`**: More than 1 hour before the day's `startingTime`.
 * **`upcoming`**: Within 1 hour before the day's `startingTime`.
 * **`inProgress`**: Currently between `startingTime` and `endingTime` *(Active session)*.
-* **`overdue`**: Past `endingTime` but before midnight — user has not submitted feedback yet *(Can still submit to earn points)*.
-* **`completed`**: Daily session completed *(Points awarded; triggers single-run AI evaluation & Day Insights)*.
-* **`missed`**: Midnight passed with zero feedback submitted *(Earns 0 points, incurs -100 point penalty; failure insights attached once)*.
+* **`overdue`**: Past `endingTime` while the goal `[startDate, endDate]` is still active — incurs `-10 pts` per day overdue (`-10, -20, ...`, max `-100 pts` per day), and late feedback stays open until goal `endDate`.
+* **`completed`**: Daily session completed *(Points awarded; triggers single-run AI evaluation & Day Insights; late completions retain accumulated overdue penalty up to `-100`)*.
+* **`missed`**: Goal `endDate` passed with zero feedback submitted *(Earns `0` pts, incurs `-100` missed day penalty per original plan; failure insights attached once)*.
 
 ---
 

@@ -23,13 +23,21 @@ CREATE OR REPLACE FUNCTION internal.fn_guard_study_subjects_billing()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = internal, public, pg_temp
 AS $$
 DECLARE
     v_tier TEXT;
     v_subject_count INT := 0;
 BEGIN
     IF auth.role() = 'service_role' OR auth.uid() IS NULL THEN
+        RETURN NEW;
+    END IF;
+
+    IF NEW.user_id IS DISTINCT FROM auth.uid() THEN
+        RAISE EXCEPTION 'Unauthorized: user_id mismatch';
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM public.study_subjects WHERE id = NEW.id) THEN
         RETURN NEW;
     END IF;
 
@@ -57,7 +65,7 @@ END;
 $$;
 
 REVOKE EXECUTE ON FUNCTION internal.fn_guard_study_subjects_billing() FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION internal.fn_guard_study_subjects_billing() TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION internal.fn_guard_study_subjects_billing() TO postgres, service_role, authenticated;
 
 DROP TRIGGER IF EXISTS trg_guard_study_subjects_billing ON public.study_subjects;
 CREATE TRIGGER trg_guard_study_subjects_billing
@@ -73,13 +81,21 @@ CREATE OR REPLACE FUNCTION internal.fn_guard_study_notes_billing()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = internal, public, pg_temp
 AS $$
 DECLARE
     v_tier TEXT;
     v_notes_count INT := 0;
 BEGIN
     IF auth.role() = 'service_role' OR auth.uid() IS NULL THEN
+        RETURN NEW;
+    END IF;
+
+    IF NEW.user_id IS DISTINCT FROM auth.uid() THEN
+        RAISE EXCEPTION 'Unauthorized: user_id mismatch';
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM public.study_notes WHERE id = NEW.id) THEN
         RETURN NEW;
     END IF;
 
@@ -110,7 +126,7 @@ END;
 $$;
 
 REVOKE EXECUTE ON FUNCTION internal.fn_guard_study_notes_billing() FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION internal.fn_guard_study_notes_billing() TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION internal.fn_guard_study_notes_billing() TO postgres, service_role, authenticated;
 
 DROP TRIGGER IF EXISTS trg_guard_study_notes_billing ON public.study_notes;
 CREATE TRIGGER trg_guard_study_notes_billing
@@ -118,3 +134,10 @@ CREATE TRIGGER trg_guard_study_notes_billing
     FOR EACH ROW
     EXECUTE FUNCTION internal.fn_guard_study_notes_billing();
 
+-- ============================================================
+-- VERIFICATION
+-- ============================================================
+DO $$
+BEGIN
+    RAISE NOTICE '✅ study notes tier billing guard ready';
+END $$;

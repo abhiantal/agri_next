@@ -15,7 +15,7 @@ CREATE SCHEMA IF NOT EXISTS internal;
 -- Triggers when a followed user shares a new 24h story
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.notify_on_new_story()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
   v_author_name TEXT;
   v_author_avatar TEXT;
@@ -71,7 +71,7 @@ CREATE TRIGGER on_new_story_notify_followers
 -- Triggers when someone reacts / cheers to a story
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.notify_on_story_reaction()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
   v_recipient_id UUID;
   v_post_type TEXT;
@@ -124,7 +124,7 @@ CREATE TRIGGER on_story_reaction
 -- Triggers when a story views count reaches a milestone
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.notify_on_story_view_milestone()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
   v_milestone INT := 0;
 BEGIN
@@ -154,6 +154,7 @@ BEGIN
         'post_id', NEW.id,
         'story_id', NEW.id,
         'screen', 'story_viewer',
+        'count', v_milestone,
         'milestone_count', v_milestone,
         'target_id', NEW.id
       ),
@@ -172,3 +173,10 @@ CREATE TRIGGER on_story_view_milestone
   WHEN (NEW.post_type = 'story')
   EXECUTE FUNCTION internal.notify_on_story_view_milestone();
 
+-- ============================================================
+-- VERIFICATION
+-- ============================================================
+DO $$
+BEGIN
+    RAISE NOTICE '✅ story notifications engine ready';
+END $$;

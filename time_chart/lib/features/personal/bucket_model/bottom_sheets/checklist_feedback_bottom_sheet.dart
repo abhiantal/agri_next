@@ -432,31 +432,35 @@ class _ChecklistFeedbackAddDialogState
               : theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
         ),
       ),
-      child: SwitchListTile.adaptive(
-        value: _markItemCompleted,
-        onChanged: (val) => setState(() => _markItemCompleted = val),
-        activeTrackColor: accentColor,
-        secondary: Icon(
-          _markItemCompleted
-              ? Icons.check_circle_rounded
-              : Icons.pending_actions_rounded,
-          color: _markItemCompleted
-              ? accentColor
-              : theme.colorScheme.onSurfaceVariant,
-        ),
-        title: Text(
-          _markItemCompleted
-              ? 'Mark Milestone Completed'
-              : 'Save Note (In-Progress)',
-          style: theme.textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.w700,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+        child: SwitchListTile.adaptive(
+          value: _markItemCompleted,
+          onChanged: (val) => setState(() => _markItemCompleted = val),
+          activeTrackColor: accentColor,
+          secondary: Icon(
+            _markItemCompleted
+                ? Icons.check_circle_rounded
+                : Icons.pending_actions_rounded,
+            color: _markItemCompleted
+                ? accentColor
+                : theme.colorScheme.onSurfaceVariant,
           ),
-        ),
-        subtitle: Text(
-          _markItemCompleted
-              ? 'Marks item done and executes single-run AI evaluation & Item Insights.'
-              : 'Saves intermediate progress note without marking done or calling AI.',
-          style: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
+          title: Text(
+            _markItemCompleted
+                ? 'Mark Milestone Completed'
+                : 'Save Note (In-Progress)',
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          subtitle: Text(
+            _markItemCompleted
+                ? 'Marks item done and executes single-run AI evaluation & Item Insights.'
+                : 'Saves intermediate progress note without marking done or calling AI.',
+            style: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
+          ),
         ),
       ),
     );
@@ -551,14 +555,14 @@ class _ChecklistFeedbackAddDialogState
         ),
         maxFiles: 10 - _selectedFiles.length,
       );
-      if (newFiles.isNotEmpty) {
+      if (newFiles.isNotEmpty && mounted) {
         setState(() {
           _selectedFiles.addAll(newFiles.map((x) => File(x.path)));
         });
       }
     } catch (e) {
       logE('Error picking media: $e');
-      AppSnackbar.error('Failed to pick media');
+      if (mounted) AppSnackbar.error('Failed to pick media');
     }
   }
 
@@ -575,11 +579,12 @@ class _ChecklistFeedbackAddDialogState
       }
     } catch (e) {
       logE('Error attaching study note', error: e);
-      AppSnackbar.error('Failed to attach note');
+      if (mounted) AppSnackbar.error('Failed to attach note');
     }
   }
 
   Future<void> _saveAndComplete() async {
+    if (_isSaving) return;
     if (!_formKey.currentState!.validate()) return;
     if (widget.bucket.isLocked) {
       AppSnackbar.error('Bucket is locked. No updates allowed.');
@@ -701,7 +706,9 @@ class _ChecklistFeedbackAddDialogState
         error: e,
         stackTrace: stackTrace,
       );
-      AppSnackbar.error('Failed to save feedback. Please try again.');
+      if (mounted) {
+        AppSnackbar.error('Failed to save feedback. Please try again.');
+      }
     } finally {
       if (mounted) {
         setState(() {

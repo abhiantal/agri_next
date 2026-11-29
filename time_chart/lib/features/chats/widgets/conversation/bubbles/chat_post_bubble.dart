@@ -89,6 +89,15 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
     _fetchPost();
   }
 
+  @override
+  void didUpdateWidget(covariant ChatPostBubble oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.message.sharedContentId != widget.message.sharedContentId) {
+      _isCaptionExpanded = false;
+      _fetchPost();
+    }
+  }
+
   void _fetchPost() {
     final postId = widget.message.sharedContentId;
     if (postId != null && postId.isNotEmpty) {
@@ -311,7 +320,7 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
       receivedColor: Colors.transparent,
       child: Container(
         width: double.infinity,
-        constraints: const BoxConstraints(minWidth: 260, maxWidth: 315),
+        constraints: const BoxConstraints(minWidth: 200, maxWidth: 315),
         decoration: BoxDecoration(
           gradient: bgGradient,
           borderRadius: BorderRadius.circular(18),
@@ -582,7 +591,12 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
                 ),
 
               // ── OPTIONAL POLL PREVIEW ──
-              if (post.pollData != null) _buildPollPreview(post.pollData!),
+              if (post.pollData != null)
+                _buildPollPreview(
+                  post.pollData!,
+                  primaryTextColor: primaryTextColor,
+                  secondaryTextColor: secondaryTextColor,
+                ),
 
               // ── STATS & VIEW ACTION FOOTER ──
               Container(
@@ -869,15 +883,19 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
     }
   }
 
-  Widget _buildPollPreview(PollData poll) {
+  Widget _buildPollPreview(
+    PollData poll, {
+    required Color primaryTextColor,
+    required Color secondaryTextColor,
+  }) {
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.05),
+        color: primaryTextColor.withValues(alpha: 0.05),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.08),
+          color: primaryTextColor.withValues(alpha: 0.08),
           width: 0.8,
         ),
       ),
@@ -896,10 +914,10 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
               Expanded(
                 child: Text(
                   poll.question,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
-                    color: Colors.white,
+                    color: primaryTextColor,
                   ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -919,7 +937,7 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
                   children: [
                     Container(
                       height: 24,
-                      color: Colors.white.withValues(alpha: 0.06),
+                      color: primaryTextColor.withValues(alpha: 0.06),
                     ),
                     FractionallySizedBox(
                       widthFactor: pct,
@@ -936,9 +954,9 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
                             Expanded(
                               child: Text(
                                 opt.text,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11,
-                                  color: Colors.white70,
+                                  color: secondaryTextColor,
                                 ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -946,10 +964,10 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
                             ),
                             Text(
                               '${(pct * 100).round()}%',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold,
-                                color: Colors.white70,
+                                color: secondaryTextColor,
                               ),
                             ),
                           ],
@@ -1042,7 +1060,7 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
       receivedColor: Colors.transparent,
       child: Container(
         width: double.infinity,
-        constraints: const BoxConstraints(minWidth: 260, maxWidth: 315),
+        constraints: const BoxConstraints(minWidth: 200, maxWidth: 315),
         decoration: BoxDecoration(
           gradient: bgGradient,
           borderRadius: BorderRadius.circular(18),
@@ -1112,10 +1130,10 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
                       vertical: 9,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.04),
+                      color: primaryTextColor.withValues(alpha: 0.04),
                       border: Border(
                         bottom: BorderSide(
-                          color: Colors.white.withValues(alpha: 0.08),
+                          color: primaryTextColor.withValues(alpha: 0.08),
                           width: 0.8,
                         ),
                       ),
@@ -1138,20 +1156,20 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
                         Expanded(
                           child: Text(
                             linkInfo.platformName,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.bold,
-                              color: Colors.white,
+                              color: primaryTextColor,
                               letterSpacing: 0.3,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        const Icon(
+                        Icon(
                           Icons.open_in_new_rounded,
                           size: 14,
-                          color: Colors.white70,
+                          color: secondaryTextColor,
                         ),
                       ],
                     ),
@@ -1216,10 +1234,10 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
                             linkInfo.title!.isNotEmpty) ...[
                           Text(
                             linkInfo.title!,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.bold,
-                              color: Colors.white,
+                              color: primaryTextColor,
                               height: 1.25,
                             ),
                             maxLines: 2,
@@ -1234,7 +1252,7 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
                             caption,
                             style: TextStyle(
                               fontSize: 13,
-                              color: Colors.white.withValues(alpha: 0.85),
+                              color: secondaryTextColor,
                               height: 1.3,
                             ),
                             maxLines: 3,
@@ -1407,7 +1425,7 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
         url: rawUrl,
         platformName: 'X (Twitter)',
         displayDomain: 'x.com',
-        brandColor: Colors.white,
+        brandColor: const Color(0xFF1DA1F2),
         icon: Icons.tag_rounded,
         title: meta['title'] as String? ?? 'Post on X',
         thumbnailUrl: meta['thumbnail_url'] as String?,
@@ -1417,7 +1435,7 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
         url: rawUrl,
         platformName: 'TikTok',
         displayDomain: 'tiktok.com',
-        brandColor: const Color(0xFF00F2FE),
+        brandColor: const Color(0xFF00838F),
         icon: Icons.music_note_rounded,
         isVideo: true,
         title: meta['title'] as String? ?? 'TikTok Video',
@@ -1450,18 +1468,17 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
   }
 
   String? _getYoutubeThumbnail(String url) {
-    try {
-      final uri = Uri.parse(url);
-      String? videoId;
-      if (uri.host.contains('youtu.be')) {
-        videoId = uri.pathSegments.isNotEmpty ? uri.pathSegments.first : null;
-      } else if (uri.queryParameters.containsKey('v')) {
-        videoId = uri.queryParameters['v'];
-      }
-      if (videoId != null && videoId.isNotEmpty) {
-        return 'https://img.youtube.com/vi/$videoId/hqdefault.jpg';
-      }
-    } catch (_) {}
+    final uri = Uri.tryParse(url);
+    if (uri == null) return null;
+    String? videoId;
+    if (uri.host.contains('youtu.be')) {
+      videoId = uri.pathSegments.isNotEmpty ? uri.pathSegments.first : null;
+    } else if (uri.queryParameters.containsKey('v')) {
+      videoId = uri.queryParameters['v'];
+    }
+    if (videoId != null && videoId.isNotEmpty) {
+      return 'https://img.youtube.com/vi/$videoId/hqdefault.jpg';
+    }
     return null;
   }
 
@@ -1476,8 +1493,10 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
   Future<void> _openExternalUrl(String url) async {
     HapticFeedback.lightImpact();
     try {
-      final uri = Uri.parse(url);
-      if (await canLaunchUrl(uri)) {
+      final uri = Uri.tryParse(url);
+      if (uri != null &&
+          (uri.scheme == 'http' || uri.scheme == 'https') &&
+          await canLaunchUrl(uri)) {
         await launchUrl(uri, mode: LaunchMode.externalApplication);
       }
     } catch (_) {}
@@ -1513,7 +1532,7 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
       sentColor: Colors.transparent,
       receivedColor: Colors.transparent,
       child: Container(
-        width: 280,
+        width: 220,
         height: 120,
         decoration: BoxDecoration(
           color: widget.isMe ? outgoingColor : incomingColor,
@@ -1538,6 +1557,15 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
     required String subtitle,
     required bool isDark,
   }) {
+    final uiProvider = context.watch<ChatUIProvider>();
+    final textColor = widget.isMe
+        ? uiProvider.getOutgoingTextColor(isDark, chatId: widget.message.chatId)
+        : uiProvider.getIncomingTextColor(
+            isDark,
+            chatId: widget.message.chatId,
+          );
+    final mutedColor = textColor.withValues(alpha: 0.7);
+
     return MessageBubbleBase(
       message: widget.message,
       isMe: widget.isMe,
@@ -1554,12 +1582,12 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.1),
+              color: textColor.withValues(alpha: 0.1),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.dynamic_feed_rounded,
-              color: Colors.white70,
+              color: mutedColor,
               size: 18,
             ),
           ),
@@ -1571,18 +1599,15 @@ class _ChatPostBubbleState extends State<ChatPostBubble> {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 13.5,
-                    color: Colors.white,
+                    color: textColor,
                   ),
                 ),
                 Text(
                   subtitle,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: Colors.white.withValues(alpha: 0.7),
-                  ),
+                  style: TextStyle(fontSize: 11.5, color: mutedColor),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),

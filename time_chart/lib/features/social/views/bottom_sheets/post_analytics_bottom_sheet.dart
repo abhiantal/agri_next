@@ -202,9 +202,9 @@ class _PostAnalyticsBottomSheetState extends State<PostAnalyticsBottomSheet>
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: const Color(0xFF0072FF).withValues(
-                              alpha: 0.28,
-                            ),
+                            color: const Color(
+                              0xFF0072FF,
+                            ).withValues(alpha: 0.28),
                             blurRadius: 8,
                             offset: const Offset(0, 2),
                           ),
@@ -409,7 +409,10 @@ class _PostAnalyticsBottomSheetState extends State<PostAnalyticsBottomSheet>
                   value: '${item.count}',
                   percentage: '${item.percentage.toStringAsFixed(1)}%',
                   color: Color(
-                    int.parse(item.source.colorHex.replaceFirst('#', '0xFF')),
+                    int.tryParse(
+                          item.source.colorHex.replaceFirst('#', '0xFF'),
+                        ) ??
+                        0xFF6366F1,
                   ),
                   emoji: item.source.emoji,
                 );
@@ -443,7 +446,10 @@ class _PostAnalyticsBottomSheetState extends State<PostAnalyticsBottomSheet>
                   value: '${item.count}',
                   percentage: '${item.percentage.toStringAsFixed(1)}%',
                   color: Color(
-                    int.parse(item.device.colorHex.replaceFirst('#', '0xFF')),
+                    int.tryParse(
+                          item.device.colorHex.replaceFirst('#', '0xFF'),
+                        ) ??
+                        0xFF8A2BE2,
                   ),
                   emoji: item.device.emoji,
                 );
@@ -584,7 +590,9 @@ class _PostAnalyticsBottomSheetState extends State<PostAnalyticsBottomSheet>
         NovaAiInsightCard(
           insight: insight,
           onExecuteAction: () {
-            Navigator.of(context).pop();
+            if (Navigator.canPop(context)) {
+              Navigator.of(context).pop();
+            }
           },
         ),
       ],
@@ -624,11 +632,13 @@ class _PostAnalyticsBottomSheetState extends State<PostAnalyticsBottomSheet>
             ),
           ),
           const SizedBox(height: 2),
-          Text(
-            subtitle,
-            style: TextStyle(
-              fontSize: 9,
-              color: Colors.white.withValues(alpha: 0.5),
+          Builder(
+            builder: (ctx) => Text(
+              subtitle,
+              style: TextStyle(
+                fontSize: 9,
+                color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
         ],

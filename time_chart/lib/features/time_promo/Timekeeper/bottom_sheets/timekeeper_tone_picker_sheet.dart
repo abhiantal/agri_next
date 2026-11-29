@@ -194,13 +194,18 @@ class _TimekeeperTonePickerSheetState extends State<TimekeeperTonePickerSheet> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text(
-                              'Gentle Wake-Up (Fade In):',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
+                            const Expanded(
+                              child: Text(
+                                'Gentle Wake-Up (Fade In):',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                ),
                               ),
                             ),
+                            const SizedBox(width: 8),
                             DropdownButton<int>(
                               value: _gradualRampSeconds,
                               underline: const SizedBox.shrink(),

@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter/material.dart' hide Feedback;
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:time_chart/features/personal/category_model/models/category_model.dart';
 import 'package:time_chart/features/personal/category_model/providers/category_provider.dart';
 import 'package:time_chart/features/personal/task_model/week_task/models/week_task_model.dart';
 import 'package:uuid/uuid.dart';
@@ -75,8 +76,11 @@ class _AddEditWeeklyTaskScreenState extends State<AddEditWeeklyTaskScreen>
     super.initState();
     _tabController; // eager init
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
       await context.read<CategoryProvider>().loadCategoriesByType('week_task');
+      if (!mounted) return;
       await _loadSlots();
+      if (!mounted) return;
       _prefill();
     });
   }
@@ -90,9 +94,11 @@ class _AddEditWeeklyTaskScreenState extends State<AddEditWeeklyTaskScreen>
   }
 
   Future<void> _loadSlots() async {
+    if (!mounted) return;
     setState(() => _loadingSlots = true);
     try {
       final s = await TimeSlotPreferences.loadTimeSlots();
+      if (!mounted) return;
       setState(() {
         _slots = s;
         if (s.isNotEmpty && _selectedSlot == null) {
@@ -113,7 +119,7 @@ class _AddEditWeeklyTaskScreenState extends State<AddEditWeeklyTaskScreen>
     if (t.aboutTask?.mediaUrl != null) _mediaUrl = t.aboutTask!.mediaUrl!;
     _selectedLocation = t.aboutTask?.location;
     _selectedDays = (t.timeline?.taskDays ?? []).toSet();
-    _priority = t.indicators?.priority ?? 'medium';
+    _priority = (t.indicators?.priority ?? 'medium').toLowerCase();
 
     if (t.categoryId != null) {
       final cat = context.read<CategoryProvider>().getCategoryById(
@@ -121,14 +127,49 @@ class _AddEditWeeklyTaskScreenState extends State<AddEditWeeklyTaskScreen>
       );
       if (cat != null) {
         _category = CategoryPickerResult(category: cat, subType: t.subTypes);
+      } else {
+        _category = CategoryPickerResult(
+          category: Category(
+            id: t.categoryId!,
+            categoryFor: 'weekly_task',
+            categoryType: t.categoryType ?? 'Weekly Task',
+            icon: 'repeat',
+            color: '#3B82F6',
+          ),
+          subType: t.subTypes,
+        );
       }
     }
 
     if (t.timeline != null) {
       _startDate = t.timeline!.startingDate;
       _endDate = t.timeline!.expectedEndingDate;
-      final dur = t.timeline!.taskDuration;
-      _duration = DateTime(0, 1, 1, dur.inHours, dur.inMinutes.remainder(60));
+      final slot = t.timeline!.dailyTimeSlot;
+      if (slot?.startTime != null && slot?.endTime != null) {
+        final startTod = _parseTime(slot!.startTime!);
+        final endTod = _parseTime(slot.endTime!);
+        if (startTod != null && endTod != null) {
+          final startFmt = TimeFormatHelper.formatTimeOfDay(startTod);
+          final endFmt = TimeFormatHelper.formatTimeOfDay(endTod);
+          final matched = _slots.cast<TimeSlot?>().firstWhere(
+            (s) =>
+                _parseTime(s!.startTime) == startTod &&
+                _parseTime(s.endTime) == endTod,
+            orElse: () => null,
+          );
+          if (matched != null) {
+            _selectedSlot = matched;
+          } else {
+            final customSlot = TimeSlot(startTime: startFmt, endTime: endFmt);
+            _slots = [..._slots, customSlot];
+            _selectedSlot = customSlot;
+          }
+          _syncDuration();
+        }
+      } else {
+        final dur = t.timeline!.taskDuration;
+        _duration = DateTime(0, 1, 1, dur.inHours, dur.inMinutes.remainder(60));
+      }
     }
     setState(() {});
   }
@@ -337,6 +378,14 @@ class _AddEditWeeklyTaskScreenState extends State<AddEditWeeklyTaskScreen>
 
   // ── Actions ──
 
+  String? _safeCurrentUserId() {
+    try {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _manageSlots() async {
     await showDialog(
       context: context,
@@ -344,7 +393,9 @@ class _AddEditWeeklyTaskScreenState extends State<AddEditWeeklyTaskScreen>
         timeSlots: _slots,
         onSave: (s) async {
           await TimeSlotPreferences.saveTimeSlots(s);
+          if (!mounted) return;
           await _loadSlots();
+          if (!mounted) return;
           AppSnackbar.success('Time slots updated');
         },
       ),
@@ -358,7 +409,7 @@ class _AddEditWeeklyTaskScreenState extends State<AddEditWeeklyTaskScreen>
       helpText: 'Set duration (h : m)',
       initialEntryMode: TimePickerEntryMode.inputOnly,
     );
-    if (t != null) {
+    if (t != null && mounted) {
       setState(() => _duration = DateTime(0, 1, 1, t.hour, t.minute));
     }
   }
@@ -385,11 +436,13 @@ class _AddEditWeeklyTaskScreenState extends State<AddEditWeeklyTaskScreen>
           autoCompress: true,
         ),
       );
-      if (file != null) {
+      if (file != null && mounted) {
         setState(() => _mediaUrl = file.path);
       }
     } catch (e) {
-      AppSnackbar.error('Failed to pick media');
+      if (mounted) {
+        AppSnackbar.error('Failed to pick media');
+      }
     }
   }
 
@@ -400,7 +453,7 @@ class _AddEditWeeklyTaskScreenState extends State<AddEditWeeklyTaskScreen>
 
     setState(() => _submitting = true);
     try {
-      final userId = Supabase.instance.client.auth.currentUser?.id;
+      final userId = _safeCurrentUserId();
       final provider = context.read<WeekTaskProvider>();
       final settings = context.read<SettingsProvider>().settings;
       final timezone = settings?.localization.timezone;
@@ -451,10 +504,8 @@ class _AddEditWeeklyTaskScreenState extends State<AddEditWeeklyTaskScreen>
             mediaUrl: finalMediaUrl,
             location: _selectedLocation,
           ),
-          indicators: Indicators(
-            status: widget.existingTask!.indicators?.status,
-            priority: _priority,
-          ),
+          indicators: (widget.existingTask!.indicators ?? const Indicators())
+              .copyWith(priority: _priority),
           timeline: TaskTimeline(
             taskDays: _selectedDays.join(', '),
             startingDate: _startDate,
@@ -952,8 +1003,21 @@ class _ScheduleTab extends StatelessWidget {
                 const Divider(height: 8),
                 TaskDateTile(
                   label: 'Expected ending date',
-                  date: endDate,
-                  firstDate: startDate,
+                  date:
+                      endDate.isBefore(
+                        DateTime(
+                          startDate.year,
+                          startDate.month,
+                          startDate.day,
+                        ),
+                      )
+                      ? DateTime(startDate.year, startDate.month, startDate.day)
+                      : endDate,
+                  firstDate: DateTime(
+                    startDate.year,
+                    startDate.month,
+                    startDate.day,
+                  ),
                   lastDate: DateTime(2100),
                   onPicked: onEndDatePicked,
                 ),

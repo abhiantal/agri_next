@@ -255,21 +255,25 @@ class _NotesScreenState extends State<NotesScreen> {
                               children: [
                                 // Pinned Notes Section
                                 if (pinned.isNotEmpty) ...[
-                                  const Row(
+                                  Row(
                                     children: [
                                       Icon(
                                         Icons.push_pin_rounded,
                                         size: 13,
-                                        color: Color(0xFF00F2FE),
+                                        color: isDark
+                                            ? const Color(0xFF00F2FE)
+                                            : colorScheme.primary,
                                       ),
-                                      SizedBox(width: 6),
+                                      const SizedBox(width: 6),
                                       Text(
                                         'PINNED INTEL',
                                         style: TextStyle(
                                           fontSize: 11,
                                           fontWeight: FontWeight.w900,
                                           letterSpacing: 1.2,
-                                          color: Color(0xFF00F2FE),
+                                          color: isDark
+                                              ? const Color(0xFF00F2FE)
+                                              : colorScheme.primary,
                                         ),
                                       ),
                                     ],
@@ -318,7 +322,8 @@ class _NotesScreenState extends State<NotesScreen> {
   Widget _buildGridView(List<NoteModel> notes) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final itemWidth = (constraints.maxWidth - 12) / 2;
+        final rawWidth = (constraints.maxWidth - 12) / 2;
+        final itemWidth = rawWidth > 0 ? rawWidth : 0.0;
         return Wrap(
           spacing: 12,
           runSpacing: 12,
@@ -409,7 +414,7 @@ class _NotesScreenState extends State<NotesScreen> {
               label: const Text('Create Note'),
               style: FilledButton.styleFrom(
                 backgroundColor: colorScheme.primary,
-                foregroundColor: Colors.white,
+                foregroundColor: colorScheme.onPrimary,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 24,
                   vertical: 12,

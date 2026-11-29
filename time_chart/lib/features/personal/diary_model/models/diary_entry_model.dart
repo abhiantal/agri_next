@@ -361,7 +361,8 @@ class DiaryEntryModel {
               qualityScore: qScore.toDouble(),
               submissionQuality: subQuality,
               taskColor: tColor,
-              rewardPackage: (package.earned) ? package : null,
+              rewardPackage: package.earned ? package : null,
+              clearRewardPackage: !package.earned,
             );
 
     return copyWith(metadata: updatedMetadata);
@@ -606,9 +607,9 @@ class DiaryMood {
   factory DiaryMood.fromJson(dynamic v) {
     final json = _parseJsonb(v);
     return DiaryMood(
-      rating: (json['rating'] ?? 0) as int,
+      rating: _parseInt(json['rating']),
       label: json['label']?.toString(),
-      score: (json['score'] as num?)?.toDouble() ?? 0.0,
+      score: _parseDouble(json['score']),
       emoji: json['emoji']?.toString(),
     );
   }
@@ -730,14 +731,22 @@ class DiaryAttachment {
       case 'audio':
         mediaType = MediaFileType.audio;
         break;
+      case 'document':
+      case 'pdf':
+      case 'note':
+        mediaType = MediaFileType.document;
+        break;
       default:
         mediaType = EnhancedMediaFile.detectMediaType(url);
+    }
+    if (EnhancedMediaFile.detectMediaType(url) == MediaFileType.document) {
+      mediaType = MediaFileType.document;
     }
     final cleanName = url.split('/').last;
     return EnhancedMediaFile(
       id: idPrefix != null
           ? '${idPrefix}_${cleanName}_${index ?? 0}'
-          : '${cleanName}_${index ?? DateTime.now().millisecondsSinceEpoch}',
+          : '${cleanName}_${index ?? url.hashCode}',
       url: url,
       type: mediaType,
       fileName: cleanName,
@@ -855,22 +864,30 @@ class DiaryMetadata {
 
   factory DiaryMetadata.fromJson(dynamic v) {
     final json = _parseJsonb(v);
+    final rawVisible = json['is_visible_to_public'];
+    final isVisible = rawVisible == null
+        ? true
+        : (rawVisible == true ||
+              rawVisible == 1 ||
+              rawVisible.toString().toLowerCase() == 'true');
     return DiaryMetadata(
       taskColor: json['task_color']?.toString(),
       rewardPackage: (json['reward_package']) != null
           ? RewardPackage.fromJson(_parseJsonb(json['reward_package']))
           : null,
-      wordCount: (json['word_count'] ?? 0) as int,
+      wordCount: _parseInt(json['word_count']),
       hasAttachments:
-          json['has_attachments'] == true || json['has_attachments'] == 1,
-      sentimentScore: (json['sentiment_score'] as num?)?.toDouble(),
-      consistencyScore: (json['consistency_score'] as num?)?.toDouble() ?? 0.0,
-      qualityScore: (json['quality_score'] as num?)?.toDouble(),
+          json['has_attachments'] == true ||
+          json['has_attachments'] == 1 ||
+          json['has_attachments']?.toString().toLowerCase() == 'true',
+      sentimentScore: _parseNullableDouble(json['sentiment_score']),
+      consistencyScore: _parseDouble(json['consistency_score']),
+      qualityScore: _parseNullableDouble(json['quality_score']),
       submissionQuality: json['submission_quality']?.toString(),
-      pointsEarned: (json['points_earned'] ?? 0) as int,
-      rating: (json['rating'] as num?)?.toDouble() ?? 1.0,
-      entryNumber: (json['entry_number']) as int?,
-      isVisibleToPublic: json['is_visible_to_public'] as bool? ?? true,
+      pointsEarned: _parseInt(json['points_earned']),
+      rating: _parseDouble(json['rating'], 1.0),
+      entryNumber: _parseNullableInt(json['entry_number']),
+      isVisibleToPublic: isVisible,
     );
   }
 
@@ -894,6 +911,7 @@ class DiaryMetadata {
   DiaryMetadata copyWith({
     String? taskColor,
     RewardPackage? rewardPackage,
+    bool clearRewardPackage = false,
     int? wordCount,
     bool? hasAttachments,
     double? sentimentScore,
@@ -907,7 +925,9 @@ class DiaryMetadata {
   }) {
     return DiaryMetadata(
       taskColor: taskColor ?? this.taskColor,
-      rewardPackage: rewardPackage ?? this.rewardPackage,
+      rewardPackage: clearRewardPackage
+          ? null
+          : (rewardPackage ?? this.rewardPackage),
       wordCount: wordCount ?? this.wordCount,
       hasAttachments: hasAttachments ?? this.hasAttachments,
       sentimentScore: sentimentScore ?? this.sentimentScore,
@@ -994,12 +1014,15 @@ class DiarySocialInfo {
   factory DiarySocialInfo.fromJson(dynamic v) {
     final json = _parseJsonb(v);
     return DiarySocialInfo(
-      isPosted: json['is_posted'] == true || json['is_posted'] == 1,
+      isPosted:
+          json['is_posted'] == true ||
+          json['is_posted'] == 1 ||
+          json['is_posted']?.toString().toLowerCase() == 'true',
       visibility: json['visibility']?.toString() ?? 'private',
       postId: json['post_id']?.toString(),
-      likesCount: (json['likes_count'] ?? 0).toInt(),
-      commentsCount: (json['comments_count'] ?? 0).toInt(),
-      sharesCount: (json['shares_count'] ?? 0).toInt(),
+      likesCount: _parseInt(json['likes_count']),
+      commentsCount: _parseInt(json['comments_count']),
+      sharesCount: _parseInt(json['shares_count']),
       postedAt: json['posted_at'] != null
           ? DateTime.tryParse(json['posted_at'].toString())
           : null,
@@ -1008,7 +1031,9 @@ class DiarySocialInfo {
           : null,
       visibilitySettings: json['visibility_settings'] != null
           ? SectionVisibilitySettings.fromJson(
-              Map<String, dynamic>.from(_parseJsonb(json['visibility_settings'])),
+              Map<String, dynamic>.from(
+                _parseJsonb(json['visibility_settings']),
+              ),
             )
           : null,
     );
@@ -1129,10 +1154,13 @@ class DiaryShareInfo {
   factory DiaryShareInfo.fromJson(dynamic v) {
     final json = _parseJsonb(v);
     return DiaryShareInfo(
-      isShared: json['is_shared'] == true || json['is_shared'] == 1,
+      isShared:
+          json['is_shared'] == true ||
+          json['is_shared'] == 1 ||
+          json['is_shared']?.toString().toLowerCase() == 'true',
       shareType: json['share_type']?.toString() ?? 'private',
       shareLink: json['share_link']?.toString(),
-      shareCount: (json['share_count'] ?? 0).toInt(),
+      shareCount: _parseInt(json['share_count']),
       lastSharedAt: json['last_shared_at'] != null
           ? DateTime.tryParse(json['last_shared_at'].toString())
           : null,
@@ -1142,6 +1170,7 @@ class DiaryShareInfo {
       isVisibleToPublic:
           json['is_visible_to_public'] == true ||
           json['is_visible_to_public'] == 1 ||
+          json['is_visible_to_public']?.toString().toLowerCase() == 'true' ||
           json['is_visible_to_public'] == null,
     );
   }
@@ -1199,7 +1228,8 @@ class SharedWithUser {
       displayName: json['display_name']?.toString() ?? '',
       profileImage: json['profile_image']?.toString(),
       sharedAt: json['shared_at'] != null
-          ? DateTime.parse(json['shared_at'].toString()).toLocal()
+          ? DateTime.tryParse(json['shared_at'].toString())?.toLocal() ??
+                DateTime.now()
           : DateTime.now(),
       shareDuration: json['share_duration']?.toString() ?? 'always',
       isRevoked: json['is_revoked'] == true || json['is_revoked'] == 1,
@@ -1252,12 +1282,11 @@ class ShareAnalytics {
   factory ShareAnalytics.fromJson(dynamic v) {
     final json = _parseJsonb(v);
     return ShareAnalytics(
-      views: (json['views'] as num?)?.toInt(),
-      uniqueViewers: (json['unique_viewers'] as num?)?.toInt(),
+      views: _parseNullableInt(json['views']),
+      uniqueViewers: _parseNullableInt(json['unique_viewers']),
       clickThroughRate: json['click_through_rate']?.toString() ?? '0%',
-      sharedByOthers: (json['shared_by_others'] as num?)?.toInt(),
-      sharesPerRecipient:
-          (json['shares_per_recipient'] as num?)?.toDouble() ?? 0.0,
+      sharedByOthers: _parseNullableInt(json['shared_by_others']),
+      sharesPerRecipient: _parseDouble(json['shares_per_recipient'], 0.0),
       sharedWithUsers: json['shared_with_users'] != null
           ? _parseJsonbList(
               json['shared_with_users'],
@@ -1408,7 +1437,7 @@ class SentimentAnalysis {
     final json = _parseJsonb(v);
     return SentimentAnalysis(
       overallTone: json['overall_tone']?.toString(),
-      sentimentScore: (json['sentiment_score'] as num?)?.toDouble(),
+      sentimentScore: _parseNullableDouble(json['sentiment_score']),
       emotionalKeywords: (json['emotional_keywords'] as List<dynamic>?)
           ?.map((e) => e.toString())
           .toList(),
@@ -1489,7 +1518,7 @@ class StreakContext {
   factory StreakContext.fromJson(dynamic v) {
     final json = _parseJsonb(v);
     return StreakContext(
-      currentStreakDays: (json['current_streak_days'] as num?)?.toInt(),
+      currentStreakDays: _parseNullableInt(json['current_streak_days']),
       note: json['note']?.toString(),
     );
   }
@@ -1498,6 +1527,32 @@ class StreakContext {
     if (currentStreakDays != null) 'current_streak_days': currentStreakDays,
     if (note != null) 'note': note,
   };
+}
+
+int _parseInt(dynamic v, [int fallback = 0]) {
+  if (v == null) return fallback;
+  if (v is num) return v.toInt();
+  final s = v.toString().trim();
+  return int.tryParse(s) ?? double.tryParse(s)?.toInt() ?? fallback;
+}
+
+int? _parseNullableInt(dynamic v) {
+  if (v == null) return null;
+  if (v is num) return v.toInt();
+  final s = v.toString().trim();
+  return int.tryParse(s) ?? double.tryParse(s)?.toInt();
+}
+
+double _parseDouble(dynamic v, [double fallback = 0.0]) {
+  if (v == null) return fallback;
+  if (v is num) return v.toDouble();
+  return double.tryParse(v.toString().trim()) ?? fallback;
+}
+
+double? _parseNullableDouble(dynamic v) {
+  if (v == null) return null;
+  if (v is num) return v.toDouble();
+  return double.tryParse(v.toString().trim());
 }
 
 // === SECTION ===

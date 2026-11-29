@@ -10,18 +10,7 @@ CREATE SCHEMA IF NOT EXISTS internal;
 REVOKE ALL ON SCHEMA internal FROM PUBLIC;
 GRANT USAGE ON SCHEMA internal TO authenticated, anon, service_role;
 
--- Helper function to automatically update updated_at timestamp
-CREATE OR REPLACE FUNCTION public.update_updated_at_column()
-RETURNS TRIGGER
-SECURITY INVOKER
-SET search_path = ''
-LANGUAGE plpgsql
-AS $$
-BEGIN
-    NEW.updated_at = NOW();
-    RETURN NEW;
-END;
-$$;
+-- Note: update_updated_at_column() trigger function is centrally defined in Data/global_shared_functions.sql
 
 -- ============================================================
 -- TABLE
@@ -30,7 +19,7 @@ CREATE TABLE IF NOT EXISTS public.user_profiles (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL UNIQUE REFERENCES auth.users(id) ON DELETE CASCADE,
     email TEXT NOT NULL UNIQUE,
-    username TEXT NOT NULL UNIQUE,
+    username TEXT NOT NULL UNIQUE CHECK (username ~ '^[a-zA-Z0-9_]{3,30}$'),
     display_name TEXT NOT NULL,
     profile_url TEXT,
     address TEXT,
@@ -53,56 +42,6 @@ CREATE TABLE IF NOT EXISTS public.user_profiles (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Ensure subscription and badge columns exist for existing deployments
-ALTER TABLE public.user_profiles 
-    ADD COLUMN IF NOT EXISTS subscription_tier TEXT DEFAULT 'free',
-    ADD COLUMN IF NOT EXISTS subscription_expires_at TIMESTAMPTZ DEFAULT NULL,
-    ADD COLUMN IF NOT EXISTS badge_type TEXT DEFAULT 'none';
-
--- Ensure foreign key constraint on user_id enforces ON DELETE CASCADE for existing deployments
-DO $$
-BEGIN
-    ALTER TABLE public.user_profiles DROP CONSTRAINT IF EXISTS user_profiles_user_id_fkey;
-    ALTER TABLE public.user_profiles
-        ADD CONSTRAINT user_profiles_user_id_fkey
-        FOREIGN KEY (user_id)
-        REFERENCES auth.users(id)
-        ON DELETE CASCADE;
-EXCEPTION
-    WHEN OTHERS THEN
-        RAISE NOTICE '⚠️ Notice during user_profiles_user_id_fkey cascade check: %', SQLERRM;
-END $$;
-
--- Ensure username is NOT NULL, UNIQUE, and adheres to Instagram-style valid handle rules across all deployments
-DO $$
-BEGIN
-    -- Backfill any null or empty usernames safely before applying NOT NULL constraint
-    UPDATE public.user_profiles
-    SET username = 'user_' || SUBSTRING(id::TEXT, 1, 8)
-    WHERE username IS NULL OR TRIM(username) = '';
-
-    -- Enforce NOT NULL on username
-    ALTER TABLE public.user_profiles ALTER COLUMN username SET NOT NULL;
-EXCEPTION
-    WHEN OTHERS THEN
-        RAISE NOTICE '⚠️ Notice during username NOT NULL enforcement: %', SQLERRM;
-END $$;
-
--- Format constraint for username: 3-30 chars, alphanumeric and underscore only
-DO $$
-BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_constraint WHERE conname = 'chk_user_profiles_username_format'
-    ) THEN
-        ALTER TABLE public.user_profiles
-            ADD CONSTRAINT chk_user_profiles_username_format
-            CHECK (username ~ '^[a-zA-Z0-9_]{3,30}$');
-    END IF;
-EXCEPTION
-    WHEN OTHERS THEN
-        RAISE NOTICE '⚠️ Notice during username format constraint check: %', SQLERRM;
-END $$;
-
 -- ============================================================
 -- INDEXES
 -- ============================================================
@@ -122,36 +61,31 @@ ALTER TABLE public.user_profiles ENABLE ROW LEVEL SECURITY;
 
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'user_profiles' AND policyname = 'user_profiles_select_own') THEN
-        CREATE POLICY "user_profiles_select_own" ON public.user_profiles
-            FOR SELECT TO authenticated
-            USING (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "user_profiles_select_own" ON public.user_profiles;
+    CREATE POLICY "user_profiles_select_own" ON public.user_profiles
+        FOR SELECT TO authenticated
+        USING (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'user_profiles' AND policyname = 'user_profiles_insert_own') THEN
-        CREATE POLICY "user_profiles_insert_own" ON public.user_profiles
-            FOR INSERT TO authenticated
-            WITH CHECK (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "user_profiles_insert_own" ON public.user_profiles;
+    CREATE POLICY "user_profiles_insert_own" ON public.user_profiles
+        FOR INSERT TO authenticated
+        WITH CHECK (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'user_profiles' AND policyname = 'user_profiles_update_own') THEN
-        CREATE POLICY "user_profiles_update_own" ON public.user_profiles
-            FOR UPDATE TO authenticated
-            USING (auth.uid() = user_id)
-            WITH CHECK (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "user_profiles_update_own" ON public.user_profiles;
+    CREATE POLICY "user_profiles_update_own" ON public.user_profiles
+        FOR UPDATE TO authenticated
+        USING (auth.uid() = user_id)
+        WITH CHECK (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'user_profiles' AND policyname = 'user_profiles_delete_own') THEN
-        CREATE POLICY "user_profiles_delete_own" ON public.user_profiles
-            FOR DELETE TO authenticated
-            USING (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "user_profiles_delete_own" ON public.user_profiles;
+    CREATE POLICY "user_profiles_delete_own" ON public.user_profiles
+        FOR DELETE TO authenticated
+        USING (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'user_profiles' AND policyname = 'user_profiles_select_public') THEN
-        CREATE POLICY "user_profiles_select_public" ON public.user_profiles
-            FOR SELECT TO anon, authenticated
-            USING (is_profile_public = TRUE);
-    END IF;
+    DROP POLICY IF EXISTS "user_profiles_select_public" ON public.user_profiles;
+    CREATE POLICY "user_profiles_select_public" ON public.user_profiles
+        FOR SELECT TO authenticated
+        USING (is_profile_public = TRUE);
 END $$;
 
 -- ============================================================
@@ -160,7 +94,7 @@ END $$;
 CREATE OR REPLACE FUNCTION internal.handle_new_user()
 RETURNS TRIGGER
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -270,7 +204,7 @@ CREATE OR REPLACE FUNCTION public.check_username_available(
 RETURNS BOOLEAN
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
     clean_user TEXT;
@@ -315,7 +249,7 @@ CREATE OR REPLACE FUNCTION public.suggest_usernames(
 RETURNS TEXT[]
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
     base_clean TEXT;
@@ -325,6 +259,8 @@ DECLARE
     cand TEXT;
     r INT;
     rnd_suffix INT;
+    v_limit INT := LEAST(GREATEST(COALESCE(p_limit, 4), 1), 20);
+    v_attempts INT := 0;
 BEGIN
     base_clean := regexp_replace(LOWER(TRIM(COALESCE(p_base, ''))), '[^a-z0-9_]', '', 'g');
     IF base_clean = '' THEN
@@ -369,11 +305,12 @@ BEGIN
                 END IF;
             END IF;
         END IF;
-        EXIT WHEN array_length(results, 1) >= p_limit;
+        EXIT WHEN array_length(results, 1) >= v_limit;
     END LOOP;
 
-    -- Guaranteed filler if table has collisions
-    WHILE COALESCE(array_length(results, 1), 0) < p_limit LOOP
+    -- Guaranteed filler if table has collisions (bounded attempts to prevent CPU DoS)
+    WHILE COALESCE(array_length(results, 1), 0) < v_limit AND v_attempts < 50 LOOP
+        v_attempts := v_attempts + 1;
         r := floor(random() * 9000 + 1000)::int;
         cand := substr(base_clean, 1, 20) || '_' || r;
         IF NOT EXISTS (SELECT 1 FROM public.user_profiles WHERE LOWER(username) = cand) THEN
@@ -409,21 +346,22 @@ END $$;
 
 -- ============================================================
 -- ANTI-BYPASS SECURITY TRIGGER: LOCK SUBSCRIPTION & LEADERBOARD FIELDS
--- Handled modularly in subscription_helpers_sql/subscription_anti_tamper_guard.sql
+-- Handled modularly in subscription_helpers_sql/system/subscription_anti_tamper_guard.sql
 -- ============================================================
 
 -- ============================================================
 -- GRANTS
 -- ============================================================
-REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC;
-GRANT ALL ON TABLE public.user_profiles TO authenticated, service_role;
-GRANT SELECT ON TABLE public.user_profiles TO anon;
+REVOKE ALL ON TABLE public.user_profiles FROM anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.user_profiles TO authenticated;
+GRANT ALL ON TABLE public.user_profiles TO service_role;
 
 -- [Administrative/Internal]
+REVOKE ALL ON FUNCTION internal.handle_new_user() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION internal.handle_new_user() TO postgres, service_role;
 GRANT EXECUTE ON FUNCTION public.update_updated_at_column() TO service_role, postgres;
-GRANT EXECUTE ON FUNCTION public.check_username_available(TEXT, UUID) TO authenticated, anon;
-GRANT EXECUTE ON FUNCTION public.suggest_usernames(TEXT, TEXT, INT) TO authenticated, anon;
+GRANT EXECUTE ON FUNCTION public.check_username_available(TEXT, UUID) TO authenticated, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.suggest_usernames(TEXT, TEXT, INT) TO authenticated, anon, service_role;
 
 -- ============================================================
 -- VERIFICATION
@@ -434,7 +372,7 @@ BEGIN
     RAISE NOTICE '   - 2 core triggers:';
     RAISE NOTICE '     • update_user_profiles_updated_at';
     RAISE NOTICE '     • on_auth_user_created (on auth.users)';
-    RAISE NOTICE '   - Anti-tamper subscription guard modularized in subscription_helpers_sql/subscription_anti_tamper_guard.sql';
+    RAISE NOTICE '   - Anti-tamper subscription guard modularized in subscription_helpers_sql/system/subscription_anti_tamper_guard.sql';
     RAISE NOTICE '   - 5 RLS policies';
     RAISE NOTICE '   - 8 indexes (including case-insensitive idx_user_profiles_username_lower)';
     RAISE NOTICE '   - Instagram-style username availability & suggestion RPCs ready';

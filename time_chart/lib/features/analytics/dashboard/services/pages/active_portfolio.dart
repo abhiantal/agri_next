@@ -57,7 +57,8 @@ class ActivePortfolioData {
                 priority: i['priority'] as String? ?? 'medium',
                 isOverdue: i['is_overdue'] == true,
                 dueDate: DateTime.tryParse(
-                  i['endinge_date'] ?? i['time_end'] ?? '',
+                  (i['endinge_date'] ?? i['ending_date'] ?? i['time_end'] ?? '')
+                      .toString(),
                 ),
               ),
             );
@@ -74,7 +75,8 @@ class ActivePortfolioData {
                 priority: i['priority'] as String? ?? 'medium',
                 isOverdue: i['is_overdue'] == true,
                 dueDate: DateTime.tryParse(
-                  i['endinge_date'] ?? i['time_end'] ?? '',
+                  (i['endinge_date'] ?? i['ending_date'] ?? i['time_end'] ?? '')
+                      .toString(),
                 ),
               ),
             );
@@ -446,10 +448,10 @@ class ActivePortfolioService {
           ),
           pw.SizedBox(height: 4),
           pw.Row(
-            children: segments.map((s) {
-              final pct = s['pct'] as double;
+            children: segments.where((s) => (s['pct'] as double) > 0).map((s) {
+              final flexVal = (s['pct'] as double).round().clamp(1, 100);
               return pw.Expanded(
-                flex: pct.toInt(),
+                flex: flexVal,
                 child: pw.Container(
                   height: 8,
                   color: s['color'] as PdfColor,

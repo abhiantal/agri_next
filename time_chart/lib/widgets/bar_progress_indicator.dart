@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 // --- ENUMS (No changes here) ---
@@ -145,14 +146,16 @@ class _CustomProgressIndicatorState extends State<CustomProgressIndicator>
     if (widget.animateNameLabel) _nameLabelAnimationController.forward();
   }
 
+  double _safeProgress(double value) => (value.isFinite ? value : 0.0).clamp(0.0, 1.0);
+
   @override
   void didUpdateWidget(CustomProgressIndicator oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.progress != widget.progress) {
       _progressAnimation =
           Tween<double>(
-            begin: _progressAnimation.value,
-            end: widget.progress,
+            begin: _safeProgress(_progressAnimation.value),
+            end: _safeProgress(widget.progress),
           ).animate(
             CurvedAnimation(
               parent: _progressAnimationController,
@@ -194,7 +197,7 @@ class _CustomProgressIndicatorState extends State<CustomProgressIndicator>
               _nameLabelAnimation,
             ]),
             builder: (context, _) {
-              final currentProgress = _progressAnimation.value.clamp(0.0, 1.0);
+              final currentProgress = _safeProgress(_progressAnimation.value);
               return _buildProgressLayout(
                 currentProgress,
                 context,
@@ -497,7 +500,7 @@ class ProgressPainter extends CustomPainter {
     final progressPaint = Paint()..style = PaintingStyle.fill;
 
     // Ensure progress is valid
-    final clampedProgress = progress.clamp(0.0, 1.0);
+    final clampedProgress = (progress.isFinite ? progress : 0.0).clamp(0.0, 1.0);
 
     if (gradientColors != null && gradientColors!.length > 1) {
       final Alignment begin = orientation == ProgressOrientation.horizontal
@@ -547,5 +550,10 @@ class ProgressPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant ProgressPainter oldDelegate) => true;
+  bool shouldRepaint(covariant ProgressPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.orientation != orientation ||
+      oldDelegate.backgroundColor != backgroundColor ||
+      oldDelegate.progressColor != progressColor ||
+      !listEquals(oldDelegate.gradientColors, gradientColors);
 }

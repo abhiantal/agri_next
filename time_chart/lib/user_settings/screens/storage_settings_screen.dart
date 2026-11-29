@@ -455,12 +455,14 @@ class StorageSettingsScreen extends StatelessWidget {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx),
+            onPressed: () {
+              if (Navigator.canPop(ctx)) Navigator.pop(ctx);
+            },
             child: const Text('Cancel'),
           ),
           ElevatedButton(
             onPressed: () async {
-              Navigator.pop(ctx);
+              if (Navigator.canPop(ctx)) Navigator.pop(ctx);
               AppSnackbar.loading(title: 'Clearing cache...');
               try {
                 await _wipeCacheDirectories();
@@ -543,12 +545,14 @@ class StorageSettingsScreen extends StatelessWidget {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx),
+            onPressed: () {
+              if (Navigator.canPop(ctx)) Navigator.pop(ctx);
+            },
             child: const Text('Cancel'),
           ),
           ElevatedButton(
             onPressed: () {
-              Navigator.pop(ctx);
+              if (Navigator.canPop(ctx)) Navigator.pop(ctx);
               _executeRecoverCloudData(context);
             },
             style: ElevatedButton.styleFrom(
@@ -627,17 +631,19 @@ class StorageSettingsScreen extends StatelessWidget {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx),
+            onPressed: () {
+              if (Navigator.canPop(ctx)) Navigator.pop(ctx);
+            },
             child: const Text('Cancel'),
           ),
           ElevatedButton(
             onPressed: () async {
-              Navigator.pop(ctx);
+              if (Navigator.canPop(ctx)) Navigator.pop(ctx);
               await _executeWipeAllData(context);
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
-              foregroundColor: Colors.white,
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+              foregroundColor: Theme.of(ctx).colorScheme.onError,
             ),
             child: const Text('Delete Everything'),
           ),

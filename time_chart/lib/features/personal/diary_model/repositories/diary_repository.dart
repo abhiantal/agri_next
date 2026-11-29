@@ -6,7 +6,6 @@ import 'package:uuid/uuid.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 
-import 'package:time_chart/widgets/app_snackbar.dart';
 import 'package:time_chart/widgets/error_handler.dart';
 import 'package:time_chart/widgets/logger.dart';
 import 'package:time_chart/media_utility/universal_media_service.dart';
@@ -20,22 +19,56 @@ import '../models/diary_entry_model.dart';
 class DiaryRepository {
   final PowerSyncService _powerSync;
   final UniversalMediaService _mediaService;
+  final PostRepository? _postRepositoryOverride;
+  final SupabaseClient? _supabaseOverride;
   static const String _tableName = 'diary_entries';
+
+  /// Last human-readable validation/repository error (consumed by providers/UI).
+  String? lastErrorMessage;
 
   static final DiaryRepository _instance = DiaryRepository._internal();
 
   factory DiaryRepository({
     PowerSyncService? powerSync,
     UniversalMediaService? mediaService,
+    PostRepository? postRepository,
+    SupabaseClient? supabaseClient,
   }) {
-    return _instance;
+    if (powerSync == null &&
+        mediaService == null &&
+        postRepository == null &&
+        supabaseClient == null) {
+      return _instance;
+    }
+    return DiaryRepository._internal(
+      powerSync: powerSync,
+      mediaService: mediaService,
+      postRepository: postRepository,
+      supabaseClient: supabaseClient,
+    );
   }
 
   DiaryRepository._internal({
     PowerSyncService? powerSync,
     UniversalMediaService? mediaService,
+    PostRepository? postRepository,
+    SupabaseClient? supabaseClient,
   }) : _powerSync = powerSync ?? PowerSyncService(),
-       _mediaService = mediaService ?? UniversalMediaService();
+       _mediaService = mediaService ?? UniversalMediaService(),
+       _postRepositoryOverride = postRepository,
+       _supabaseOverride = supabaseClient;
+
+  PostRepository get _postRepository =>
+      _postRepositoryOverride ?? PostRepository();
+
+  SupabaseClient? get _trySupabase {
+    if (_supabaseOverride != null) return _supabaseOverride;
+    try {
+      return Supabase.instance.client;
+    } catch (_) {
+      return null;
+    }
+  }
 
   final _jsonbColumns = [
     'mood',
@@ -64,18 +97,18 @@ class DiaryRepository {
     );
 
     if (dateToCheck.isBefore(today)) {
-      AppSnackbar.error('Past entries are not allowed');
+      lastErrorMessage = 'Past entries are not allowed';
       return false;
     }
 
     if (dateToCheck.isAfter(today)) {
-      AppSnackbar.error('Future entries are not allowed');
+      lastErrorMessage = 'Future entries are not allowed';
       return false;
     }
 
     final existingEntry = await getEntryByDate(userId: userId, date: entryDate);
     if (existingEntry != null) {
-      AppSnackbar.error('Only one entry per day is allowed');
+      lastErrorMessage = 'Only one entry per day is allowed';
       return false;
     }
 
@@ -101,14 +134,12 @@ class DiaryRepository {
     DiaryInsights? insights,
   }) async {
     try {
-      if (userId.isEmpty) {
+      lastErrorMessage = null;
+      if (userId.trim().isEmpty) {
         logE(
           '❌ Action denied: Cannot create diary entry without active user session',
         );
-        ErrorHandler.showErrorSnackbar(
-          'You must be logged in to write a diary entry',
-          title: 'Session Error',
-        );
+        lastErrorMessage = 'You must be logged in to write a diary entry';
         return null;
       }
 
@@ -117,27 +148,30 @@ class DiaryRepository {
       }
 
       // Check subscription quota for Free tier (15 entries / month)
-      final tierRow = await _powerSync.db.getOptional(
+      final tierRows = await _powerSync.executeQuery(
         'SELECT subscription_tier FROM user_profiles WHERE user_id = ?',
-        [userId],
+        parameters: [userId],
       );
+      final tierRow = tierRows.isNotEmpty ? tierRows.first : null;
       final tier = (tierRow?['subscription_tier'] ?? 'free')
           .toString()
           .toLowerCase();
       if (tier == 'free') {
         final monthStart =
             '${entryDate.year}-${entryDate.month.toString().padLeft(2, '0')}-01';
-        final countRow = await _powerSync.db.getOptional(
-          'SELECT COUNT(*) as count FROM diary_entries WHERE user_id = ? AND entry_date >= ?',
-          [userId, monthStart],
+        final countRows = await _powerSync.executeQuery(
+          'SELECT COUNT(*) as count FROM diary_entries WHERE user_id = ? AND entry_date >= ? AND id NOT IN (SELECT excluded_id FROM local_sync_exclusions WHERE table_name = ?)',
+          parameters: [userId, monthStart, _tableName],
         );
-        final count = countRow != null ? (countRow['count'] as int? ?? 0) : 0;
+        final countRow = countRows.isNotEmpty ? countRows.first : null;
+        final rawCount = countRow?['count'];
+        final count = rawCount is num
+            ? rawCount.toInt()
+            : int.tryParse(rawCount?.toString() ?? '') ?? 0;
         if (count >= 15) {
           logW('⚠️ Diary limit reached for Free tier: 15 entries this month.');
-          ErrorHandler.showErrorSnackbar(
-            'Free Starter accounts allow up to 15 diary entries per month. Upgrade to Pro for unlimited journaling.',
-            title: 'Monthly Limit Reached',
-          );
+          lastErrorMessage =
+              'Free Starter accounts allow up to 15 diary entries per month. Upgrade to Pro for unlimited journaling.';
           return null;
         }
       }
@@ -321,16 +355,18 @@ class DiaryRepository {
 
       if (mediaFiles != null && mediaFiles.isNotEmpty) {
         ErrorHandler.showLoading('Processing media...');
-
-        final uploadedUrls = await _mediaService.uploadMultiple(
-          files: mediaFiles,
-          bucket: MediaBucket.diaryMedia,
-          customPath: entryId,
-          autoCompress: true,
-          onProgress: onUploadProgress,
-        );
-
-        ErrorHandler.hideLoading();
+        final List<String> uploadedUrls;
+        try {
+          uploadedUrls = await _mediaService.uploadMultiple(
+            files: mediaFiles,
+            bucket: MediaBucket.diaryMedia,
+            customPath: entryId,
+            autoCompress: true,
+            onProgress: onUploadProgress,
+          );
+        } finally {
+          ErrorHandler.hideLoading();
+        }
 
         for (int i = 0; i < uploadedUrls.length; i++) {
           final url = uploadedUrls[i];
@@ -500,7 +536,7 @@ class DiaryRepository {
         return null;
       }
 
-      final post = await PostRepository().createPostFromSource(
+      final post = await _postRepository.createPostFromSource(
         postType: 'diary_entry',
         sourceId: entryId,
         caption: caption ?? entry.title ?? 'Diary Entry',
@@ -529,7 +565,7 @@ class DiaryRepository {
       final entry = await getEntryById(entryId);
       if (entry == null || entry.socialInfo?.postId == null) return false;
 
-      final success = await PostRepository().deletePost(
+      final success = await _postRepository.deletePost(
         entry.socialInfo!.postId!,
       );
       if (success) {
@@ -566,10 +602,11 @@ class DiaryRepository {
     try {
       logI('📎 Adding ${mediaFiles.length} media files to entry: $entryId');
 
+      lastErrorMessage = null;
       final entry = await getEntryById(entryId);
       if (entry == null) {
         logE('Entry not found: $entryId');
-        ErrorHandler.showErrorSnackbar('Entry not found');
+        lastErrorMessage = 'Entry not found';
         return null;
       }
 
@@ -578,16 +615,18 @@ class DiaryRepository {
       }
 
       ErrorHandler.showLoading('Uploading media...');
-
-      final uploadedUrls = await _mediaService.uploadMultiple(
-        files: mediaFiles,
-        bucket: MediaBucket.diaryMedia,
-        customPath: entryId,
-        autoCompress: true,
-        onProgress: onProgress,
-      );
-
-      ErrorHandler.hideLoading();
+      final List<String> uploadedUrls;
+      try {
+        uploadedUrls = await _mediaService.uploadMultiple(
+          files: mediaFiles,
+          bucket: MediaBucket.diaryMedia,
+          customPath: entryId,
+          autoCompress: true,
+          onProgress: onProgress,
+        );
+      } finally {
+        ErrorHandler.hideLoading();
+      }
 
       if (uploadedUrls.isEmpty) {
         logW('No media uploaded');
@@ -884,9 +923,10 @@ class DiaryRepository {
       logI('⚠️ Diary entry not found locally: $entryId. Trying Supabase...');
       final connectivity = await Connectivity().checkConnectivity();
       final hasInternet = connectivity.any((r) => r != ConnectivityResult.none);
-      if (hasInternet) {
+      final supabase = _trySupabase;
+      if (hasInternet && supabase != null) {
         try {
-          final response = await Supabase.instance.client
+          final response = await supabase
               .from(_tableName)
               .select()
               .eq('id', entryId)
@@ -913,6 +953,18 @@ class DiaryRepository {
     bool ascending = false,
   }) async {
     try {
+      const allowedOrderColumns = {
+        'entry_date',
+        'created_at',
+        'updated_at',
+        'title',
+      };
+      final safeOrderBy = allowedOrderColumns.contains(orderBy)
+          ? orderBy
+          : 'entry_date';
+      final safeLimit = limit.clamp(1, 500);
+      final safeOffset = offset < 0 ? 0 : offset;
+
       final results = await _powerSync.executeQuery(
         '''
         SELECT * FROM $_tableName
@@ -920,10 +972,10 @@ class DiaryRepository {
         AND id NOT IN (
           SELECT excluded_id FROM local_sync_exclusions WHERE table_name = ?
         )
-        ORDER BY $orderBy ${ascending ? "ASC" : "DESC"}
+        ORDER BY $safeOrderBy ${ascending ? "ASC" : "DESC"}
         LIMIT ? OFFSET ?
         ''',
-        parameters: [userId, _tableName, limit, offset],
+        parameters: [userId, _tableName, safeLimit, safeOffset],
       );
 
       return results.map(_safeParseRow).whereType<DiaryEntryModel>().toList();
@@ -943,8 +995,8 @@ class DiaryRepository {
       final endStr = endDate.toIso8601String().split('T')[0];
 
       final results = await _powerSync.executeQuery(
-        'SELECT * FROM $_tableName WHERE user_id = ? AND entry_date >= ? AND entry_date <= ? ORDER BY entry_date DESC',
-        parameters: [userId, startStr, endStr],
+        'SELECT * FROM $_tableName WHERE user_id = ? AND entry_date >= ? AND entry_date <= ? AND id NOT IN (SELECT excluded_id FROM local_sync_exclusions WHERE table_name = ?) ORDER BY entry_date DESC',
+        parameters: [userId, startStr, endStr, _tableName],
       );
 
       return results.map(_safeParseRow).whereType<DiaryEntryModel>().toList();
@@ -965,8 +1017,8 @@ class DiaryRepository {
   }) async {
     try {
       final results = await _powerSync.executeQuery(
-        'SELECT * FROM $_tableName WHERE user_id = ? AND (title LIKE ? OR content LIKE ?) ORDER BY entry_date DESC LIMIT ?',
-        parameters: [userId, '%$query%', '%$query%', limit],
+        'SELECT * FROM $_tableName WHERE user_id = ? AND (title LIKE ? OR content LIKE ?) AND id NOT IN (SELECT excluded_id FROM local_sync_exclusions WHERE table_name = ?) ORDER BY entry_date DESC LIMIT ?',
+        parameters: [userId, '%$query%', '%$query%', _tableName, limit],
       );
 
       return results.map(_safeParseRow).whereType<DiaryEntryModel>().toList();
@@ -1054,8 +1106,8 @@ class DiaryRepository {
   }) async {
     try {
       final results = await _powerSync.executeQuery(
-        "SELECT * FROM $_tableName WHERE user_id = ? AND json_extract(settings, '\$.is_favorite') = 1 ORDER BY entry_date DESC LIMIT ?",
-        parameters: [userId, limit],
+        "SELECT * FROM $_tableName WHERE user_id = ? AND json_extract(settings, '\$.is_favorite') = 1 AND id NOT IN (SELECT excluded_id FROM local_sync_exclusions WHERE table_name = ?) ORDER BY entry_date DESC LIMIT ?",
+        parameters: [userId, _tableName, limit],
       );
 
       return results.map(_safeParseRow).whereType<DiaryEntryModel>().toList();
@@ -1074,8 +1126,8 @@ class DiaryRepository {
   }) async {
     try {
       final results = await _powerSync.executeQuery(
-        "SELECT * FROM $_tableName WHERE user_id = ? AND json_extract(settings, '\$.is_pinned') = 1 ORDER BY entry_date DESC",
-        parameters: [userId],
+        "SELECT * FROM $_tableName WHERE user_id = ? AND json_extract(settings, '\$.is_pinned') = 1 AND id NOT IN (SELECT excluded_id FROM local_sync_exclusions WHERE table_name = ?) ORDER BY entry_date DESC",
+        parameters: [userId, _tableName],
       );
 
       return results.map(_safeParseRow).whereType<DiaryEntryModel>().toList();
@@ -1092,8 +1144,8 @@ class DiaryRepository {
   }) async {
     try {
       final results = await _powerSync.executeQuery(
-        "SELECT * FROM $_tableName WHERE user_id = ? AND json_extract(mood, '\$.label') = ? ORDER BY entry_date DESC LIMIT ?",
-        parameters: [userId, moodLabel, limit],
+        "SELECT * FROM $_tableName WHERE user_id = ? AND json_extract(mood, '\$.label') = ? AND id NOT IN (SELECT excluded_id FROM local_sync_exclusions WHERE table_name = ?) ORDER BY entry_date DESC LIMIT ?",
+        parameters: [userId, moodLabel, _tableName, limit],
       );
 
       return results.map(_safeParseRow).whereType<DiaryEntryModel>().toList();
@@ -1140,8 +1192,9 @@ class DiaryRepository {
     DateTime? endDate,
   }) async {
     try {
-      String sql = 'SELECT mood, entry_date FROM $_tableName WHERE user_id = ?';
-      final params = <dynamic>[userId];
+      String sql =
+          'SELECT mood, entry_date FROM $_tableName WHERE user_id = ? AND id NOT IN (SELECT excluded_id FROM local_sync_exclusions WHERE table_name = ?)';
+      final params = <dynamic>[userId, _tableName];
 
       if (startDate != null) {
         sql += ' AND entry_date >= ?';
@@ -1246,16 +1299,18 @@ class DiaryRepository {
       }
 
       // 3. Supabase Cloud cascade deletion (diary_entries, posts, chat_messages)
-      try {
-        final supabase = Supabase.instance.client;
-        await supabase.from('posts').delete().eq('source_id', entryId);
-        await supabase
-            .from('chat_messages')
-            .delete()
-            .eq('shared_content_id', entryId);
-        await supabase.from(_tableName).delete().eq('id', entryId);
-      } catch (e) {
-        logW('Supabase cloud delete failed (might be offline): $e');
+      final supabase = _trySupabase;
+      if (supabase != null) {
+        try {
+          await supabase.from('posts').delete().eq('source_id', entryId);
+          await supabase
+              .from('chat_messages')
+              .delete()
+              .eq('shared_content_id', entryId);
+          await supabase.from(_tableName).delete().eq('id', entryId);
+        } catch (e) {
+          logW('Supabase cloud delete failed (might be offline): $e');
+        }
       }
 
       // 4. Local PowerSync cascade deletion
@@ -1272,7 +1327,6 @@ class DiaryRepository {
       ]);
 
       logI('✅ Diary entry deleted: $entryId');
-      ErrorHandler.showSuccessSnackbar('Diary entry deleted successfully');
       return true;
     } catch (e, stackTrace) {
       logE('❌ Error deleting diary entry', error: e, stackTrace: stackTrace);
@@ -1298,10 +1352,13 @@ class DiaryRepository {
   Future<int> _getNextEntryNumber(String userId) async {
     try {
       final result = await _powerSync.executeQuery(
-        'SELECT COUNT(*) as count FROM $_tableName WHERE user_id = ?',
-        parameters: [userId],
+        'SELECT COUNT(*) as count FROM $_tableName WHERE user_id = ? AND id NOT IN (SELECT excluded_id FROM local_sync_exclusions WHERE table_name = ?)',
+        parameters: [userId, _tableName],
       );
-      final count = (result.first['count'] as num?)?.toInt() ?? 0;
+      if (result.isEmpty) return 1;
+      final raw = result.first['count'];
+      final count =
+          (raw as num?)?.toInt() ?? int.tryParse(raw?.toString() ?? '') ?? 0;
       return count + 1;
     } catch (e) {
       logW('Error getting next entry number: $e');
@@ -1315,8 +1372,8 @@ class DiaryRepository {
   ) async {
     try {
       final firstEntryResult = await _powerSync.executeQuery(
-        'SELECT entry_date FROM $_tableName WHERE user_id = ? ORDER BY entry_date ASC LIMIT 1',
-        parameters: [userId],
+        'SELECT entry_date FROM $_tableName WHERE user_id = ? AND id NOT IN (SELECT excluded_id FROM local_sync_exclusions WHERE table_name = ?) ORDER BY entry_date ASC LIMIT 1',
+        parameters: [userId, _tableName],
       );
 
       if (firstEntryResult.isEmpty) return 100.0;

@@ -15,13 +15,31 @@ import '../models/action_story_model.dart';
 class ActionStoryRepository {
   static final ActionStoryRepository _instance =
       ActionStoryRepository._internal();
-  factory ActionStoryRepository() => _instance;
-  ActionStoryRepository._internal();
+  factory ActionStoryRepository({
+    PowerSyncService? powerSync,
+    SupabaseClient? supabase,
+  }) {
+    if (powerSync != null || supabase != null) {
+      return ActionStoryRepository._internal(
+        powerSync: powerSync,
+        supabase: supabase,
+      );
+    }
+    return _instance;
+  }
+  ActionStoryRepository._internal({
+    PowerSyncService? powerSync,
+    SupabaseClient? supabase,
+  }) : _powerSync = powerSync ?? PowerSyncService(),
+       _injectedSupabase = supabase;
 
-  final _powerSync = PowerSyncService();
+  final PowerSyncService _powerSync;
+  final SupabaseClient? _injectedSupabase;
+  SupabaseClient get _supabase => _injectedSupabase ?? Supabase.instance.client;
   static const String _postsTable = 'posts';
 
-  String get currentUserId => PowerSyncService().currentUserId ?? '';
+  String get currentUserId =>
+      _powerSync.currentUserId ?? _supabase.auth.currentUser?.id ?? '';
 
   /// Create and publish a new 24h Proof-of-Action Story in the posts table (post_type = 'story').
   Future<ActionStoryItem?> createStory(ActionStoryItem story) async {
@@ -83,7 +101,7 @@ class ActionStoryRepository {
 
       if (_powerSync.isOnline) {
         try {
-          await Supabase.instance.client.from(_postsTable).upsert({
+          await _supabase.from(_postsTable).upsert({
             ...row,
             'media': [mediaItem],
             'article_data': articleData,
@@ -127,9 +145,7 @@ class ActionStoryRepository {
 
       // 2. Also directly remove from Supabase Storage bucket
       if (_powerSync.isOnline) {
-        await Supabase.instance.client.storage.from(bucketName).remove([
-          storagePath,
-        ]);
+        await _supabase.storage.from(bucketName).remove([storagePath]);
         logI(
           '🗑️ Deleted story storage media: $storagePath from bucket $bucketName',
         );
@@ -139,25 +155,36 @@ class ActionStoryRepository {
     }
   }
 
-  /// Delete a story, its storage bucket media, and all related child records from posts table
+  /// Delete a story (owned by current user) and its storage bucket media.
+  /// Postgres ON DELETE CASCADE removes associated child records safely.
   Future<bool> deleteStory(String storyId) async {
     try {
-      // 1. Delete media from storage bucket
+      final ownUid = currentUserId;
+      if (ownUid.isEmpty) return false;
+
+      // 1. Delete media from storage bucket only for own story
       List<dynamic> mediaItems = [];
+      String? ownerId;
       if (_powerSync.isInitialized) {
         try {
           final rows = await _powerSync.executeQuery(
-            'SELECT media FROM posts WHERE id = ?',
+            'SELECT user_id, media FROM posts WHERE id = ?',
             parameters: [storyId],
           );
-          if (rows.isNotEmpty && rows.first['media'] != null) {
-            final m = rows.first['media'];
-            if (m is String) {
-              try {
-                mediaItems = jsonDecode(m);
-              } catch (_) {}
-            } else if (m is List) {
-              mediaItems = m;
+          if (rows.isNotEmpty) {
+            ownerId = rows.first['user_id']?.toString();
+            if (ownerId != null && ownerId != ownUid) {
+              return false;
+            }
+            if (rows.first['media'] != null) {
+              final m = rows.first['media'];
+              if (m is String) {
+                try {
+                  mediaItems = jsonDecode(m);
+                } catch (_) {}
+              } else if (m is List) {
+                mediaItems = m;
+              }
             }
           }
         } catch (_) {}
@@ -165,12 +192,14 @@ class ActionStoryRepository {
 
       if (mediaItems.isEmpty && _powerSync.isOnline) {
         try {
-          final res = await Supabase.instance.client
+          final res = await _supabase
               .from(_postsTable)
-              .select('media')
+              .select('user_id, media')
               .eq('id', storyId)
+              .eq('user_id', ownUid)
               .maybeSingle();
           if (res != null && res['media'] != null) {
+            ownerId = res['user_id']?.toString();
             final m = res['media'];
             if (m is String) {
               try {
@@ -190,36 +219,18 @@ class ActionStoryRepository {
         }
       }
 
-      // 2. Cascade delete database records
-      if (_powerSync.isInitialized) {
-        try {
-          await _powerSync.execute('DELETE FROM post_views WHERE post_id = ?', [
-            storyId,
-          ]);
-          await _powerSync.execute(
-            "DELETE FROM reactions WHERE target_type = 'post' AND target_id = ?",
-            [storyId],
-          );
-          await _powerSync.execute('DELETE FROM comments WHERE post_id = ?', [
-            storyId,
-          ]);
-        } catch (_) {}
-      }
+      // 2. Delete ONLY own posts row (server FK cascades reactions/comments/views)
       await _powerSync.delete(_postsTable, storyId);
       if (_powerSync.isOnline) {
         try {
-          final supa = Supabase.instance.client;
-          await supa.from('post_views').delete().eq('post_id', storyId);
-          await supa
-              .from('reactions')
+          await _supabase
+              .from(_postsTable)
               .delete()
-              .eq('target_type', 'post')
-              .eq('target_id', storyId);
-          await supa.from('comments').delete().eq('post_id', storyId);
-          await supa.from(_postsTable).delete().eq('id', storyId);
+              .eq('id', storyId)
+              .eq('user_id', ownUid);
         } catch (_) {}
       }
-      logI('🗑️ Deleted story post, storage media, and related data: $storyId');
+      logI('🗑️ Deleted story post and storage media: $storyId');
       return true;
     } catch (e) {
       logE('❌ Failed to delete story post $storyId', error: e);
@@ -227,10 +238,11 @@ class ActionStoryRepository {
     }
   }
 
-  /// Automatically deletes expired story posts (>24 hours), their storage bucket media,
-  /// and all related child data (post_views, reactions, comments) from both local PowerSync SQLite and remote Supabase.
+  /// Automatically deletes the current user's expired story posts (>24 hours)
+  /// and their storage bucket media; global expired stories are cleaned server-side via RPC.
   Future<void> cleanupExpiredStories() async {
     try {
+      final ownUid = currentUserId;
       final now = DateTime.now().toUtc();
       final cutoffIso = now
           .subtract(const Duration(hours: 24))
@@ -239,133 +251,126 @@ class ActionStoryRepository {
       final Set<String> expiredIds = {};
       final List<String> mediaUrlsToDelete = [];
 
-      // 1. Identify expired stories in local SQLite
-      if (_powerSync.isInitialized) {
-        try {
-          final rows = await _powerSync.executeQuery(
-            '''
-            SELECT id, media FROM posts 
-            WHERE LOWER(TRIM(post_type)) = 'story'
-              AND (
-                (julianday('now') - julianday(created_at)) * 24 > 24
-                OR created_at < ?
-              )
-            ''',
-            parameters: [cutoffIso],
-          );
-          for (final r in rows) {
-            final id = r['id']?.toString();
-            if (id != null && id.isNotEmpty) expiredIds.add(id);
-
-            final m = r['media'];
-            if (m != null) {
-              List<dynamic> items = [];
-              if (m is String) {
-                try {
-                  items = jsonDecode(m);
-                } catch (_) {}
-              } else if (m is List) {
-                items = m;
-              }
-              for (final item in items) {
-                final url = (item is Map)
-                    ? item['url']?.toString()
-                    : item?.toString();
-                if (url != null && url.isNotEmpty) mediaUrlsToDelete.add(url);
-              }
-            }
-          }
-        } catch (sqliteErr) {
-          logW('Local expired stories query error: $sqliteErr');
-        }
-      }
-
-      // 2. Identify expired stories in Supabase (if online)
-      if (_powerSync.isOnline) {
-        try {
-          final onlineExpired = await Supabase.instance.client
-              .from(_postsTable)
-              .select('id, media')
-              .eq('post_type', 'story')
-              .lt('created_at', cutoffIso);
-          for (final r in onlineExpired) {
-            final id = r['id']?.toString();
-            if (id != null && id.isNotEmpty) expiredIds.add(id);
-
-            final m = r['media'];
-            if (m != null) {
-              List<dynamic> items = [];
-              if (m is String) {
-                try {
-                  items = jsonDecode(m);
-                } catch (_) {}
-              } else if (m is List) {
-                items = m;
-              }
-              for (final item in items) {
-                final url = (item is Map)
-                    ? item['url']?.toString()
-                    : item?.toString();
-                if (url != null && url.isNotEmpty) mediaUrlsToDelete.add(url);
-              }
-            }
-          }
-        } catch (supaErr) {
-          logW('Online expired stories lookup warning: $supaErr');
-        }
-      }
-
-      if (expiredIds.isEmpty) return;
-
-      logI(
-        '🧹 Auto-deleting ${expiredIds.length} expired stories (>24h), ${mediaUrlsToDelete.length} storage files, and associated data...',
-      );
-
-      // 3. Delete media files from Supabase Storage bucket and local cache
-      for (final url in mediaUrlsToDelete) {
-        await _deleteMediaFromStorage(url);
-      }
-
-      // 4. Cascade delete child records and story posts locally
-      if (_powerSync.isInitialized) {
-        for (final id in expiredIds) {
+      if (ownUid.isNotEmpty) {
+        // 1. Identify ONLY current user's expired stories in local SQLite
+        if (_powerSync.isInitialized) {
           try {
-            await _powerSync.execute(
-              'DELETE FROM post_views WHERE post_id = ?',
-              [id],
+            final rows = await _powerSync.executeQuery(
+              '''
+              SELECT id, media FROM posts
+              WHERE user_id = ?
+                AND LOWER(TRIM(post_type)) = 'story'
+                AND (
+                  (julianday('now') - julianday(created_at)) * 24 > 24
+                  OR created_at < ?
+                )
+              ''',
+              parameters: [ownUid, cutoffIso],
             );
-            await _powerSync.execute(
-              "DELETE FROM reactions WHERE target_type = 'post' AND target_id = ?",
-              [id],
-            );
-            await _powerSync.execute('DELETE FROM comments WHERE post_id = ?', [
-              id,
-            ]);
-            await _powerSync.delete(_postsTable, id);
-          } catch (e) {
-            logW('Error auto-deleting local expired story $id: $e');
+            for (final r in rows) {
+              final id = r['id']?.toString();
+              if (id != null && id.isNotEmpty) expiredIds.add(id);
+
+              final m = r['media'];
+              if (m != null) {
+                List<dynamic> items = [];
+                if (m is String) {
+                  try {
+                    items = jsonDecode(m);
+                  } catch (_) {}
+                } else if (m is List) {
+                  items = m;
+                }
+                for (final item in items) {
+                  final url = (item is Map)
+                      ? item['url']?.toString()
+                      : item?.toString();
+                  if (url != null && url.isNotEmpty) mediaUrlsToDelete.add(url);
+                }
+              }
+            }
+          } catch (sqliteErr) {
+            logW('Local expired stories query error: $sqliteErr');
+          }
+        }
+
+        // 2. Identify ONLY current user's expired stories in Supabase (if online)
+        if (_powerSync.isOnline) {
+          try {
+            final onlineExpired = await _supabase
+                .from(_postsTable)
+                .select('id, media')
+                .eq('user_id', ownUid)
+                .eq('post_type', 'story')
+                .lt('created_at', cutoffIso);
+            for (final r in onlineExpired) {
+              final id = r['id']?.toString();
+              if (id != null && id.isNotEmpty) expiredIds.add(id);
+
+              final m = r['media'];
+              if (m != null) {
+                List<dynamic> items = [];
+                if (m is String) {
+                  try {
+                    items = jsonDecode(m);
+                  } catch (_) {}
+                } else if (m is List) {
+                  items = m;
+                }
+                for (final item in items) {
+                  final url = (item is Map)
+                      ? item['url']?.toString()
+                      : item?.toString();
+                  if (url != null && url.isNotEmpty) mediaUrlsToDelete.add(url);
+                }
+              }
+            }
+          } catch (supaErr) {
+            logW('Online expired stories lookup warning: $supaErr');
           }
         }
       }
 
-      // 5. Cascade delete child records and story posts in Supabase
+      if (expiredIds.isNotEmpty) {
+        logI(
+          '🧹 Auto-deleting ${expiredIds.length} own expired stories (>24h) and ${mediaUrlsToDelete.length} storage files...',
+        );
+
+        // 3. Delete own media files from Supabase Storage bucket and local cache
+        for (final url in mediaUrlsToDelete) {
+          await _deleteMediaFromStorage(url);
+        }
+
+        // 4. Delete ONLY own expired story post rows locally (never queue cross-user child row deletes)
+        if (_powerSync.isInitialized) {
+          for (final id in expiredIds) {
+            try {
+              await _powerSync.delete(_postsTable, id);
+            } catch (e) {
+              logW('Error auto-deleting local expired story $id: $e');
+            }
+          }
+        }
+      }
+
+      // 5. Execute server-side story cleanup RPC (or own-row fallback)
       if (_powerSync.isOnline) {
         try {
-          final supa = Supabase.instance.client;
-          final idList = expiredIds.toList();
-          await supa.from('post_views').delete().inFilter('post_id', idList);
-          await supa
-              .from('reactions')
-              .delete()
-              .eq('target_type', 'post')
-              .inFilter('target_id', idList);
-          await supa.from('comments').delete().inFilter('post_id', idList);
-          await supa.from(_postsTable).delete().inFilter('id', idList);
-          logI(
-            '✓ Successfully removed ${expiredIds.length} expired stories, storage files, and child data from Supabase',
-          );
-        } catch (supaErr) {
-          logW('Supabase expired stories cascade delete error: $supaErr');
+          final res = await _supabase.rpc('cron_cleanup_expired_stories');
+          logI('✓ Server-side story cleanup executed successfully: $res');
+        } catch (rpcErr) {
+          logW('Server-side story cleanup RPC fallback: $rpcErr');
+          if (ownUid.isNotEmpty && expiredIds.isNotEmpty) {
+            try {
+              await _supabase
+                  .from(_postsTable)
+                  .delete()
+                  .eq('user_id', ownUid)
+                  .inFilter('id', expiredIds.toList());
+            } catch (supaErr) {
+              logW('Supabase own expired stories delete error: $supaErr');
+            }
+          }
         }
       }
     } catch (e) {
@@ -400,16 +405,23 @@ class ActionStoryRepository {
 
         if (_powerSync.isOnline) {
           try {
-            await Supabase.instance.client.from('post_views').upsert(viewData);
-          } catch (_) {}
+            await _supabase.rpc(
+              'record_view',
+              params: {
+                'p_post_id': storyId,
+                'p_user_id': viewerId,
+                'p_view_source': 'story',
+                'p_completed': true,
+              },
+            );
+          } catch (_) {
+            try {
+              await _supabase.from('post_views').upsert(viewData);
+            } catch (_) {}
+          }
         }
       }
 
-      // Increment views count on posts
-      await _powerSync.execute(
-        'UPDATE posts SET views_count = COALESCE(views_count, 0) + 1 WHERE id = ?',
-        [storyId],
-      );
       logI('👀 Recorded view for story $storyId by $viewerId');
     } catch (e) {
       logW('Warning recording story view: $e');
@@ -463,15 +475,10 @@ class ActionStoryRepository {
 
       if (_powerSync.isOnline) {
         try {
-          await Supabase.instance.client.from('reactions').upsert(reactionData);
+          await _supabase.from('reactions').upsert(reactionData);
         } catch (_) {}
       }
 
-      // Increment total reaction count on posts
-      await _powerSync.execute(
-        "UPDATE posts SET reactions_count = json_set(COALESCE(reactions_count, '{\"total\":0}'), '\$.total', COALESCE(json_extract(reactions_count, '\$.total'), 0) + 1) WHERE id = ?",
-        [storyId],
-      );
       logI('🔥 Cheered story $storyId with $cheerEmoji');
     } catch (e) {
       logE('❌ Failed to record cheer', error: e);

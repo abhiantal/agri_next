@@ -20,8 +20,12 @@ class TimekeeperHomeScreen extends StatefulWidget {
   State<TimekeeperHomeScreen> createState() => _TimekeeperHomeScreenState();
 }
 
-class _TimekeeperHomeScreenState extends State<TimekeeperHomeScreen> {
+class _TimekeeperHomeScreenState extends State<TimekeeperHomeScreen>
+    with AutomaticKeepAliveClientMixin {
   TimekeeperAlarmProvider? _localProvider;
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void dispose() {
@@ -31,6 +35,7 @@ class _TimekeeperHomeScreenState extends State<TimekeeperHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     TimekeeperAlarmProvider? ancestor;
     if (widget.isEmbedded ?? false) {
       try {

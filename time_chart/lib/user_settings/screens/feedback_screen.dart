@@ -53,14 +53,16 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
       description: _descriptionController.text.trim(),
     );
 
+    if (!mounted) return;
     setState(() {
       _isSubmitting = false;
     });
 
     if (success) {
-      if (!mounted) return;
       AppSnackbar.success('Feedback Sent', description: 'Thank you for your feedback!');
-      Navigator.of(context).pop();
+      if (Navigator.canPop(context)) {
+        Navigator.of(context).pop();
+      }
     } else {
       AppSnackbar.error('Submission Failed', description: 'Could not send feedback. Please try again later.');
     }
@@ -128,6 +130,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
 
               DropdownButtonFormField<String>(
                 initialValue: _category,
+                isExpanded: true,
                 decoration: InputDecoration(
                   labelText: 'Feedback Type',
                   border: OutlineInputBorder(
@@ -137,7 +140,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                 items: _categories.map((cat) {
                   return DropdownMenuItem(
                     value: cat,
-                    child: Text(cat),
+                    child: Text(cat, overflow: TextOverflow.ellipsis),
                   );
                 }).toList(),
                 onChanged: (val) {

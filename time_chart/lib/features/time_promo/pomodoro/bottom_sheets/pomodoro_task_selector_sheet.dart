@@ -136,7 +136,10 @@ class _PomodoroTaskSelectorSheetState extends State<PomodoroTaskSelectorSheet> {
                                     child: _buildTile(
                                       context: context,
                                       icon: Icons.today_rounded,
-                                      iconColor: const Color(0xFF00F2FE),
+                                      iconColor:
+                                          theme.brightness == Brightness.dark
+                                          ? const Color(0xFF00F2FE)
+                                          : colorScheme.primary,
                                       title: task.aboutTask.taskName,
                                       subtitle: 'Scheduled: $timeStr',
                                       tag: 'DAY TASK',
@@ -329,7 +332,9 @@ class _PomodoroTaskSelectorSheetState extends State<PomodoroTaskSelectorSheet> {
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                color: isSelected ? Colors.black : colorScheme.onSurfaceVariant,
+                color: isSelected
+                    ? colorScheme.onPrimary
+                    : colorScheme.onSurfaceVariant,
               ),
             ),
           ),

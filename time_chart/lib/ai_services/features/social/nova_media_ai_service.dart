@@ -17,6 +17,7 @@ import 'package:time_chart/ai_services/services/token_manager_service.dart';
 import 'package:time_chart/ai_services/services/universal_ai_service.dart';
 import 'package:time_chart/user_settings/providers/settings_provider.dart';
 import 'package:time_chart/widgets/logger.dart';
+import 'package:time_chart/widgets/app_snackbar.dart';
 
 class MediaChapterItem {
   final String timestamp;
@@ -181,6 +182,10 @@ class NovaMediaAIService {
       }
       if (!hasInternet) {
         logI('Device offline; returning high-leverage fallback intel (0 tokens)');
+        AppSnackbar.warning(
+          'No Internet Connection',
+          description: 'Generating on-device media intel.',
+        );
         return NovaMediaIntelResult.fallback(
           mediaTitle: mediaTitle,
           authorName: authorName,

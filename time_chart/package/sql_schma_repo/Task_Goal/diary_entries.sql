@@ -49,41 +49,57 @@ ALTER TABLE public.diary_entries ENABLE ROW LEVEL SECURITY;
 
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'diary_entries' AND policyname = 'diary_entries_select_own') THEN
-        CREATE POLICY "diary_entries_select_own" ON public.diary_entries
-            FOR SELECT USING (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "diary_entries_select_own" ON public.diary_entries;
+    CREATE POLICY "diary_entries_select_own" ON public.diary_entries
+        FOR SELECT USING (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'diary_entries' AND policyname = 'diary_entries_insert_own') THEN
-        CREATE POLICY "diary_entries_insert_own" ON public.diary_entries
-            FOR INSERT WITH CHECK (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "diary_entries_insert_own" ON public.diary_entries;
+    CREATE POLICY "diary_entries_insert_own" ON public.diary_entries
+        FOR INSERT WITH CHECK (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'diary_entries' AND policyname = 'diary_entries_update_own') THEN
-        CREATE POLICY "diary_entries_update_own" ON public.diary_entries
-            FOR UPDATE USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "diary_entries_update_own" ON public.diary_entries;
+    CREATE POLICY "diary_entries_update_own" ON public.diary_entries
+        FOR UPDATE USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'diary_entries' AND policyname = 'diary_entries_delete_own') THEN
-        CREATE POLICY "diary_entries_delete_own" ON public.diary_entries
-            FOR DELETE USING (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "diary_entries_delete_own" ON public.diary_entries;
+    CREATE POLICY "diary_entries_delete_own" ON public.diary_entries
+        FOR DELETE USING (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'diary_entries' AND policyname = 'diary_entries_select_shared') THEN
-        CREATE POLICY "diary_entries_select_shared" ON public.diary_entries
-            FOR SELECT USING (
-                share_info->>'is_shared' = 'true'
-                AND share_info->'shared_with' @> to_jsonb(auth.uid()::text)
-            );
-    END IF;
+    DROP POLICY IF EXISTS "diary_entries_select_shared" ON public.diary_entries;
+    CREATE POLICY "diary_entries_select_shared" ON public.diary_entries
+        FOR SELECT USING (
+            share_info->>'is_shared' = 'true'
+            AND (
+                (
+                    jsonb_typeof(share_info->'shared_with') = 'array'
+                    AND share_info->'shared_with' @> to_jsonb(auth.uid()::text)
+                )
+                OR EXISTS (
+                    SELECT 1
+                    FROM jsonb_array_elements(
+                        CASE
+                            WHEN jsonb_typeof(share_info->'share_analytics'->'shared_with_users') = 'array'
+                            THEN share_info->'share_analytics'->'shared_with_users'
+                            ELSE '[]'::jsonb
+                        END
+                    ) AS recipient
+                    WHERE recipient->>'user_id' = auth.uid()::text
+                      AND COALESCE((recipient->>'is_revoked')::boolean, false) = false
+                )
+            )
+        );
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'diary_entries' AND policyname = 'diary_entries_shared_read') THEN
-        CREATE POLICY "diary_entries_shared_read" ON public.diary_entries
-            FOR SELECT USING (
-                EXISTS (SELECT 1 FROM public.posts WHERE source_id = diary_entries.id)
-                OR internal.is_shared_in_my_chats(id, 'diary_entry')
-            );
-    END IF;
+    DROP POLICY IF EXISTS "diary_entries_shared_read" ON public.diary_entries;
+    CREATE POLICY "diary_entries_shared_read" ON public.diary_entries
+        FOR SELECT USING (
+            EXISTS (
+                SELECT 1 FROM public.posts p
+                WHERE p.source_id = diary_entries.id
+                  AND (p.source_type = 'diary_entry' OR p.post_type = 'diary_entry')
+                  AND COALESCE(p.visibility, 'public') IN ('public', 'followers')
+            )
+            OR internal.is_shared_in_my_chats(id, 'diary_entry')
+        );
 END $$;
 
 -- ============================================================
@@ -92,24 +108,28 @@ END $$;
 CREATE OR REPLACE FUNCTION public.calculate_diary_metadata()
 RETURNS TRIGGER
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
+    v_trimmed_text TEXT;
     word_count INTEGER;
     has_attachments BOOLEAN;
 BEGIN
-    -- Calculate word count
-    word_count := COALESCE(
-        array_length(
-            regexp_split_to_array(
-                trim(COALESCE(NEW.content->>'feedback_text', NEW.content::text, '')),
-                '\s+'
+    v_trimmed_text := trim(COALESCE(NEW.content->>'feedback_text', NEW.content::text, ''));
+
+    -- Guard empty string because regexp_split_to_array('', '\s+') returns 1 empty element
+    IF v_trimmed_text = '' OR NEW.content IS NULL THEN
+        word_count := 0;
+    ELSE
+        word_count := COALESCE(
+            array_length(
+                regexp_split_to_array(v_trimmed_text, '\s+'),
+                1
             ),
-            1
-        ),
-        0
-    );
+            0
+        );
+    END IF;
 
     -- Check for attachments
     has_attachments := jsonb_typeof(NEW.attachments) = 'array' AND jsonb_array_length(NEW.attachments) > 0;
@@ -169,6 +189,6 @@ BEGIN
     RAISE NOTICE '     • update_diary_entries_updated_at';
     RAISE NOTICE '     • calculate_diary_metadata_trigger';
     RAISE NOTICE '   - 1 function: calculate_diary_metadata()';
-    RAISE NOTICE '   - 5 RLS policies';
+    RAISE NOTICE '   - 6 RLS policies';
     RAISE NOTICE '   - 4 indexes';
 END $$;

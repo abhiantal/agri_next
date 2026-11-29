@@ -11,7 +11,7 @@ CREATE SCHEMA IF NOT EXISTS internal;
 CREATE OR REPLACE FUNCTION internal.delete_user_media_on_task_delete()
 RETURNS TRIGGER
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -99,7 +99,7 @@ END $$;
 CREATE OR REPLACE FUNCTION internal.handle_task_change_analytics()
 RETURNS TRIGGER
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -183,82 +183,36 @@ $$;
 -- ============================================================
 
 -- Bucket Models
-DO $$
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'analytics_on_bucket_models_change') THEN
-        CREATE TRIGGER analytics_on_bucket_models_change
-            AFTER INSERT OR UPDATE ON public.bucket_models
-            FOR EACH ROW EXECUTE FUNCTION internal.handle_task_change_analytics();
-    END IF;
-END $$;
+DROP TRIGGER IF EXISTS analytics_on_bucket_models_change ON public.bucket_models;
+CREATE TRIGGER analytics_on_bucket_models_change
+    AFTER INSERT OR UPDATE OR DELETE ON public.bucket_models
+    FOR EACH ROW EXECUTE FUNCTION internal.handle_task_change_analytics();
 
 -- Day Tasks
-DO $$
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'analytics_on_day_tasks_change') THEN
-        CREATE TRIGGER analytics_on_day_tasks_change
-            AFTER INSERT OR UPDATE ON public.day_tasks
-            FOR EACH ROW EXECUTE FUNCTION internal.handle_task_change_analytics();
-    END IF;
-END $$;
+DROP TRIGGER IF EXISTS analytics_on_day_tasks_change ON public.day_tasks;
+CREATE TRIGGER analytics_on_day_tasks_change
+    AFTER INSERT OR UPDATE OR DELETE ON public.day_tasks
+    FOR EACH ROW EXECUTE FUNCTION internal.handle_task_change_analytics();
 
 -- Weekly Tasks
-DO $$
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'analytics_on_weekly_tasks_change') THEN
-        CREATE TRIGGER analytics_on_weekly_tasks_change
-            AFTER INSERT OR UPDATE ON public.weekly_tasks
-            FOR EACH ROW EXECUTE FUNCTION internal.handle_task_change_analytics();
-    END IF;
-END $$;
+DROP TRIGGER IF EXISTS analytics_on_weekly_tasks_change ON public.weekly_tasks;
+CREATE TRIGGER analytics_on_weekly_tasks_change
+    AFTER INSERT OR UPDATE OR DELETE ON public.weekly_tasks
+    FOR EACH ROW EXECUTE FUNCTION internal.handle_task_change_analytics();
 
 -- Long Goals
-DO $$
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'analytics_on_long_goals_change') THEN
-        CREATE TRIGGER analytics_on_long_goals_change
-            AFTER INSERT OR UPDATE ON public.long_goals
-            FOR EACH ROW EXECUTE FUNCTION internal.handle_task_change_analytics();
-    END IF;
-END $$;
+DROP TRIGGER IF EXISTS analytics_on_long_goals_change ON public.long_goals;
+CREATE TRIGGER analytics_on_long_goals_change
+    AFTER INSERT OR UPDATE OR DELETE ON public.long_goals
+    FOR EACH ROW EXECUTE FUNCTION internal.handle_task_change_analytics();
 
 -- Diary Entries
-DO $$
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'analytics_on_diary_entries_change') THEN
-        CREATE TRIGGER analytics_on_diary_entries_change
-            AFTER INSERT OR UPDATE ON public.diary_entries
-            FOR EACH ROW EXECUTE FUNCTION internal.handle_task_change_analytics();
-    END IF;
-END $$;
+DROP TRIGGER IF EXISTS analytics_on_diary_entries_change ON public.diary_entries;
+CREATE TRIGGER analytics_on_diary_entries_change
+    AFTER INSERT OR UPDATE OR DELETE ON public.diary_entries
+    FOR EACH ROW EXECUTE FUNCTION internal.handle_task_change_analytics();
 
--- ============================================================
--- FUNCTION: Check if an item is shared in current user's chats
--- Moved to internal schema to prevent exposing as a public RPC
--- ============================================================
-CREATE OR REPLACE FUNCTION internal.is_shared_in_my_chats(
-    content_id UUID, 
-    content_type TEXT
-)
-RETURNS BOOLEAN
-LANGUAGE sql
-SECURITY DEFINER
-STABLE
-SET search_path = public
-AS $$
-    SELECT EXISTS (
-        SELECT 1
-        FROM public.chat_messages cm
-        JOIN public.chat_members cme ON cme.chat_id = cm.chat_id
-        WHERE cme.user_id = auth.uid()
-          AND cm.shared_content_id = content_id
-          AND cm.shared_content_type = content_type
-          AND (cm.is_deleted IS NULL OR cm.is_deleted = false)
-    );
-$$;
-
--- Drop legacy public RPC function to resolve Supabase security linter
-DROP FUNCTION IF EXISTS public.is_shared_in_my_chats(UUID, TEXT);
+-- Note: internal.is_shared_in_my_chats() is centrally defined in Chats/chat_shared_functions.sql
 
 -- ============================================================
 -- GRANTS
@@ -266,9 +220,12 @@ DROP FUNCTION IF EXISTS public.is_shared_in_my_chats(UUID, TEXT);
 -- 1. Global Revoke
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, anon;
 
--- 2. Administrative/Internal & Public Sharing Helpers
+-- 2. Least-privilege Internal & Public Sharing Helpers
 GRANT USAGE ON SCHEMA internal TO authenticated, service_role;
-GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA internal TO authenticated, service_role, postgres;
+REVOKE EXECUTE ON FUNCTION internal.delete_user_media_on_task_delete() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION internal.delete_user_media_on_task_delete() TO service_role, postgres;
+REVOKE EXECUTE ON FUNCTION internal.handle_task_change_analytics() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION internal.handle_task_change_analytics() TO service_role, postgres;
 
 -- ============================================================
 -- VERIFICATION

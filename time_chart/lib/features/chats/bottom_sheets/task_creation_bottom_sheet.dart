@@ -84,6 +84,7 @@ class _TaskCreationSheetState extends State<TaskCreationSheet> {
       final subType = snapshot['sub_type'] as String?;
       if (categoryId != null || categoryName != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) async {
+          if (!mounted) return;
           final catProvider = context.read<CategoryProvider>();
           await catProvider.loadCategoriesByType('day_task');
           final cat =

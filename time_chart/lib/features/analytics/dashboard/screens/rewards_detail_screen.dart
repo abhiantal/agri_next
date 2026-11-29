@@ -6,6 +6,7 @@
 // • Uses: CustomProgressIndicator + AdvancedProgressIndicator
 // ============================================================
 
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:time_chart/core/theme/app_layout.dart';
@@ -48,6 +49,8 @@ class _RewardsDetailScreenState extends State<RewardsDetailScreen>
 
   // Tab index for tier category switcher
   int _selectedTabIdx = 0;
+  Timer? _heroTimer;
+  Timer? _bodyTimer;
 
   @override
   void initState() {
@@ -68,9 +71,9 @@ class _RewardsDetailScreenState extends State<RewardsDetailScreen>
     ).animate(CurvedAnimation(parent: _heroCtrl, curve: Curves.easeOut));
     _bodyFade = CurvedAnimation(parent: _bodyCtrl, curve: Curves.easeOut);
 
-    Future.delayed(const Duration(milliseconds: 80), () {
+    _heroTimer = Timer(const Duration(milliseconds: 80), () {
       if (mounted) _heroCtrl.forward();
-      Future.delayed(const Duration(milliseconds: 260), () {
+      _bodyTimer = Timer(const Duration(milliseconds: 260), () {
         if (mounted) _bodyCtrl.forward();
       });
     });
@@ -78,6 +81,8 @@ class _RewardsDetailScreenState extends State<RewardsDetailScreen>
 
   @override
   void dispose() {
+    _heroTimer?.cancel();
+    _bodyTimer?.cancel();
     _heroCtrl.dispose();
     _bodyCtrl.dispose();
     super.dispose();
@@ -375,8 +380,8 @@ class _RewardsHeroHeader extends StatelessWidget {
                   const Color(0xFF0A0A14),
                 ]
               : [
-                  Color.lerp(bestColor, Colors.white, 0.2)!,
-                  Color.lerp(bestColor, Colors.white, 0.55)!,
+                  bestColor,
+                  Color.lerp(bestColor, const Color(0xFF1E1B4B), 0.4)!,
                 ],
         ),
       ),
@@ -402,7 +407,7 @@ class _RewardsHeroHeader extends StatelessWidget {
                             Text(
                               'Rewards & Tiers',
                               style: theme.textTheme.headlineSmall?.copyWith(
-                                color: isDark ? Colors.white : Colors.white,
+                                color: Colors.white,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: -0.5,
                                 shadows: [
@@ -473,27 +478,27 @@ class _RewardsHeroHeader extends StatelessWidget {
                         _HeroStat(
                           value: rewards.totalRewardsEarned.toString(),
                           label: 'Total Earned',
-                          icon: '??',
+                          icon: '🏆',
                         ),
                         _HeroDiv(),
                         _HeroStat(
                           value: rewards.totalPoints.toString(),
                           label: 'Reward Pts',
-                          icon: '?',
+                          icon: '⭐',
                         ),
                         _HeroDiv(),
                         _HeroStat(
                           value: rewards.earnedRewardsNo.length.toString(),
                           label: 'Tiers Hit',
-                          icon: '??',
+                          icon: '🎖️',
                         ),
                         _HeroDiv(),
                         _HeroStat(
                           value: rewards.summary.nextRewards.isEmpty
-                              ? '?'
+                              ? 'All'
                               : rewards.summary.nextRewards,
                           label: 'Next Target',
-                          icon: '??',
+                          icon: '🎯',
                         ),
                       ],
                     ),
@@ -782,7 +787,7 @@ class _BestTierSpotlight extends StatelessWidget {
                   child: Row(
                     children: [
                       Text(
-                        nextInfo['emoji'] as String? ?? '??',
+                        nextInfo['emoji'] as String? ?? '🏅',
                         style: const TextStyle(fontSize: 14),
                       ),
                       const SizedBox(width: 6),
@@ -838,13 +843,17 @@ class _BestTierSpotlight extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text('??', style: const TextStyle(fontSize: 16)),
+                  Text('👑', style: const TextStyle(fontSize: 16)),
                   const SizedBox(width: 8),
-                  Text(
-                    'Maximum Tier Achieved!',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: color,
+                  Flexible(
+                    child: Text(
+                      'Maximum Tier Achieved!',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: color,
+                      ),
                     ),
                   ),
                 ],
@@ -1159,7 +1168,7 @@ class _NextTargetCard extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('??', style: const TextStyle(fontSize: 14)),
+                  Text('💡', style: const TextStyle(fontSize: 14)),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -1221,7 +1230,7 @@ class _TierTabSwitcher extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tabs = [('Core', '?'), ('Dashboard', '??'), ('Global Rank', '??')];
+    final tabs = [('Core', '⭐'), ('Dashboard', '🏅'), ('Global Rank', '👑')];
 
     return Container(
       padding: const EdgeInsets.all(4),
@@ -1431,7 +1440,7 @@ class _TierCollectionPanel extends StatelessWidget {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
-                        isEarned ? 'x$count' : '??',
+                        isEarned ? 'x$count' : '🔒',
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
@@ -1501,12 +1510,16 @@ class _TierComparisonBars extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Text('??', style: TextStyle(fontSize: 15)),
+              const Text('📊', style: TextStyle(fontSize: 15)),
               const SizedBox(width: 6),
-              Text(
-                'Earned Count by Tier',
-                style: theme.textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
+              Expanded(
+                child: Text(
+                  'Earned Count by Tier',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ],
@@ -1522,24 +1535,32 @@ class _TierComparisonBars extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        children: [
-                          Text(
-                            meta.emoji,
-                            style: const TextStyle(fontSize: 14),
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            entry.key.toUpperCase(),
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: color,
+                      Flexible(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              meta.emoji,
+                              style: const TextStyle(fontSize: 14),
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                entry.key.toUpperCase(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: color,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
+                      const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8,
@@ -1615,7 +1636,7 @@ class _DashboardRewardCard extends StatelessWidget {
         theme: theme,
         child: Column(
           children: [
-            const Text('??', style: TextStyle(fontSize: 32)),
+            const Text('🏆', style: TextStyle(fontSize: 32)),
             const SizedBox(height: 10),
             Text(
               'No Dashboard Reward Yet',

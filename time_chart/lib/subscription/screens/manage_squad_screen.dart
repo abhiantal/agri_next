@@ -57,6 +57,14 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
   static const Color _gold = Color(0xFFF59E0B);
   static const Color _emerald = Color(0xFF10B981);
 
+  String? _safeCurrentUserId() {
+    try {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -78,7 +86,7 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
 
       await _squadService.clearAllSquadCaches();
 
-      final authUserId = Supabase.instance.client.auth.currentUser?.id;
+      final authUserId = _safeCurrentUserId();
       final currentUserId = (authUserId != null && authUserId.isNotEmpty)
           ? authUserId
           : (profile?.userId ?? profile?.id ?? '');
@@ -130,7 +138,11 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
     final profile =
         context.read<ProfileProvider>().currentProfile ??
         context.read<ProfileProvider>().myProfile;
-    final currentUserId = profile?.id ?? '';
+    final currentUserId =
+        _safeCurrentUserId() ??
+        profile?.userId ??
+        profile?.id ??
+        '';
     final isOwner = _squad?.ownerId == currentUserId;
 
     if (!isOwner) {
@@ -232,6 +244,7 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
       hostUserId: currentUserId,
     );
 
+    if (!mounted) return;
     if (success) {
       AppSnackbar.success(
         'Member Removed',
@@ -252,7 +265,11 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
     final profile =
         context.read<ProfileProvider>().currentProfile ??
         context.read<ProfileProvider>().myProfile;
-    final currentUserId = profile?.id ?? profile?.userId ?? '';
+    final currentUserId =
+        _safeCurrentUserId() ??
+        profile?.userId ??
+        profile?.id ??
+        '';
     final isOwner = _squad!.ownerId == currentUserId;
     final isPlanActive = !_squad!.isExpired;
 
@@ -450,10 +467,12 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
                                 const SizedBox(height: 24),
                               ],
 
-                              // 3. 4 Member Slots Title
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                              // 3. 4 Member Slots Title (Wraps cleanly on compact / large-text viewports)
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                alignment: WrapAlignment.spaceBetween,
                                 children: [
                                   Text(
                                     'Squad Member Slots',
@@ -467,6 +486,7 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
                                     ),
                                   ),
                                   Row(
+                                    mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Container(
                                         padding: const EdgeInsets.symmetric(
@@ -498,8 +518,12 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
                                           '${_squad?.filledSlots ?? 0} / ${Squad.maxSlots} SLOTS FILLED',
                                           style: TextStyle(
                                             color: (_squad?.isFull ?? false)
-                                                ? Colors.redAccent
-                                                : _emerald,
+                                                ? (theme.brightness == Brightness.dark
+                                                    ? Colors.redAccent
+                                                    : Colors.red.shade700)
+                                                : (theme.brightness == Brightness.dark
+                                                    ? _emerald
+                                                    : const Color(0xFF047857)),
                                             fontWeight: FontWeight.bold,
                                             fontSize: 11,
                                           ),
@@ -515,15 +539,19 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
                                                 (_squad?.filledSlots ?? 0) +
                                                     1,
                                               ),
-                                          icon: const Icon(
+                                          icon: Icon(
                                             Icons.person_add_rounded,
                                             size: 14,
-                                            color: _purpleLight,
+                                            color: theme.brightness == Brightness.dark
+                                                ? _purpleLight
+                                                : _purple,
                                           ),
-                                          label: const Text(
+                                          label: Text(
                                             'Add',
                                             style: TextStyle(
-                                              color: _purpleLight,
+                                              color: theme.brightness == Brightness.dark
+                                                  ? _purpleLight
+                                                  : _purple,
                                               fontWeight: FontWeight.bold,
                                               fontSize: 12,
                                             ),
@@ -556,26 +584,29 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
                               // 4. Render All 4 Slots (Top cell: Owner, subsequent: Members)
                               Builder(
                                 builder: (context) {
-                                  final ownerMember = _squad?.members
-                                      .firstWhere(
-                                        (m) =>
-                                            m.isOwner ||
-                                            m.userId == _squad?.ownerId,
-                                        orElse: () => _squad!.members.first,
-                                      ) ?? SquadMember(
-                                        userId: currentUserId,
-                                        name: profile?.displayName.isNotEmpty == true
-                                            ? profile!.displayName
-                                            : (profile?.username ?? 'Squad Host'),
-                                        username: profile?.username ?? 'user',
-                                        avatarUrl: profile?.profileUrl,
-                                        isOwner: true,
-                                        joinedAt: DateTime.now(),
-                                        slotIndex: 0,
-                                      );
-                                  final nonOwnerMembers = _squad?.members
-                                      .where((m) => m.userId != _squad?.ownerId)
-                                      .toList() ?? [];
+                                  final fallbackOwner = SquadMember(
+                                    userId: currentUserId,
+                                    name: profile?.displayName.isNotEmpty == true
+                                        ? profile!.displayName
+                                        : (profile?.username ?? 'Squad Host'),
+                                    username: profile?.username ?? 'user',
+                                    avatarUrl: profile?.profileUrl,
+                                    isOwner: true,
+                                    joinedAt: DateTime.now(),
+                                    slotIndex: 0,
+                                  );
+                                  final squadMembers = _squad?.members ?? const <SquadMember>[];
+                                  final ownerMember = squadMembers.isEmpty
+                                      ? fallbackOwner
+                                      : squadMembers.firstWhere(
+                                          (m) =>
+                                              m.isOwner ||
+                                              m.userId == _squad?.ownerId,
+                                          orElse: () => squadMembers.first,
+                                        );
+                                  final nonOwnerMembers = squadMembers
+                                      .where((m) => m.userId != _squad?.ownerId && !m.isOwner)
+                                      .toList();
 
                                   return Column(
                                     children: List.generate(Squad.maxSlots, (
@@ -618,15 +649,19 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
                               Center(
                                 child: TextButton.icon(
                                   onPressed: _showJoinSquadModal,
-                                  icon: const Icon(
+                                  icon: Icon(
                                     Icons.vpn_key_rounded,
                                     size: 16,
-                                    color: _purpleLight,
+                                    color: theme.brightness == Brightness.dark
+                                        ? _purpleLight
+                                        : _purple,
                                   ),
-                                  label: const Text(
+                                  label: Text(
                                     'Have an Invite Code? Enter 6-Digit Code',
                                     style: TextStyle(
-                                      color: _purpleLight,
+                                      color: theme.brightness == Brightness.dark
+                                          ? _purpleLight
+                                          : _purple,
                                       fontWeight: FontWeight.bold,
                                       fontSize: 13,
                                     ),
@@ -809,7 +844,7 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
             const SizedBox(height: 14),
             Container(
               padding:
-                  const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
                 color: theme.brightness == Brightness.dark
                     ? Colors.white.withValues(alpha: 0.04)
@@ -1126,13 +1161,19 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
               ),
               GestureDetector(
                 onTap: () async {
-                  final profile = context
-                      .read<ProfileProvider>()
-                      .currentProfile;
+                  final profile =
+                      context.read<ProfileProvider>().currentProfile ??
+                      context.read<ProfileProvider>().myProfile;
+                  final hostUserId =
+                      _safeCurrentUserId() ??
+                      profile?.userId ??
+                      profile?.id ??
+                      '';
                   final newCode = await _squadService.regenerateCode(
                     squad: _squad!,
-                    hostUserId: profile?.id ?? '',
+                    hostUserId: hostUserId,
                   );
+                  if (!mounted) return;
                   setState(
                     () => _squad = _squad!.copyWith(inviteCode: newCode),
                   );
@@ -1143,12 +1184,16 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
                 },
                 child: Row(
                   children: [
-                    Icon(Icons.refresh_rounded, size: 14, color: _purpleLight),
+                    Icon(
+                      Icons.refresh_rounded,
+                      size: 14,
+                      color: isDark ? _purpleLight : _purple,
+                    ),
                     const SizedBox(width: 4),
                     Text(
                       'Refresh Code',
                       style: TextStyle(
-                        color: _purpleLight,
+                        color: isDark ? _purpleLight : _purple,
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
                       ),
@@ -1423,28 +1468,41 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
                   ),
                 ),
                 child: Center(
-                  child:
-                      member.avatarUrl != null && member.avatarUrl!.isNotEmpty
-                          ? ClipOval(
-                              child: Image.network(
-                                member.avatarUrl!,
-                                fit: BoxFit.cover,
-                                errorBuilder: (context, error, stackTrace) => Icon(
-                                  isHost
-                                      ? Icons.military_tech_rounded
-                                      : Icons.person_rounded,
-                                  color: isHost ? _gold : _purpleLight,
-                                  size: 22,
-                                ),
-                              ),
-                            )
-                          : Icon(
-                              isHost
-                                  ? Icons.military_tech_rounded
-                                  : Icons.person_rounded,
-                              color: isHost ? _gold : _purpleLight,
-                              size: 22,
-                            ),
+                  child: () {
+                    final avatarUri = member.avatarUrl != null
+                        ? Uri.tryParse(member.avatarUrl!)
+                        : null;
+                    final hasValidAvatar = avatarUri != null &&
+                        (avatarUri.scheme == 'http' ||
+                            avatarUri.scheme == 'https') &&
+                        avatarUri.host.isNotEmpty;
+                    if (!hasValidAvatar) {
+                      return Icon(
+                        isHost
+                            ? Icons.military_tech_rounded
+                            : Icons.person_rounded,
+                        color: isHost
+                            ? (isDark ? _gold : const Color(0xFFB45309))
+                            : (isDark ? _purpleLight : _purple),
+                        size: 22,
+                      );
+                    }
+                    return ClipOval(
+                      child: Image.network(
+                        member.avatarUrl!,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) => Icon(
+                          isHost
+                              ? Icons.military_tech_rounded
+                              : Icons.person_rounded,
+                          color: isHost
+                              ? (isDark ? _gold : const Color(0xFFB45309))
+                              : (isDark ? _purpleLight : _purple),
+                          size: 22,
+                        ),
+                      ),
+                    );
+                  }(),
                 ),
               ),
               const SizedBox(width: 14),

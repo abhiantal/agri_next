@@ -33,8 +33,7 @@ class ProfileAnalyticsScreen extends StatefulWidget {
   State<ProfileAnalyticsScreen> createState() => _ProfileAnalyticsScreenState();
 }
 
-class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
-    with SingleTickerProviderStateMixin {
+class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen> {
   int _selectedDays = 30;
   bool _isLoading = true;
   String? _error;
@@ -221,11 +220,15 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
             size: 22,
           ),
           const SizedBox(width: 8),
-          Text(
-            isOwner ? 'Creator Studio' : 'Creator Pulse',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-              letterSpacing: -0.2,
+          Flexible(
+            child: Text(
+              isOwner ? 'Creator Studio' : 'Creator Pulse',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+                letterSpacing: -0.2,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
           const SizedBox(width: 8),
@@ -637,17 +640,17 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
                 children: [
                   if (reelsPct > 0)
                     Expanded(
-                      flex: (reelsPct * 1000).toInt(),
+                      flex: (reelsPct * 1000).toInt().clamp(1, 1000),
                       child: Container(color: const Color(0xFF00F0FF)),
                     ),
                   if (postsPct > 0)
                     Expanded(
-                      flex: (postsPct * 1000).toInt(),
+                      flex: (postsPct * 1000).toInt().clamp(1, 1000),
                       child: Container(color: const Color(0xFF7000FF)),
                     ),
                   if (storiesPct > 0)
                     Expanded(
-                      flex: (storiesPct * 1000).toInt(),
+                      flex: (storiesPct * 1000).toInt().clamp(1, 1000),
                       child: Container(color: const Color(0xFFFF9100)),
                     ),
                   if (reelsViews == 0 && postsViews == 0 && storiesViews == 0)
@@ -742,12 +745,17 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Daily trajectory trend over $_selectedDays days',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+              Expanded(
+                child: Text(
+                  'Daily trajectory trend over $_selectedDays days',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
+              const SizedBox(width: 8),
               Text(
                 '${d?.totalViews ?? 0} total',
                 style: TextStyle(
@@ -788,14 +796,14 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
           : Column(
               children: sources.entries.map((entry) {
                 final pct = total > 0 ? (entry.value / total * 100) : 0.0;
+                final parsedHex = entry.key.colorHex.length > 1
+                    ? int.tryParse(entry.key.colorHex.substring(1), radix: 16)
+                    : null;
                 return AnalyticsBreakdownItem(
                   label: entry.key.label,
                   value: '${entry.value} views',
                   percentage: '${pct.toStringAsFixed(1)}%',
-                  color: Color(
-                    int.parse(entry.key.colorHex.substring(1), radix: 16) +
-                        0xFF000000,
-                  ),
+                  color: Color((parsedHex ?? 0x6366F1) + 0xFF000000),
                   emoji: entry.key.emoji,
                 );
               }).toList(),
@@ -1466,22 +1474,30 @@ class _ProfileAnalyticsScreenState extends State<ProfileAnalyticsScreen>
             child: SizedBox(
               height: 10,
               child: Row(
-                children: [
-                  Expanded(
-                    flex: ((reelsViews / totalViews) * 100).toInt().clamp(
-                      1,
-                      100,
-                    ),
-                    child: Container(color: const Color(0xFF00F0FF)),
-                  ),
-                  Expanded(
-                    flex: ((postsViews / totalViews) * 100).toInt().clamp(
-                      1,
-                      100,
-                    ),
-                    child: Container(color: const Color(0xFF7000FF)),
-                  ),
-                ],
+                children: totalViews <= 0
+                    ? [
+                        Expanded(
+                          child: Container(
+                            color: Colors.grey.withValues(alpha: 0.25),
+                          ),
+                        ),
+                      ]
+                    : [
+                        if (reelsViews > 0)
+                          Expanded(
+                            flex: ((reelsViews / totalViews) * 100)
+                                .toInt()
+                                .clamp(1, 100),
+                            child: Container(color: const Color(0xFF00F0FF)),
+                          ),
+                        if (postsViews > 0)
+                          Expanded(
+                            flex: ((postsViews / totalViews) * 100)
+                                .toInt()
+                                .clamp(1, 100),
+                            child: Container(color: const Color(0xFF7000FF)),
+                          ),
+                      ],
               ),
             ),
           ),

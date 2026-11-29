@@ -119,7 +119,16 @@ class MediaDrawingPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant MediaDrawingPainter oldDelegate) => true;
+  bool shouldRepaint(covariant MediaDrawingPainter oldDelegate) =>
+      oldDelegate.strokes.length != strokes.length ||
+      oldDelegate.currentStroke.length != currentStroke.length ||
+      oldDelegate.currentColor != currentColor ||
+      oldDelegate.strokeWidth != strokeWidth ||
+      oldDelegate.enableSmoothing != enableSmoothing ||
+      oldDelegate.smoothingFactor != smoothingFactor ||
+      (strokes.isNotEmpty &&
+          oldDelegate.strokes.isNotEmpty &&
+          oldDelegate.strokes.last != strokes.last);
 }
 
 enum DrawingMode { pen, highlighter, eraser, shape }

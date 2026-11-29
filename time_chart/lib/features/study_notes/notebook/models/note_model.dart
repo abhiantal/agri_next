@@ -31,10 +31,16 @@ class NoteChecklistItem {
   };
 
   factory NoteChecklistItem.fromJson(Map<String, dynamic> json) {
+    final rawCompleted = json['is_completed'];
+    final bool completed =
+        rawCompleted == true ||
+        rawCompleted == 1 ||
+        rawCompleted == 'true' ||
+        rawCompleted == '1';
     return NoteChecklistItem(
       id: json['id']?.toString() ?? '',
       text: json['text']?.toString() ?? '',
-      isCompleted: json['is_completed'] as bool? ?? false,
+      isCompleted: completed,
     );
   }
 }
@@ -106,7 +112,9 @@ class NoteModel {
     if (subjectId != null && subjectId!.trim().isNotEmpty) return true;
     if (chapterTitle.trim().isNotEmpty) return true;
     if (topicTitle.trim().isNotEmpty) return true;
-    if (noteType != 'general' && noteType != 'everyday' && noteType.isNotEmpty) {
+    if (noteType != 'general' &&
+        noteType != 'everyday' &&
+        noteType.isNotEmpty) {
       return true;
     }
     if (academicMeta.isNotEmpty) return true;

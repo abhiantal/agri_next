@@ -7,10 +7,12 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 
 import '../repositories/comment_repository.dart';
 import '../models/comments_model.dart';
-import 'package:time_chart/widgets/error_handler.dart';
+import 'package:time_chart/widgets/app_snackbar.dart';
 import 'package:time_chart/widgets/logger.dart';
 import 'package:time_chart/media_utility/universal_media_service.dart';
 
@@ -253,7 +255,7 @@ class CommentProvider extends ChangeNotifier {
 
       _expandedComments[commentId] = true;
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to load replies');
+      AppSnackbar.error('Failed to load replies');
     }
 
     _repliesLoading[commentId] = false;
@@ -301,7 +303,7 @@ class CommentProvider extends ChangeNotifier {
 
       _commentsLists[postId] = currentList.copyWith(comments: updatedComments);
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to load more replies');
+      AppSnackbar.error('Failed to load more replies');
     }
 
     _repliesLoading[commentId] = false;
@@ -369,7 +371,25 @@ class CommentProvider extends ChangeNotifier {
   }) async {
     final inputState = _inputStates[postId] ?? const CommentInputState();
 
-    _inputStates[postId] = inputState.copyWith(isSubmitting: true);
+    // ⚡ 0ms Optimistic UI: Immediately render comment in UI before waiting for network
+    final currentUserId = Supabase.instance.client.auth.currentUser?.id ?? '';
+    final now = DateTime.now();
+    final tempId = const Uuid().v4();
+    final optimisticComment = CommentModel(
+      id: tempId,
+      userId: currentUserId,
+      postId: postId,
+      content: content,
+      parentCommentId: parentCommentId,
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    final initialList = _commentsLists[postId] ?? CommentsList(postId: postId);
+    if (parentCommentId == null) {
+      _commentsLists[postId] = initialList.addComment(optimisticComment);
+    }
+    _inputStates[postId] = const CommentInputState();
     notifyListeners();
 
     try {
@@ -487,8 +507,11 @@ class CommentProvider extends ChangeNotifier {
           _expandedComments[comment.id] = true;
           _expandedComments[parentCommentId] = true;
         } else {
-          // Add as root comment
-          _commentsLists[postId] = currentList.addComment(comment);
+          // Replace optimistic temp comment with authoritative server comment
+          final updated = currentList.comments
+              .map((c) => c.id == tempId ? comment : c)
+              .toList();
+          _commentsLists[postId] = currentList.copyWith(comments: updated);
         }
 
         final updatedTotal = _commentsLists[postId]?.totalCount ?? 0;
@@ -500,8 +523,35 @@ class CommentProvider extends ChangeNotifier {
 
         return comment;
       }
+
+      // Rollback optimistic comment when server/local creation returns null
+      if (parentCommentId == null) {
+        final listNow = _commentsLists[postId];
+        if (listNow != null) {
+          final updated = listNow.comments
+              .where((c) => c.id != tempId)
+              .toList();
+          _commentsLists[postId] = listNow.copyWith(
+            comments: updated,
+            totalCount: math.max(0, listNow.totalCount - 1),
+          );
+        }
+      }
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to add comment');
+      // Rollback optimistic comment on failure
+      if (parentCommentId == null) {
+        final listNow = _commentsLists[postId];
+        if (listNow != null) {
+          final updated = listNow.comments
+              .where((c) => c.id != tempId)
+              .toList();
+          _commentsLists[postId] = listNow.copyWith(
+            comments: updated,
+            totalCount: math.max(0, listNow.totalCount - 1),
+          );
+        }
+      }
+      AppSnackbar.error('Failed to add comment');
     }
 
     _inputStates[postId] = inputState.copyWith(isSubmitting: false);
@@ -541,7 +591,7 @@ class CommentProvider extends ChangeNotifier {
 
       return false;
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to edit comment');
+      AppSnackbar.error('Failed to edit comment');
       return false;
     }
   }
@@ -616,7 +666,7 @@ class CommentProvider extends ChangeNotifier {
 
       return false;
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to delete comment');
+      AppSnackbar.error('Failed to delete comment');
       return false;
     }
   }
@@ -647,7 +697,7 @@ class CommentProvider extends ChangeNotifier {
 
       return false;
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to pin comment');
+      AppSnackbar.error('Failed to pin comment');
       return false;
     }
   }
@@ -677,7 +727,7 @@ class CommentProvider extends ChangeNotifier {
 
       return false;
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to hide comment');
+      AppSnackbar.error('Failed to hide comment');
       return false;
     }
   }
@@ -754,7 +804,9 @@ class CommentProvider extends ChangeNotifier {
 
     final success = await _repository.likeComment(commentId);
     if (!success) {
-      ErrorHandler.showErrorSnackbar('Failed to like comment');
+      _updateCommentInList(postId, commentId, (_) => comment);
+      notifyListeners();
+      AppSnackbar.error('Failed to like comment');
     }
   }
 
@@ -798,7 +850,9 @@ class CommentProvider extends ChangeNotifier {
 
     final success = await _repository.dislikeComment(commentId);
     if (!success) {
-      ErrorHandler.showErrorSnackbar('Failed to dislike comment');
+      _updateCommentInList(postId, commentId, (_) => comment);
+      notifyListeners();
+      AppSnackbar.error('Failed to dislike comment');
     }
   }
 

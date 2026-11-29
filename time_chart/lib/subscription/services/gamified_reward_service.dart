@@ -5,9 +5,87 @@
 //          2. 3-Friend Referral Community Growth (30 Days Pro Free)
 // ============================================================
 
+import 'dart:convert';
+import 'dart:math' as math;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:time_chart/core/constants/app_links.dart';
 import '../../widgets/logger.dart';
+
+// ============================================================
+// REFERRAL CODE GENERATOR
+// ============================================================
+
+/// Generates and validates random 6-character alphanumeric referral codes
+/// consisting of uppercase capital letters (A-Z) and numbers (0-9).
+/// Explicitly ensures the referral code is random and NOT derived from
+/// the user's username or display name.
+class ReferralCodeGenerator {
+  ReferralCodeGenerator._();
+
+  // Exclude easily confused characters like 'O' vs '0', 'I' vs '1' for premium readability
+  static const String _letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  static const String _digits = '23456789';
+  static const String _allChars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+  /// Validates whether a code is a random 6-character alphanumeric uppercase code
+  /// containing both numbers and letters, and NOT the username or display name.
+  static bool isValidCode(String? code, {String? username, String? displayName}) {
+    if (code == null) return false;
+    final clean = code.trim().toUpperCase();
+    if (clean.length != 6) return false;
+
+    // Must NOT be username or display name
+    if (username != null && username.trim().isNotEmpty && clean == username.trim().toUpperCase()) {
+      return false;
+    }
+    if (displayName != null && displayName.trim().isNotEmpty && clean == displayName.trim().toUpperCase()) {
+      return false;
+    }
+
+    // Must contain only uppercase alphanumeric characters
+    if (!RegExp(r'^[A-Z0-9]{6}$').hasMatch(clean)) return false;
+
+    // Must have at least one capital letter AND at least one number
+    final hasLetter = RegExp(r'[A-Z]').hasMatch(clean);
+    final hasDigit = RegExp(r'[0-9]').hasMatch(clean);
+    return hasLetter && hasDigit;
+  }
+
+  /// Generates a purely random 6-character code with capital letters and numbers (e.g. "K7M2X9")
+  static String generateRandomCode() {
+    final random = math.Random.secure();
+    final chars = <String>[];
+    // Guarantee at least 1 capital letter and 1 digit
+    chars.add(_letters[random.nextInt(_letters.length)]);
+    chars.add(_digits[random.nextInt(_digits.length)]);
+    for (int i = 0; i < 4; i++) {
+      chars.add(_allChars[random.nextInt(_allChars.length)]);
+    }
+    chars.shuffle(random);
+    return chars.join();
+  }
+
+  /// Deterministically derives a 6-character random-styled uppercase alphanumeric code
+  /// seeded by userId to guarantee consistent code generation even when offline.
+  static String generateFromUserId(String userId) {
+    if (userId.trim().isEmpty) return generateRandomCode();
+    final bytes = utf8.encode(userId.trim());
+    int seed = 0;
+    for (final b in bytes) {
+      seed = (seed * 31 + b) & 0x7FFFFFFF;
+    }
+    final random = math.Random(seed);
+    final chars = <String>[];
+    chars.add(_letters[random.nextInt(_letters.length)]);
+    chars.add(_digits[random.nextInt(_digits.length)]);
+    for (int i = 0; i < 4; i++) {
+      chars.add(_allChars[random.nextInt(_allChars.length)]);
+    }
+    chars.shuffle(random);
+    return chars.join();
+  }
+}
 
 /// Real-time progress towards the 7-day streak reward
 class StreakProgress {
@@ -92,7 +170,7 @@ class ReferralStats {
 
 class GamifiedRewardService {
   GamifiedRewardService._();
-  static final SupabaseClient _supabase = Supabase.instance.client;
+  static SupabaseClient get _supabase => Supabase.instance.client;
 
   // Helper to determine if an error is due to undeployed backend schema
   static bool _isUndeployedSchemaError(dynamic error) {
@@ -199,22 +277,84 @@ class GamifiedRewardService {
   // ------------------------------------------------------------
   // 4. GET REFERRAL STATS & INFO
   // ------------------------------------------------------------
+
+  /// Resolves or generates a persistent 6-character random uppercase alphanumeric referral code
+  /// containing both letters and numbers, ensuring it is NOT the username or display name.
+  static Future<String> resolveValidReferralCode(
+    String? candidateCode, {
+    String? userId,
+    String? username,
+    String? displayName,
+  }) async {
+    // 1. If candidate is already a valid 6-char random code (not username/display name), use it!
+    if (ReferralCodeGenerator.isValidCode(
+      candidateCode,
+      username: username,
+      displayName: displayName,
+    )) {
+      return candidateCode!.trim().toUpperCase();
+    }
+
+    // 2. Check local persistent storage for this user
+    if (userId != null && userId.isNotEmpty) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final cached = prefs.getString('tc_referral_code_$userId');
+        if (ReferralCodeGenerator.isValidCode(
+          cached,
+          username: username,
+          displayName: displayName,
+        )) {
+          return cached!.trim().toUpperCase();
+        }
+      } catch (_) {}
+    }
+
+    // 3. Generate a fresh 6-character random uppercase alphanumeric code (e.g. 'K7M2X9')
+    final newCode = (userId != null && userId.isNotEmpty)
+        ? ReferralCodeGenerator.generateFromUserId(userId)
+        : ReferralCodeGenerator.generateRandomCode();
+
+    // 4. Save to local storage for fast persistent offline retrieval
+    if (userId != null && userId.isNotEmpty) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('tc_referral_code_$userId', newCode);
+      } catch (_) {}
+    }
+
+    return newCode;
+  }
+
   static Future<ReferralStats> getReferralStats() async {
+    final user = _supabase.auth.currentUser;
+    final userId = user?.id;
+    final username = (user?.userMetadata?['username'] as String?) ??
+        (user?.email?.split('@').first) ??
+        '';
+    final displayName = (user?.userMetadata?['display_name'] as String?) ??
+        (user?.userMetadata?['full_name'] as String?) ??
+        username;
+
     // 1. Try RPC first
     try {
       final res = await _supabase.rpc('fn_get_referral_info');
       if (res is Map<String, dynamic> && res['success'] == true) {
-        final code = (res['referral_code'] as String?) ?? (res['username'] as String?) ?? '';
-        final link = code.isNotEmpty
-            ? AppLinks.referralInviteUrl(code.toLowerCase())
-            : (res['referral_link'] as String?);
+        final rawCode = res['referral_code'] as String?;
+        final code = await resolveValidReferralCode(
+          rawCode,
+          userId: userId,
+          username: username,
+          displayName: displayName,
+        );
+        final link = AppLinks.referralInviteUrl(code);
         return ReferralStats(
           totalInvited: (res['total_referrals'] as num?)?.toInt() ?? 0,
           friendsNeededForNext: (res['friends_needed_for_next'] as num?)?.toInt() ?? 3,
           isRewardActive: res['is_reward_active'] as bool? ?? false,
-          username: res['username'] as String?,
-          displayName: res['display_name'] as String?,
-          referralCode: code.isNotEmpty ? code : (res['referral_code'] as String?),
+          username: res['username'] as String? ?? username,
+          displayName: res['display_name'] as String? ?? displayName,
+          referralCode: code,
           referralLink: link,
         );
       }
@@ -224,80 +364,52 @@ class GamifiedRewardService {
       }
     }
 
-    // 2. Fallback to direct query or local user context
-    final user = _supabase.auth.currentUser;
-    final userId = user?.id;
-    final username = (user?.userMetadata?['username'] as String?) ??
-        (user?.email?.split('@').first) ??
-        '';
-    final displayName = (user?.userMetadata?['display_name'] as String?) ??
-        (user?.userMetadata?['full_name'] as String?) ??
-        username;
-    final referralCode = username.isNotEmpty ? username : (userId ?? '');
-    final referralLink = referralCode.isNotEmpty ? AppLinks.referralInviteUrl(referralCode.toLowerCase()) : null;
-
-    if (userId == null) {
-      return ReferralStats(
-        totalInvited: 0,
-        friendsNeededForNext: 3,
-        isRewardActive: false,
-        username: username,
-        displayName: displayName,
-        referralCode: referralCode,
-        referralLink: referralLink,
-      );
-    }
-
-    // 1. Try fn_get_referral_info RPC first
-    try {
-      final rpcRes = await _supabase.rpc('fn_get_referral_info');
-      if (rpcRes is Map) {
-        final count = (rpcRes['total_referrals'] as num?)?.toInt() ?? 0;
-        final friendsNeeded = (rpcRes['friends_needed_for_next'] as num?)?.toInt() ?? 3;
-        final isRewardActive = ((rpcRes['rewards_unlocked_count'] as num?)?.toInt() ?? 0) > 0;
-        final code = (rpcRes['referral_code'] as String?) ?? (rpcRes['username'] as String?) ?? referralCode;
-        final link = code.isNotEmpty ? AppLinks.referralInviteUrl(code.toLowerCase()) : referralLink;
-        return ReferralStats(
-          totalInvited: count,
-          friendsNeededForNext: friendsNeeded,
-          isRewardActive: isRewardActive,
-          username: (rpcRes['username'] as String?) ?? username,
-          displayName: (rpcRes['display_name'] as String?) ?? displayName,
-          referralCode: code,
-          referralLink: link,
-        );
-      }
-    } catch (_) {}
-
     // 2. Direct query on user_gamified_rewards (pro_type = 'Referral Reward')
-    try {
-      final rewardRow = await _supabase
-          .from('user_gamified_rewards')
-          .select('metadata')
-          .eq('user_id', userId)
-          .eq('pro_type', 'Referral Reward')
-          .maybeSingle();
+    if (userId != null) {
+      try {
+        final rewardRow = await _supabase
+            .from('user_gamified_rewards')
+            .select('metadata')
+            .eq('user_id', userId)
+            .eq('pro_type', 'Referral Reward')
+            .maybeSingle();
 
-      if (rewardRow != null) {
-        final meta = (rewardRow['metadata'] as Map<dynamic, dynamic>? ?? {}).cast<String, dynamic>();
-        final count = (meta['total_referrals'] as num?)?.toInt() ?? 0;
-        final friendsNeeded = (meta['friends_needed_for_next'] as num?)?.toInt() ?? 3;
-        final isRewardActive = ((meta['rewards_unlocked_count'] as num?)?.toInt() ?? 0) > 0;
-        final code = (meta['referral_code'] as String?) ?? (meta['username'] as String?) ?? referralCode;
-        final link = code.isNotEmpty ? AppLinks.referralInviteUrl(code.toLowerCase()) : referralLink;
-        return ReferralStats(
-          totalInvited: count,
-          friendsNeededForNext: friendsNeeded,
-          isRewardActive: isRewardActive,
-          username: (meta['username'] as String?) ?? username,
-          displayName: (meta['display_name'] as String?) ?? displayName,
-          referralCode: code,
-          referralLink: link,
-        );
+        if (rewardRow != null) {
+          final meta = (rewardRow['metadata'] as Map<dynamic, dynamic>? ?? {}).cast<String, dynamic>();
+          final count = (meta['total_referrals'] as num?)?.toInt() ?? 0;
+          final friendsNeeded = (meta['friends_needed_for_next'] as num?)?.toInt() ?? 3;
+          final isRewardActive = ((meta['rewards_unlocked_count'] as num?)?.toInt() ?? 0) > 0;
+          final rawCode = meta['referral_code'] as String?;
+          final code = await resolveValidReferralCode(
+            rawCode,
+            userId: userId,
+            username: username,
+            displayName: displayName,
+          );
+          final link = AppLinks.referralInviteUrl(code);
+          return ReferralStats(
+            totalInvited: count,
+            friendsNeededForNext: friendsNeeded,
+            isRewardActive: isRewardActive,
+            username: (meta['username'] as String?) ?? username,
+            displayName: (meta['display_name'] as String?) ?? displayName,
+            referralCode: code,
+            referralLink: link,
+          );
+        }
+      } catch (e) {
+        logD('GamifiedRewardService.getReferralStats query notice: $e');
       }
-    } catch (e) {
-      logD('GamifiedRewardService.getReferralStats query notice: $e');
     }
+
+    // 3. Fallback to local user context with guaranteed 6-char random code
+    final code = await resolveValidReferralCode(
+      null,
+      userId: userId,
+      username: username,
+      displayName: displayName,
+    );
+    final link = AppLinks.referralInviteUrl(code);
 
     return ReferralStats(
       totalInvited: 0,
@@ -305,8 +417,8 @@ class GamifiedRewardService {
       isRewardActive: false,
       username: username,
       displayName: displayName,
-      referralCode: referralCode,
-      referralLink: referralLink,
+      referralCode: code,
+      referralLink: link,
     );
   }
 
@@ -341,18 +453,18 @@ class GamifiedRewardService {
   // ------------------------------------------------------------
   // 6. GENERATE INVITE LINK & TEXT
   // ------------------------------------------------------------
-  static String generateInviteLink(String username) {
-    final cleanUser = username.trim().toLowerCase();
-    return AppLinks.referralInviteUrl(cleanUser);
+  static String generateInviteLink(String referralCode) {
+    final cleanCode = referralCode.trim().toUpperCase();
+    return AppLinks.referralInviteUrl(cleanCode);
   }
 
   static String generateShareMessage(
-    String username, {
+    String referralCode, {
     String? displayName,
   }) {
-    final code = username.trim();
+    final code = referralCode.trim().toUpperCase();
     final senderName =
-        (displayName?.trim().isNotEmpty == true) ? displayName!.trim() : code;
+        (displayName?.trim().isNotEmpty == true) ? displayName!.trim() : null;
     return AppLinks.referralInviteMessage(
       referralCode: code,
       senderName: senderName,

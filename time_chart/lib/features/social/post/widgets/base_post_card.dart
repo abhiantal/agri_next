@@ -17,6 +17,7 @@ import 'package:time_chart/features/social/follow/providers/follow_provider.dart
 import '../models/post_model.dart';
 import 'base_post_card/post_header.dart';
 import 'helper/post_ad_badge.dart';
+import 'helper/original_owner_watermark.dart';
 import 'base_post_card/post_actions.dart';
 import 'helper/post_bottom_menu_sheet.dart';
 import 'helper/post_bottom_share_sheet.dart';
@@ -55,11 +56,14 @@ class _BasePostCardState extends State<BasePostCard> {
     super.dispose();
   }
 
-  void _navigateToProfile() {
-    context.pushNamed(
-      'otherUserProfileScreen',
-      pathParameters: {'userId': widget.post.post.userId},
-    );
+  void _navigateToProfile([String? targetUserId]) {
+    final uid = targetUserId ?? widget.post.post.userId;
+    if (uid.isNotEmpty) {
+      context.pushNamed(
+        'otherUserProfileScreen',
+        pathParameters: {'userId': uid},
+      );
+    }
   }
 
   void _navigateToComments() {
@@ -102,19 +106,38 @@ class _BasePostCardState extends State<BasePostCard> {
 
   void _showPostMenu(BuildContext context) {
     final post = widget.post.post;
+    final bool isRepost = post.isRepost;
+    final String effectiveUserId =
+        (isRepost &&
+            post.repostedByUserId != null &&
+            post.repostedByUserId!.isNotEmpty)
+        ? post.repostedByUserId!
+        : post.userId;
+    final String effectiveUsername =
+        (isRepost &&
+            post.repostedByUsername != null &&
+            post.repostedByUsername!.isNotEmpty)
+        ? post.repostedByUsername!
+        : (widget.post.username ?? post.username ?? '');
 
     PostBottomSheet.show(
       context: context,
       post: post,
       postId: post.id,
-      userId: post.userId,
+      userId: effectiveUserId,
       currentUserId: widget.currentUserId,
-      username: widget.post.username ?? '',
-      onEdit: () => PostBottomSheet.navigateToEditPost(context, widget.post),
+      username: effectiveUsername,
+      onEdit: isRepost
+          ? null
+          : () => PostBottomSheet.navigateToEditPost(context, widget.post),
       onDelete: () async {
         final success = await context.read<PostProvider>().deletePost(post.id);
         if (success && context.mounted) {
-          AppSnackbar.success('Post deleted successfully');
+          AppSnackbar.success(
+            isRepost
+                ? 'Repost removed successfully'
+                : 'Post deleted successfully',
+          );
         }
       },
       onShare: () {
@@ -147,7 +170,38 @@ class _BasePostCardState extends State<BasePostCard> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final post = widget.post.post;
-    final isOwnPost = post.userId == widget.currentUserId;
+    final bool isRepost = post.isRepost;
+
+    // Header profile data resolution:
+    // When this post is a repost, the card header displays the REPOSTER (who shared it onto the feed)
+    final String headerUserId =
+        (isRepost &&
+            post.repostedByUserId != null &&
+            post.repostedByUserId!.isNotEmpty)
+        ? post.repostedByUserId!
+        : post.userId;
+    final String headerUsername =
+        (isRepost &&
+            post.repostedByUsername != null &&
+            post.repostedByUsername!.isNotEmpty)
+        ? post.repostedByUsername!
+        : (widget.post.username ?? post.username ?? '');
+    final String? headerDisplayName =
+        (isRepost &&
+            post.repostedByDisplayName != null &&
+            post.repostedByDisplayName!.isNotEmpty)
+        ? post.repostedByDisplayName
+        : (widget.post.displayName ?? post.displayName);
+    final String? headerProfileUrl =
+        (isRepost &&
+            post.repostedByProfileUrl != null &&
+            post.repostedByProfileUrl!.isNotEmpty)
+        ? post.repostedByProfileUrl
+        : (widget.post.profileUrl ?? post.profileUrl);
+    final DateTime headerCreatedAt = (isRepost && post.repostedAt != null)
+        ? post.repostedAt!
+        : post.publishedAt;
+    final bool isOwnPost = headerUserId == widget.currentUserId;
 
     return GestureDetector(
       onTapDown: (_) => setState(() => _isPressed = true),
@@ -215,8 +269,7 @@ class _BasePostCardState extends State<BasePostCard> {
                   ],
                 ),
               ),
-            if (post.repostedByUsername != null &&
-                post.repostedByUsername!.isNotEmpty)
+            if (isRepost)
               Padding(
                 padding: const EdgeInsets.only(left: 16, top: 10, right: 16),
                 child: Row(
@@ -227,18 +280,29 @@ class _BasePostCardState extends State<BasePostCard> {
                       color: Color(0xFF10B981),
                     ),
                     const SizedBox(width: 6),
-                    Text(
-                      '${post.repostedByUsername} reposted',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: const Color(0xFF10B981),
-                        fontWeight: FontWeight.w700,
-                        fontSize: 11,
+                    Expanded(
+                      child: Text(
+                        (post.originalAuthorUsername != null &&
+                                post.originalAuthorUsername!.isNotEmpty)
+                            ? 'Reposted from @${post.originalAuthorUsername}'
+                            : (headerUserId == widget.currentUserId
+                                  ? 'You reposted'
+                                  : '$headerUsername reposted'),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: const Color(0xFF10B981),
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ],
                 ),
               ),
-            if (post.repostQuote != null && post.repostQuote!.isNotEmpty)
+            if (post.repostQuote != null &&
+                post.repostQuote!.trim().isNotEmpty &&
+                post.repostQuote!.trim() != (post.caption ?? '').trim())
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
                 child: Container(
@@ -278,18 +342,19 @@ class _BasePostCardState extends State<BasePostCard> {
                 ),
               ),
             PostHeader(
-              userId: post.userId,
-              username: widget.post.username ?? '',
-              displayName: widget.post.displayName,
-              profileUrl: widget.post.profileUrl,
-              createdAt: post.publishedAt,
+              userId: headerUserId,
+              username: headerUsername,
+              displayName: headerDisplayName,
+              profileUrl: headerProfileUrl,
+              createdAt: headerCreatedAt,
               isEdited: post.isEdited,
               isOwnPost: isOwnPost,
+              isVerified: post.isVerified,
               visibility: post.effectiveVisibility,
               isSponsored: post.adData != null && !post.isAdExpired,
               contentType: post.postType.name,
-              onAvatarTap: _navigateToProfile,
-              onUsernameTap: _navigateToProfile,
+              onAvatarTap: () => _navigateToProfile(headerUserId),
+              onUsernameTap: () => _navigateToProfile(headerUserId),
               onMenuTap: widget.onMenuPressed ?? () => _showPostMenu(context),
               onLongPress: widget.onTap,
               onPostTypeTap: (post.isShared && post.sourceId != null)
@@ -308,9 +373,13 @@ class _BasePostCardState extends State<BasePostCard> {
                 children: [
                   widget.content,
 
+                  // Original Creator Attribution Watermark for Reposts / Remixes
+                  OriginalOwnerWatermark(post: post),
+
                   // Integrated Ad Overlay
                   if (post.isSponsored &&
                       post.adData != null &&
+                      !post.isAdExpired &&
                       post.postType != PostType.advertisement)
                     Positioned(
                       bottom: 0,
@@ -334,11 +403,15 @@ class _BasePostCardState extends State<BasePostCard> {
                 savesCount: post.hasSaved ? 1 : 0,
                 viewsCount: post.viewsCount,
                 onViewsPressed: () {
-                  String? currentUserId;
-                  try {
-                    currentUserId =
-                        Supabase.instance.client.auth.currentUser?.id;
-                  } catch (_) {}
+                  String? currentUserId = widget.currentUserId.isNotEmpty
+                      ? widget.currentUserId
+                      : null;
+                  if (currentUserId == null) {
+                    try {
+                      currentUserId =
+                          Supabase.instance.client.auth.currentUser?.id;
+                    } catch (_) {}
+                  }
                   final isOwner =
                       currentUserId != null && currentUserId == post.userId;
                   if (isOwner) {

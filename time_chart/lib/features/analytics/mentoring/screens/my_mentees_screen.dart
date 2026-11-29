@@ -6,9 +6,11 @@
 // ============================================================
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../models/mentorship_model.dart';
 import '../providers/mentorship_provider.dart';
@@ -623,32 +625,28 @@ class _MyMenteesScreenState extends State<MyMenteesScreen>
         break;
       case _SortOption.streak:
         sorted.sort((a, b) {
-          final aStreak =
-              (a.cachedSnapshot['overview']?['current_streak'] ??
-                      a.cachedSnapshot['current_streak'] ??
-                      0)
-                  as num;
-          final bStreak =
-              (b.cachedSnapshot['overview']?['current_streak'] ??
-                      b.cachedSnapshot['current_streak'] ??
-                      0)
-                  as num;
+          final aVal =
+              a.cachedSnapshot['overview']?['current_streak'] ??
+              a.cachedSnapshot['current_streak'];
+          final bVal =
+              b.cachedSnapshot['overview']?['current_streak'] ??
+              b.cachedSnapshot['current_streak'];
+          final aStreak = aVal is num ? aVal : num.tryParse('$aVal') ?? 0;
+          final bStreak = bVal is num ? bVal : num.tryParse('$bVal') ?? 0;
           final cmp = bStreak.compareTo(aStreak);
           return cmp != 0 ? cmp : b.viewCount.compareTo(a.viewCount);
         });
         break;
       case _SortOption.points:
         sorted.sort((a, b) {
-          final aPoints =
-              (a.cachedSnapshot['overview']?['total_points'] ??
-                      a.cachedSnapshot['total_points'] ??
-                      0)
-                  as num;
-          final bPoints =
-              (b.cachedSnapshot['overview']?['total_points'] ??
-                      b.cachedSnapshot['total_points'] ??
-                      0)
-                  as num;
+          final aVal =
+              a.cachedSnapshot['overview']?['total_points'] ??
+              a.cachedSnapshot['total_points'];
+          final bVal =
+              b.cachedSnapshot['overview']?['total_points'] ??
+              b.cachedSnapshot['total_points'];
+          final aPoints = aVal is num ? aVal : num.tryParse('$aVal') ?? 0;
+          final bPoints = bVal is num ? bVal : num.tryParse('$bVal') ?? 0;
           final cmp = bPoints.compareTo(aPoints);
           return cmp != 0 ? cmp : b.viewCount.compareTo(a.viewCount);
         });
@@ -693,7 +691,7 @@ class _MyMenteesScreenState extends State<MyMenteesScreen>
       return mentee.relationshipLabel!;
     }
     // Fallback to relationship type + ID
-    return '${mentee.relationshipType.ownerLabel} (${mentee.ownerId.substring(0, 6)})';
+    return '${mentee.relationshipType.ownerLabel} (${mentee.ownerId.substring(0, math.min(6, mentee.ownerId.length))})';
   }
 
   /// Get the avatar URL for a mentee from the profile cache
@@ -714,8 +712,8 @@ class _MyMenteesScreenState extends State<MyMenteesScreen>
     return _MenteeDisplayData(
       name: name,
       avatar: avatar,
-      streak: mentee.cachedSnapshot['streak'] as int? ?? 0,
-      points: mentee.cachedSnapshot['points'] as int? ?? 0,
+      streak: (mentee.cachedSnapshot['streak'] as num?)?.toInt() ?? 0,
+      points: (mentee.cachedSnapshot['points'] as num?)?.toInt() ?? 0,
       isActive: !MentoringHelpers.isMenteeInactive(mentee),
     );
   }
@@ -757,6 +755,14 @@ class _MyMenteesScreenState extends State<MyMenteesScreen>
     if (!isOnline) return;
 
     if (!mounted) return;
+    if (GoRouter.maybeOf(context) != null) {
+      context.pushNamed(
+        'viewMenteeScreen',
+        pathParameters: {'connectionId': mentee.id},
+        extra: mentee,
+      );
+      return;
+    }
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => ViewMenteeScreen(connection: mentee)),

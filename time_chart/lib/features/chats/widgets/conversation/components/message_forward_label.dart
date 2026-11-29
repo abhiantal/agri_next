@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // FILE: lib/features/chat/widgets/conversation/components/message_forward_label.dart
 // PURPOSE: "Forwarded" label shown in forwarded messages
 // STYLE: WhatsApp forward label style
@@ -39,17 +39,21 @@ class MessageForwardLabel extends StatelessWidget {
                 : colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
           ),
           const SizedBox(width: 4),
-          Text(
-            forwardCount > 4 ? 'Forwarded many times' : 'Forwarded',
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: isMe
-                  ? colorScheme.onPrimary.withValues(alpha: 0.7)
-                  : revamped
-                  ? colorScheme.primary
-                  : colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.w600,
-              fontSize: 11,
-              fontStyle: FontStyle.italic,
+          Flexible(
+            child: Text(
+              forwardCount > 4 ? 'Forwarded many times' : 'Forwarded',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: isMe
+                    ? colorScheme.onPrimary.withValues(alpha: 0.7)
+                    : revamped
+                    ? colorScheme.primary
+                    : colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+                fontSize: 11,
+                fontStyle: FontStyle.italic,
+              ),
             ),
           ),
         ],

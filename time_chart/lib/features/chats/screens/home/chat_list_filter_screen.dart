@@ -84,6 +84,7 @@ class _ChatListFilterScreenState extends State<ChatListFilterScreen>
   @override
   bool get wantKeepAlive => true;
 
+  String? _lastFetchedFollowKey;
   PersonalChatFollowFilter _personalFilter = PersonalChatFollowFilter.all;
 
   // --- Helpers ---
@@ -131,7 +132,7 @@ class _ChatListFilterScreenState extends State<ChatListFilterScreen>
       }
     } catch (e) {
       logE('ChatListFilterScreen refresh error: $e');
-      snackbarService.showError('Failed to refresh');
+      AppSnackbar.error('Failed to refresh');
     }
   }
 
@@ -144,7 +145,7 @@ class _ChatListFilterScreenState extends State<ChatListFilterScreen>
       }
     } catch (e) {
       logE('Archive error: $e');
-      snackbarService.showError('Failed to archive');
+      AppSnackbar.error('Failed to archive');
     }
   }
 
@@ -165,10 +166,10 @@ class _ChatListFilterScreenState extends State<ChatListFilterScreen>
     HapticFeedback.heavyImpact();
     try {
       await provider.deleteChat(chat.id);
-      snackbarService.showInfo('$actionLabel success: ${_safeName(chat)}');
+      AppSnackbar.info(title: '$actionLabel success', message: _safeName(chat));
     } catch (e) {
       logE('Delete/Leave error: $e');
-      snackbarService.showError('Action failed');
+      AppSnackbar.error('Action failed');
     }
   }
 
@@ -180,7 +181,8 @@ class _ChatListFilterScreenState extends State<ChatListFilterScreen>
       title: 'Block "${_safeName(chat)}"?',
       content: chat.isOneOnOne
           ? 'This user will be blocked and conversation will be removed.'
-          : 'You will be forcefully removed from this $entityType and will no longer receive any messages.',
+          : 'You will be forcefully removed from this $entityType and will not longer receive any messages.'
+                .replaceFirst('will not longer', 'will no longer'),
       confirmLabel: 'Block',
     );
 
@@ -189,10 +191,10 @@ class _ChatListFilterScreenState extends State<ChatListFilterScreen>
     HapticFeedback.heavyImpact();
     try {
       await provider.blockChat(chat);
-      snackbarService.showInfo('Blocked "${_safeName(chat)}"');
+      AppSnackbar.info(title: 'Blocked "${_safeName(chat)}"');
     } catch (e) {
       logE('Block error: $e');
-      snackbarService.showError('Failed to block');
+      AppSnackbar.error('Failed to block');
     }
   }
 
@@ -270,16 +272,25 @@ class _ChatListFilterScreenState extends State<ChatListFilterScreen>
           return const Center(child: FuturisticLoadingIndicator());
         }
 
-        // Trigger batch follow status fetch for personal chats if needed
+        // Trigger batch follow status fetch for personal chats only when participant list changes
         if (widget.filterType == ChatListFilterType.personal &&
             followProvider != null) {
-          final otherUserIds = allTypeItems
-              .map((c) => c.otherUserId)
-              .whereType<String>()
-              .toList();
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            followProvider.initializeBatchButtonStates(otherUserIds);
-          });
+          final otherUserIds =
+              allTypeItems
+                  .map((c) => c.otherUserId)
+                  .whereType<String>()
+                  .toSet()
+                  .toList()
+                ..sort();
+          final fetchKey = otherUserIds.join(',');
+          if (otherUserIds.isNotEmpty && fetchKey != _lastFetchedFollowKey) {
+            _lastFetchedFollowKey = fetchKey;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                followProvider.initializeBatchButtonStates(otherUserIds);
+              }
+            });
+          }
         }
 
         // Apply personal sub-filter

@@ -3,7 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
 import 'package:time_chart/features/chats/model/chat_model.dart';
-import '../../../../widgets/error_handler.dart';
+import '../../../../widgets/app_snackbar.dart';
+import '../../../../widgets/logger.dart';
 import 'package:time_chart/features/social/follow/providers/follow_provider.dart';
 import '../../providers/chat_message_provider.dart';
 import '../../providers/chat_provider.dart';
@@ -62,10 +63,15 @@ class _ChatMembersScreenState extends State<ChatMembersScreen> {
         await followProvider?.initializeBatchButtonStates(userIds);
       }
 
-      setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     } catch (e, st) {
-      ErrorHandler.handleError(e, st, 'ChatMembersScreen.loadMembers');
-      setState(() => _isLoading = false);
+      logE('ChatMembersScreen.loadMembers error', error: e, stackTrace: st);
+      if (mounted) {
+        setState(() => _isLoading = false);
+        AppSnackbar.error('Could not load chat members.');
+      }
     }
   }
 

@@ -15,12 +15,17 @@ class StudySubjectRepository {
   factory StudySubjectRepository() => _instance;
   StudySubjectRepository._internal();
 
-  final _powerSync = PowerSyncService();
+  /// Creates an isolated instance with injectable PowerSync dependency for testing.
+  StudySubjectRepository.withDependencies({PowerSyncService? powerSync})
+    : _injectedPowerSync = powerSync;
+
+  PowerSyncService? _injectedPowerSync;
+  PowerSyncService get _powerSync => _injectedPowerSync ?? PowerSyncService();
   static const String _tableName = 'study_subjects';
 
   String get currentUserId {
     try {
-      return PowerSyncService().currentUserId ?? '';
+      return _powerSync.currentUserId ?? '';
     } catch (_) {
       return '';
     }
@@ -28,6 +33,9 @@ class StudySubjectRepository {
 
   /// Real-time stream of all subjects belonging to user
   Stream<List<StudySubjectModel>> watchSubjects(String userId) {
+    if (userId.isEmpty) {
+      return Stream.value(const <StudySubjectModel>[]);
+    }
     return _powerSync
         .watchQuery(
           'SELECT * FROM $_tableName WHERE user_id = ? ORDER BY course_name ASC, semester ASC, name ASC',
@@ -38,6 +46,7 @@ class StudySubjectRepository {
 
   /// Get all subjects for a user
   Future<List<StudySubjectModel>> getSubjects(String userId) async {
+    if (userId.isEmpty) return [];
     try {
       final rows = await _powerSync.executeQuery(
         'SELECT * FROM $_tableName WHERE user_id = ? ORDER BY course_name ASC, semester ASC, name ASC',
@@ -50,12 +59,16 @@ class StudySubjectRepository {
     }
   }
 
-  /// Get a single subject by ID
-  Future<StudySubjectModel?> getSubjectById(String id) async {
+  /// Get a single subject by ID (scoped to active user when available)
+  Future<StudySubjectModel?> getSubjectById(String id, {String? userId}) async {
     try {
+      final uid = (userId != null && userId.isNotEmpty)
+          ? userId
+          : currentUserId;
+      if (uid.isEmpty) return null;
       final rows = await _powerSync.executeQuery(
-        'SELECT * FROM $_tableName WHERE id = ? LIMIT 1',
-        parameters: [id],
+        'SELECT * FROM $_tableName WHERE id = ? AND user_id = ? LIMIT 1',
+        parameters: [id, uid],
       );
       if (rows.isEmpty) return null;
       return StudySubjectModel.fromJson(rows.first);
@@ -71,6 +84,10 @@ class StudySubjectRepository {
       final effectiveUserId = subject.userId.isNotEmpty
           ? subject.userId
           : currentUserId;
+      if (effectiveUserId.isEmpty) {
+        logW('Cannot insert study_subject without authenticated user_id');
+        return null;
+      }
       final subjectId = subject.id.isNotEmpty ? subject.id : const Uuid().v4();
       final now = DateTime.now();
 
@@ -94,8 +111,25 @@ class StudySubjectRepository {
   /// Update an existing subject
   Future<bool> updateSubject(StudySubjectModel subject) async {
     try {
+      final uid = subject.userId.isNotEmpty ? subject.userId : currentUserId;
+      final activeUid = currentUserId;
+      if (uid.isEmpty || (activeUid.isNotEmpty && uid != activeUid)) {
+        logW('Unauthorized or missing user_id for study_subject ${subject.id}');
+        return false;
+      }
+      final existing = await _powerSync.executeQuery(
+        'SELECT id FROM $_tableName WHERE id = ? AND user_id = ? LIMIT 1',
+        parameters: [subject.id, uid],
+      );
+      if (existing.isEmpty) {
+        logW(
+          'Refused update on unowned or missing study_subject ${subject.id}',
+        );
+        return false;
+      }
+
       final now = DateTime.now();
-      final updated = subject.copyWith(updatedAt: now);
+      final updated = subject.copyWith(userId: uid, updatedAt: now);
       final row = updated.toRow();
       row.remove('id');
 
@@ -109,8 +143,21 @@ class StudySubjectRepository {
   }
 
   /// Delete a subject and cascading related content
-  Future<bool> deleteSubject(String id) async {
+  Future<bool> deleteSubject(String id, {String? userId}) async {
     try {
+      final uid = (userId != null && userId.isNotEmpty)
+          ? userId
+          : currentUserId;
+      if (uid.isEmpty) return false;
+      final existing = await _powerSync.executeQuery(
+        'SELECT id FROM $_tableName WHERE id = ? AND user_id = ? LIMIT 1',
+        parameters: [id, uid],
+      );
+      if (existing.isEmpty) {
+        logW('Refused delete on unowned or missing study_subject $id');
+        return false;
+      }
+
       await _powerSync.delete(_tableName, id);
       logI('🗑️ Deleted study subject: $id');
       return true;

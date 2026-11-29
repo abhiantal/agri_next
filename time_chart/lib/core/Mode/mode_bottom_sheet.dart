@@ -1,4 +1,5 @@
-// lib/core/ThemeMode/Mode_bottom_sheet.dart
+// lib/core/Mode/mode_bottom_sheet.dart
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
@@ -25,15 +26,23 @@ class ModeBottomSheet extends StatefulWidget {
 }
 
 class _ModeBottomSheetState extends State<ModeBottomSheet> {
+  Timer? _selectTimer;
+
+  @override
+  void dispose() {
+    _selectTimer?.cancel();
+    super.dispose();
+  }
+
   // Closes the bottom sheet after a short delay and navigates
   void _selectAndPop(NavigationBarType type) {
-    Future.delayed(const Duration(milliseconds: 300), () {
-      if (mounted) {
-        if (type == NavigationBarType.personal) {
-          context.goNamed('personalNav');
-        } else {
-          context.goNamed('socialNav');
-        }
+    _selectTimer?.cancel();
+    _selectTimer = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted) return;
+      if (type == NavigationBarType.personal) {
+        context.goNamed('personalNav');
+      } else {
+        context.goNamed('socialNav');
       }
     });
   }
@@ -138,6 +147,8 @@ class _ModeBottomSheetState extends State<ModeBottomSheet> {
     required VoidCallback onTap,
   }) {
     final theme = Theme.of(context);
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
     return Material(
       color: Colors.transparent,
@@ -147,7 +158,9 @@ class _ModeBottomSheetState extends State<ModeBottomSheet> {
         splashColor: theme.colorScheme.primary.withValues(alpha: 0.1),
         highlightColor: theme.colorScheme.primary.withValues(alpha: 0.1),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
+          duration: disableAnimations
+              ? Duration.zero
+              : const Duration(milliseconds: 300),
           curve: Curves.easeOutCubic,
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -226,7 +239,9 @@ class _ModeBottomSheetState extends State<ModeBottomSheet> {
               ),
               AnimatedScale(
                 scale: isSelected ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 350),
+                duration: disableAnimations
+                    ? Duration.zero
+                    : const Duration(milliseconds: 350),
                 curve: Curves.elasticOut,
                 child: Container(
                   padding: const EdgeInsets.all(4),

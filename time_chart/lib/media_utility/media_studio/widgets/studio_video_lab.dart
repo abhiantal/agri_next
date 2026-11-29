@@ -118,7 +118,7 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
             setState(() {});
           }
         } catch (_) {
-          _filmstripThumbnails.add(null);
+          if (mounted) _filmstripThumbnails.add(null);
         }
       }
     } catch (_) {
@@ -226,7 +226,7 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
         position: currentMs,
       );
 
-      if (stillFile.existsSync()) {
+      if (stillFile.existsSync() && mounted) {
         widget.onCaptureFrame?.call(stillFile);
         AppSnackbar.success(
           'Frame Captured!',
@@ -235,7 +235,12 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
       }
     } catch (e) {
       logE('Failed to capture video frame: $e');
-      AppSnackbar.error('Capture Failed', description: 'Could not extract photo frame. Please try again.');
+      if (mounted) {
+        AppSnackbar.error(
+          'Capture Failed',
+          description: 'Could not extract photo frame. Please try again.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _isCapturingFrame = false);
     }

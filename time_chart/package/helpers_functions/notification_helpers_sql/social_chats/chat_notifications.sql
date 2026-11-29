@@ -19,7 +19,7 @@ CREATE SCHEMA IF NOT EXISTS internal;
 -- 1. chat_new_message & 2. chat_message_reply (Vectorized bulk insert per recipient)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.handle_new_chat_message_notification()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
   v_sender_name TEXT;
   v_sender_avatar TEXT;
@@ -29,8 +29,8 @@ DECLARE
   v_mentioned_ids UUID[] := '{}';
   v_reply_author_id UUID := NULL;
 BEGIN
-  -- Skip system event messages
-  IF NEW.type = 'system' THEN
+  -- Skip system event messages and call event messages (N1a fix: zero duplicate push for call bubbles)
+  IF NEW.type IN ('system', 'call') THEN
     RETURN NEW;
   END IF;
 
@@ -59,13 +59,14 @@ BEGIN
     ELSE 'New message'
   END;
 
-  -- Extract mentioned user IDs to prevent double notification
+  -- Extract mentioned user IDs safely (skip non-UUID strings to prevent 22P02 trigger failure)
   IF NEW.mentioned_user_ids IS NOT NULL
      AND jsonb_typeof(NEW.mentioned_user_ids->'items') = 'array'
      AND jsonb_array_length(NEW.mentioned_user_ids->'items') > 0 THEN
     SELECT COALESCE(ARRAY_AGG(m::uuid), '{}')
     INTO v_mentioned_ids
-    FROM jsonb_array_elements_text(NEW.mentioned_user_ids->'items') AS m;
+    FROM jsonb_array_elements_text(NEW.mentioned_user_ids->'items') AS m
+    WHERE m ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
   END IF;
 
   -- Check if this is a direct reply to another user's message
@@ -122,6 +123,7 @@ BEGIN
     AND cm.is_active = true
     AND cm.is_blocked = false
     AND cm.notification_level != 'none'
+    AND (cm.is_muted IS NULL OR cm.is_muted = false)
     AND (cm.mute_until IS NULL OR cm.mute_until < NOW())
     AND NOT (cm.user_id = ANY(v_mentioned_ids))
     AND (v_reply_author_id IS NULL OR cm.user_id != v_reply_author_id);
@@ -141,7 +143,7 @@ CREATE TRIGGER trg_handle_new_chat_message
 -- 2. chat_invite_received
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.trg_notify_chat_invite_modular()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
     v_inviter_name TEXT;
     v_sender_avatar TEXT;
@@ -182,14 +184,14 @@ DROP TRIGGER IF EXISTS trg_chat_invite_modular ON public.chat_members;
 CREATE TRIGGER trg_chat_invite_modular
     AFTER INSERT ON public.chat_members
     FOR EACH ROW
-    WHEN (NEW.invited_by IS NOT NULL)
+    WHEN (NEW.invited_by IS NOT NULL AND NEW.user_id != NEW.invited_by)
     EXECUTE FUNCTION internal.trg_notify_chat_invite_modular();
 
 -- ============================================================
 -- 3. chat_mention (Vectorized Bulk Insert)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.trg_notify_chat_mention_modular()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
     v_sender_name TEXT;
     v_sender_avatar TEXT;
@@ -232,8 +234,11 @@ BEGIN
           AND cm.is_active = true
           AND cm.is_blocked = false
           AND cm.notification_level != 'none'
+          AND (cm.mute_until IS NULL OR cm.mute_until < NOW())
           AND cm.user_id IN (
-            SELECT jsonb_array_elements_text(NEW.mentioned_user_ids->'items')::uuid
+            SELECT m::uuid
+            FROM jsonb_array_elements_text(NEW.mentioned_user_ids->'items') AS m
+            WHERE m ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
           );
     END IF;
     RETURN NEW;
@@ -249,7 +254,7 @@ CREATE TRIGGER trg_chat_mention_modular
 -- 4. chat_member_promoted (Promoted to Admin)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.trg_notify_chat_member_promoted()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
     v_chat_name TEXT;
 BEGIN

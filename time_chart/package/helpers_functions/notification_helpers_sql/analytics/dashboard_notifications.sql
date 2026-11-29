@@ -16,64 +16,14 @@
 
 CREATE SCHEMA IF NOT EXISTS internal;
 
--- Ensure columns exist for backwards compatibility with any external script
-ALTER TABLE public.performance_analytics ADD COLUMN IF NOT EXISTS metadata JSONB DEFAULT '{}'::jsonb;
-ALTER TABLE public.performance_analytics ADD COLUMN IF NOT EXISTS last_notified JSONB DEFAULT '{}'::jsonb;
-
--- ============================================================
--- 0. TIMEZONE UTILITY FUNCTION (Idempotent fallback)
--- ============================================================
-CREATE OR REPLACE FUNCTION internal.fn_get_user_tz(p_user_id UUID)
-RETURNS TEXT AS $$
-DECLARE
-    v_tz TEXT;
-BEGIN
-    IF p_user_id IS NULL THEN
-        RETURN 'Asia/Kolkata';
-    END IF;
-
-    -- 1. Try public.user_profiles.timezone (primary source updated by app / LocationTimezoneService)
-    BEGIN
-        SELECT NULLIF(TRIM(timezone), '') INTO v_tz
-        FROM public.user_profiles
-        WHERE user_id = p_user_id;
-
-        IF v_tz IS NOT NULL AND v_tz <> '' AND v_tz <> 'auto' AND v_tz <> 'UTC' THEN
-            IF EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = v_tz) THEN
-                RETURN v_tz;
-            END IF;
-        END IF;
-    EXCEPTION WHEN OTHERS THEN
-        NULL;
-    END;
-
-    -- 2. Try public.user_settings.localization->>'timezone'
-    BEGIN
-        SELECT NULLIF(TRIM(localization->>'timezone'), 'auto') INTO v_tz
-        FROM public.user_settings
-        WHERE user_id = p_user_id;
-
-        IF v_tz IS NOT NULL AND v_tz <> '' AND v_tz <> 'auto' AND v_tz <> 'UTC' THEN
-            IF EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = v_tz) THEN
-                RETURN v_tz;
-            END IF;
-        END IF;
-    EXCEPTION WHEN OTHERS THEN
-        NULL;
-    END;
-
-    -- Standard application default is Asia/Kolkata
-    RETURN 'Asia/Kolkata';
-EXCEPTION WHEN OTHERS THEN
-    RETURN 'Asia/Kolkata';
-END;
-$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
+-- Note: performance_analytics columns (metadata, last_notified) are defined in performance_analytics.sql.
+-- Note: internal.fn_get_user_tz() is centrally defined in Data/global_shared_functions.sql.
 
 -- ============================================================
 -- 1. dashboard_new_reward (event-driven trigger)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.handle_reward_notification()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_old_count INT := 0;
     v_new_count INT := 0;
@@ -128,7 +78,7 @@ CREATE TRIGGER trg_pa_reward_notification
 -- 2. dashboard_streak_lost (7 AM) + 3. dashboard_no_activity (7 AM, 12 PM, 3 PM, 5 PM local)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_notify_no_tasks_morning()
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_user RECORD;
     v_count INT := 0;
@@ -158,14 +108,22 @@ BEGIN
             -- Day tasks scheduled for today
             SELECT 1 FROM public.day_tasks
             WHERE user_id = v_user.user_id
-              AND (timeline->>'task_date')::date = v_local_now::DATE
+              AND CASE
+                    WHEN COALESCE(timeline->>'task_date', '') ~ '^\d{4}-\d{2}-\d{2}'
+                    THEN (SUBSTRING(timeline->>'task_date' FROM 1 FOR 10))::date
+                    ELSE NULL
+                  END = v_local_now::DATE
               AND COALESCE(indicators->>'status', '') NOT IN ('cancelled', 'deleted', 'archived')
             UNION ALL
             -- Bucket models targeting today
             SELECT 1 FROM public.bucket_models
             WHERE user_id = v_user.user_id
-              AND (timeline->>'target_date')::date = v_local_now::DATE
-              AND COALESCE(indicators->>'status', '') NOT IN ('cancelled', 'deleted', 'archived')
+              AND CASE
+                    WHEN COALESCE(NULLIF(timeline->>'due_date', ''), NULLIF(timeline->>'dueDate', ''), NULLIF(timeline->>'target_date', ''), '') ~ '^\d{4}-\d{2}-\d{2}'
+                    THEN (SUBSTRING(COALESCE(NULLIF(timeline->>'due_date', ''), NULLIF(timeline->>'dueDate', ''), NULLIF(timeline->>'target_date', '')) FROM 1 FOR 10))::date
+                    ELSE NULL
+                  END = v_local_now::DATE
+              AND COALESCE(metadata->>'status', '') NOT IN ('cancelled', 'deleted', 'archived')
             UNION ALL
             -- Diary entries written today
             SELECT 1 FROM public.diary_entries
@@ -216,7 +174,11 @@ BEGIN
                     v_yesterday_active := EXISTS (
                         SELECT 1 FROM public.day_tasks
                         WHERE user_id = v_user.user_id
-                          AND (timeline->>'task_date')::date = (v_local_now::DATE - INTERVAL '1 day')::date
+                          AND CASE
+                                WHEN COALESCE(timeline->>'task_date', '') ~ '^\d{4}-\d{2}-\d{2}'
+                                THEN (SUBSTRING(timeline->>'task_date' FROM 1 FOR 10))::date
+                                ELSE NULL
+                              END = (v_local_now::DATE - INTERVAL '1 day')::date
                           AND (metadata->>'is_complete')::boolean = true
                         UNION ALL
                         SELECT 1 FROM public.diary_entries
@@ -367,7 +329,7 @@ $$ LANGUAGE plpgsql;
 -- 4. dashboard_streak_warning (7:00 PM to Midnight local)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_notify_streak_risk_evening()
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_user RECORD;
     v_count INT := 0;
@@ -401,7 +363,11 @@ BEGIN
                 v_activity_today := EXISTS (
                     SELECT 1 FROM public.day_tasks
                     WHERE user_id = v_user.user_id
-                      AND (timeline->>'task_date')::date = v_local_now::DATE
+                      AND CASE
+                            WHEN COALESCE(timeline->>'task_date', '') ~ '^\d{4}-\d{2}-\d{2}'
+                            THEN (SUBSTRING(timeline->>'task_date' FROM 1 FOR 10))::date
+                            ELSE NULL
+                          END = v_local_now::DATE
                       AND (metadata->>'is_complete')::boolean = true
                     UNION ALL
                     SELECT 1 FROM public.diary_entries
@@ -442,7 +408,7 @@ $$ LANGUAGE plpgsql;
 -- 5. dashboard_monthly_report (anniversary based, 7:00 AM local)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_notify_monthly_report_morning()
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_user RECORD;
     v_count INT := 0;
@@ -508,7 +474,7 @@ $$ LANGUAGE plpgsql;
 -- 6. dashboard_streak_status (Event-driven when streak is maintained/increased)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.handle_streak_status_notification()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_old_days INT := 0;
     v_new_days INT := 0;
@@ -555,4 +521,12 @@ REVOKE EXECUTE ON FUNCTION internal.fn_notify_monthly_report_morning() FROM publ
 DO $$
 BEGIN
     RAISE NOTICE '🛡️ Dashboard Notifications: pure-event triggers with zero hardcoded copy';
+END $$;
+
+-- ============================================================
+-- VERIFICATION
+-- ============================================================
+DO $$
+BEGIN
+    RAISE NOTICE '✅ dashboard & performance notifications engine ready';
 END $$;

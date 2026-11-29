@@ -82,7 +82,7 @@ class _SearchPageState extends State<SearchPage> {
   Future<void> _performSearch(String query) async {
     if (query.isEmpty) return;
 
-    logD('Searching for: "$query"');
+    logD('Performing user profile search (length: ${query.length})');
 
     try {
       final provider = context.read<ProfileProvider>();
@@ -95,7 +95,7 @@ class _SearchPageState extends State<SearchPage> {
           _error = null;
         });
 
-        logI('Found ${results.length} users for "$query"');
+        logI('Search completed with ${results.length} result(s)');
       }
     } catch (e, s) {
       logE('Search failed', error: e, stackTrace: s);
@@ -131,7 +131,7 @@ class _SearchPageState extends State<SearchPage> {
     }
 
     final userId = user.userId.isNotEmpty ? user.userId : user.id;
-    logI('Navigating to user profile: $userId (${user.username})');
+    logI('Navigating to user profile: $userId');
 
     try {
       context.pushNamed(
@@ -162,7 +162,7 @@ class _SearchPageState extends State<SearchPage> {
         child: CustomTextField(
           controller: _searchController,
           focusNode: _focusNode,
-          hint: 'Search users by name or email...',
+          hint: 'Search users by name or @username...',
           prefixIcon: Icons.search_rounded,
           suffixIcon: _searchController.text.isNotEmpty
               ? Icons.close_rounded
@@ -241,7 +241,7 @@ class _SearchPageState extends State<SearchPage> {
             ),
             const SizedBox(height: 12),
             Text(
-              'Search by username or email to find and connect with other users',
+              'Search by username or display name to find and connect with other users',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -512,11 +512,11 @@ class _SearchPageState extends State<SearchPage> {
                     ),
                     const SizedBox(height: 4),
 
-                    // Display Name or Email
+                    // Display Name (never fall back to private email)
                     Text(
                       user.displayName.isNotEmpty
                           ? user.displayName
-                          : user.email,
+                          : '@${user.username}',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),

@@ -78,6 +78,15 @@ class _ChatProfileBubbleState extends State<ChatProfileBubble> {
     _fetchProfile();
   }
 
+  @override
+  void didUpdateWidget(covariant ChatProfileBubble oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.message.sharedContentId != widget.message.sharedContentId) {
+      _isBioExpanded = false;
+      _fetchProfile();
+    }
+  }
+
   void _fetchProfile() {
     final id = widget.message.sharedContentId;
     if (id != null && id.isNotEmpty) {
@@ -289,7 +298,7 @@ class _ChatProfileBubbleState extends State<ChatProfileBubble> {
       receivedColor: Colors.transparent,
       child: Container(
         width: double.infinity,
-        constraints: const BoxConstraints(minWidth: 260, maxWidth: 315),
+        constraints: const BoxConstraints(minWidth: 200, maxWidth: 315),
         decoration: BoxDecoration(
           gradient: bgGradient,
           borderRadius: BorderRadius.circular(18),
@@ -560,7 +569,9 @@ class _ChatProfileBubbleState extends State<ChatProfileBubble> {
                       profile.socialStats.followingCount > 0))
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-                  child: Row(
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
                     children: [
                       if (profile.socialStats.postsCount > 0)
                         _buildStatBadge(
@@ -569,24 +580,20 @@ class _ChatProfileBubbleState extends State<ChatProfileBubble> {
                           label: 'Posts',
                           isDark: isDark,
                         ),
-                      if (profile.socialStats.followersCount > 0) ...[
-                        const SizedBox(width: 6),
+                      if (profile.socialStats.followersCount > 0)
                         _buildStatBadge(
                           icon: Icons.people_outline_rounded,
                           count: profile.socialStats.followersCount,
                           label: 'Followers',
                           isDark: isDark,
                         ),
-                      ],
-                      if (profile.socialStats.followingCount > 0) ...[
-                        const SizedBox(width: 6),
+                      if (profile.socialStats.followingCount > 0)
                         _buildStatBadge(
                           icon: Icons.person_add_alt_1_outlined,
                           count: profile.socialStats.followingCount,
                           label: 'Following',
                           isDark: isDark,
                         ),
-                      ],
                     ],
                   ),
                 ),
@@ -1082,7 +1089,7 @@ class _ChatProfileBubbleState extends State<ChatProfileBubble> {
       sentColor: Colors.transparent,
       receivedColor: Colors.transparent,
       child: Container(
-        width: 260,
+        width: 220,
         height: 110,
         decoration: BoxDecoration(
           color: widget.isMe ? outgoingColor : incomingColor,
@@ -1102,6 +1109,15 @@ class _ChatProfileBubbleState extends State<ChatProfileBubble> {
   }
 
   Widget _buildUnavailable(BuildContext context, {required bool isDark}) {
+    final uiProvider = context.watch<ChatUIProvider>();
+    final textColor = widget.isMe
+        ? uiProvider.getOutgoingTextColor(isDark, chatId: widget.message.chatId)
+        : uiProvider.getIncomingTextColor(
+            isDark,
+            chatId: widget.message.chatId,
+          );
+    final mutedColor = textColor.withValues(alpha: 0.7);
+
     return MessageBubbleBase(
       message: widget.message,
       isMe: widget.isMe,
@@ -1117,17 +1133,13 @@ class _ChatProfileBubbleState extends State<ChatProfileBubble> {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.1),
+              color: textColor.withValues(alpha: 0.1),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
-              Icons.person_off_outlined,
-              color: Colors.white70,
-              size: 18,
-            ),
+            child: Icon(Icons.person_off_outlined, color: mutedColor, size: 18),
           ),
           const SizedBox(width: 10),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -1137,12 +1149,12 @@ class _ChatProfileBubbleState extends State<ChatProfileBubble> {
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 13.5,
-                    color: Colors.white,
+                    color: textColor,
                   ),
                 ),
                 Text(
                   'This profile could not be loaded.',
-                  style: TextStyle(fontSize: 11.5, color: Colors.white70),
+                  style: TextStyle(fontSize: 11.5, color: mutedColor),
                 ),
               ],
             ),
@@ -1165,7 +1177,10 @@ class _ChatProfileBubbleState extends State<ChatProfileBubble> {
       );
       return;
     }
-    final isConnected = context.read<ChatMessageProvider>().isConnected;
+    bool isConnected = true;
+    try {
+      isConnected = context.read<ChatMessageProvider>().isConnected;
+    } catch (_) {}
     if (!isConnected) {
       HapticFeedback.mediumImpact();
       AppSnackbar.warning(

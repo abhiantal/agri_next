@@ -3,15 +3,10 @@
 // All notification types and channel definitions
 // ============================================================
 
-import 'dart:typed_data';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 /// Notification types enum
 enum NotificationType {
-  // Calling Module
-  incomingCall('incoming_call', 'calls'),
-  missedCall('missed_call', 'calls'),
-
   // Personal Module - Bucket List
   bucketMorningReminder('bucket_morning_reminder', 'bucket_list'),
   bucketDeadline('bucket_deadline', 'bucket_list'),
@@ -207,16 +202,15 @@ enum NotificationType {
 /// Notification channel definitions
 class NotificationChannels {
   static final List<AndroidNotificationChannel> channels = [
-    AndroidNotificationChannel(
+    const AndroidNotificationChannel(
       'calls',
-      'Phone & Video Calls',
-      description: 'Incoming voice and video call alerts and banners',
+      'Voice & Video Calls',
+      description: 'Incoming voice and video call notifications',
       importance: Importance.max,
       playSound: true,
       enableVibration: true,
-      vibrationPattern: Int64List.fromList([0, 1000, 800, 1000, 800, 1000]),
-      showBadge: true,
       audioAttributesUsage: AudioAttributesUsage.notificationRingtone,
+      showBadge: false,
     ),
     const AndroidNotificationChannel(
       'default',
@@ -475,10 +469,6 @@ extension NotificationTypeCategory on NotificationType {
       case NotificationType.chatInviteReceived:
       case NotificationType.chatMemberPromoted:
         return 'Chat';
-
-      case NotificationType.incomingCall:
-      case NotificationType.missedCall:
-        return 'Call';
 
       case NotificationType.socialNewReaction:
       case NotificationType.socialNewComment:

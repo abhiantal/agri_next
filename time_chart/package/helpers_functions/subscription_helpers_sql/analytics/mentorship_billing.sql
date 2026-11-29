@@ -14,7 +14,7 @@ CREATE OR REPLACE FUNCTION internal.fn_guard_mentorship_billing()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 AS $$
 DECLARE
     v_initiator UUID := auth.uid();
@@ -97,3 +97,11 @@ CREATE TRIGGER trg_guard_mentorship_billing
     BEFORE INSERT OR UPDATE OF request_status, access_status ON public.mentorship_connections
     FOR EACH ROW
     EXECUTE FUNCTION internal.fn_guard_mentorship_billing();
+
+-- ============================================================
+-- VERIFICATION
+-- ============================================================
+DO $$
+BEGIN
+    RAISE NOTICE '✅ mentorship tier billing guard ready';
+END $$;

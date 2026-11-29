@@ -275,12 +275,26 @@ class _NotificationsViewState extends State<NotificationsView> {
     );
   }
 
+  Color _accessibleLightFilterColor(Color color) {
+    final hsl = HSLColor.fromColor(color);
+    if (hsl.lightness > 0.32) {
+      return hsl.withLightness(0.30).toColor();
+    }
+    return color;
+  }
+
   Widget _buildFilterRow(
     List<NotificationModel> allNotifications,
     ColorScheme colorScheme,
   ) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final bool disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final double scale = MediaQuery.textScalerOf(
+      context,
+    ).scale(1.0).clamp(1.0, 1.6);
+
     return SizedBox(
-      height: 40,
+      height: 40 * scale,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         physics: const BouncingScrollPhysics(),
@@ -290,7 +304,15 @@ class _NotificationsViewState extends State<NotificationsView> {
           final filter = _filters[index];
           final String name = filter['name'] as String;
           final IconData icon = filter['icon'] as IconData;
-          final Color filterColor = filter['color'] as Color;
+          final Color rawColor = filter['color'] as Color;
+          final Color filterColor = isDark
+              ? rawColor
+              : _accessibleLightFilterColor(rawColor);
+          final Color badgeTextColor =
+              ThemeData.estimateBrightnessForColor(filterColor) ==
+                      Brightness.light
+                  ? const Color(0xFF0F172A)
+                  : Colors.white;
           final isSelected = _selectedFilter == name;
 
           final count = _getFilterCount(allNotifications, name);
@@ -308,7 +330,9 @@ class _NotificationsViewState extends State<NotificationsView> {
                 },
                 borderRadius: BorderRadius.circular(20),
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
+                  duration: disableAnimations
+                      ? Duration.zero
+                      : const Duration(milliseconds: 200),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
                     vertical: 6,
@@ -363,7 +387,7 @@ class _NotificationsViewState extends State<NotificationsView> {
                             '$count',
                             style: TextStyle(
                               color: isSelected
-                                  ? Colors.white
+                                  ? badgeTextColor
                                   : colorScheme.onSurfaceVariant,
                               fontWeight: FontWeight.w700,
                               fontSize: 10,
@@ -564,7 +588,10 @@ class _NotificationsViewState extends State<NotificationsView> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(backgroundColor: colorScheme.error),
+            style: FilledButton.styleFrom(
+              backgroundColor: colorScheme.error,
+              foregroundColor: colorScheme.onError,
+            ),
             child: Text(isAll ? 'Clear All' : 'Clear $_selectedFilter'),
           ),
         ],

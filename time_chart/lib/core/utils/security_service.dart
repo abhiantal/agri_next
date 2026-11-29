@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:math';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -60,7 +62,9 @@ class SecurityService {
   }
 
   /// Triggers the native fingerprint / biometric prompt.
-  Future<bool> authenticateWithBiometrics({String reason = 'Scan fingerprint to authenticate'}) async {
+  Future<bool> authenticateWithBiometrics({
+    String reason = 'Scan fingerprint to authenticate',
+  }) async {
     try {
       final available = await canCheckBiometrics();
       if (!available) return false;
@@ -135,6 +139,9 @@ class SecurityService {
         return _battlePinKey;
       case 'mentoring':
         return _mentoringPinKey;
+      case 'secret_vault':
+      case 'vault':
+        return 'user_secure_pin_secret_vault';
       default:
         return 'user_secure_pin_$moduleKey';
     }
@@ -154,6 +161,9 @@ class SecurityService {
         return _battleLockKey;
       case 'mentoring':
         return _mentoringLockKey;
+      case 'secret_vault':
+      case 'vault':
+        return 'user_secret_vault_lock_enabled';
       default:
         return 'user_${moduleKey}_lock_enabled';
     }
@@ -189,19 +199,54 @@ class SecurityService {
     await prefs.setBool(_getModuleLockPrefKey(moduleKey), enabled);
   }
 
-  /// Sets a new primary / common PIN.
+  static const String _hashPrefix = 'sha256\$';
+  static final Random _secureRandom = Random.secure();
+
+  String _hashPin(String pin) {
+    final saltBytes = List<int>.generate(16, (_) => _secureRandom.nextInt(256));
+    final saltHex = saltBytes
+        .map((b) => b.toRadixString(16).padLeft(2, '0'))
+        .join();
+    final digest = sha256.convert(utf8.encode('$saltHex:$pin')).toString();
+    return '$_hashPrefix$saltHex\$$digest';
+  }
+
+  bool _constantTimeEquals(String a, String b) {
+    if (a.length != b.length) return false;
+    var diff = 0;
+    for (var i = 0; i < a.length; i++) {
+      diff |= a.codeUnitAt(i) ^ b.codeUnitAt(i);
+    }
+    return diff == 0;
+  }
+
+  bool _verifyStoredPin(String rawPin, String stored) {
+    if (stored.startsWith(_hashPrefix)) {
+      final parts = stored.split('\$');
+      if (parts.length != 3) return false;
+      final saltHex = parts[1];
+      final expectedHex = parts[2];
+      final actualHex = sha256
+          .convert(utf8.encode('$saltHex:$rawPin'))
+          .toString();
+      return _constantTimeEquals(actualHex, expectedHex);
+    }
+    // Legacy base64 migration path
+    final encodedInput = base64Encode(utf8.encode(rawPin));
+    return _constantTimeEquals(encodedInput, stored);
+  }
+
+  /// Sets a new primary / common PIN (stored as salted SHA-256).
   Future<void> setPin(String pin) async {
     final prefs = await SharedPreferences.getInstance();
-    final encodedPin = base64Encode(utf8.encode(pin));
-    await prefs.setString(_pinKey, encodedPin);
+    await prefs.setString(_pinKey, _hashPin(pin));
     logI('🔐 SecurityService: Master/Common PIN has been set');
   }
 
-  /// Sets a separate PIN specifically for [moduleKey].
+  /// Sets a separate PIN specifically for [moduleKey] (stored as salted SHA-256).
   Future<void> setModulePin(String moduleKey, String pin) async {
     final prefs = await SharedPreferences.getInstance();
-    final encodedPin = base64Encode(utf8.encode(pin));
-    await prefs.setString(_getModulePinKey(moduleKey), encodedPin);
+    await prefs.setString(_getModulePinKey(moduleKey), _hashPin(pin));
     logI('🔐 SecurityService: Separate PIN has been set for $moduleKey');
   }
 
@@ -209,25 +254,23 @@ class SecurityService {
   Future<void> removeModulePin(String moduleKey) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_getModulePinKey(moduleKey));
-    logI('🔓 SecurityService: Separate PIN removed for $moduleKey (now using Common PIN)');
+    logI(
+      '🔓 SecurityService: Separate PIN removed for $moduleKey (now using Common PIN)',
+    );
   }
 
   /// Clears all PINs and disables all locks.
   Future<void> clearPin() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_pinKey);
-    await prefs.remove(_diaryPinKey);
-    await prefs.remove(_bucketPinKey);
-    await prefs.remove(_chatPinKey);
-    await prefs.remove(_battlePinKey);
-    await prefs.remove(_mentoringPinKey);
-
-    await prefs.setBool(_appLockKey, false);
-    await prefs.setBool(_diaryLockKey, false);
-    await prefs.setBool(_bucketLockKey, false);
-    await prefs.setBool(_chatLockKey, false);
-    await prefs.setBool(_battleLockKey, false);
-    await prefs.setBool(_mentoringLockKey, false);
+    for (final key in prefs.getKeys().toList()) {
+      if (key == _pinKey ||
+          key.startsWith('${_pinKey}_') ||
+          key == _mentoringPinKey) {
+        await prefs.remove(key);
+      } else if (key.startsWith('user_') && key.endsWith('_lock_enabled')) {
+        await prefs.setBool(key, false);
+      }
+    }
 
     _isUnlocked = false;
     _unlockedModules.clear();
@@ -319,20 +362,81 @@ class SecurityService {
   /// Validates a given raw PIN against the stored PIN.
   /// If [moduleKey] is given, first checks if a separate PIN is set for that module.
   /// If no separate PIN is set, validates against the master common PIN.
+  /// Transparently upgrades legacy base64-encoded PINs to salted SHA-256 on success.
   Future<bool> validatePinRaw(String rawPin, {String? moduleKey}) async {
     final prefs = await SharedPreferences.getInstance();
-    final encodedInput = base64Encode(utf8.encode(rawPin));
 
     if (moduleKey != null) {
-      final sepPin = prefs.getString(_getModulePinKey(moduleKey));
+      final modKey = _getModulePinKey(moduleKey);
+      final sepPin = prefs.getString(modKey);
       if (sepPin != null && sepPin.isNotEmpty) {
-        return encodedInput == sepPin;
+        final matched = _verifyStoredPin(rawPin, sepPin);
+        if (matched && !sepPin.startsWith(_hashPrefix)) {
+          await prefs.setString(modKey, _hashPin(rawPin));
+        }
+        return matched;
       }
     }
 
     final storedPin = prefs.getString(_pinKey);
-    if (storedPin == null) return false;
+    if (storedPin == null || storedPin.isEmpty) return false;
 
-    return encodedInput == storedPin;
+    final matched = _verifyStoredPin(rawPin, storedPin);
+    if (matched && !storedPin.startsWith(_hashPrefix)) {
+      await prefs.setString(_pinKey, _hashPin(rawPin));
+    }
+    return matched;
+  }
+
+  /// Authenticates using biometrics first if available and desired,
+  /// with an integrated 6-digit PIN/password option for 100% security and reliability.
+  Future<bool> authenticateWithBiometricsOrPin({
+    required BuildContext context,
+    String title = 'Unlock Secret Vault',
+    String message = 'Enter your 6-digit PIN to unlock.',
+    String moduleKey = 'secret_vault',
+    int pinLength = 6,
+    bool tryBiometricsFirst = true,
+  }) async {
+    if (tryBiometricsFirst) {
+      final canBio = await canCheckBiometrics();
+      if (canBio) {
+        final bioSuccess = await authenticateWithBiometrics(
+          reason: 'Scan fingerprint to unlock $title',
+        );
+        if (bioSuccess) {
+          unlockModule(moduleKey);
+          return true;
+        }
+      }
+    }
+
+    if (!context.mounted) return false;
+
+    // Check if separate or common PIN is already set
+    final hasPin = await hasPinForModule(moduleKey);
+
+    if (!context.mounted) return false;
+
+    final result = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (ctx) => PinEntryScreen(
+          title: hasPin ? title : 'Set 6-Digit PIN',
+          message: hasPin
+              ? message
+              : 'Choose a master 6-digit security PIN for $title.',
+          isSettingPin: !hasPin,
+          moduleKey: moduleKey,
+          pinLength: pinLength,
+        ),
+      ),
+    );
+
+    if (result == true) {
+      unlockModule(moduleKey);
+      return true;
+    }
+    return false;
   }
 }

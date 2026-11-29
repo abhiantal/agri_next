@@ -16,79 +16,13 @@
 
 CREATE SCHEMA IF NOT EXISTS internal;
 
--- ============================================================
--- 0. TIMEZONE UTILITY FUNCTION (Idempotent fallback)
--- ============================================================
-CREATE OR REPLACE FUNCTION internal.fn_get_user_tz(p_user_id UUID)
-RETURNS TEXT AS $$
-DECLARE
-    v_tz TEXT;
-BEGIN
-    IF p_user_id IS NULL THEN
-        RETURN 'Asia/Kolkata';
-    END IF;
-
-    -- 1. Try public.user_profiles.timezone (primary source updated by app)
-    BEGIN
-        SELECT NULLIF(TRIM(timezone), '') INTO v_tz
-        FROM public.user_profiles
-        WHERE user_id = p_user_id;
-
-        IF v_tz IS NOT NULL AND v_tz <> '' AND v_tz <> 'auto' AND v_tz <> 'UTC' THEN
-            IF EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = v_tz) THEN
-                RETURN v_tz;
-            END IF;
-        END IF;
-    EXCEPTION WHEN OTHERS THEN
-        NULL;
-    END;
-
-    -- 2. Try public.user_settings.localization->>'timezone'
-    BEGIN
-        SELECT NULLIF(TRIM(localization->>'timezone'), 'auto') INTO v_tz
-        FROM public.user_settings
-        WHERE user_id = p_user_id;
-
-        IF v_tz IS NOT NULL AND v_tz <> '' AND v_tz <> 'auto' AND v_tz <> 'UTC' THEN
-            IF EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = v_tz) THEN
-                RETURN v_tz;
-            END IF;
-        END IF;
-    EXCEPTION WHEN OTHERS THEN
-        NULL;
-    END;
-
-    -- Standard application default is Asia/Kolkata
-    RETURN 'Asia/Kolkata';
-EXCEPTION WHEN OTHERS THEN
-    RETURN 'Asia/Kolkata';
-END;
-$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
-
-CREATE OR REPLACE FUNCTION internal.fn_cast_to_timestamptz(p_time_str TEXT, p_user_id UUID DEFAULT NULL)
-RETURNS TIMESTAMPTZ AS $$
-DECLARE
-    v_tz TEXT;
-BEGIN
-    IF p_time_str IS NULL OR p_time_str = '' THEN
-        RETURN NULL;
-    END IF;
-    v_tz := internal.fn_get_user_tz(p_user_id);
-    IF p_time_str ~ 'Z$' OR p_time_str ~ '[+-]\d{2}(:?\d{2})?$' THEN
-        RETURN p_time_str::TIMESTAMPTZ;
-    ELSE
-        RETURN (p_time_str::TIMESTAMP) AT TIME ZONE v_tz;
-    END IF;
-EXCEPTION WHEN OTHERS THEN
-    RETURN p_time_str::TIMESTAMPTZ;
-END;
-$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
+-- Note: internal.fn_get_user_tz() and internal.fn_cast_to_timestamptz() are centrally defined in Data/global_shared_functions.sql
 
 -- ============================================================
 -- 1. day_task_reminder + day_task_started
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_process_day_task_reminders()
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_task RECORD;
     v_count INT := 0;
@@ -187,7 +121,7 @@ $$ LANGUAGE plpgsql;
 -- 2. day_task_feedback_window
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_notify_day_task_feedback()
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_task RECORD;
     v_count INT := 0;
@@ -210,24 +144,36 @@ BEGIN
         DECLARE
             v_midpoint TIMESTAMPTZ := v_task.start_t + ((v_task.end_t - v_task.start_t) / 2);
         BEGIN
-            IF v_midpoint <= v_now AND v_midpoint > v_now - INTERVAL '1 minute' THEN
-                INSERT INTO public.notification_queue (user_id, type, data, expires_at)
-                VALUES (
-                    v_task.user_id,
-                    'day_task_feedback_window',
-                    jsonb_build_object(
-                        'task_id', v_task.id,
-                        'screen', 'dayTask',
-                        'target_id', v_task.id,
-                        'title', v_task.name,
-                        'item_name', v_task.name,
-                        'task_name', v_task.name
-                    ),
-                    v_task.end_t
-                );
+            IF v_midpoint <= v_now AND v_midpoint > v_now - INTERVAL '10 minutes' THEN
+                IF NOT EXISTS (
+                    SELECT 1 FROM public.notification_queue nq
+                    WHERE nq.type = 'day_task_feedback_window'
+                      AND (nq.data->>'task_id' = v_task.id::text OR nq.data->>'target_id' = v_task.id::text)
+                      AND nq.created_at >= NOW() - INTERVAL '1 day'
+                ) AND NOT EXISTS (
+                    SELECT 1 FROM public.notifications n
+                    WHERE n.type = 'day_task_feedback_window'
+                      AND (n.notification_info->'data'->>'task_id' = v_task.id::text OR n.notification_info->'data'->>'target_id' = v_task.id::text)
+                      AND n.created_at >= NOW() - INTERVAL '1 day'
+                ) THEN
+                    INSERT INTO public.notification_queue (user_id, type, data, expires_at)
+                    VALUES (
+                        v_task.user_id,
+                        'day_task_feedback_window',
+                        jsonb_build_object(
+                            'task_id', v_task.id,
+                            'screen', 'dayTask',
+                            'target_id', v_task.id,
+                            'title', v_task.name,
+                            'item_name', v_task.name,
+                            'task_name', v_task.name
+                        ),
+                        v_task.end_t
+                    );
+                    v_count := v_count + 1;
+                END IF;
 
                 UPDATE public.day_tasks SET metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('feedback_window_notified', true) WHERE id = v_task.id;
-                v_count := v_count + 1;
             END IF;
         END;
     END LOOP;
@@ -239,7 +185,7 @@ $$ LANGUAGE plpgsql;
 -- 3. day_task_overdue
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_notify_day_task_overdue_hourly()
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_task RECORD;
     v_count INT := 0;
@@ -248,7 +194,13 @@ BEGIN
     FOR v_task IN
         SELECT id, user_id, COALESCE(about_task->>'task_name', 'Task') as name,
                internal.fn_cast_to_timestamptz(timeline->>'ending_time', user_id) as end_t,
-               (timeline->>'task_date')::date as t_date
+               CASE
+                   WHEN COALESCE(timeline->>'task_date', '') ~ '^\d{4}-\d{2}-\d{2}'
+                   THEN (SUBSTRING(timeline->>'task_date' FROM 1 FOR 10))::date
+                   WHEN COALESCE(timeline->>'task_date', '') ~ '^\d{2}[-/]\d{2}[-/]\d{4}'
+                   THEN TO_DATE(REPLACE(SUBSTRING(timeline->>'task_date' FROM 1 FOR 10), '/', '-'), 'DD-MM-YYYY')
+                   ELSE NULL
+               END as t_date
         FROM public.day_tasks
         WHERE COALESCE((metadata->>'is_complete')::boolean, false) = false
           AND COALESCE(indicators->>'status', '') NOT IN ('completed', 'cancelled', 'skipped', 'failed', 'missed', 'postponed', 'hold')
@@ -281,7 +233,8 @@ BEGIN
                 END IF;
 
                 v_hours_overdue := GREATEST(1, EXTRACT(EPOCH FROM (v_now - v_task.end_t))::INT / 3600);
-                v_current_penalty := v_hours_overdue * 10;
+                -- Match Day_Task_business_logic & Dart: 5 penalty points per overdue hour
+                v_current_penalty := v_hours_overdue * 5;
 
                 INSERT INTO public.notification_queue (user_id, type, data, expires_at)
                 VALUES (
@@ -313,7 +266,7 @@ $$ LANGUAGE plpgsql;
 -- 4. day_task_status
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_notify_day_task_status()
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_task RECORD;
     v_count INT := 0;
@@ -322,7 +275,11 @@ BEGIN
     FOR v_task IN
         SELECT id, user_id, COALESCE(about_task->>'task_name', 'Task') as name, metadata,
                internal.fn_cast_to_timestamptz(timeline->>'ending_time', user_id) as end_t,
-               COALESCE((metadata->>'is_complete')::boolean, false) as is_comp
+               (
+                   COALESCE((metadata->>'is_complete')::boolean, false)
+                   OR LOWER(COALESCE(indicators->>'status', '')) = 'completed'
+                   OR jsonb_array_length(COALESCE(feedback->'comments'->'items', '[]'::jsonb)) > 0
+               ) as is_comp
         FROM public.day_tasks
         WHERE NOT (COALESCE(metadata, '{}'::jsonb) ? 'status_notified')
           AND COALESCE(indicators->>'status', '') NOT IN ('cancelled', 'skipped')
@@ -367,10 +324,18 @@ $$ LANGUAGE plpgsql;
 -- 5. day_task_verification_failed
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.trg_notify_day_task_verification_failed()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
-    v_old_flag BOOLEAN := COALESCE((OLD.metadata->>'ai_penalty_applied')::boolean, false);
-    v_new_flag BOOLEAN := COALESCE((NEW.metadata->>'ai_penalty_applied')::boolean, false);
+    v_old_flag BOOLEAN := COALESCE(
+        (OLD.metadata->'penalty'->>'ai_penalty_applied')::boolean,
+        (OLD.metadata->>'ai_penalty_applied')::boolean,
+        false
+    );
+    v_new_flag BOOLEAN := COALESCE(
+        (NEW.metadata->'penalty'->>'ai_penalty_applied')::boolean,
+        (NEW.metadata->>'ai_penalty_applied')::boolean,
+        false
+    );
 BEGIN
     IF v_new_flag AND NOT v_old_flag THEN
         INSERT INTO public.notification_queue (user_id, type, data, expires_at)
@@ -409,4 +374,12 @@ REVOKE EXECUTE ON FUNCTION internal.fn_notify_day_task_status() FROM public, ano
 DO $$
 BEGIN
     RAISE NOTICE '🛡️ Day Task Notifications: pure-event triggers with zero hardcoded copy';
+END $$;
+
+-- ============================================================
+-- VERIFICATION
+-- ============================================================
+DO $$
+BEGIN
+    RAISE NOTICE '✅ day task notifications engine ready';
 END $$;

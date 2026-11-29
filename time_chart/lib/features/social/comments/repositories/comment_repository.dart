@@ -10,7 +10,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:time_chart/features/social/comments/models/comments_model.dart';
 import 'package:time_chart/services/powersync_service.dart';
 
-import 'package:time_chart/widgets/app_snackbar.dart';
 import 'package:time_chart/widgets/error_handler.dart';
 import 'package:time_chart/widgets/logger.dart';
 
@@ -24,7 +23,16 @@ class CommentRepository {
 
   static CommentRepository? _instance;
 
-  factory CommentRepository() {
+  factory CommentRepository({
+    PowerSyncService? powerSync,
+    SupabaseClient? supabase,
+  }) {
+    if (powerSync != null || supabase != null) {
+      return CommentRepository._internal(
+        powerSync ?? PowerSyncService(),
+        supabase ?? Supabase.instance.client,
+      );
+    }
     _instance ??= CommentRepository._internal(
       PowerSyncService(),
       Supabase.instance.client,
@@ -38,7 +46,8 @@ class CommentRepository {
   // HELPERS
   // ============================================================
 
-  String? get _currentUserId => Supabase.instance.client.auth.currentUser?.id;
+  String? get _currentUserId =>
+      _powerSync.currentUserId ?? _supabase.auth.currentUser?.id;
 
   void _ensureAuthenticated() {
     if (_currentUserId == null) {
@@ -110,7 +119,7 @@ class CommentRepository {
       }
 
       if (post == null) {
-        AppSnackbar.error('Post not found');
+        logW('addComment aborted: post $postId not found');
         return null;
       }
 
@@ -121,7 +130,7 @@ class CommentRepository {
         defaultValue: true,
       );
       if (!allowsComments) {
-        AppSnackbar.error('Comments are disabled on this post');
+        logW('addComment blocked: comments disabled on $actualPostId');
         return null;
       }
 
@@ -154,13 +163,15 @@ class CommentRepository {
         }
 
         if (parent == null) {
-          AppSnackbar.error('Parent comment not found');
+          logW('addComment aborted: parent comment $parentCommentId not found');
           return null;
         }
 
         final parentDepth = (parent['thread_depth'] as num?)?.toInt() ?? 0;
         if (parentDepth >= 4) {
-          AppSnackbar.error('Maximum reply depth reached');
+          logW(
+            'addComment blocked: max reply depth reached on $parentCommentId',
+          );
           return null;
         }
 
@@ -245,6 +256,18 @@ class CommentRepository {
         'is_by_author': isByAuthor ? 1 : 0,
       };
 
+      final supabaseData = <String, dynamic>{
+        ...data,
+        if (mentions != null && mentions.isNotEmpty) 'mentions': mentions,
+        if (mentionedUsernames != null && mentionedUsernames.isNotEmpty)
+          'mentioned_usernames': mentionedUsernames,
+        'is_edited': false,
+        'is_deleted': false,
+        'is_hidden': false,
+        'is_pinned': false,
+        'is_by_author': isByAuthor,
+      };
+
       String commentId;
       Map<String, dynamic>? createdOnlineRow;
 
@@ -252,7 +275,7 @@ class CommentRepository {
         try {
           final res = await _supabase
               .from('comments')
-              .insert(data)
+              .insert(supabaseData)
               .select('*')
               .single();
           commentId = res['id'] as String;
@@ -265,12 +288,6 @@ class CommentRepository {
         }
       } else {
         commentId = await _powerSync.insert('comments', data);
-      }
-
-      // Recalculate post & parent reply counts asynchronously in background — never block response
-      unawaited(_recalculatePostCommentCount(actualPostId));
-      if (parentCommentId != null) {
-        unawaited(_recalculateParentRepliesCount(parentCommentId));
       }
 
       // Fast-construct created comment without extra network queries
@@ -290,10 +307,6 @@ class CommentRepository {
       return CommentModel.fromJson(parsed);
     } catch (error, stackTrace) {
       ErrorHandler.handleError(error, stackTrace, 'addComment');
-      ErrorHandler.showErrorSnackbar(
-        ErrorHandler.formatErrorMessage(error),
-        title: 'Failed to add comment',
-      );
       return null;
     }
   }
@@ -583,13 +596,13 @@ class CommentRepository {
       }
 
       if (comment == null) {
-        AppSnackbar.error('Comment not found');
+        logW('editComment aborted: comment $commentId not found');
         return const EditCommentResult(success: false);
       }
 
       final authorId = comment['user_id'] as String;
       if (authorId != _currentUserId) {
-        AppSnackbar.error('Unauthorized to edit this comment');
+        logW('editComment unauthorized for $_currentUserId on $commentId');
         return const EditCommentResult(success: false);
       }
 
@@ -632,10 +645,6 @@ class CommentRepository {
       );
     } catch (error, stackTrace) {
       ErrorHandler.handleError(error, stackTrace, 'editComment');
-      ErrorHandler.showErrorSnackbar(
-        ErrorHandler.formatErrorMessage(error),
-        title: 'Failed to edit comment',
-      );
       return const EditCommentResult(success: false);
     }
   }
@@ -677,14 +686,12 @@ class CommentRepository {
       }
 
       if (comment == null) {
-        AppSnackbar.error('Comment not found');
+        logW('deleteComment aborted: comment $commentId not found');
         return const DeleteCommentResult(success: false);
       }
 
       final commentAuthorId = comment['user_id'] as String;
       final postAuthorId = comment['post_author_id'] as String?;
-      final postId = comment['post_id'] as String;
-      final parentId = comment['parent_comment_id'] as String?;
 
       // Check authorization
       final isCommentAuthor = commentAuthorId == _currentUserId;
@@ -692,32 +699,33 @@ class CommentRepository {
           postAuthorId != null && postAuthorId == _currentUserId;
 
       if (!isCommentAuthor && !isPostAuthor) {
-        AppSnackbar.error('Unauthorized to delete this comment');
+        logW('deleteComment unauthorized for $_currentUserId on $commentId');
         return const DeleteCommentResult(success: false);
       }
 
-      // Soft delete locally
-      await _powerSync.update('comments', {'is_deleted': 1}, commentId);
-
-      // Soft delete online
+      // 1. Delete via SECURITY DEFINER server RPC first when online
+      bool deletedRemotely = false;
       if (_powerSync.isOnline) {
         try {
-          await _supabase
-              .from('comments')
-              .update({'is_deleted': true})
-              .eq('id', commentId);
+          await _supabase.rpc(
+            'delete_comment',
+            params: {'p_comment_id': commentId, 'p_user_id': _currentUserId},
+          );
+          deletedRemotely = true;
         } catch (e) {
-          logW('Supabase online delete comment error: $e');
+          logW('Supabase delete_comment RPC failed ($e)');
+          if (!isCommentAuthor) {
+            return const DeleteCommentResult(success: false);
+          }
         }
       }
 
-      // Recalculate counts
-      await _recalculatePostCommentCount(postId);
-      if (parentId != null) {
-        await _recalculateParentRepliesCount(parentId);
+      // 2. Only write to PowerSync CRUD queue when current user owns the comment row
+      if (isCommentAuthor) {
+        await _powerSync.update('comments', {'is_deleted': 1}, commentId);
+      } else if (!deletedRemotely) {
+        return const DeleteCommentResult(success: false);
       }
-
-      AppSnackbar.success('Comment deleted');
 
       return DeleteCommentResult(
         success: true,
@@ -728,10 +736,6 @@ class CommentRepository {
       );
     } catch (error, stackTrace) {
       ErrorHandler.handleError(error, stackTrace, 'deleteComment');
-      ErrorHandler.showErrorSnackbar(
-        ErrorHandler.formatErrorMessage(error),
-        title: 'Failed to delete comment',
-      );
       return const DeleteCommentResult(success: false);
     }
   }
@@ -771,56 +775,40 @@ class CommentRepository {
       }
 
       if (comment == null) {
-        AppSnackbar.error('Comment not found');
+        logW('togglePinComment aborted: comment $commentId not found');
         return const PinCommentResult(success: false);
       }
 
       final postAuthorId = comment['post_author_id'] as String?;
       if (postAuthorId != _currentUserId) {
-        AppSnackbar.error('Only the post author can pin comments');
+        logW('togglePinComment unauthorized for $_currentUserId');
         return const PinCommentResult(success: false);
       }
 
       final isPinned = _parseBool(comment['is_pinned']);
-      final postId = comment['post_id'] as String;
+      final commentAuthorId = comment['user_id'] as String?;
 
-      if (!isPinned) {
-        // Unpin existing pinned comment
-        await _powerSync.execute(
-          'UPDATE comments SET is_pinned = 0, updated_at = ? WHERE post_id = ? AND is_pinned = 1',
-          [DateTime.now().toIso8601String(), postId],
-        );
-        if (_powerSync.isOnline) {
-          try {
-            await _supabase
-                .from('comments')
-                .update({'is_pinned': false})
-                .eq('post_id', postId)
-                .eq('is_pinned', true);
-          } catch (_) {}
-        }
-      }
-
-      // Toggle pin
-      await _powerSync.update('comments', {
-        'is_pinned': isPinned ? 0 : 1,
-      }, commentId);
-
+      bool nextPinned = !isPinned;
       if (_powerSync.isOnline) {
-        try {
-          await _supabase
-              .from('comments')
-              .update({'is_pinned': !isPinned})
-              .eq('id', commentId);
-        } catch (_) {}
+        final rpcRes = await _supabase.rpc(
+          'toggle_pin_comment',
+          params: {'p_comment_id': commentId, 'p_user_id': _currentUserId},
+        );
+        if (rpcRes is Map && rpcRes['is_pinned'] is bool) {
+          nextPinned = rpcRes['is_pinned'] as bool;
+        }
+      } else if (commentAuthorId == _currentUserId) {
+        await _powerSync.update('comments', {
+          'is_pinned': nextPinned ? 1 : 0,
+        }, commentId);
+      } else {
+        return const PinCommentResult(success: false);
       }
-
-      AppSnackbar.success(isPinned ? 'Comment unpinned' : 'Comment pinned');
 
       return PinCommentResult(
         success: true,
         commentId: commentId,
-        isPinned: !isPinned,
+        isPinned: nextPinned,
       );
     } catch (error, stackTrace) {
       ErrorHandler.handleError(error, stackTrace, 'togglePinComment');
@@ -866,30 +854,33 @@ class CommentRepository {
       }
 
       if (comment == null) {
-        AppSnackbar.error('Comment not found');
+        logW('toggleHideComment aborted: comment $commentId not found');
         return const HideCommentResult(success: false);
       }
 
       final postAuthorId = comment['post_author_id'] as String?;
       if (postAuthorId != _currentUserId) {
-        AppSnackbar.error('Only the post author can hide comments');
+        logW('toggleHideComment unauthorized for $_currentUserId');
         return const HideCommentResult(success: false);
       }
 
-      await _powerSync.update('comments', {
-        'is_hidden': hide ? 1 : 0,
-      }, commentId);
-
+      final commentAuthorId = comment['user_id'] as String?;
       if (_powerSync.isOnline) {
-        try {
-          await _supabase
-              .from('comments')
-              .update({'is_hidden': hide})
-              .eq('id', commentId);
-        } catch (_) {}
+        await _supabase.rpc(
+          'hide_comment',
+          params: {
+            'p_comment_id': commentId,
+            'p_user_id': _currentUserId,
+            'p_hide': hide,
+          },
+        );
+      } else if (commentAuthorId == _currentUserId) {
+        await _powerSync.update('comments', {
+          'is_hidden': hide ? 1 : 0,
+        }, commentId);
+      } else {
+        return const HideCommentResult(success: false);
       }
-
-      AppSnackbar.success(hide ? 'Comment hidden' : 'Comment visible');
 
       return HideCommentResult(
         success: true,
@@ -985,45 +976,34 @@ class CommentRepository {
   Future<bool> likeComment(String commentId) async {
     _ensureAuthenticated();
     final userId = _currentUserId!;
-    bool rpcSuccess = false;
 
-    // 1. Try server RPC first if online
     if (_powerSync.isOnline) {
       try {
         await _supabase.rpc(
           'like_comment',
           params: {'p_comment_id': commentId, 'p_user_id': userId},
         );
-        rpcSuccess = true;
+        return true;
       } catch (e) {
-        logW('likeComment RPC failed ($e), executing local and table fallback');
+        logW('likeComment RPC failed ($e)');
+        return false;
       }
     }
 
-    // 2. Fallback / Local sync: update liked_by_users & reactions_count
+    // Offline fallback only for comment owner
     try {
-      Map<String, dynamic>? commentRow;
-      try {
-        commentRow = await _powerSync.querySingle(
-          'SELECT id, liked_by_users, disliked_by_users, reactions_count FROM comments WHERE id = ?',
-          parameters: [commentId],
-        );
-      } catch (_) {}
-
-      if (commentRow == null && _powerSync.isOnline) {
-        try {
-          commentRow = await _supabase
-              .from('comments')
-              .select('id, liked_by_users, disliked_by_users, reactions_count')
-              .eq('id', commentId)
-              .maybeSingle();
-        } catch (_) {}
+      final commentRow = await _powerSync.querySingle(
+        'SELECT id, user_id, liked_by_users, disliked_by_users, reactions_count FROM comments WHERE id = ?',
+        parameters: [commentId],
+      );
+      if (commentRow == null || commentRow['user_id'] != userId) {
+        return false;
       }
 
-      final likedSet = _parseUserIdsSet(commentRow?['liked_by_users']);
-      final dislikedSet = _parseUserIdsSet(commentRow?['disliked_by_users']);
+      final likedSet = _parseUserIdsSet(commentRow['liked_by_users']);
+      final dislikedSet = _parseUserIdsSet(commentRow['disliked_by_users']);
       final reactionsMap = _parseReactionsCountMap(
-        commentRow?['reactions_count'],
+        commentRow['reactions_count'],
       );
 
       final wasLiked = likedSet.contains(userId);
@@ -1040,85 +1020,49 @@ class CommentRepository {
       reactionsMap['dislike'] = dislikesCount;
       reactionsMap['total'] = likesCount + dislikesCount;
 
-      final likedList = likedSet.toList();
-      final dislikedList = dislikedSet.toList();
-
-      final updatePayload = {
-        'liked_by_users': likedList,
-        'disliked_by_users': dislikedList,
+      await _powerSync.update('comments', {
+        'liked_by_users': likedSet.toList(),
+        'disliked_by_users': dislikedSet.toList(),
         'reactions_count': reactionsMap,
-      };
-
-      // Update PowerSync local database so UI and offline state stay consistent
-      try {
-        await _powerSync.update('comments', updatePayload, commentId);
-      } catch (e) {
-        logW('PowerSync update comment like failed: $e');
-      }
-
-      // If RPC didn't succeed and online, try direct table update on Supabase
-      if (!rpcSuccess && _powerSync.isOnline) {
-        try {
-          await _supabase
-              .from('comments')
-              .update(updatePayload)
-              .eq('id', commentId);
-        } catch (e) {
-          logW('Direct Supabase comment like update failed: $e');
-        }
-      }
-
+      }, commentId);
       return true;
     } catch (e) {
-      logW('likeComment error: $e');
-      return rpcSuccess;
+      logW('likeComment offline error: $e');
+      return false;
     }
   }
 
   Future<bool> dislikeComment(String commentId) async {
     _ensureAuthenticated();
     final userId = _currentUserId!;
-    bool rpcSuccess = false;
 
-    // 1. Try server RPC first if online
     if (_powerSync.isOnline) {
       try {
         await _supabase.rpc(
           'dislike_comment',
           params: {'p_comment_id': commentId, 'p_user_id': userId},
         );
-        rpcSuccess = true;
+        return true;
       } catch (e) {
-        logW(
-          'dislikeComment RPC failed ($e), executing local and table fallback',
-        );
+        logW('dislikeComment RPC failed ($e)');
+        return false;
       }
     }
 
-    // 2. Fallback / Local sync: update disliked_by_users & reactions_count
+    // Offline fallback only for comment owner
     try {
-      Map<String, dynamic>? commentRow;
-      try {
-        commentRow = await _powerSync.querySingle(
-          'SELECT id, liked_by_users, disliked_by_users, reactions_count FROM comments WHERE id = ?',
-          parameters: [commentId],
-        );
-      } catch (_) {}
-
-      if (commentRow == null && _powerSync.isOnline) {
-        try {
-          commentRow = await _supabase
-              .from('comments')
-              .select('id, liked_by_users, disliked_by_users, reactions_count')
-              .eq('id', commentId)
-              .maybeSingle();
-        } catch (_) {}
+      final commentRow = await _powerSync.querySingle(
+        'SELECT id, user_id, liked_by_users, disliked_by_users, reactions_count FROM comments WHERE id = ?',
+        parameters: [commentId],
+      );
+      if (commentRow == null || commentRow['user_id'] != userId) {
+        return false;
       }
 
-      final likedSet = _parseUserIdsSet(commentRow?['liked_by_users']);
-      final dislikedSet = _parseUserIdsSet(commentRow?['disliked_by_users']);
+      final likedSet = _parseUserIdsSet(commentRow['liked_by_users']);
+      final dislikedSet = _parseUserIdsSet(commentRow['disliked_by_users']);
       final reactionsMap = _parseReactionsCountMap(
-        commentRow?['reactions_count'],
+        commentRow['reactions_count'],
       );
 
       final wasDisliked = dislikedSet.contains(userId);
@@ -1135,38 +1079,15 @@ class CommentRepository {
       reactionsMap['dislike'] = dislikesCount;
       reactionsMap['total'] = likesCount + dislikesCount;
 
-      final likedList = likedSet.toList();
-      final dislikedList = dislikedSet.toList();
-
-      final updatePayload = {
-        'liked_by_users': likedList,
-        'disliked_by_users': dislikedList,
+      await _powerSync.update('comments', {
+        'liked_by_users': likedSet.toList(),
+        'disliked_by_users': dislikedSet.toList(),
         'reactions_count': reactionsMap,
-      };
-
-      // Update PowerSync local database so UI and offline state stay consistent
-      try {
-        await _powerSync.update('comments', updatePayload, commentId);
-      } catch (e) {
-        logW('PowerSync update comment dislike failed: $e');
-      }
-
-      // If RPC didn't succeed and online, try direct table update on Supabase
-      if (!rpcSuccess && _powerSync.isOnline) {
-        try {
-          await _supabase
-              .from('comments')
-              .update(updatePayload)
-              .eq('id', commentId);
-        } catch (e) {
-          logW('Direct Supabase comment dislike update failed: $e');
-        }
-      }
-
+      }, commentId);
       return true;
     } catch (e) {
-      logW('dislikeComment error: $e');
-      return rpcSuccess;
+      logW('dislikeComment offline error: $e');
+      return false;
     }
   }
 
@@ -1386,67 +1307,16 @@ class CommentRepository {
   // ============================================================
 
   /// Recalculate comment count on a post
+  /// Post comment count is maintained server-side by DB triggers & delete_comment RPC.
   Future<void> _recalculatePostCommentCount(String postId) async {
-    try {
-      int count = 0;
-      final result = await _powerSync.querySingle(
-        'SELECT COUNT(*) as count FROM comments WHERE post_id = ? AND is_deleted = 0',
-        parameters: [postId],
-      );
-      count = (result?['count'] as num?)?.toInt() ?? 0;
-
-      if (_powerSync.isOnline) {
-        try {
-          final countRes = await _supabase
-              .from('comments')
-              .select('id')
-              .eq('post_id', postId)
-              .eq('is_deleted', false);
-          count = (countRes as List).length;
-          await _supabase
-              .from('posts')
-              .update({'comments_count': count})
-              .eq('id', postId);
-        } catch (_) {}
-      }
-
-      await _powerSync.update('posts', {'comments_count': count}, postId);
-    } catch (e) {
-      logW('Failed to recalculate post comment count: $e');
-    }
+    logD('Post comment count for $postId is maintained by server triggers');
   }
 
-  /// Recalculate replies count on a parent comment
+  /// Parent reply count is maintained server-side by DB triggers on comments.
   Future<void> _recalculateParentRepliesCount(String parentCommentId) async {
-    try {
-      int count = 0;
-      final result = await _powerSync.querySingle(
-        'SELECT COUNT(*) as count FROM comments WHERE parent_comment_id = ? AND is_deleted = 0',
-        parameters: [parentCommentId],
-      );
-      count = (result?['count'] as num?)?.toInt() ?? 0;
-
-      if (_powerSync.isOnline) {
-        try {
-          final countRes = await _supabase
-              .from('comments')
-              .select('id')
-              .eq('parent_comment_id', parentCommentId)
-              .eq('is_deleted', false);
-          count = (countRes as List).length;
-          await _supabase
-              .from('comments')
-              .update({'replies_count': count})
-              .eq('id', parentCommentId);
-        } catch (_) {}
-      }
-
-      await _powerSync.update('comments', {
-        'replies_count': count,
-      }, parentCommentId);
-    } catch (e) {
-      logW('Failed to recalculate parent replies count: $e');
-    }
+    logD(
+      'Parent reply count for $parentCommentId is maintained by server triggers',
+    );
   }
 
   /// Force recalculate all counts for a post's comments

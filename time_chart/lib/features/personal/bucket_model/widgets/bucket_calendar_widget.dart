@@ -251,6 +251,8 @@ class _BucketCalState extends State<BucketCalendarWidget>
     return WeekDayStatus.restDay;
   }
 
+  bool _animsStarted = false;
+
   @override
   void initState() {
     super.initState();
@@ -258,7 +260,38 @@ class _BucketCalState extends State<BucketCalendarWidget>
     _months = _buildMonths();
     _pg = _todayPage();
     _pc = PageController(initialPage: _pg);
-    _initAnims();
+    _shimC = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2000),
+    );
+    _shimA = Tween<double>(
+      begin: -1.5,
+      end: 2.5,
+    ).animate(CurvedAnimation(parent: _shimC, curve: Curves.easeInOut));
+    _glC = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1800),
+    );
+    _glA = Tween<double>(
+      begin: 0.3,
+      end: 0.8,
+    ).animate(CurvedAnimation(parent: _glC, curve: Curves.easeInOut));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (reduceMotion) {
+      if (_shimC.isAnimating) _shimC.stop();
+      if (_glC.isAnimating) _glC.stop();
+      _shimC.value = 0.0;
+      _glC.value = 0.5;
+    } else if (!_animsStarted) {
+      _animsStarted = true;
+      _shimC.repeat();
+      _glC.repeat(reverse: true);
+    }
   }
 
   @override
@@ -282,25 +315,6 @@ class _BucketCalState extends State<BucketCalendarWidget>
     _glC.dispose();
     _pc.dispose();
     super.dispose();
-  }
-
-  void _initAnims() {
-    _shimC = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2000),
-    )..repeat();
-    _shimA = Tween<double>(
-      begin: -1.5,
-      end: 2.5,
-    ).animate(CurvedAnimation(parent: _shimC, curve: Curves.easeInOut));
-    _glC = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1800),
-    )..repeat(reverse: true);
-    _glA = Tween<double>(
-      begin: 0.3,
-      end: 0.8,
-    ).animate(CurvedAnimation(parent: _glC, curve: Curves.easeInOut));
   }
 
   void _computeDateRange() {

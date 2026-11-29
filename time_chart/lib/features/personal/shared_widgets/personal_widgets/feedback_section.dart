@@ -11,6 +11,7 @@ import 'package:time_chart/media_utility/media_display.dart';
 import 'package:time_chart/media_utility/universal_media_service.dart';
 import 'feedback_note_document_card.dart';
 import '../helper_widgets/mini_charts.dart';
+import '../helper_widgets/quality_tier_banner.dart';
 import '../helper_widgets/section_view_data.dart';
 import '../helper_widgets/section_visibility_toggle.dart';
 import 'package:time_chart/widgets/app_snackbar.dart';
@@ -24,6 +25,7 @@ class FeedbackSection extends StatelessWidget {
   final MediaBucket mediaBucket;
   final void Function(FeedbackEntryViewData entry, bool isVisible)?
   onVisibilityToggled;
+  final void Function(FeedbackEntryViewData entry)? onAddFeedback;
 
   const FeedbackSection({
     super.key,
@@ -33,6 +35,7 @@ class FeedbackSection extends StatelessWidget {
     this.isOwner = false,
     this.mediaBucket = MediaBucket.weeklyTaskMedia,
     this.onVisibilityToggled,
+    this.onAddFeedback,
   });
 
   @override
@@ -50,23 +53,90 @@ class FeedbackSection extends StatelessWidget {
 
     if (visibleEntries.isEmpty) return _Empty(accent: accent);
 
+    // Deduplicate entries by calendar date:
+    // Completed feedbacks strictly eliminate stale overdue / missed / pending placeholders for that day!
+    final completedDates = <String>{};
+    for (final e in visibleEntries) {
+      final st = e.status.toLowerCase();
+      final isDone =
+          st == 'completed' ||
+          (st != 'overdue' && st != 'missed' && st != 'pending' && e.feedbackCount > 0);
+      if (isDone && e.date != null) {
+        final dStr =
+            '${e.date!.year}-${e.date!.month.toString().padLeft(2, '0')}-${e.date!.day.toString().padLeft(2, '0')}';
+        completedDates.add(dStr);
+      }
+    }
+
+    final cleanEntries = <FeedbackEntryViewData>[];
+    final seenPlaceholderDates = <String>{};
+    for (final e in visibleEntries) {
+      final st = e.status.toLowerCase();
+      final isPlaceholder =
+          st == 'overdue' || st == 'missed' || (st == 'pending' && e.feedbackCount == 0);
+      if (isPlaceholder && e.date != null) {
+        final dStr =
+            '${e.date!.year}-${e.date!.month.toString().padLeft(2, '0')}-${e.date!.day.toString().padLeft(2, '0')}';
+        if (completedDates.contains(dStr)) {
+          // Completed entry exists for this day! Drop this false/stale placeholder!
+          continue;
+        }
+        if (seenPlaceholderDates.contains(dStr)) {
+          // Duplicate placeholder for same day, drop duplicate
+          continue;
+        }
+        seenPlaceholderDates.add(dStr);
+      }
+      cleanEntries.add(e);
+    }
+
     final sorted = List<FeedbackEntryViewData>.from(
-      visibleEntries,
+      cleanEntries,
     )..sort((a, b) => (b.date ?? DateTime(0)).compareTo(a.date ?? DateTime(0)));
 
-    final completed = visibleEntries
-        .where((e) => e.status == 'completed')
+    final completed = cleanEntries
+        .where((e) => e.status.toLowerCase() == 'completed')
         .length;
-    final missed = visibleEntries.where((e) => e.status == 'missed').length;
-    final pending = (visibleEntries.length - completed - missed).clamp(
+    final overdue = cleanEntries
+        .where((e) => e.status.toLowerCase() == 'overdue')
+        .length;
+    final missed = cleanEntries
+        .where((e) => e.status.toLowerCase() == 'missed')
+        .length;
+    final pending = (cleanEntries.length - completed - overdue - missed).clamp(
       0,
-      visibleEntries.length,
+      cleanEntries.length,
     );
-    final totalCheckIns = visibleEntries.fold<int>(
+    final totalCheckIns = cleanEntries.fold<int>(
       0,
       (s, e) => s + e.feedbackCount,
     );
-    final totalWords = visibleEntries.fold<int>(
+    final totalEarned = cleanEntries.fold<int>(
+      0,
+      (s, e) => s + e.pointsEarned,
+    );
+    final totalPenalty = cleanEntries.fold<int>(
+      0,
+      (s, e) => s + e.penaltyPoints,
+    );
+    final totalNet = cleanEntries.fold<int>(
+      0,
+      (s, e) => s + e.netPoints,
+    );
+    final totalMedia = cleanEntries.fold<int>(
+      0,
+      (s, e) => s + e.media.length,
+    );
+    final ratedEntries = cleanEntries.where((e) => e.rating > 0).toList();
+    final avgRating = ratedEntries.isEmpty
+        ? 0.0
+        : ratedEntries.fold<double>(0, (s, e) => s + e.rating) /
+            ratedEntries.length;
+    final totalHours = cleanEntries.fold<double>(
+      0,
+      (s, e) => s + e.timeSpentHours,
+    );
+    final totalWords = cleanEntries.fold<int>(
       0,
       (s, e) =>
           s +
@@ -76,7 +146,7 @@ class FeedbackSection extends StatelessWidget {
               .where((w) => w.isNotEmpty)
               .length,
     );
-    final verified = visibleEntries.where((e) => e.aiVerified == true).length;
+    final verified = cleanEntries.where((e) => e.aiVerified == true).length;
 
     return Padding(
       padding: const EdgeInsets.only(top: 4, bottom: 24),
@@ -95,27 +165,60 @@ class FeedbackSection extends StatelessWidget {
 
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Row(
+            child: Column(
               children: [
-                StatBox(
-                  icon: Icons.check_circle_rounded,
-                  value: '$completed',
-                  label: 'Completed',
-                  color: const Color(0xFF4CAF50),
+                Row(
+                  children: [
+                    StatBox(
+                      icon: Icons.check_circle_rounded,
+                      value: '$completed',
+                      label: 'Completed',
+                      color: const Color(0xFF4CAF50),
+                    ),
+                    const SizedBox(width: 8),
+                    StatBox(
+                      icon: Icons.schedule_rounded,
+                      value: '$overdue',
+                      label: 'Overdue',
+                      color: const Color(0xFFFF9800),
+                    ),
+                    const SizedBox(width: 8),
+                    StatBox(
+                      icon: Icons.cancel_rounded,
+                      value: '$missed',
+                      label: 'Missed',
+                      color: const Color(0xFFF44336),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 10),
-                StatBox(
-                  icon: Icons.cancel_rounded,
-                  value: '$missed',
-                  label: 'Missed',
-                  color: const Color(0xFFF44336),
-                ),
-                const SizedBox(width: 10),
-                StatBox(
-                  icon: Icons.chat_rounded,
-                  value: '$totalCheckIns',
-                  label: 'Check-ins',
-                  color: accent,
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    StatBox(
+                      icon: Icons.stars_rounded,
+                      value: '+$totalEarned',
+                      label: 'Earned Pts',
+                      color: const Color(0xFF4CAF50),
+                    ),
+                    const SizedBox(width: 8),
+                    StatBox(
+                      icon: Icons.warning_amber_rounded,
+                      value: totalPenalty > 0 ? '-$totalPenalty' : '0',
+                      label: 'Penalty Pts',
+                      color: totalPenalty > 0
+                          ? const Color(0xFFF44336)
+                          : Colors.grey,
+                    ),
+                    const SizedBox(width: 8),
+                    StatBox(
+                      icon: Icons.bolt_rounded,
+                      value: totalNet > 0 ? '+$totalNet' : '$totalNet',
+                      label: 'Net Pts',
+                      color: totalNet < 0
+                          ? const Color(0xFFF44336)
+                          : const Color(0xFF009688),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -132,14 +235,15 @@ class FeedbackSection extends StatelessWidget {
                     size: 110,
                     slices: [
                       ChartSlice(completed.toDouble(), const Color(0xFF4CAF50)),
+                      ChartSlice(overdue.toDouble(), const Color(0xFFFF9800)),
                       ChartSlice(missed.toDouble(), const Color(0xFFF44336)),
-                      ChartSlice(pending.toDouble(), const Color(0xFFFF9800)),
+                      ChartSlice(pending.toDouble(), const Color(0xFF2196F3)),
                     ],
                     center: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          '${visibleEntries.length}',
+                          '${cleanEntries.length}',
                           style: const TextStyle(
                             fontWeight: FontWeight.w900,
                             fontSize: 18,
@@ -161,15 +265,21 @@ class FeedbackSection extends StatelessWidget {
                           label: 'Completed',
                           value: completed,
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 6),
+                        LegendRow(
+                          color: const Color(0xFFFF9800),
+                          label: 'Overdue',
+                          value: overdue,
+                        ),
+                        const SizedBox(height: 6),
                         LegendRow(
                           color: const Color(0xFFF44336),
                           label: 'Missed',
                           value: missed,
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 6),
                         LegendRow(
-                          color: const Color(0xFFFF9800),
+                          color: const Color(0xFF2196F3),
                           label: 'Pending',
                           value: pending,
                         ),
@@ -189,6 +299,13 @@ class FeedbackSection extends StatelessWidget {
               Row(
                 children: [
                   StatBox(
+                    icon: Icons.chat_rounded,
+                    value: '$totalCheckIns',
+                    label: 'Check-ins',
+                    color: accent,
+                  ),
+                  const SizedBox(width: 8),
+                  StatBox(
                     icon: Icons.verified_rounded,
                     value: '$verified',
                     label: 'AI Verified',
@@ -203,19 +320,49 @@ class FeedbackSection extends StatelessWidget {
                   ),
                 ],
               ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  StatBox(
+                    icon: Icons.perm_media_rounded,
+                    value: '$totalMedia',
+                    label: 'Media Files',
+                    color: const Color(0xFF3F51B5),
+                  ),
+                  const SizedBox(width: 8),
+                  StatBox(
+                    icon: Icons.star_rounded,
+                    value: avgRating > 0 ? avgRating.toStringAsFixed(1) : '—',
+                    label: 'Avg Rating',
+                    color: const Color(0xFFFFB300),
+                  ),
+                  const SizedBox(width: 8),
+                  StatBox(
+                    icon: Icons.timer_rounded,
+                    value: '${totalHours.toStringAsFixed(1)}h',
+                    label: 'Logged Time',
+                    color: const Color(0xFF00BCD4),
+                  ),
+                ],
+              ),
             ],
           ),
           // ── daily entries list ────────────────────────────────────
-          ...sorted.map(
-            (e) => _FeedbackCard(
-              key: ValueKey(e.hashCode.toString()),
+          ...sorted.asMap().entries.map((mapEntry) {
+            final idx = mapEntry.key;
+            final e = mapEntry.value;
+            return _FeedbackCard(
+              key: ValueKey(
+                '${idx}_${e.date?.toIso8601String()}_${e.status}_${e.penaltyPoints}_${e.feedbackText.hashCode}',
+              ),
               entry: e,
               accent: accent,
               mediaBucket: mediaBucket,
               isOwner: isOwner,
               onVisibilityToggled: onVisibilityToggled,
-            ),
-          ),
+              onAddFeedback: onAddFeedback,
+            );
+          }),
         ],
       ),
     );
@@ -229,6 +376,7 @@ class _FeedbackCard extends StatefulWidget {
   final bool isOwner;
   final void Function(FeedbackEntryViewData entry, bool isVisible)?
   onVisibilityToggled;
+  final void Function(FeedbackEntryViewData entry)? onAddFeedback;
 
   const _FeedbackCard({
     super.key,
@@ -237,6 +385,7 @@ class _FeedbackCard extends StatefulWidget {
     required this.mediaBucket,
     required this.isOwner,
     this.onVisibilityToggled,
+    this.onAddFeedback,
   });
 
   @override
@@ -285,14 +434,17 @@ class _FeedbackCardState extends State<_FeedbackCard> {
     'completed': Color(0xFF4CAF50),
     'missed': Color(0xFFF44336),
     'overdue': Color(0xFFFF9800),
-    'pending': Color(0xFFFF9800),
+    'pending': Color(0xFF2196F3),
+    'inprogress': Color(0xFF2196F3),
+    'in_progress': Color(0xFF2196F3),
   };
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final statusLower = widget.entry.status.toLowerCase();
     final statusColor =
-        _statusColors[widget.entry.status] ?? const Color(0xFFFF9800);
+        _statusColors[statusLower] ?? const Color(0xFFFF9800);
     final pColor = _progressColor(widget.entry.progress);
 
     return Container(
@@ -348,94 +500,227 @@ class _FeedbackCardState extends State<_FeedbackCard> {
               ),
             ),
           ),
-          title: Row(
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    Text(
-                      widget.entry.date != null
-                          ? DateFormat(
-                              'MMM dd, yyyy',
-                            ).format(widget.entry.date!)
-                          : 'Unknown date',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    if (widget.isOwner) ...[
-                      const SizedBox(width: 8),
-                      IconButton(
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(),
-                        icon: Icon(
-                          _isVisible
-                              ? Icons.visibility_rounded
-                              : Icons.visibility_off_rounded,
-                          size: 16,
-                          color: _isVisible
-                              ? widget.accent
-                              : theme.colorScheme.onSurface.withValues(
-                                  alpha: 0.5,
-                                ),
-                        ),
-                        onPressed: () {
-                          setState(() {
-                            _isVisible = !_isVisible;
-                          });
-                          if (widget.onVisibilityToggled != null) {
-                            widget.onVisibilityToggled!(
-                              widget.entry,
-                              _isVisible,
-                            );
-                          } else {
-                            final dateStr = widget.entry.date != null
-                                ? DateFormat(
-                                    'MMM dd',
-                                  ).format(widget.entry.date!)
-                                : 'Entry';
-                            snackbarService.showInfo(
-                              '$dateStr visibility set to ${_isVisible ? "Public" : "Private"}',
-                            );
-                          }
-                        },
-                        tooltip: _isVisible
+          title: LayoutBuilder(
+            builder: (context, constraints) {
+              final dateText = Flexible(
+                child: Text(
+                  widget.entry.date != null
+                      ? DateFormat('MMM dd, yyyy').format(widget.entry.date!)
+                      : 'Unknown date',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              );
+              final visibilityToggle = widget.isOwner
+                  ? Semantics(
+                      button: true,
+                      label: _isVisible
+                          ? 'Publicly visible'
+                          : 'Hidden from public',
+                      child: Tooltip(
+                        message: _isVisible
                             ? 'Publicly visible'
                             : 'Hidden from public',
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () {
+                            setState(() {
+                              _isVisible = !_isVisible;
+                            });
+                            if (widget.onVisibilityToggled != null) {
+                              widget.onVisibilityToggled!(
+                                widget.entry,
+                                _isVisible,
+                              );
+                            } else {
+                              final dateStr = widget.entry.date != null
+                                  ? DateFormat(
+                                      'MMM dd',
+                                    ).format(widget.entry.date!)
+                                  : 'Entry';
+                              AppSnackbar.info(
+                                title:
+                                    '$dateStr visibility set to ${_isVisible ? "Public" : "Private"}',
+                              );
+                            }
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.all(2),
+                            child: Icon(
+                              _isVisible
+                                  ? Icons.visibility_rounded
+                                  : Icons.visibility_off_rounded,
+                              size: 16,
+                              color: _isVisible
+                                  ? widget.accent
+                                  : theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
                       ),
-                    ],
+                    )
+                  : null;
+              final statusBadge = ChipTag(
+                widget.entry.status.toUpperCase(),
+                color: statusColor,
+              );
+
+              if (constraints.maxWidth < 210) {
+                return Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        dateText,
+                        if (visibilityToggle != null) ...[
+                          const SizedBox(width: 6),
+                          visibilityToggle,
+                        ],
+                      ],
+                    ),
+                    statusBadge,
                   ],
-                ),
-              ),
-              ChipTag(widget.entry.status.toUpperCase(), color: statusColor),
-            ],
+                );
+              }
+
+              return Row(
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        dateText,
+                        if (visibilityToggle != null) ...[
+                          const SizedBox(width: 6),
+                          visibilityToggle,
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(flex: 0, child: statusBadge),
+                ],
+              );
+            },
           ),
           subtitle: Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 4,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (widget.entry.dayOfWeek != null)
-                  Text(
-                    widget.entry.dayOfWeek!,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(
-                        alpha: 0.45,
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (widget.entry.dayOfWeek != null &&
+                        widget.entry.dayOfWeek!.isNotEmpty)
+                      Text(
+                        widget.entry.dayOfWeek!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                    ),
+                    if (widget.entry.feedbackNumber != null &&
+                        widget.entry.feedbackNumber!.isNotEmpty &&
+                        !widget.entry.feedbackNumber!.startsWith('day_') &&
+                        !RegExp(
+                          r'^\d{4}-?\d{2}-?\d{2}$',
+                        ).hasMatch(widget.entry.feedbackNumber!))
+                      ChipTag(
+                        widget.entry.feedbackNumber!,
+                        color: widget.accent,
+                      ),
+                    if (widget.entry.submittedAt != null &&
+                        (widget.entry.submittedAt!.hour != 0 ||
+                            widget.entry.submittedAt!.minute != 0 ||
+                            widget.entry.submittedAt!.second != 0))
+                      Text(
+                        DateFormat('hh:mm a').format(widget.entry.submittedAt!),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    if (widget.entry.feedbackCount > 0)
+                      ChipTag(
+                        '${widget.entry.feedbackCount} check-in${widget.entry.feedbackCount > 1 ? 's' : ''}',
+                        color: widget.accent,
+                      ),
+                    if (widget.entry.pointsEarned > 0)
+                      ChipTag(
+                        '+${widget.entry.pointsEarned} pts',
+                        color: const Color(0xFF4CAF50),
+                        icon: Icons.stars_rounded,
+                      ),
+                    if (widget.entry.penaltyPoints > 0)
+                      ChipTag(
+                        '−${widget.entry.penaltyPoints} pts',
+                        color: const Color(0xFFF44336),
+                        icon: Icons.warning_amber_rounded,
+                      ),
+                    if (widget.entry.rating > 0)
+                      ChipTag(
+                        '★ ${widget.entry.rating.toStringAsFixed(1)}',
+                        color: const Color(0xFFFFB300),
+                      ),
+                    if (widget.entry.qualityScore != null)
+                      ChipTag(
+                        'Q ${widget.entry.qualityScore}%',
+                        color: const Color(0xFF7C4DFF),
+                      ),
+                    if (widget.entry.isOnTime != null &&
+                        (widget.entry.feedbackCount > 0 ||
+                            statusLower == 'completed'))
+                      ChipTag(
+                        widget.entry.isOnTime! ? 'On Time' : 'Late',
+                        color: widget.entry.isOnTime!
+                            ? const Color(0xFF4CAF50)
+                            : const Color(0xFFFF9800),
+                      ),
+                    if (widget.entry.media.isNotEmpty)
+                      ChipTag(
+                        '${widget.entry.media.length} media',
+                        color: const Color(0xFF3F51B5),
+                        icon: Icons.perm_media_rounded,
+                      ),
+                    if (widget.entry.feedbackCount > 0 ||
+                        widget.entry.aiVerified != null)
+                      _AiBadge(verified: widget.entry.aiVerified),
+                  ],
+                ),
+                if (widget.entry.dailyTask != null &&
+                    widget.entry.dailyTask!.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.assignment_outlined,
+                        size: 13,
+                        color: widget.accent,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          widget.entry.dailyTask!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.85,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                if (widget.entry.feedbackCount > 0)
-                  ChipTag(
-                    '${widget.entry.feedbackCount} check-in${widget.entry.feedbackCount > 1 ? 's' : ''}',
-                    color: widget.accent,
-                  ),
-                if (widget.entry.pointsEarned > 0)
-                  ChipTag(
-                    '+${widget.entry.pointsEarned} pts',
-                    color: const Color(0xFF7C4DFF),
-                  ),
-                _AiBadge(verified: widget.entry.aiVerified),
+                ],
               ],
             ),
           ),
@@ -448,6 +733,57 @@ class _FeedbackCardState extends State<_FeedbackCard> {
               color: theme.dividerColor.withValues(alpha: 0.2),
             ),
             const SizedBox(height: 12),
+            if (widget.entry.dailyTask != null &&
+                widget.entry.dailyTask!.isNotEmpty) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: widget.accent.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: widget.accent.withValues(alpha: 0.22),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.task_alt_rounded,
+                          size: 14,
+                          color: widget.accent,
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            'DAILY TASK',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.6,
+                              color: widget.accent,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      widget.entry.dailyTask!,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
             Row(
               children: [
                 StatBox(
@@ -458,10 +794,36 @@ class _FeedbackCardState extends State<_FeedbackCard> {
                 ),
                 const SizedBox(width: 8),
                 StatBox(
+                  icon: Icons.stars_rounded,
+                  value: '+${widget.entry.pointsEarned}',
+                  label: 'Earned',
+                  color: const Color(0xFF4CAF50),
+                ),
+                const SizedBox(width: 8),
+                StatBox(
+                  icon: Icons.warning_amber_rounded,
+                  value: widget.entry.penaltyPoints > 0
+                      ? '-${widget.entry.penaltyPoints}'
+                      : '0',
+                  label: 'Penalty',
+                  color: widget.entry.penaltyPoints > 0
+                      ? const Color(0xFFF44336)
+                      : Colors.grey,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                StatBox(
                   icon: Icons.bolt_rounded,
-                  value: '${widget.entry.netPoints}',
+                  value: widget.entry.netPoints > 0
+                      ? '+${widget.entry.netPoints}'
+                      : '${widget.entry.netPoints}',
                   label: 'Net Pts',
-                  color: const Color(0xFF009688),
+                  color: widget.entry.netPoints < 0
+                      ? const Color(0xFFF44336)
+                      : const Color(0xFF009688),
                 ),
                 const SizedBox(width: 8),
                 StatBox(
@@ -470,11 +832,29 @@ class _FeedbackCardState extends State<_FeedbackCard> {
                   label: 'Time',
                   color: const Color(0xFF3F51B5),
                 ),
+                const SizedBox(width: 8),
+                StatBox(
+                  icon: Icons.speed_rounded,
+                  value: widget.entry.performanceScore != null
+                      ? '${widget.entry.performanceScore!.toStringAsFixed(0)}%'
+                      : (widget.entry.qualityScore != null
+                            ? '${widget.entry.qualityScore}%'
+                            : '${widget.entry.feedbackCount}x'),
+                  label: widget.entry.performanceScore != null
+                      ? 'Perf Score'
+                      : (widget.entry.qualityScore != null
+                            ? 'Quality'
+                            : 'Check-ins'),
+                  color: const Color(0xFF7C4DFF),
+                ),
               ],
             ),
             if (widget.entry.rating > 0) ...[
               const SizedBox(height: 10),
-              Row(
+              Wrap(
+                spacing: 2,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   const Text(
                     'Rating: ',
@@ -490,7 +870,7 @@ class _FeedbackCardState extends State<_FeedbackCard> {
                       color: const Color(0xFFFFB300),
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 4),
                   Text(
                     widget.entry.rating.toStringAsFixed(1),
                     style: const TextStyle(
@@ -501,9 +881,123 @@ class _FeedbackCardState extends State<_FeedbackCard> {
                 ],
               ),
             ],
+            if (widget.entry.submittedAt != null ||
+                widget.entry.submissionDelayMinutes != null ||
+                widget.entry.isOnTime != null ||
+                widget.entry.detailLevel != null ||
+                widget.entry.comparedToPlan != null) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  if (widget.entry.submittedAt != null)
+                    ChipTag(
+                      'Submitted ${DateFormat('MMM dd, hh:mm a').format(widget.entry.submittedAt!)}',
+                      color: const Color(0xFF3F51B5),
+                      icon: Icons.schedule_rounded,
+                    ),
+                  if (widget.entry.isOnTime != null &&
+                      (widget.entry.feedbackCount > 0 ||
+                          statusLower == 'completed'))
+                    ChipTag(
+                      widget.entry.isOnTime! ? 'On Time' : 'Late Submission',
+                      color: widget.entry.isOnTime!
+                          ? const Color(0xFF4CAF50)
+                          : const Color(0xFFFF9800),
+                      icon: widget.entry.isOnTime!
+                          ? Icons.verified_rounded
+                          : Icons.history_toggle_off_rounded,
+                    ),
+                  if (widget.entry.submissionDelayMinutes != null)
+                    ChipTag(
+                      'Delay: ${widget.entry.submissionDelayMinutes}m',
+                      color: widget.entry.isOnTime == true
+                          ? const Color(0xFF4CAF50)
+                          : const Color(0xFFFF9800),
+                    ),
+                  if (widget.entry.detailLevel != null &&
+                      widget.entry.detailLevel!.isNotEmpty)
+                    ChipTag(
+                      'Detail: ${widget.entry.detailLevel}',
+                      color: const Color(0xFF009688),
+                    ),
+                  if (widget.entry.comparedToPlan != null &&
+                      widget.entry.comparedToPlan!.isNotEmpty)
+                    ChipTag(
+                      widget.entry.comparedToPlan!,
+                      color: const Color(0xFF7C4DFF),
+                      icon: Icons.compare_arrows_rounded,
+                    ),
+                ],
+              ),
+            ],
+            if (widget.entry.checkInTimestamps.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: widget.entry.checkInTimestamps.asMap().entries.map((
+                  tEntry,
+                ) {
+                  final parsed = DateTime.tryParse(tEntry.value)?.toLocal();
+                  final label = parsed != null
+                      ? '#${tEntry.key + 1} • ${DateFormat('hh:mm a').format(parsed)}'
+                      : '#${tEntry.key + 1} • ${tEntry.value}';
+                  return ChipTag(
+                    label,
+                    color: widget.accent,
+                    icon: Icons.access_time_rounded,
+                  );
+                }).toList(),
+              ),
+            ],
+            if (widget.entry.pointsBreakdown.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Points Breakdown',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: widget.entry.pointsBreakdown.entries.map((kv) {
+                  final isNeg = kv.value < 0;
+                  final signed = kv.value > 0 ? '+${kv.value}' : '${kv.value}';
+                  return ChipTag(
+                    '${kv.key}: $signed',
+                    color: isNeg
+                        ? const Color(0xFFF44336)
+                        : const Color(0xFF4CAF50),
+                  );
+                }).toList(),
+              ),
+            ],
             if (widget.entry.feedbackText.isNotEmpty) ...[
               const SizedBox(height: 10),
               _buildFormattedFeedbackText(context, widget.entry.feedbackText),
+            ] else ...[
+              const SizedBox(height: 10),
+              Text(
+                statusLower == 'overdue'
+                    ? 'Overdue: No feedback was submitted for this scheduled date yet. Submit late feedback to complete this day.'
+                    : statusLower == 'missed'
+                    ? 'Missed: Scheduled date passed without completing feedback.'
+                    : statusLower == 'failed'
+                    ? 'Failed: Session closed without meeting passing requirements.'
+                    : statusLower == 'completed'
+                    ? 'Completed session check-in.'
+                    : 'Scheduled daily task — awaiting feedback check-in.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontStyle: FontStyle.italic,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
             ],
             if (widget.entry.keyLearnings.isNotEmpty)
               ..._bulletBlock(
@@ -608,6 +1102,45 @@ class _FeedbackCardState extends State<_FeedbackCard> {
                 ],
               ),
             ],
+            if (widget.entry.insightsMetadata.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest.withValues(
+                    alpha: 0.45,
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Daily Insight Signals',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: widget.entry.insightsMetadata.entries
+                          .where((kv) => kv.value.trim().isNotEmpty)
+                          .map(
+                            (kv) => ChipTag(
+                              '${kv.key}: ${kv.value}',
+                              color: widget.accent,
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             if (widget.entry.media.isNotEmpty && _showMedia) ...[
               const SizedBox(height: 10),
               ...widget.entry.media
@@ -652,22 +1185,10 @@ class _FeedbackCardState extends State<_FeedbackCard> {
                   ),
                 ),
             ],
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                if (widget.entry.submissionDelayMinutes != null)
-                  ChipTag(
-                    'Delay: ${widget.entry.submissionDelayMinutes}m',
-                    color: widget.entry.isOnTime == true
-                        ? const Color(0xFF4CAF50)
-                        : const Color(0xFFFF9800),
-                  ),
-              ],
-            ),
             // ── Submission Quality tier banner ─────────────────────────────
             if ((widget.entry.submissionQuality ?? '').isNotEmpty) ...[
               const SizedBox(height: 10),
-              _QualityBanner(quality: widget.entry.submissionQuality!),
+              QualityTierBanner(quality: widget.entry.submissionQuality!),
             ],
             // ── Penalty row ────────────────────────────────────────────────
             if (widget.entry.penaltyPoints > 0) ...[
@@ -703,6 +1224,36 @@ class _FeedbackCardState extends State<_FeedbackCard> {
                       ),
                     ),
                   ],
+                ),
+              ),
+            ],
+            if (widget.onAddFeedback != null &&
+                widget.isOwner &&
+                statusLower != 'completed' &&
+                statusLower != 'missed') ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () => widget.onAddFeedback!(widget.entry),
+                  icon: Icon(
+                    statusLower == 'overdue'
+                        ? Icons.history_edu_rounded
+                        : Icons.rate_review_rounded,
+                    size: 16,
+                  ),
+                  label: Text(
+                    statusLower == 'overdue'
+                        ? 'Submit Late Feedback'
+                        : 'Add Feedback',
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: statusColor,
+                    side: BorderSide(color: statusColor.withValues(alpha: 0.5)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -872,209 +1423,6 @@ class _FeedbackCardState extends State<_FeedbackCard> {
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// QUALITY BANNER  — shared inside FeedbackCard
-// ─────────────────────────────────────────────────────────────────────────────
-
-class _QualityBanner extends StatelessWidget {
-  final String quality;
-  const _QualityBanner({required this.quality});
-
-  static _QM _meta(String q) {
-    switch (q) {
-      case 'exceptional':
-        return _QM(
-          'EXCEPTIONAL',
-          '⚡',
-          Icons.bolt_rounded,
-          const Color(0xFFFFD700),
-          'Outstanding performance! Top-tier submission.',
-        );
-      case 'excellent':
-        return _QM(
-          'EXCELLENT',
-          '✦',
-          Icons.auto_awesome_rounded,
-          const Color(0xFF00C897),
-          'Excellent work. Meets all quality benchmarks.',
-        );
-      case 'good':
-        return _QM(
-          'GOOD',
-          '👍',
-          Icons.thumb_up_rounded,
-          const Color(0xFF4E9FFF),
-          'Good quality submission. Keep it up!',
-        );
-      case 'fair':
-        return _QM(
-          'FAIR',
-          '〰︎',
-          Icons.remove_circle_outline_rounded,
-          const Color(0xFFFFB347),
-          'Fair quality — room for improvement.',
-        );
-      case 'poor':
-        return _QM(
-          'POOR',
-          '⬇',
-          Icons.arrow_downward_rounded,
-          const Color(0xFFFF7043),
-          'Poor quality. Try to add more detail next time.',
-        );
-      case 'insufficient':
-        return _QM(
-          'INSUFFICIENT',
-          '✗',
-          Icons.cancel_rounded,
-          const Color(0xFFFF4E6A),
-          'Submission did not meet minimum requirements.',
-        );
-      case 'verified:pass':
-        return _QM(
-          'AI VERIFIED ✓',
-          '🛡',
-          Icons.verified_rounded,
-          const Color(0xFF00E5FF),
-          'AI verification passed. Authenticity confirmed.',
-        );
-      case 'verified:fail':
-        return _QM(
-          'VERIFICATION FAILED',
-          '🚫',
-          Icons.gpp_bad_rounded,
-          const Color(0xFFFF4E6A),
-          'AI verification failed. Submission flagged.',
-        );
-      default:
-        return _QM(
-          q.toUpperCase(),
-          '📋',
-          Icons.info_outline_rounded,
-          Colors.grey,
-          '',
-        );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final m = _meta(quality);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            m.color.withValues(alpha: 0.14),
-            m.color.withValues(alpha: 0.04),
-          ],
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-        ),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: m.color.withValues(alpha: 0.40), width: 1.5),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: m.color.withValues(alpha: 0.16),
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: m.color.withValues(alpha: 0.50),
-                width: 1.5,
-              ),
-            ),
-            child: Center(child: Icon(m.icon, color: m.color, size: 17)),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'SUBMISSION QUALITY',
-                  style: TextStyle(
-                    color: m.color.withValues(alpha: 0.70),
-                    fontSize: 9,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.1,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Row(
-                  children: [
-                    Text(m.emoji, style: const TextStyle(fontSize: 14)),
-                    const SizedBox(width: 5),
-                    Text(
-                      m.label,
-                      style: TextStyle(
-                        color: m.color,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.2,
-                      ),
-                    ),
-                  ],
-                ),
-                if (m.subtitle.isNotEmpty)
-                  Text(
-                    m.subtitle,
-                    style: TextStyle(
-                      color: Colors.grey.withValues(alpha: 0.80),
-                      fontSize: 10,
-                      height: 1.3,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          // Tier pill
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: m.color.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: m.color.withValues(alpha: 0.35)),
-            ),
-            child: Text(
-              _tier(quality),
-              style: TextStyle(
-                color: m.color,
-                fontSize: 10,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  static String _tier(String q) {
-    const map = {
-      'exceptional': 'T6',
-      'excellent': 'T5',
-      'good': 'T4',
-      'fair': 'T3',
-      'poor': 'T2',
-      'insufficient': 'T1',
-      'verified:pass': 'AI✓',
-      'verified:fail': 'AI✗',
-    };
-    return map[q] ?? '—';
-  }
-}
-
-class _QM {
-  final String label, emoji, subtitle;
-  final IconData icon;
-  final Color color;
-  const _QM(this.label, this.emoji, this.icon, this.color, this.subtitle);
-}
-
 class _AiBadge extends StatelessWidget {
   final bool? verified;
   const _AiBadge({required this.verified});
@@ -1139,7 +1487,7 @@ class _Empty extends StatelessWidget {
               'Log a check-in to see it here.',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
           ],

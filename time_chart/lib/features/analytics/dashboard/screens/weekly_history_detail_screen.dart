@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // FILE: weekly_history_detail_screen.dart
 // 12-WEEK HISTORY SCREEN
 // Uses: CustomProgressIndicator, AdvancedProgressIndicator,
@@ -7,6 +7,7 @@
 // NO chart_widgets.dart / fl_chart dependency
 // ============================================================
 
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -42,6 +43,8 @@ class _WeeklyHistoryDetailScreenState extends State<WeeklyHistoryDetailScreen>
   late Animation<double> _heroFade;
   late Animation<Offset> _heroSlide;
   late Animation<double> _bodyFade;
+  Timer? _heroTimer;
+  Timer? _bodyTimer;
 
   @override
   void initState() {
@@ -61,9 +64,9 @@ class _WeeklyHistoryDetailScreenState extends State<WeeklyHistoryDetailScreen>
     ).animate(CurvedAnimation(parent: _heroCtrl, curve: Curves.easeOut));
     _bodyFade = CurvedAnimation(parent: _bodyCtrl, curve: Curves.easeOut);
 
-    Future.delayed(const Duration(milliseconds: 80), () {
+    _heroTimer = Timer(const Duration(milliseconds: 80), () {
       if (mounted) _heroCtrl.forward();
-      Future.delayed(const Duration(milliseconds: 260), () {
+      _bodyTimer = Timer(const Duration(milliseconds: 260), () {
         if (mounted) _bodyCtrl.forward();
       });
     });
@@ -71,6 +74,8 @@ class _WeeklyHistoryDetailScreenState extends State<WeeklyHistoryDetailScreen>
 
   @override
   void dispose() {
+    _heroTimer?.cancel();
+    _bodyTimer?.cancel();
     _heroCtrl.dispose();
     _bodyCtrl.dispose();
     super.dispose();
@@ -239,7 +244,8 @@ class _WeeklyHistoryDetailScreenState extends State<WeeklyHistoryDetailScreen>
                             ),
                             unit: 'pts/week',
                             progress: maxPoints > 0
-                                ? history.averageWeeklyPoints / maxPoints
+                                ? (history.averageWeeklyPoints / maxPoints)
+                                      .clamp(0.0, 1.0)
                                 : 0.0,
                             color: const Color(0xFF8B5CF6),
                             emoji: '📊',
@@ -659,29 +665,38 @@ class _AllWeeksBreakdown extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        Text(
-                          isCurrent ? '📅' : '📆',
-                          style: const TextStyle(fontSize: 13),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Week ${week.weekNumber}${isCurrent ? '  (current)' : ''}',
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            fontWeight: isCurrent
-                                ? FontWeight.w800
-                                : FontWeight.w600,
-                            color: isCurrent
-                                ? color
-                                : theme.colorScheme.onSurface.withValues(
-                                    alpha: 0.75,
-                                  ),
+                    Flexible(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            isCurrent ? '📅' : '📆',
+                            style: const TextStyle(fontSize: 13),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              'Week ${week.weekNumber}${isCurrent ? '  (current)' : ''}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                fontWeight: isCurrent
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
+                                color: isCurrent
+                                    ? color
+                                    : theme.colorScheme.onSurface.withValues(
+                                        alpha: 0.75,
+                                      ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
                           '+${week.points}',

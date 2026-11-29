@@ -45,9 +45,14 @@ class _SplashScreenState extends State<SplashScreen>
       FlutterNativeSplash.remove();
     });
 
+    final disableAnimations =
+        WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations;
+
     _animController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 500),
+      duration: disableAnimations
+          ? Duration.zero
+          : const Duration(milliseconds: 500),
     );
 
     _fadeAnimation = CurvedAnimation(
@@ -59,7 +64,11 @@ class _SplashScreenState extends State<SplashScreen>
       CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic),
     );
 
-    _animController.forward();
+    if (disableAnimations) {
+      _animController.value = 1.0;
+    } else {
+      _animController.forward();
+    }
 
     // Start initialization sequence
     _runSplashSequence();
@@ -157,11 +166,17 @@ class _SplashScreenState extends State<SplashScreen>
         '⚡ Splash: Active alarm detected, awaiting alarm resolution before routing...',
       );
       _failsafeTimer?.cancel();
-      while (AlarmManagerService.isAlarmActiveNotifier.value ||
-          AlarmManagerService.isShowingAlarm ||
-          AlarmManagerService.pendingAlarmSettings != null) {
+      const maxAlarmWaitMs = 30000;
+      var waitedMs = 0;
+      while (mounted &&
+          waitedMs < maxAlarmWaitMs &&
+          (AlarmManagerService.isAlarmActiveNotifier.value ||
+              AlarmManagerService.isShowingAlarm ||
+              AlarmManagerService.pendingAlarmSettings != null)) {
         await Future.delayed(const Duration(milliseconds: 150));
+        waitedMs += 150;
       }
+      if (!mounted) return;
       logI('⚡ Splash: Alarm resolved, verifying route');
       // If the alarm action already routed to a destination screen, do NOT overwrite it!
       try {

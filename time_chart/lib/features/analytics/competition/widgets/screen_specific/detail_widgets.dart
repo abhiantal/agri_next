@@ -52,17 +52,17 @@ class _EpicBattleHeaderState extends State<EpicBattleHeader>
     _pulseController = AnimationController(
       duration: const Duration(milliseconds: 2000),
       vsync: this,
-    )..repeat(reverse: true);
+    );
 
     _floatController = AnimationController(
       duration: const Duration(milliseconds: 3000),
       vsync: this,
-    )..repeat(reverse: true);
+    );
 
     _vsController = AnimationController(
       duration: const Duration(milliseconds: 1500),
       vsync: this,
-    )..repeat(reverse: true);
+    );
 
     _pulseAnimation = Tween<double>(begin: 1.0, end: 1.08).animate(
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
@@ -81,6 +81,22 @@ class _EpicBattleHeaderState extends State<EpicBattleHeader>
       begin: -0.05,
       end: 0.05,
     ).animate(CurvedAnimation(parent: _vsController, curve: Curves.easeInOut));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      _pulseController.stop();
+      _floatController.stop();
+      _vsController.stop();
+    } else {
+      if (!_pulseController.isAnimating) _pulseController.repeat(reverse: true);
+      if (!_floatController.isAnimating) _floatController.repeat(reverse: true);
+      if (!_vsController.isAnimating) _vsController.repeat(reverse: true);
+    }
   }
 
   @override

@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../../../widgets/error_handler.dart';
 import '../../../../../widgets/app_snackbar.dart';
+import '../../../../../widgets/logger.dart';
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import '../../../widgets/common/user_avatar_cached.dart';
 import '../../../providers/chat_provider.dart';
@@ -13,10 +14,7 @@ import '../../../model/chat_member_model.dart';
 import '../../../repositories/chat_repository.dart';
 import '../../../repositories/chat_member_repository.dart';
 import '../../moderation/blocked_users_screen.dart';
-import 'group_permissions_screen.dart';
-import '../../info/chat_members_screen.dart';
 import '../../../bottom_sheets/member_picker_bottom_sheet.dart';
-import '../../search/in_chat_search_screen.dart';
 import '../../../providers/chat_message_provider.dart';
 import '../../../widgets/moderation/admin_chat_exit_handler.dart';
 
@@ -141,7 +139,10 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
         });
       }
     } catch (e, st) {
-      ErrorHandler.handleError(e, st, 'GroupDetailScreen.loadData');
+      logE('GroupDetailScreen.loadData error', error: e, stackTrace: st);
+      if (mounted) {
+        AppSnackbar.error('Could not load group details.');
+      }
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -178,18 +179,17 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
         );
         await _loadData();
       } catch (e, st) {
-        ErrorHandler.handleError(e, st, 'GroupDetailScreen.addMembers');
+        logE('GroupDetailScreen.addMembers error', error: e, stackTrace: st);
+        AppSnackbar.error('Could not add members to group.');
       }
     }
   }
 
   void _openSearch() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) =>
-            InChatSearchScreen(chatId: widget.groupId, chatName: _group?.name),
-      ),
+    context.pushNamed(
+      'inChatSearchScreen',
+      pathParameters: {'chatId': widget.groupId},
+      queryParameters: {if (_group?.name != null) 'chatName': _group!.name!},
     );
   }
 
@@ -215,22 +215,46 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
 
   Future<void> _blockGroup() async {
     HapticFeedback.mediumImpact();
-    final confirmed = await ErrorHandler.showConfirmationDialog(
-      context,
-      title: 'Block Group',
-      message:
-          'Are you sure you want to block this group? You will be forcefully removed and will not receive messages from this group.',
-      confirmText: 'Block',
-      isDangerous: true,
-    );
+    final colorScheme = Theme.of(context).colorScheme;
+    final confirmed =
+        await showDialog<bool>(
+          context: context,
+          builder: (dialogCtx) => AlertDialog(
+            title: const Text('Block Group'),
+            content: const Text(
+              'Are you sure you want to block this group? You will be forcefully removed and will not receive messages from this group.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogCtx, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogCtx, true),
+                style: FilledButton.styleFrom(
+                  backgroundColor: colorScheme.error,
+                  foregroundColor: colorScheme.onError,
+                ),
+                child: const Text('Block'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
 
     if (confirmed) {
       if (!mounted) return;
-      ErrorHandler.showLoading('Blocking group...');
-      await context.read<ChatProvider>().blockChatById(widget.groupId);
-      ErrorHandler.hideLoading();
-      AppSnackbar.success('Group blocked');
-      if (mounted) Navigator.pop(context);
+      AppSnackbar.loading(title: 'Blocking group...');
+      try {
+        await context.read<ChatProvider>().blockChatById(widget.groupId);
+        AppSnackbar.hideLoading();
+        AppSnackbar.success('Group blocked');
+        if (mounted) Navigator.pop(context);
+      } catch (e) {
+        AppSnackbar.hideLoading();
+        logE('Block group failed', error: e);
+        AppSnackbar.error('Failed to block group.');
+      }
     }
   }
 
@@ -596,11 +620,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
             icon: Icons.shield_outlined,
             title: 'Group Permissions & Settings',
             color: colorScheme.primary,
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => GroupPermissionsScreen(groupId: widget.groupId),
-              ),
+            onTap: () => context.pushNamed(
+              'groupRulesScreen',
+              pathParameters: {'groupId': widget.groupId},
             ),
             theme: theme,
           ),
@@ -692,11 +714,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
           onTap: () async {
-            await Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => ChatMembersScreen(chatId: widget.groupId),
-              ),
+            await context.pushNamed(
+              'chatMembersScreen',
+              pathParameters: {'chatId': widget.groupId},
             );
             if (mounted) {
               _loadData();

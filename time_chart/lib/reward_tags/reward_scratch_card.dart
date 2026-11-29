@@ -82,6 +82,21 @@ class _PremiumRewardBoxState extends State<PremiumRewardBox>
     )..repeat(reverse: true);
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnims = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnims) {
+      if (_float.isAnimating) _float.stop();
+      if (_shimmer.isAnimating) _shimmer.stop();
+      if (_pulse.isAnimating) _pulse.stop();
+    } else {
+      if (!_float.isAnimating) _float.repeat(reverse: true);
+      if (!_shimmer.isAnimating) _shimmer.repeat();
+      if (!_pulse.isAnimating) _pulse.repeat(reverse: true);
+    }
+  }
+
   Future<void> _checkScratchState() async {
     if (widget.autoRevealIfEarned && widget.rewardPackage.earned) {
       if (mounted) setState(() => _isScratched = true);
@@ -140,6 +155,7 @@ class _PremiumRewardBoxState extends State<PremiumRewardBox>
             ? 1.0
             : 1.0 + math.sin(_pulse.value * math.pi) * 0.028;
 
+        final isDark = Theme.of(context).brightness == Brightness.dark;
         return Transform.translate(
           offset: Offset(0, floatY),
           child: Transform.scale(
@@ -152,20 +168,30 @@ class _PremiumRewardBoxState extends State<PremiumRewardBox>
                 margin: widget.margin,
                 decoration: BoxDecoration(
                   borderRadius: radius,
-                  boxShadow: [
-                    BoxShadow(
-                      color: _primary.withValues(
-                        alpha: _isScratched ? 0.35 : 0.55,
-                      ),
-                      blurRadius: _isScratched ? 18 : 28,
-                      spreadRadius: _isScratched ? 2 : 4,
-                    ),
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.28),
-                      blurRadius: 10,
-                      offset: const Offset(0, 5),
-                    ),
-                  ],
+                  boxShadow: widget.rewardPackage.earned
+                      ? [
+                          BoxShadow(
+                            color: _primary.withValues(
+                              alpha: _isScratched ? 0.35 : 0.55,
+                            ),
+                            blurRadius: _isScratched ? 18 : 28,
+                            spreadRadius: _isScratched ? 2 : 4,
+                          ),
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.28),
+                            blurRadius: 10,
+                            offset: const Offset(0, 5),
+                          ),
+                        ]
+                      : [
+                          BoxShadow(
+                            color: isDark
+                                ? Colors.black.withValues(alpha: 0.35)
+                                : Colors.black.withValues(alpha: 0.06),
+                            blurRadius: 8,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
                 ),
                 child: ClipRRect(
                   borderRadius: radius,
@@ -203,10 +229,13 @@ class _PremiumRewardBoxState extends State<PremiumRewardBox>
       );
     }
     if (!widget.rewardPackage.earned) {
+      final isDark = Theme.of(context).brightness == Brightness.dark;
       return Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
-            colors: [Color(0xFF374151), Color(0xFF111827)],
+            colors: isDark
+                ? const [Color(0xFF374151), Color(0xFF1F2937)]
+                : const [Color(0xFFF1F5F9), Color(0xFFE2E8F0)],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
@@ -228,8 +257,10 @@ class _PremiumRewardBoxState extends State<PremiumRewardBox>
   }
 
   Widget _shimmerLayer() => Positioned.fill(
-    child: CustomPaint(
-      painter: _ShimmerPainter(progress: _shimmer.value, color: Colors.white),
+    child: RepaintBoundary(
+      child: CustomPaint(
+        painter: _ShimmerPainter(progress: _shimmer.value, color: Colors.white),
+      ),
     ),
   );
 
@@ -239,20 +270,24 @@ class _PremiumRewardBoxState extends State<PremiumRewardBox>
     final minSize = w < h ? w : h;
 
     if (!widget.rewardPackage.earned) {
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      final lockedColor = isDark
+          ? Colors.white.withValues(alpha: 0.4)
+          : const Color(0xFF64748B);
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
               Icons.lock_outline_rounded,
-              color: Colors.white.withValues(alpha: 0.4),
+              color: lockedColor,
               size: minSize * 0.34,
             ),
             const SizedBox(height: 4),
             Text(
               'Locked',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.4),
+                color: lockedColor,
                 fontSize: 10,
                 fontWeight: FontWeight.w600,
               ),
@@ -312,19 +347,27 @@ class _PremiumRewardBoxState extends State<PremiumRewardBox>
     );
   }
 
-  Widget _border(BorderRadius radius) => Positioned.fill(
-    child: Container(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        border: Border.all(
-          color: _isScratched
-              ? _primary.withValues(alpha: 0.55)
-              : Colors.white.withValues(alpha: 0.28),
-          width: 1.8,
+  Widget _border(BorderRadius radius) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final borderColor = _isScratched
+        ? _primary.withValues(alpha: 0.55)
+        : widget.rewardPackage.earned
+            ? Colors.white.withValues(alpha: 0.28)
+            : (isDark
+                ? Colors.white.withValues(alpha: 0.12)
+                : const Color(0xFFCBD5E1));
+    return Positioned.fill(
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          border: Border.all(
+            color: borderColor,
+            width: 1.5,
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   @override
   void dispose() {
@@ -420,6 +463,23 @@ class _PremiumScratchCardPopupState extends State<PremiumScratchCardPopup>
       duration: const Duration(milliseconds: 2200),
       vsync: this,
     )..repeat(reverse: true);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnims = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnims) {
+      if (_pulse.isAnimating) _pulse.stop();
+      if (_rotate.isAnimating) _rotate.stop();
+      if (_border.isAnimating) _border.stop();
+      if (_float.isAnimating) _float.stop();
+    } else {
+      if (!_pulse.isAnimating) _pulse.repeat(reverse: true);
+      if (!_rotate.isAnimating) _rotate.repeat();
+      if (!_border.isAnimating) _border.repeat();
+      if (!_float.isAnimating) _float.repeat(reverse: true);
+    }
   }
 
   // -- Scratch logic --------------------------------------------------------
@@ -762,7 +822,7 @@ class _PremiumScratchCardPopupState extends State<PremiumScratchCardPopup>
 
   Widget _tagRow(Map<String, dynamic> tierInfo) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:time_chart/core/routes/app_routes.dart';
+import 'package:time_chart/core/theme/app_layout.dart';
 import 'package:time_chart/features/chats/widgets/common/user_avatar_cached.dart';
 import '../providers/call_provider.dart';
 
@@ -31,7 +32,10 @@ class IncomingCallOverlay extends StatelessWidget {
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppLayout.spaceLg,
+                vertical: AppLayout.spaceLg,
+              ),
               decoration: BoxDecoration(
                 color: const Color(0xFF131B2B).withValues(alpha: 0.92),
                 borderRadius: BorderRadius.circular(24),
@@ -139,6 +143,10 @@ class IncomingCallOverlay extends StatelessWidget {
                     button: true,
                     child: GestureDetector(
                       onTap: () {
+                        if (callProvider.incomingCall == null &&
+                            callProvider.activeCall == null) {
+                          return;
+                        }
                         callProvider.acceptIncomingCall();
                         try {
                           AppRoutes.router.pushNamed('callScreen');

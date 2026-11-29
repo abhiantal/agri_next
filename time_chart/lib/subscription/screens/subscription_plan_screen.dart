@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../user_profile/create_edit_profile/profile_provider.dart';
 import '../models/subscription_models.dart';
 import '../services/subscription_service.dart';
@@ -82,7 +83,34 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
   String _processingMessage = 'Securing transaction...';
   bool _hasObtainedPlan = false;
 
-  static const String _starterPassesUsedKey = 'has_used_starter_passes';
+  String? _safeCurrentUserId() {
+    try {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String? _starterPassesKey() {
+    final profile =
+        context.read<ProfileProvider>().currentProfile ??
+        context.read<ProfileProvider>().myProfile;
+    final userId =
+        _safeCurrentUserId() ??
+        profile?.userId ??
+        '';
+    if (userId.isEmpty) return null;
+    return 'has_used_starter_passes_$userId';
+  }
+
+  static Color _accessibleAccent(Color color, bool isDark) {
+    if (isDark) return color;
+    final hsl = HSLColor.fromColor(color);
+    if (hsl.lightness > 0.42) {
+      return hsl.withLightness(0.32).toColor();
+    }
+    return color;
+  }
 
   List<PlanCardData> _buildPlansList({required bool hasObtainedPlan}) {
     final all = PlanCardData.getAllPlans();
@@ -121,25 +149,42 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
 
     _pageController.addListener(() {
       if (_pageController.hasClients && _pageController.page != null) {
-        setState(() {
-          _currentPage = _pageController.page!;
-          _currentIndex = _currentPage.round().clamp(0, _plans.length - 1);
-        });
+        final page = _pageController.page!;
+        _currentPage = page;
+        final nextIndex = page.round().clamp(0, _plans.length - 1);
+        if (nextIndex != _currentIndex) {
+          setState(() => _currentIndex = nextIndex);
+        }
       }
     });
 
     _shimmerController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2400),
-    )..repeat();
+    );
 
     _checkFirstTimePlanStatus();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    if (disableAnimations) {
+      if (_shimmerController.isAnimating) {
+        _shimmerController.stop();
+      }
+      _shimmerController.value = 0.0;
+    } else if (!_shimmerController.isAnimating) {
+      _shimmerController.repeat();
+    }
   }
 
   Future<void> _checkFirstTimePlanStatus() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final hasUsed = prefs.getBool(_starterPassesUsedKey) ?? false;
+      final key = _starterPassesKey();
+      final hasUsed = key != null ? (prefs.getBool(key) ?? false) : false;
       bool userHasPlan = _hasObtainedPlan || hasUsed;
 
       if (!userHasPlan && mounted) {
@@ -206,8 +251,11 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
       if (result.isSuccess) {
         HapticFeedback.mediumImpact();
         try {
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setBool(_starterPassesUsedKey, true);
+          final key = _starterPassesKey();
+          if (key != null) {
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.setBool(key, true);
+          }
         } catch (_) {}
         if (mounted) {
           setState(() {
@@ -365,25 +413,33 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF7C3AED).withValues(alpha: 0.25),
+                    color: isDark
+                        ? const Color(0xFF7C3AED).withValues(alpha: 0.25)
+                        : const Color(0xFF7C3AED).withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: const Color(0xFFA78BFA).withValues(alpha: 0.5),
+                      color: isDark
+                          ? const Color(0xFFA78BFA).withValues(alpha: 0.5)
+                          : const Color(0xFF7C3AED).withValues(alpha: 0.4),
                     ),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
                         Icons.groups_rounded,
-                        color: Color(0xFFC4B5FD),
+                        color: isDark
+                            ? const Color(0xFFC4B5FD)
+                            : const Color(0xFF6D28D9),
                         size: 15,
                       ),
-                      SizedBox(width: 5),
+                      const SizedBox(width: 5),
                       Text(
                         'Squad',
                         style: TextStyle(
-                          color: Color(0xFFE9D5FF),
+                          color: isDark
+                              ? const Color(0xFFE9D5FF)
+                              : const Color(0xFF6D28D9),
                           fontWeight: FontWeight.bold,
                           fontSize: 12,
                         ),
@@ -430,21 +486,33 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
             decoration: BoxDecoration(
-              color: const Color(0xFF6366F1).withValues(alpha: 0.15),
+              color: isDark
+                  ? const Color(0xFF6366F1).withValues(alpha: 0.15)
+                  : const Color(0xFF6366F1).withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
-                color: const Color(0xFF6366F1).withValues(alpha: 0.35),
+                color: isDark
+                    ? const Color(0xFF6366F1).withValues(alpha: 0.35)
+                    : const Color(0xFF6366F1).withValues(alpha: 0.3),
               ),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.auto_awesome, color: Color(0xFF818CF8), size: 14),
-                SizedBox(width: 6),
+                Icon(
+                  Icons.auto_awesome,
+                  color: isDark
+                      ? const Color(0xFF818CF8)
+                      : const Color(0xFF4F46E5),
+                  size: 14,
+                ),
+                const SizedBox(width: 6),
                 Text(
                   'UNLIMITED ACCESS & MASTERY',
                   style: TextStyle(
-                    color: Color(0xFFA5B4FC),
+                    color: isDark
+                        ? const Color(0xFFA5B4FC)
+                        : const Color(0xFF4338CA),
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.6,
@@ -649,7 +717,11 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
     return AnimatedBuilder(
       animation: Listenable.merge([_pageController, _shimmerController]),
       builder: (context, child) {
-        double delta = index - _currentPage;
+        final livePage =
+            (_pageController.hasClients && _pageController.page != null)
+                ? _pageController.page!
+                : _currentPage;
+        double delta = index - livePage;
         double scale = (1.0 - (delta.abs() * 0.08)).clamp(0.90, 1.0);
         double rotationY = (delta * -0.05).clamp(-0.14, 0.14);
         double opacity = (1.0 - (delta.abs() * 0.35)).clamp(0.55, 1.0);
@@ -762,11 +834,11 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
                         right: -15,
                         bottom: 60,
                         child: Opacity(
-                          opacity: 0.05,
+                          opacity: isDark ? 0.05 : 0.07,
                           child: Icon(
                             plan.icon,
                             size: 190,
-                            color: Colors.white,
+                            color: isDark ? Colors.white : cs.onSurface,
                           ),
                         ),
                       ),
@@ -777,326 +849,358 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            // Badge & Icon Row
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Flexible(
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 11,
-                                      vertical: 6,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: plan.accentColor.withValues(
-                                        alpha: 0.18,
-                                      ),
-                                      borderRadius: BorderRadius.circular(16),
-                                      border: Border.all(
-                                        color: plan.accentColor.withValues(
-                                          alpha: 0.75,
-                                        ),
-                                        width: 1.4,
-                                      ),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: plan.accentColor.withValues(
-                                            alpha: 0.28,
+                            Expanded(
+                              child: ListView(
+                                physics: const BouncingScrollPhysics(),
+                                padding: EdgeInsets.zero,
+                                children: [
+                                  // Badge & Icon Row
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Flexible(
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 11,
+                                            vertical: 6,
                                           ),
-                                          blurRadius: 10,
-                                        ),
-                                      ],
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Container(
-                                          width: 7,
-                                          height: 7,
                                           decoration: BoxDecoration(
-                                            shape: BoxShape.circle,
-                                            color: plan.accentColor,
+                                            color: plan.accentColor.withValues(
+                                              alpha: 0.18,
+                                            ),
+                                            borderRadius:
+                                                BorderRadius.circular(16),
+                                            border: Border.all(
+                                              color: plan.accentColor
+                                                  .withValues(alpha: 0.75),
+                                              width: 1.4,
+                                            ),
                                             boxShadow: [
                                               BoxShadow(
-                                                color: plan.accentColor,
-                                                blurRadius: 6,
-                                                spreadRadius: 1.5,
+                                                color: plan.accentColor
+                                                    .withValues(alpha: 0.28),
+                                                blurRadius: 10,
                                               ),
                                             ],
                                           ),
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Flexible(
-                                          child: Text(
-                                            plan.badgeText,
-                                            style: TextStyle(
-                                              color: plan.accentColor,
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w900,
-                                              letterSpacing: 0.5,
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Container(
-                                  padding: const EdgeInsets.all(9),
-                                  decoration: BoxDecoration(
-                                    color: plan.accentColor.withValues(
-                                      alpha: 0.16,
-                                    ),
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: plan.accentColor.withValues(
-                                        alpha: 0.5,
-                                      ),
-                                      width: 1.2,
-                                    ),
-                                  ),
-                                  child: Icon(
-                                    plan.icon,
-                                    color: plan.accentColor,
-                                    size: 22,
-                                  ),
-                                ),
-                              ],
-                            ),
-
-                            const SizedBox(height: 8),
-
-                            // Plan Title
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                plan.title,
-                                style: TextStyle(
-                                  color: isDark ? Colors.white : cs.onSurface,
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: -0.4,
-                                  height: 1.15,
-                                ),
-                              ),
-                            ),
-
-                            const SizedBox(height: 8),
-
-                            // Price Hero Glass Box
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? Colors.white.withValues(alpha: 0.08)
-                                    : cs.surfaceContainerHighest.withValues(alpha: 0.5),
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: isDark
-                                      ? Colors.white.withValues(alpha: 0.14)
-                                      : cs.outlineVariant,
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      alignment: Alignment.centerLeft,
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(
-                                            plan.displayPrice(_selectedCycle),
-                                            style: TextStyle(
-                                              color: isDark ? Colors.white : cs.onSurface,
-                                              fontSize: 32,
-                                              fontWeight: FontWeight.w900,
-                                              letterSpacing: -0.8,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
+                                          child: Row(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
-                                              Text(
-                                                '/${plan.displayPeriod(_selectedCycle)}',
-                                                style: const TextStyle(
-                                                  color: Color(0xFFE2E8F0),
-                                                  fontSize: 15,
-                                                  fontWeight: FontWeight.w800,
+                                              Container(
+                                                width: 7,
+                                                height: 7,
+                                                decoration: BoxDecoration(
+                                                  shape: BoxShape.circle,
+                                                  color: plan.accentColor,
+                                                  boxShadow: [
+                                                    BoxShadow(
+                                                      color: plan.accentColor,
+                                                      blurRadius: 6,
+                                                      spreadRadius: 1.5,
+                                                    ),
+                                                  ],
                                                 ),
                                               ),
-                                              if (_selectedCycle ==
-                                                      BillingCycle.annual &&
-                                                  plan.annualSavingsPercent !=
-                                                      null)
-                                                Container(
-                                                  margin: const EdgeInsets.only(
-                                                    top: 2,
-                                                  ),
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 8,
-                                                        vertical: 2.5,
-                                                      ),
-                                                  decoration: BoxDecoration(
-                                                    color: const Color(
-                                                      0xFF10B981,
-                                                    ).withValues(alpha: 0.28),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          6,
-                                                        ),
-                                                  ),
-                                                  child: Text(
-                                                    'Save ${plan.annualSavingsPercent}%',
-                                                    style: const TextStyle(
-                                                      color: Color(0xFF34D399),
-                                                      fontSize: 12,
-                                                      fontWeight:
-                                                          FontWeight.w900,
+                                              const SizedBox(width: 6),
+                                              Flexible(
+                                                child: Text(
+                                                  plan.badgeText,
+                                                  style: TextStyle(
+                                                    color: _accessibleAccent(
+                                                      plan.accentColor,
+                                                      isDark,
                                                     ),
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w900,
+                                                    letterSpacing: 0.5,
                                                   ),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
                                                 ),
+                                              ),
                                             ],
                                           ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                  if (plan.isPass) ...[
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 9,
-                                        vertical: 5,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: const Color(
-                                          0xFFF59E0B,
-                                        ).withValues(alpha: 0.2),
-                                        borderRadius: BorderRadius.circular(10),
-                                        border: Border.all(
-                                          color: const Color(
-                                            0xFFF59E0B,
-                                          ).withValues(alpha: 0.5),
                                         ),
                                       ),
-                                      child: const Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            Icons.bolt_rounded,
-                                            size: 16,
-                                            color: Color(0xFFFBBF24),
-                                          ),
-                                          SizedBox(width: 3),
-                                          Text(
-                                            '1-Tap UPI',
-                                            style: TextStyle(
-                                              color: Color(0xFFFBBF24),
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w900,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-
-                            const SizedBox(height: 6),
-
-                            // Description
-                            Text(
-                              plan.description,
-                              style: TextStyle(
-                                color: isDark ? const Color(0xFFE2E8F0) : cs.onSurfaceVariant,
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w500,
-                                height: 1.35,
-                              ),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-
-                            const SizedBox(height: 6),
-
-                            // Sleek Divider
-                            Container(
-                              height: 1,
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    Colors.transparent,
-                                    Colors.white.withValues(alpha: 0.18),
-                                    Colors.transparent,
-                                  ],
-                                ),
-                              ),
-                            ),
-
-                            const SizedBox(height: 6),
-
-                            // Features List
-                            Expanded(
-                              child: ListView.separated(
-                                physics: const BouncingScrollPhysics(),
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 4,
-                                ),
-                                itemCount: plan.features.length,
-                                separatorBuilder: (context, index) =>
-                                    const SizedBox(height: 10),
-                                itemBuilder: (context, fIdx) {
-                                  final feat = plan.features[fIdx];
-                                  return Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
+                                      const SizedBox(width: 8),
                                       Container(
-                                        margin: const EdgeInsets.only(top: 2),
-                                        padding: const EdgeInsets.all(3.5),
+                                        padding: const EdgeInsets.all(9),
                                         decoration: BoxDecoration(
                                           color: plan.accentColor.withValues(
-                                            alpha: 0.25,
+                                            alpha: 0.16,
                                           ),
                                           shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: plan.accentColor.withValues(
+                                              alpha: 0.5,
+                                            ),
+                                            width: 1.2,
+                                          ),
                                         ),
                                         child: Icon(
-                                          Icons.check_rounded,
-                                          size: 16,
+                                          plan.icon,
                                           color: plan.accentColor,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Text(
-                                          feat,
-                                          style: const TextStyle(
-                                            color: Color(0xFFFFFFFF),
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w600,
-                                            height: 1.35,
-                                            letterSpacing: 0.1,
-                                          ),
+                                          size: 22,
                                         ),
                                       ),
                                     ],
-                                  );
-                                },
+                                  ),
+
+                                  const SizedBox(height: 8),
+
+                                  // Plan Title
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      plan.title,
+                                      style: TextStyle(
+                                        color: isDark
+                                            ? Colors.white
+                                            : cs.onSurface,
+                                        fontSize: 24,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: -0.4,
+                                        height: 1.15,
+                                      ),
+                                    ),
+                                  ),
+
+                                  const SizedBox(height: 8),
+
+                                  // Price Hero Glass Box
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isDark
+                                          ? Colors.white.withValues(alpha: 0.08)
+                                          : cs.surfaceContainerHighest
+                                              .withValues(alpha: 0.5),
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: isDark
+                                            ? Colors.white
+                                                .withValues(alpha: 0.14)
+                                            : cs.outlineVariant,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            alignment: Alignment.centerLeft,
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  plan.displayPrice(
+                                                    _selectedCycle,
+                                                  ),
+                                                  style: TextStyle(
+                                                    color: isDark
+                                                        ? Colors.white
+                                                        : cs.onSurface,
+                                                    fontSize: 32,
+                                                    fontWeight: FontWeight.w900,
+                                                    letterSpacing: -0.8,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Text(
+                                                      '/${plan.displayPeriod(_selectedCycle)}',
+                                                      style: TextStyle(
+                                                        color: isDark
+                                                            ? const Color(
+                                                                0xFFE2E8F0,
+                                                              )
+                                                            : cs
+                                                                .onSurfaceVariant,
+                                                        fontSize: 15,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                      ),
+                                                    ),
+                                                    if (_selectedCycle ==
+                                                            BillingCycle
+                                                                .annual &&
+                                                        plan.annualSavingsPercent !=
+                                                            null)
+                                                      Container(
+                                                        margin:
+                                                            const EdgeInsets
+                                                                .only(
+                                                          top: 2,
+                                                        ),
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                          horizontal: 8,
+                                                          vertical: 2.5,
+                                                        ),
+                                                        decoration:
+                                                            BoxDecoration(
+                                                          color: const Color(
+                                                            0xFF10B981,
+                                                          ).withValues(
+                                                            alpha: 0.28,
+                                                          ),
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(6),
+                                                        ),
+                                                        child: Text(
+                                                          'Save ${plan.annualSavingsPercent}%',
+                                                          style:
+                                                              const TextStyle(
+                                                            color: Color(
+                                                              0xFF34D399,
+                                                            ),
+                                                            fontSize: 12,
+                                                            fontWeight:
+                                                                FontWeight.w900,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                  ],
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        if (plan.isPass) ...[
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 9,
+                                              vertical: 5,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: const Color(
+                                                0xFFF59E0B,
+                                              ).withValues(alpha: 0.2),
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                              border: Border.all(
+                                                color: const Color(
+                                                  0xFFF59E0B,
+                                                ).withValues(alpha: 0.5),
+                                              ),
+                                            ),
+                                            child: const Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  Icons.bolt_rounded,
+                                                  size: 16,
+                                                  color: Color(0xFFFBBF24),
+                                                ),
+                                                SizedBox(width: 3),
+                                                Text(
+                                                  '1-Tap UPI',
+                                                  style: TextStyle(
+                                                    color: Color(0xFFFBBF24),
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w900,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+
+                                  const SizedBox(height: 6),
+
+                                  // Description
+                                  Text(
+                                    plan.description,
+                                    style: TextStyle(
+                                      color: isDark
+                                          ? const Color(0xFFE2E8F0)
+                                          : cs.onSurfaceVariant,
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w500,
+                                      height: 1.35,
+                                    ),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+
+                                  const SizedBox(height: 6),
+
+                                  // Sleek Divider
+                                  Container(
+                                    height: 1,
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        colors: [
+                                          Colors.transparent,
+                                          Colors.white.withValues(alpha: 0.18),
+                                          Colors.transparent,
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+
+                                  const SizedBox(height: 6),
+
+                                  // Features List
+                                  for (int fIdx = 0;
+                                      fIdx < plan.features.length;
+                                      fIdx++) ...[
+                                    if (fIdx > 0) const SizedBox(height: 10),
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Container(
+                                          margin: const EdgeInsets.only(top: 2),
+                                          padding: const EdgeInsets.all(3.5),
+                                          decoration: BoxDecoration(
+                                            color: plan.accentColor.withValues(
+                                              alpha: 0.25,
+                                            ),
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: Icon(
+                                            Icons.check_rounded,
+                                            size: 16,
+                                            color: plan.accentColor,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Text(
+                                            plan.features[fIdx],
+                                            style: TextStyle(
+                                              color: isDark
+                                                  ? Colors.white
+                                                  : cs.onSurface,
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w600,
+                                              height: 1.35,
+                                              letterSpacing: 0.1,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
 
@@ -1283,6 +1387,9 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
   // GAMIFIED REWARDS BANNER (Section 3 of Specs)
   // ------------------------------------------------------------
   Widget _buildGamifiedRewardBanner(ThemeData theme) {
+    final isDark = theme.brightness == Brightness.dark;
+    final emeraldIcon = isDark ? const Color(0xFF34D399) : const Color(0xFF059669);
+    final bannerText = isDark ? const Color(0xFFE2E8F0) : const Color(0xFF065F46);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: InkWell(
@@ -1291,27 +1398,27 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: const Color(0xFF10B981).withValues(alpha: 0.12),
+            color: (isDark ? const Color(0xFF10B981) : const Color(0xFF059669)).withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: const Color(0xFF10B981).withValues(alpha: 0.35),
+              color: (isDark ? const Color(0xFF10B981) : const Color(0xFF059669)).withValues(alpha: 0.35),
               width: 1.2,
             ),
           ),
-          child: const Row(
+          child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
                 Icons.card_giftcard_rounded,
-                color: Color(0xFF34D399),
+                color: emeraldIcon,
                 size: 18,
               ),
-              SizedBox(width: 8),
+              const SizedBox(width: 8),
               Flexible(
                 child: Text(
                   'Want Pro for ₹0? Earn via 7-Day Streaks & Referrals',
                   style: TextStyle(
-                    color: Color(0xFFE2E8F0),
+                    color: bannerText,
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
                   ),
@@ -1319,10 +1426,10 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              SizedBox(width: 6),
+              const SizedBox(width: 6),
               Icon(
                 Icons.arrow_forward_ios_rounded,
-                color: Color(0xFF34D399),
+                color: emeraldIcon,
                 size: 12,
               ),
             ],
@@ -1363,208 +1470,239 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
               builder: (context, scale, child) {
                 return Transform.scale(scale: scale, child: child);
               },
-              child: Container(
-                constraints: const BoxConstraints(maxWidth: 340),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 26,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF131722),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: plan.accentColor.withValues(alpha: 0.4),
-                    width: 1.5,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: plan.accentColor.withValues(alpha: 0.25),
-                      blurRadius: 36,
-                      spreadRadius: 2,
+              child: Builder(
+                builder: (context) {
+                  final theme = Theme.of(context);
+                  final isDark = theme.brightness == Brightness.dark;
+                  final cs = theme.colorScheme;
+                  final accent = _accessibleAccent(plan.accentColor, isDark);
+                  return Container(
+                    constraints: const BoxConstraints(maxWidth: 340),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 26,
                     ),
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.6),
-                      blurRadius: 24,
-                      offset: const Offset(0, 12),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Concentric Circular Loader with Lock Icon
-                    Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        FuturisticLoadingIndicator(
-                          color: plan.accentColor,
-                          strokeWidth: 3.5,
-                          radius: 32,
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF131722)
+                          : cs.surface,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(
+                        color: accent.withValues(alpha: 0.4),
+                        width: 1.5,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: accent.withValues(alpha: isDark ? 0.25 : 0.14),
+                          blurRadius: 36,
+                          spreadRadius: 2,
                         ),
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: plan.accentColor.withValues(alpha: 0.15),
-                          ),
-                          child: Icon(
-                            Icons.lock_rounded,
-                            color: plan.accentColor,
-                            size: 22,
-                          ),
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: isDark ? 0.6 : 0.15),
+                          blurRadius: 24,
+                          offset: const Offset(0, 12),
                         ),
                       ],
                     ),
-
-                    const SizedBox(height: 20),
-
-                    // Title
-                    const Text(
-                      'Opening Secure Gateway',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.2,
-                        decoration: TextDecoration.none,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-
-                    const SizedBox(height: 6),
-
-                    // Subtitle / dynamic message
-                    Text(
-                      _processingMessage,
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.7),
-                        fontSize: 13,
-                        fontWeight: FontWeight.w400,
-                        decoration: TextDecoration.none,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    // Plan summary pill
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.06),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.1),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.stars_rounded,
-                            color: plan.accentColor,
-                            size: 16,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            plan.title,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              decoration: TextDecoration.none,
-                            ),
-                          ),
-                          Container(
-                            margin: const EdgeInsets.symmetric(horizontal: 8),
-                            width: 4,
-                            height: 4,
-                            decoration: const BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Colors.white38,
-                            ),
-                          ),
-                          Text(
-                            '₹$price',
-                            style: TextStyle(
-                              color: plan.accentColor,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                              decoration: TextDecoration.none,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(height: 14),
-
-                    // Supported modes badge
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF10B981).withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: const Color(
-                            0xFF10B981,
-                          ).withValues(alpha: 0.25),
-                        ),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.bolt_rounded,
-                            size: 14,
-                            color: Color(0xFF10B981),
-                          ),
-                          SizedBox(width: 4),
-                          Text(
-                            'Instant 1-Tap UPI • Cards • NetBanking',
-                            style: TextStyle(
-                              color: Color(0xFF34D399),
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              decoration: TextDecoration.none,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(height: 14),
-
-                    // Security compliance note
-                    Row(
+                    child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          Icons.shield_rounded,
-                          size: 13,
-                          color: Colors.white.withValues(alpha: 0.4),
+                        // Concentric Circular Loader with Lock Icon
+                        Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            FuturisticLoadingIndicator(
+                              color: accent,
+                              strokeWidth: 3.5,
+                              radius: 32,
+                            ),
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: accent.withValues(alpha: 0.15),
+                              ),
+                              child: Icon(
+                                Icons.lock_rounded,
+                                color: accent,
+                                size: 22,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 5),
+
+                        const SizedBox(height: 20),
+
+                        // Title
                         Text(
-                          '256-Bit SSL Encrypted • Powered by Razorpay',
+                          'Opening Secure Gateway',
                           style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.4),
-                            fontSize: 10,
-                            fontWeight: FontWeight.w500,
+                            color: isDark ? Colors.white : cs.onSurface,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
                             decoration: TextDecoration.none,
                           ),
+                          textAlign: TextAlign.center,
+                        ),
+
+                        const SizedBox(height: 6),
+
+                        // Subtitle / dynamic message
+                        Text(
+                          _processingMessage,
+                          style: TextStyle(
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.7)
+                                : cs.onSurfaceVariant,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w400,
+                            decoration: TextDecoration.none,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+
+                        const SizedBox(height: 16),
+
+                        // Plan summary pill
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.06)
+                                : cs.surfaceContainerHighest.withValues(alpha: 0.55),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: isDark
+                                  ? Colors.white.withValues(alpha: 0.1)
+                                  : cs.outlineVariant,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.stars_rounded,
+                                color: accent,
+                                size: 16,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  plan.title,
+                                  style: TextStyle(
+                                    color: isDark ? Colors.white : cs.onSurface,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    decoration: TextDecoration.none,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              Container(
+                                margin: const EdgeInsets.symmetric(horizontal: 8),
+                                width: 4,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: isDark ? Colors.white38 : cs.onSurfaceVariant,
+                                ),
+                              ),
+                              Text(
+                                '₹$price',
+                                style: TextStyle(
+                                  color: accent,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  decoration: TextDecoration.none,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        const SizedBox(height: 14),
+
+                        // Supported modes badge
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF10B981).withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: const Color(0xFF10B981).withValues(alpha: 0.25),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.bolt_rounded,
+                                size: 14,
+                                color: isDark
+                                    ? const Color(0xFF10B981)
+                                    : const Color(0xFF047857),
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  'Instant 1-Tap UPI • Cards • NetBanking',
+                                  style: TextStyle(
+                                    color: isDark
+                                        ? const Color(0xFF34D399)
+                                        : const Color(0xFF047857),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    decoration: TextDecoration.none,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        const SizedBox(height: 14),
+
+                        // Security compliance note
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.shield_rounded,
+                              size: 13,
+                              color: isDark
+                                  ? Colors.white.withValues(alpha: 0.4)
+                                  : cs.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                '256-Bit SSL Encrypted • Powered by Razorpay',
+                                style: TextStyle(
+                                  color: isDark
+                                      ? Colors.white.withValues(alpha: 0.4)
+                                      : cs.onSurfaceVariant,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w500,
+                                  decoration: TextDecoration.none,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  ],
-                ),
+                  );
+                },
               ),
             ),
           ),

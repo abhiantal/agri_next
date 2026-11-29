@@ -12,8 +12,6 @@ import '../../../media_utility/universal_media_service.dart';
 import '../../../widgets/logger.dart';
 import 'package:time_chart/features/analytics/competition/providers/competition_provider.dart';
 import 'package:time_chart/features/analytics/competition/repositories/competitions_repository.dart';
-import 'package:time_chart/features/social/follow/widgets/followers_screen.dart';
-import 'package:time_chart/features/social/follow/widgets/following_screen.dart';
 import 'package:time_chart/user_profile/view_profile/widgets/profile_menu.dart';
 import 'package:time_chart/user_profile/view_profile/widgets/profile_tab_content.dart';
 import 'package:time_chart/user_profile/view_profile/widgets/profile_badge_widget.dart';
@@ -28,6 +26,8 @@ import '../../../features/social/follow/providers/follow_provider.dart';
 import '../../../features/chats/widgets/common/user_avatar_cached.dart';
 import '../../create_edit_profile/profile_models.dart';
 import '../../create_edit_profile/profile_provider.dart';
+import '../../create_edit_profile/profile_repository.dart';
+import '../../../Authentication/widgets/auth_navigation_helper.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../subscription/services/entitlement_guard.dart';
 
@@ -89,7 +89,7 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
     super.didChangeDependencies();
     if (_isOwnProfile) {
       final providerProfile = context.read<ProfileProvider>().myProfile;
-      if (providerProfile != null && providerProfile != _profile) {
+      if (providerProfile != null) {
         // Capture old URL before reassigning _profile
         final oldUrl = _profile?.profileUrl;
         _profile = providerProfile;
@@ -115,14 +115,61 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
       try {
         // 1. Load Profile Data First
         UserProfile? profile;
-        if (widget.userId == null) {
-          // Only load if not already loaded to speed up
-          if (userProvider.myProfile == null) {
-            setState(() => _isLoading = true);
-            await userProvider.loadMyProfile()
-                .timeout(const Duration(seconds: 6), onTimeout: () {});
-          }
+        final currentAuthId = Supabase.instance.client.auth.currentUser?.id;
+        final isOwnProfile = widget.userId == null ||
+            widget.userId!.trim().isEmpty ||
+            widget.userId == currentAuthId;
+
+        if (isOwnProfile) {
+          // Instant 0ms memory check
           profile = userProvider.myProfile;
+          if (profile == null) {
+            setState(() => _isLoading = true);
+            await userProvider
+                .loadMyProfile(forceRefresh: true)
+                .timeout(const Duration(seconds: 4), onTimeout: () {});
+            profile = userProvider.myProfile;
+          }
+          // Direct local SQLite fallback if provider still has null
+          if (profile == null) {
+            try {
+              profile = await ProfileRepository().getMyProfile();
+            } catch (_) {}
+          }
+          // Remote Supabase reconciliation if local DB is still reconciling
+          if (profile == null) {
+            try {
+              profile = await ProfileRepository()
+                  .getMyProfileWithRemoteCheck(forceRemote: true)
+                  .timeout(const Duration(seconds: 5), onTimeout: () => null);
+            } catch (_) {}
+          }
+          // Reliable session fallback so returning user never sees "Profile not found"
+          if (profile == null) {
+            final uid = AuthNavigationHelper.activeUserIdOrCached ??
+                Supabase.instance.client.auth.currentUser?.id;
+            if (uid != null && uid.isNotEmpty) {
+              final authUser = Supabase.instance.client.auth.currentUser;
+              final meta = authUser?.userMetadata ?? {};
+              final email = authUser?.email ?? '';
+              final fallbackName = meta['display_name'] as String? ??
+                  meta['full_name'] as String? ??
+                  meta['name'] as String? ??
+                  (email.isNotEmpty ? email.split('@').first : 'User');
+              final fallbackUsername = meta['username'] as String? ??
+                  (email.isNotEmpty ? email.split('@').first : 'user');
+              profile = UserProfile(
+                id: uid,
+                userId: uid,
+                email: email,
+                username: fallbackUsername,
+                displayName: fallbackName,
+                createdAt: DateTime.now(),
+                updatedAt: DateTime.now(),
+                onboardingCompleted: true,
+              );
+            }
+          }
         } else {
           setState(() => _isLoading = true);
           final raw = widget.userId!.trim().replaceFirst('@', '');
@@ -193,12 +240,6 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
           logI(
             'Stats loaded - Followers: ${results[0]}, Following: ${results[1]}, Posts: ${results[3]}',
           );
-          if (profile.organizationName == null ||
-              profile.organizationName!.isEmpty) {
-            logD('Profile has no organization name (this is optional)');
-          } else {
-            logD('Organization: ${profile.organizationName}');
-          }
 
           followers = results[0] as int;
           following = results[1] as int;
@@ -413,13 +454,18 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
     if (_profile == null) return;
 
     if (!_profile!.openToChat) {
-      AppSnackbar.info(title: 'User not allowing public chats');
+      AppSnackbar.info(
+        title: 'Direct Chats Disabled',
+        message: '${_profile!.displayName} has turned off 1:1 direct chats.',
+      );
       return;
     }
 
     try {
       final chatRepo = ChatRepository();
-      final result = await chatRepo.getOrCreateDirectChat(_profile!.id);
+      final targetUserId =
+          _profile!.userId.isNotEmpty ? _profile!.userId : _profile!.id;
+      final result = await chatRepo.getOrCreateDirectChat(targetUserId);
       if (result.success && result.data != null && mounted) {
         context.pushNamed(
           'chatConversationScreen',
@@ -431,10 +477,18 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
     } catch (e, s) {
       logE('Error starting chat', error: e, stackTrace: s);
       if (mounted) {
-        AppSnackbar.error(
-          'Failed to start chat',
-          description: 'Please try again later.',
-        );
+        final errStr = e.toString().toLowerCase();
+        if (errStr.contains('not open') || errStr.contains('disabled')) {
+          AppSnackbar.info(
+            title: 'Chats Disabled',
+            message: '${_profile!.displayName} has direct chats turned off.',
+          );
+        } else {
+          AppSnackbar.error(
+            'Failed to start chat',
+            description: 'Please try again later.',
+          );
+        }
       }
     }
   }
@@ -533,7 +587,13 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
       // Custom leading for non-own profile to match "Other" style
       leading: !_isOwnProfile
           ? IconButton(
-              onPressed: () => context.pop(),
+              onPressed: () {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.goNamed('socialNav');
+                }
+              },
               icon: Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
@@ -655,7 +715,8 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
                     children: [
                       // Location & Organization
                       if (_profile?.address != null ||
-                          _profile?.organizationName != null)
+                          _profile?.organizationName != null ||
+                          _profile?.organizationRole != null)
                         _buildLocationRow(theme),
 
                       // About
@@ -725,10 +786,17 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
               Expanded(
                 child: FilledButton.tonalIcon(
                   onPressed: _startChat,
-                  icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
-                  label: const FittedBox(
+                  icon: Icon(
+                    _profile?.openToChat == false
+                        ? Icons.lock_outline_rounded
+                        : Icons.chat_bubble_outline_rounded,
+                    size: 18,
+                  ),
+                  label: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Text('Message'),
+                    child: Text(
+                      _profile?.openToChat == false ? 'Chats Off' : 'Message',
+                    ),
                   ),
                 ),
               ),
@@ -762,13 +830,38 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
     );
   }
 
-  /// Location and Organization Row
+  /// Location and Organization / Headline Row
   Widget _buildLocationRow(ThemeData theme) {
+    final hasAddress = _profile?.address != null && _profile!.address!.trim().isNotEmpty;
+    final hasOrg = _profile?.organizationName != null && _profile!.organizationName!.trim().isNotEmpty;
+    final hasRole = _profile?.organizationRole != null && _profile!.organizationRole!.trim().isNotEmpty;
+
+    // Secondary label (Org name, or Role, or Status)
+    String? secondaryText;
+    IconData secondaryIcon = Icons.business_outlined;
+
+    if (hasOrg) {
+      secondaryText = _profile!.organizationName!;
+      secondaryIcon = Icons.business_outlined;
+    } else if (hasRole) {
+      secondaryText = _profile!.organizationRole!;
+      secondaryIcon = Icons.badge_outlined;
+    } else if (_profile?.isFreelancer == true) {
+      secondaryText = 'Freelancer';
+      secondaryIcon = Icons.work_outline_rounded;
+    } else if (_profile?.isCreator == true) {
+      secondaryText = 'Solo Creator';
+      secondaryIcon = Icons.rocket_launch_rounded;
+    } else if (_profile?.isStudent == true) {
+      secondaryText = 'Student';
+      secondaryIcon = Icons.school_rounded;
+    }
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Row(
         children: [
-          if (_profile?.address != null) ...[
+          if (hasAddress) ...[
             Icon(
               Icons.location_on_outlined,
               color: theme.colorScheme.primary,
@@ -786,7 +879,7 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
               ),
             ),
           ],
-          if (_profile?.address != null && _profile?.organizationName != null)
+          if (hasAddress && secondaryText != null)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6),
               child: Text(
@@ -797,16 +890,16 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
                 ),
               ),
             ),
-          if (_profile?.organizationName != null) ...[
+          if (secondaryText != null) ...[
             Icon(
-              Icons.business_outlined,
+              secondaryIcon,
               color: theme.colorScheme.primary,
               size: 16,
             ),
             const SizedBox(width: 4),
             Flexible(
               child: Text(
-                _profile!.organizationName!,
+                secondaryText,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -867,14 +960,10 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
               'Followers',
               onTap: () {
                 if (_profile != null) {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => FollowersScreen(
-                        userId: _profile!.id,
-                        currentUserId: currentUserId,
-                      ),
-                    ),
+                  context.pushNamed(
+                    'followersScreen',
+                    pathParameters: {'userId': _profile!.id},
+                    extra: {'currentUserId': currentUserId},
                   );
                 }
               },
@@ -888,14 +977,10 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
               'Following',
               onTap: () {
                 if (_profile != null) {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => FollowingScreen(
-                        userId: _profile!.id,
-                        currentUserId: currentUserId,
-                      ),
-                    ),
+                  context.pushNamed(
+                    'followingScreen',
+                    pathParameters: {'userId': _profile!.id},
+                    extra: {'currentUserId': currentUserId},
                   );
                 }
               },

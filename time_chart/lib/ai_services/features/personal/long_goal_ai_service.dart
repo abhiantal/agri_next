@@ -47,11 +47,46 @@ class AIGenerationException implements Exception {
 
 class LongGoalAIService {
   static final LongGoalAIService _instance = LongGoalAIService._internal();
-  factory LongGoalAIService() => _instance;
-  LongGoalAIService._internal();
+  factory LongGoalAIService({
+    UniversalAIService? aiService,
+    TokenManagerService? tokenManager,
+  }) {
+    if (aiService != null || tokenManager != null) {
+      return LongGoalAIService._custom(
+        aiService: aiService,
+        tokenManager: tokenManager,
+      );
+    }
+    return _instance;
+  }
 
-  final UniversalAIService _aiService = UniversalAIService();
-  final TokenManagerService _tokenManager = TokenManagerService();
+  LongGoalAIService._internal()
+    : _aiService = UniversalAIService(),
+      _tokenManager = TokenManagerService();
+
+  LongGoalAIService._custom({
+    UniversalAIService? aiService,
+    TokenManagerService? tokenManager,
+  }) : _aiService = aiService ?? UniversalAIService(),
+       _tokenManager = tokenManager ?? TokenManagerService();
+
+  final UniversalAIService _aiService;
+  final TokenManagerService _tokenManager;
+
+  Map<String, dynamic>? _decodeJsonMap(String raw) {
+    try {
+      final cleaned = _cleanJson(raw);
+      if (cleaned.isEmpty || !cleaned.startsWith('{')) {
+        return null;
+      }
+      final decoded = jsonDecode(cleaned);
+      if (decoded is Map<String, dynamic>) return decoded;
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (e) {
+      logW('JSON decode to Map failed: $e');
+    }
+    return null;
+  }
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   // GOAL GENERATION (from user prompt - AI only, no fallback)
@@ -98,7 +133,10 @@ Return ONLY valid JSON: {"need": "...", "motivation": "...", "outcome": "..."}
     if (!response.isSuccess) {
       final err = response.error?.toLowerCase() ?? '';
       final resp = response.response.toLowerCase();
-      if (err.contains('token') || resp.contains('token') || err.contains('quota') || resp.contains('quota')) {
+      if (err.contains('token') ||
+          resp.contains('token') ||
+          err.contains('quota') ||
+          resp.contains('quota')) {
         throw const AIQuotaExceededException();
       }
       if (err.contains('socket') ||
@@ -110,21 +148,26 @@ Return ONLY valid JSON: {"need": "...", "motivation": "...", "outcome": "..."}
           err.contains('connection closed')) {
         throw const AIOfflineException();
       }
-      throw AIGenerationException(response.response.isNotEmpty
-          ? response.response
-          : (response.error ?? 'Failed to generate goal from prompt.'));
+      throw AIGenerationException(
+        response.response.isNotEmpty
+            ? response.response
+            : (response.error ?? 'Failed to generate goal from prompt.'),
+      );
     }
 
     if (response.response.trim().isNotEmpty) {
-      final cleaned = _cleanJson(response.response);
-      final parsed = jsonDecode(cleaned) as Map<String, dynamic>;
-      return {
-        'need': parsed['need']?.toString() ?? '',
-        'motivation': parsed['motivation']?.toString() ?? '',
-        'outcome': parsed['outcome']?.toString() ?? '',
-      };
+      final parsed = _decodeJsonMap(response.response);
+      if (parsed != null) {
+        return {
+          'need': parsed['need']?.toString() ?? '',
+          'motivation': parsed['motivation']?.toString() ?? '',
+          'outcome': parsed['outcome']?.toString() ?? '',
+        };
+      }
     }
-    throw const AIGenerationException('AI response was empty. Please try again.');
+    throw const AIGenerationException(
+      'AI response was empty. Please try again.',
+    );
   }
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -147,11 +190,13 @@ Return ONLY valid JSON: {"need": "...", "motivation": "...", "outcome": "..."}
 
     final context = _buildGoalContext(goal);
     final previousWeeks = _getPreviousWeekSummaries(goal, weekNumber);
-    final days = workingDays ??
+    final days =
+        workingDays ??
         goal.timeline?.workingDays ??
         const ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 
-    final prompt = '''
+    final prompt =
+        '''
 You are creating a DETAILED, actionable weekly roadmap for a long-term goal.
 
 Goal Context:
@@ -207,7 +252,10 @@ CRITICAL RULES:
     if (!response.isSuccess) {
       final err = response.error?.toLowerCase() ?? '';
       final resp = response.response.toLowerCase();
-      if (err.contains('token') || resp.contains('token') || err.contains('quota') || resp.contains('quota')) {
+      if (err.contains('token') ||
+          resp.contains('token') ||
+          err.contains('quota') ||
+          resp.contains('quota')) {
         throw const AIQuotaExceededException();
       }
       if (err.contains('socket') ||
@@ -219,23 +267,22 @@ CRITICAL RULES:
           err.contains('connection closed')) {
         throw const AIOfflineException();
       }
-      throw AIGenerationException(response.response.isNotEmpty
-          ? response.response
-          : (response.error ?? 'Failed to generate weekly plan.'));
+      throw AIGenerationException(
+        response.response.isNotEmpty
+            ? response.response
+            : (response.error ?? 'Failed to generate weekly plan.'),
+      );
     }
 
     if (response.response.trim().isNotEmpty) {
-      final cleaned = _cleanJson(response.response);
-      try {
-        final parsed = jsonDecode(cleaned);
-        if (parsed is Map<String, dynamic>) {
-          return WeeklyPlan.fromJson(parsed);
-        }
-      } catch (e) {
-        logW('Detailed weekly plan JSON parse error: $e');
+      final parsed = _decodeJsonMap(response.response);
+      if (parsed != null) {
+        return WeeklyPlan.fromJson(parsed);
       }
     }
-    throw const AIGenerationException('AI response was invalid or empty. Please try again.');
+    throw const AIGenerationException(
+      'AI response was invalid or empty. Please try again.',
+    );
   }
 
   /// Generates progressive, detailed weekly plans with day-to-day schedules for all weeks in one call (AI only).
@@ -252,11 +299,13 @@ CRITICAL RULES:
     }
 
     final context = _buildGoalContext(goal);
-    final days = workingDays ??
+    final days =
+        workingDays ??
         goal.timeline?.workingDays ??
         const ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 
-    final prompt = '''
+    final prompt =
+        '''
 You are an expert curriculum architect and personal goal coach.
 Create a comprehensive, progressive $totalWeeks-week mastery plan for:
 $context
@@ -308,7 +357,10 @@ Return ONLY a JSON array with exactly $totalWeeks objects, starting with [ and e
     if (!response.isSuccess) {
       final err = response.error?.toLowerCase() ?? '';
       final resp = response.response.toLowerCase();
-      if (err.contains('token') || resp.contains('token') || err.contains('quota') || resp.contains('quota')) {
+      if (err.contains('token') ||
+          resp.contains('token') ||
+          err.contains('quota') ||
+          resp.contains('quota')) {
         throw const AIQuotaExceededException();
       }
       if (err.contains('socket') ||
@@ -320,9 +372,12 @@ Return ONLY a JSON array with exactly $totalWeeks objects, starting with [ and e
           err.contains('connection closed')) {
         throw const AIOfflineException();
       }
-      throw AIGenerationException(response.response.isNotEmpty
-          ? response.response
-          : (response.error ?? 'Failed to generate comprehensive multi-week plan.'));
+      throw AIGenerationException(
+        response.response.isNotEmpty
+            ? response.response
+            : (response.error ??
+                  'Failed to generate comprehensive multi-week plan.'),
+      );
     }
 
     if (response.response.trim().isNotEmpty) {
@@ -331,7 +386,9 @@ Return ONLY a JSON array with exactly $totalWeeks objects, starting with [ and e
       try {
         parsed = jsonDecode(cleaned);
       } catch (e) {
-        logW('Initial multi-week JSON parse failed ($e), attempting truncation repair...');
+        logW(
+          'Initial multi-week JSON parse failed ($e), attempting truncation repair...',
+        );
         final repaired = _repairTruncatedJsonArray(cleaned);
         if (repaired != null) {
           try {
@@ -428,9 +485,11 @@ Constraints:
 
       if (response.isSuccess && response.response.trim().isNotEmpty) {
         final cleaned = _cleanJson(response.response);
-        final parsed = jsonDecode(cleaned);
-        if (parsed is List) {
-          return AiMarkdownCleaner.cleanList(parsed).take(count).toList();
+        if (cleaned.startsWith('[')) {
+          final parsed = jsonDecode(cleaned);
+          if (parsed is List) {
+            return AiMarkdownCleaner.cleanList(parsed).take(count).toList();
+          }
         }
       }
       return _fallbackSuggestions(goal, count);
@@ -445,19 +504,35 @@ Constraints:
     final missedDays = goal.metadata?.overallStats?.totalMissedDays ?? 0;
     final suggestions = <String>[];
     if (progress < 40) {
-      suggestions.add('Deconstruct upcoming weekly targets into 30-minute daily micro-deliverables to reduce startup friction.');
-      suggestions.add('Pre-commit scheduled focus windows 24 hours prior to eliminate daily decision fatigue.');
+      suggestions.add(
+        'Deconstruct upcoming weekly targets into 30-minute daily micro-deliverables to reduce startup friction.',
+      );
+      suggestions.add(
+        'Pre-commit scheduled focus windows 24 hours prior to eliminate daily decision fatigue.',
+      );
     } else if (progress < 80) {
-      suggestions.add('Lock in weekly Sunday retrospectives to recalibrate task difficulty against milestone timelines.');
-      suggestions.add('Incorporate visual evidence and quantitative metrics into daily logs to maximize verification score.');
+      suggestions.add(
+        'Lock in weekly Sunday retrospectives to recalibrate task difficulty against milestone timelines.',
+      );
+      suggestions.add(
+        'Incorporate visual evidence and quantitative metrics into daily logs to maximize verification score.',
+      );
     } else {
-      suggestions.add('Conduct final milestone review and compile documentation artifacts for comprehensive goal completion.');
-      suggestions.add('Formulate post-goal sustainment habits to retain newly acquired domain competencies.');
+      suggestions.add(
+        'Conduct final milestone review and compile documentation artifacts for comprehensive goal completion.',
+      );
+      suggestions.add(
+        'Formulate post-goal sustainment habits to retain newly acquired domain competencies.',
+      );
     }
     if (missedDays > 0) {
-      suggestions.add('Establish calendar lockouts across working days to prevent session slippage and maintain momentum.');
+      suggestions.add(
+        'Establish calendar lockouts across working days to prevent session slippage and maintain momentum.',
+      );
     }
-    suggestions.add('Document detailed daily reflections immediately post-session to capture peak conceptual insights.');
+    suggestions.add(
+      'Document detailed daily reflections immediately post-session to capture peak conceptual insights.',
+    );
     return suggestions.take(count).toList();
   }
 
@@ -494,7 +569,10 @@ Constraints:
 
       final wordCount = combinedText.isEmpty
           ? 0
-          : combinedText.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
+          : combinedText
+                .split(RegExp(r'\s+'))
+                .where((w) => w.isNotEmpty)
+                .length;
 
       final prompt =
           '''
@@ -561,44 +639,60 @@ RULES:
       );
 
       if (response.isSuccess && response.response.trim().isNotEmpty) {
-        final cleaned = _cleanJson(response.response);
-        final parsed = jsonDecode(cleaned) as Map<String, dynamic>;
+        final parsed = _decodeJsonMap(response.response);
+        if (parsed == null) {
+          return calculateFallbackDailyProgress(dayFeedbacks, goal);
+        }
 
         final rawQScore = (parsed['quality_score'] as num?)?.toInt();
         final assessment = parsed['assessment'] as Map<String, dynamic>?;
         int computedScore = 0;
         if (assessment != null) {
-          computedScore += ((assessment['text_quality']?['score'] as num?)?.toInt() ?? 0);
-          computedScore += ((assessment['goal_alignment']?['score'] as num?)?.toInt() ?? 0);
-          computedScore += ((assessment['evidence_authenticity']?['score'] as num?)?.toInt() ?? 0);
-          computedScore += ((assessment['key_takeaways']?['score'] as num?)?.toInt() ?? 0);
+          computedScore +=
+              ((assessment['text_quality']?['score'] as num?)?.toInt() ?? 0);
+          computedScore +=
+              ((assessment['goal_alignment']?['score'] as num?)?.toInt() ?? 0);
+          computedScore +=
+              ((assessment['evidence_authenticity']?['score'] as num?)
+                  ?.toInt() ??
+              0);
+          computedScore +=
+              ((assessment['key_takeaways']?['score'] as num?)?.toInt() ?? 0);
         }
 
-        final qScore = (rawQScore ?? (computedScore > 0 ? computedScore : null) ??
-                calculateFeedbackQualityScore(
-                  wordCount: wordCount,
-                  mediaCount: mediaUrls.length,
-                  isOnTime: true,
-                  learningsCount: learnings.length,
-                  challengesCount: challenges.length,
-                ))
-            .clamp(0, 100);
+        final qScore =
+            (rawQScore ??
+                    (computedScore > 0 ? computedScore : null) ??
+                    calculateFeedbackQualityScore(
+                      wordCount: wordCount,
+                      mediaCount: mediaUrls.length,
+                      isOnTime: true,
+                      learningsCount: learnings.length,
+                      challengesCount: challenges.length,
+                    ))
+                .clamp(0, 100);
 
         final verified = (parsed['verified'] == true) && (qScore >= 35);
-        final reason = parsed['reason']?.toString() ??
-            (verified ? 'AI verified: authentic goal progress.' : 'AI verification: insufficient depth or evidence.');
+        final reason =
+            parsed['reason']?.toString() ??
+            (verified
+                ? 'AI verified: authentic goal progress.'
+                : 'AI verification: insufficient depth or evidence.');
 
-        int suggestedPoints = (parsed['suggested_points'] as num?)?.toInt() ??
+        int suggestedPoints =
+            (parsed['suggested_points'] as num?)?.toInt() ??
             (parsed['suggestedPoints'] as num?)?.toInt() ??
             0;
 
         if (suggestedPoints <= 0 && verified) {
-          suggestedPoints = (15 + (qScore / 10).round() + (hasMedia ? 6 : 0)).clamp(15, 50);
+          suggestedPoints = (15 + (qScore / 10).round() + (hasMedia ? 6 : 0))
+              .clamp(15, 50);
         } else {
           suggestedPoints = suggestedPoints.clamp(0, 50);
         }
 
-        final qualityRating = (parsed['rating'] as num?)?.toDouble() ??
+        final qualityRating =
+            (parsed['rating'] as num?)?.toDouble() ??
             (parsed['qualityRating'] as num?)?.toDouble() ??
             (verified ? (1.0 + (qScore / 25.0)).clamp(1.0, 5.0) : 1.0);
 
@@ -666,8 +760,11 @@ RULES:
     // Composite Rating (1.0 to 5.0)
     final completionRatio = (points / 50.0).clamp(0.0, 1.0);
     final qualityRatio = (qScore / 100.0).clamp(0.0, 1.0);
-    final evidenceRatio = (mediaCount > 0 ? 0.7 : 0.0) + (wordCount >= 30 ? 0.3 : 0.0);
-    final composite = (0.40 * completionRatio + 0.40 * qualityRatio + 0.20 * evidenceRatio).clamp(0.0, 1.0);
+    final evidenceRatio =
+        (mediaCount > 0 ? 0.7 : 0.0) + (wordCount >= 30 ? 0.3 : 0.0);
+    final composite =
+        (0.40 * completionRatio + 0.40 * qualityRatio + 0.20 * evidenceRatio)
+            .clamp(0.0, 1.0);
     final rating = ((1.0 + 4.0 * composite) * 10).roundToDouble() / 10.0;
 
     return DailyProgressResult(
@@ -741,10 +838,22 @@ Guidelines:
 
       if (response.isSuccess) {
         final val = response.response
-            .replaceAll(RegExp(r'<think>[\s\S]*?<\/think>', caseSensitive: false), '')
-            .replaceAll(RegExp(r'<thought>[\s\S]*?<\/thought>', caseSensitive: false), '')
-            .replaceAll(RegExp(r'<reasoning>[\s\S]*?<\/reasoning>', caseSensitive: false), '')
-            .replaceAll(RegExp(r'Thinking Process:[\s\S]*?\n\n', caseSensitive: false), '')
+            .replaceAll(
+              RegExp(r'<think>[\s\S]*?<\/think>', caseSensitive: false),
+              '',
+            )
+            .replaceAll(
+              RegExp(r'<thought>[\s\S]*?<\/thought>', caseSensitive: false),
+              '',
+            )
+            .replaceAll(
+              RegExp(r'<reasoning>[\s\S]*?<\/reasoning>', caseSensitive: false),
+              '',
+            )
+            .replaceAll(
+              RegExp(r'Thinking Process:[\s\S]*?\n\n', caseSensitive: false),
+              '',
+            )
             .trim()
             .toLowerCase();
         const valid = [
@@ -834,10 +943,7 @@ Caption:
             .replaceAll(RegExp(r'^["\s:]+|["\s]+$'), '')
             .trim();
         if (cleanCaption.isNotEmpty) {
-          return cleanCaption.substring(
-            0,
-            cleanCaption.length.clamp(0, 120),
-          );
+          return cleanCaption.substring(0, cleanCaption.length.clamp(0, 120));
         }
       }
       return _fallbackCaption(progress);
@@ -951,8 +1057,8 @@ CRITICAL: Return strictly valid JSON starting with { and ending with }.
       );
 
       if (response.isSuccess) {
-        final cleaned = _cleanJson(response.response);
-        return _sanitizeInsightsMap(jsonDecode(cleaned) as Map<String, dynamic>);
+        final parsed = _decodeJsonMap(response.response);
+        if (parsed != null) return _sanitizeInsightsMap(parsed);
       }
       return _fallbackGoalInsights(goal);
     } catch (e) {
@@ -1008,23 +1114,38 @@ CRITICAL: Return strictly valid JSON starting with { and ending with }.
     });
 
     final dynamicStrengths = <String>[
-      if (completedDays > 0) 'Execution Discipline: Maintained reliable habit consistency with $completedDays total completed session(s).',
-      if (rating >= 3.5) 'Quality Output: Delivered comprehensive reflections sustaining an average rating of ${rating.toStringAsFixed(1)}/5.0.',
-      if (completionRate >= 60) 'Schedule Adherence: Demonstrated high commitment with a $completionRate% completion rate across working days.',
-      if (progress >= 50) 'Major Trajectory Win: Surpassed the 50% milestone mark ($progress% total goal progress).',
+      if (completedDays > 0)
+        'Execution Discipline: Maintained reliable habit consistency with $completedDays total completed session(s).',
+      if (rating >= 3.5)
+        'Quality Output: Delivered comprehensive reflections sustaining an average rating of ${rating.toStringAsFixed(1)}/5.0.',
+      if (completionRate >= 60)
+        'Schedule Adherence: Demonstrated high commitment with a $completionRate% completion rate across working days.',
+      if (progress >= 50)
+        'Major Trajectory Win: Surpassed the 50% milestone mark ($progress% total goal progress).',
       'Strategic Orientation: Retained structured operational alignment toward "${goal.title}".',
     ];
 
     final dynamicAreas = <String>[
-      if (missedDays > 0) 'Mitigate Schedule Attrition: Eliminate $missedDays missed session(s) by locking calendar slots 24 hours prior.',
-      if (rating < 3.5 && completedDays > 0) 'Verification Rigor: Incorporate multimedia evidence and quantitative reflections to boost ratings.',
-      if (completionRate < 60) 'Cadence Stability: Improve weekly session adherence across all designated working days.',
+      if (missedDays > 0)
+        'Mitigate Schedule Attrition: Eliminate $missedDays missed session(s) by locking calendar slots 24 hours prior.',
+      if (rating < 3.5 && completedDays > 0)
+        'Verification Rigor: Incorporate multimedia evidence and quantitative reflections to boost ratings.',
+      if (completionRate < 60)
+        'Cadence Stability: Improve weekly session adherence across all designated working days.',
       'Milestone Momentum: Protect focus blocks against competing calendar commitments.',
     ];
 
-    final percentile = ((completionRate * 0.9 + (rating / 5.0) * 10)).round().clamp(25, 98);
-    final successProbability = ((progress * 0.5) + (completionRate * 0.3) + (rating * 4)).round().clamp(20, 98);
-    final readinessScore = ((progress / 10.0 * 0.6) + (rating * 0.8)).clamp(1.0, 10.0);
+    final percentile = ((completionRate * 0.9 + (rating / 5.0) * 10))
+        .round()
+        .clamp(25, 98);
+    final successProbability =
+        ((progress * 0.5) + (completionRate * 0.3) + (rating * 4))
+            .round()
+            .clamp(20, 98);
+    final readinessScore = ((progress / 10.0 * 0.6) + (rating * 0.8)).clamp(
+      1.0,
+      10.0,
+    );
 
     return {
       'strengths': dynamicStrengths.take(4).toList(),
@@ -1033,9 +1154,12 @@ CRITICAL: Return strictly valid JSON starting with { and ending with }.
         'most_productive_day': bestDay,
         'challenging_day': missedDays > 0 ? 'Monday' : 'Midweek',
         'average_session_duration': '${goal.timeline?.hoursPerDay ?? 1} hours',
-        'best_time_performance': goal.timeline?.dailyTimeSlot?.startTime ?? 'Morning',
+        'best_time_performance':
+            goal.timeline?.dailyTimeSlot?.startTime ?? 'Morning',
         'peak_performance_weeks': peakWeeks.isNotEmpty ? peakWeeks : ['week_1'],
-        'consistency_trend': completionRate >= 70 ? 'Upward / High' : 'Developing',
+        'consistency_trend': completionRate >= 70
+            ? 'Upward / High'
+            : 'Developing',
       },
       'predictions': {
         'estimated_goal_completion': goal.timeline?.endDate ?? 'On schedule',
@@ -1048,8 +1172,10 @@ CRITICAL: Return strictly valid JSON starting with { and ending with }.
         'Review weekly insights every Sunday to fine-tune the subsequent week\'s action plan.',
       ],
       'achievements': [
-        if (completedDays >= 1) 'First milestones activated toward goal outcome',
-        if (progress >= 25) 'Quarter-century milestone achieved (25% completed)',
+        if (completedDays >= 1)
+          'First milestones activated toward goal outcome',
+        if (progress >= 25)
+          'Quarter-century milestone achieved (25% completed)',
         if (progress >= 50) 'Halfway milestone validated (50% completed)',
         if (rating >= 4.0) 'Excellence in execution recognition',
       ],
@@ -1058,7 +1184,10 @@ CRITICAL: Return strictly valid JSON starting with { and ending with }.
         'message': percentile >= 75
             ? 'Top performer: outperforming $percentile% of goal achievers in this category.'
             : 'Steady progress: tracking within the $percentile-th percentile for similar goals.',
-        'top_categories': [goal.categoryType ?? 'General', goal.subTypes ?? 'General'],
+        'top_categories': [
+          goal.categoryType ?? 'General',
+          goal.subTypes ?? 'General',
+        ],
       },
     };
   }
@@ -1075,7 +1204,9 @@ CRITICAL: Return strictly valid JSON starting with { and ending with }.
     try {
       final days = weeklyLog.dailyFeedbacks ?? <DailyFeedbackEntry>[];
       final feedbackCount = weeklyLog.totalDailyFeedbacks ?? days.length;
-      final completedDays = days.where((d) => d.metrics?.isComplete == true).length;
+      final completedDays = days
+          .where((d) => d.metrics?.isComplete == true)
+          .length;
       final daysSummary = days
           .take(5)
           .map((d) {
@@ -1151,8 +1282,8 @@ CRITICAL: Return strictly valid JSON starting with { and ending with }.
       );
 
       if (response.isSuccess) {
-        final cleaned = _cleanJson(response.response);
-        return _sanitizeInsightsMap(jsonDecode(cleaned) as Map<String, dynamic>);
+        final parsed = _decodeJsonMap(response.response);
+        if (parsed != null) return _sanitizeInsightsMap(parsed);
       }
       return _fallbackWeeklyInsights(weeklyLog, goal);
     } catch (e) {
@@ -1161,7 +1292,10 @@ CRITICAL: Return strictly valid JSON starting with { and ending with }.
     }
   }
 
-  Map<String, dynamic> _fallbackWeeklyInsights(WeeklyLog weeklyLog, LongGoalModel goal) {
+  Map<String, dynamic> _fallbackWeeklyInsights(
+    WeeklyLog weeklyLog,
+    LongGoalModel goal,
+  ) {
     if (goal.id != null && goal.id!.isNotEmpty) {
       OfflineAiUpgradeManager().queueUpgrade(
         type: 'long_goal_insights',
@@ -1170,22 +1304,33 @@ CRITICAL: Return strictly valid JSON starting with { and ending with }.
       );
     }
     final days = weeklyLog.dailyFeedbacks ?? <DailyFeedbackEntry>[];
-    final completedCount = days.where((d) => d.metrics?.isComplete == true).length;
-    final totalWords = days.fold<int>(0, (sum, d) => sum + (d.content?.feedbackText?.split(RegExp(r'\s+')).length ?? 0));
+    final completedCount = days
+        .where((d) => d.metrics?.isComplete == true)
+        .length;
+    final totalWords = days.fold<int>(
+      0,
+      (sum, d) =>
+          sum + (d.content?.feedbackText?.split(RegExp(r'\s+')).length ?? 0),
+    );
     final hasMedia = days.any((d) => d.hasMedia);
 
     return {
       'strengths': [
         'Cadence Retention: Successfully completed $completedCount active session(s) in Week ${weeklyLog.weekNumber ?? 1}.',
-        if (totalWords > 50) 'Reflective Quality: Provided detailed documentation with thorough session takeaways.',
-        if (hasMedia) 'Evidence Rigor: Uploaded authentic media proof verifying task completion.',
+        if (totalWords > 50)
+          'Reflective Quality: Provided detailed documentation with thorough session takeaways.',
+        if (hasMedia)
+          'Evidence Rigor: Uploaded authentic media proof verifying task completion.',
       ],
       'areas_for_improvement': [
-        if (completedCount < 3) 'Session Consistency: Aim for at least 3-4 structured focus sessions per week.',
+        if (completedCount < 3)
+          'Session Consistency: Aim for at least 3-4 structured focus sessions per week.',
         'Learning Integration: Continue documenting explicit takeaways and friction points.',
       ],
       'patterns': {
-        'best_day': days.isNotEmpty ? (days.first.dayOfWeek ?? 'Saturday') : 'Saturday',
+        'best_day': days.isNotEmpty
+            ? (days.first.dayOfWeek ?? 'Saturday')
+            : 'Saturday',
         'challenging_day': 'Monday',
         'average_pace': '${goal.timeline?.hoursPerDay ?? 1} hours / session',
       },
@@ -1194,7 +1339,8 @@ CRITICAL: Return strictly valid JSON starting with { and ending with }.
         'Review weekly milestones every Sunday evening to maintain broader outcome clarity.',
       ],
       'achievements': [
-        if (completedCount > 0) 'Week ${weeklyLog.weekNumber ?? 1} milestone progression logged',
+        if (completedCount > 0)
+          'Week ${weeklyLog.weekNumber ?? 1} milestone progression logged',
       ],
     };
   }
@@ -1254,7 +1400,8 @@ CRITICAL: Return strictly valid JSON starting with { and ending with }.
 
       final response = await _aiService.generateResponse(
         prompt: prompt,
-        systemPrompt: 'You are an elite behavioral coach. Return strictly valid JSON.',
+        systemPrompt:
+            'You are an elite behavioral coach. Return strictly valid JSON.',
         taskCategory: NovaTaskCategory.reasoningAudit,
         maxTokens: 250,
         temperature: 0.5,
@@ -1265,8 +1412,8 @@ CRITICAL: Return strictly valid JSON starting with { and ending with }.
       );
 
       if (response.isSuccess) {
-        final cleaned = _cleanJson(response.response);
-        return _sanitizeInsightsMap(jsonDecode(cleaned) as Map<String, dynamic>);
+        final parsed = _decodeJsonMap(response.response);
+        if (parsed != null) return _sanitizeInsightsMap(parsed);
       }
       return _fallbackInitialWeeklyInsights();
     } catch (e) {
@@ -1306,7 +1453,8 @@ CRITICAL: Return strictly valid JSON starting with { and ending with }.
       final text = feedback.content?.feedbackText ?? '';
       final learnings = (feedback.content?.keyLearnings ?? []).join(', ');
       final challenges = (feedback.content?.challengesFaced ?? []).join(', ');
-      final mediaCount = feedback.content?.mediaUrls?.length ?? (feedback.hasMedia ? 1 : 0);
+      final mediaCount =
+          feedback.content?.mediaUrls?.length ?? (feedback.hasMedia ? 1 : 0);
       final metrics = feedback.metrics;
       final rating = metrics?.rating ?? 3.5;
       final points = metrics?.pointsEarned ?? 0;
@@ -1359,7 +1507,7 @@ CRITICAL: Return strictly valid JSON starting with { and ending with }.
 
       final estimatedTokens = _tokenManager.estimateTokensFromText(prompt);
       if (!await _tokenManager.canUseTokens(userId, estimatedTokens)) {
-        return _fallbackDayInsights(feedback);
+        return _fallbackDayInsights(feedback, goal);
       }
 
       final response = await _aiService.generateResponse(
@@ -1376,8 +1524,8 @@ CRITICAL: Return strictly valid JSON starting with { and ending with }.
       );
 
       if (response.isSuccess) {
-        final cleaned = _cleanJson(response.response);
-        return _sanitizeInsightsMap(jsonDecode(cleaned) as Map<String, dynamic>);
+        final parsed = _decodeJsonMap(response.response);
+        if (parsed != null) return _sanitizeInsightsMap(parsed);
       }
       return _fallbackDayInsights(feedback, goal);
     } catch (e) {
@@ -1386,7 +1534,10 @@ CRITICAL: Return strictly valid JSON starting with { and ending with }.
     }
   }
 
-  Map<String, dynamic> _fallbackDayInsights(DailyFeedbackEntry feedback, [LongGoalModel? goal]) {
+  Map<String, dynamic> _fallbackDayInsights(
+    DailyFeedbackEntry feedback, [
+    LongGoalModel? goal,
+  ]) {
     if (goal?.id != null && goal!.id!.isNotEmpty) {
       OfflineAiUpgradeManager().queueUpgrade(
         type: 'long_goal_insights',
@@ -1395,17 +1546,21 @@ CRITICAL: Return strictly valid JSON starting with { and ending with }.
       );
     }
     final rating = feedback.metrics?.rating ?? 3.5;
-    final wordCount = feedback.content?.feedbackText?.split(RegExp(r'\s+')).length ?? 0;
+    final wordCount =
+        feedback.content?.feedbackText?.split(RegExp(r'\s+')).length ?? 0;
     final hasMedia = feedback.hasMedia;
 
     return {
       'strengths': [
         'Schedule Adherence: Successfully completed daily scheduled task session with reliable focus.',
-        if (wordCount >= 20) 'Reflective Quality: Provided comprehensive documentation capturing session takeaways.',
-        if (hasMedia) 'Evidence Rigor: Uploaded authentic media proof verifying execution.',
+        if (wordCount >= 20)
+          'Reflective Quality: Provided comprehensive documentation capturing session takeaways.',
+        if (hasMedia)
+          'Evidence Rigor: Uploaded authentic media proof verifying execution.',
       ],
       'areas_for_improvement': [
-        if (wordCount < 15) 'Documentation Depth: Document specific challenges and key learnings to boost verification quality.',
+        if (wordCount < 15)
+          'Documentation Depth: Document specific challenges and key learnings to boost verification quality.',
         'Workflow Optimization: Protect scheduled session start times against calendar drift.',
       ],
       'patterns': {
@@ -1419,8 +1574,11 @@ CRITICAL: Return strictly valid JSON starting with { and ending with }.
         'Continue logging qualitative reflections to capture compound learning momentum.',
       ],
       'performance_score': (rating * 2.0).clamp(2.0, 10.0),
-      'compared_to_plan': rating >= 3.5 ? 'Ahead of plan / Strong execution' : 'On track with scheduled pace',
-      'tomorrow_focus': 'Start next session promptly at designated working hour',
+      'compared_to_plan': rating >= 3.5
+          ? 'Ahead of plan / Strong execution'
+          : 'On track with scheduled pace',
+      'tomorrow_focus':
+          'Start next session promptly at designated working hour',
     };
   }
 
@@ -1496,7 +1654,10 @@ Hours/day: ${goal.timeline?.hoursPerDay ?? 0}
     }
 
     // 4. Learnings & Reflections (0 - 20 pts)
-    final reflectionPoints = (learningsCount * 6 + challengesCount * 6).clamp(0, 20);
+    final reflectionPoints = (learningsCount * 6 + challengesCount * 6).clamp(
+      0,
+      20,
+    );
     score += reflectionPoints;
 
     return score.clamp(0, 100);
@@ -1529,9 +1690,18 @@ Hours/day: ${goal.timeline?.hoursPerDay ?? 0}
   String _cleanJson(String raw) {
     var text = raw.trim();
     text = text
-        .replaceAll(RegExp(r'<think>[\s\S]*?<\/think>', caseSensitive: false), '')
-        .replaceAll(RegExp(r'<thought>[\s\S]*?<\/thought>', caseSensitive: false), '')
-        .replaceAll(RegExp(r'<reasoning>[\s\S]*?<\/reasoning>', caseSensitive: false), '')
+        .replaceAll(
+          RegExp(r'<think>[\s\S]*?<\/think>', caseSensitive: false),
+          '',
+        )
+        .replaceAll(
+          RegExp(r'<thought>[\s\S]*?<\/thought>', caseSensitive: false),
+          '',
+        )
+        .replaceAll(
+          RegExp(r'<reasoning>[\s\S]*?<\/reasoning>', caseSensitive: false),
+          '',
+        )
         .trim();
     if (text.toLowerCase().startsWith('<think>') ||
         text.toLowerCase().startsWith('<thought>') ||
@@ -1580,16 +1750,19 @@ Hours/day: ${goal.timeline?.hoursPerDay ?? 0}
       map['strengths'] = AiMarkdownCleaner.cleanList(map['strengths'] as List);
     }
     if (map['areas_for_improvement'] is List) {
-      map['areas_for_improvement'] =
-          AiMarkdownCleaner.cleanList(map['areas_for_improvement'] as List);
+      map['areas_for_improvement'] = AiMarkdownCleaner.cleanList(
+        map['areas_for_improvement'] as List,
+      );
     }
     if (map['recommendations'] is List) {
-      map['recommendations'] =
-          AiMarkdownCleaner.cleanList(map['recommendations'] as List);
+      map['recommendations'] = AiMarkdownCleaner.cleanList(
+        map['recommendations'] as List,
+      );
     }
     if (map['achievements'] is List) {
-      map['achievements'] =
-          AiMarkdownCleaner.cleanList(map['achievements'] as List);
+      map['achievements'] = AiMarkdownCleaner.cleanList(
+        map['achievements'] as List,
+      );
     }
     return map;
   }

@@ -398,7 +398,19 @@ class _MentoringLoadingStateState extends State<MentoringLoadingState>
     _shimmerController = AnimationController(
       vsync: this,
       duration: MentoringConstants.shimmerAnimation,
-    )..repeat();
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      if (_shimmerController.isAnimating) _shimmerController.stop();
+    } else if (!_shimmerController.isAnimating) {
+      _shimmerController.repeat();
+    }
   }
 
   @override
@@ -425,6 +437,8 @@ class _MentoringLoadingStateState extends State<MentoringLoadingState>
 
   Widget _buildCardsLoading() {
     return ListView.builder(
+      shrinkWrap: true,
+      primary: false,
       padding: const EdgeInsets.all(16),
       itemCount: widget.itemCount,
       itemBuilder: (context, index) {
@@ -442,6 +456,8 @@ class _MentoringLoadingStateState extends State<MentoringLoadingState>
 
   Widget _buildListLoading() {
     return ListView.builder(
+      shrinkWrap: true,
+      primary: false,
       padding: const EdgeInsets.all(16),
       itemCount: widget.itemCount,
       itemBuilder: (context, index) {
@@ -874,16 +890,26 @@ class _LiveStatusBadgeState extends State<LiveStatusBadge>
     _opacityAnimation = Tween<double>(begin: 0.6, end: 0.0).animate(
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
+  }
 
-    if (widget.isLive && widget.isActive) {
-      _pulseController.repeat();
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (!disableAnimations && widget.isLive && widget.isActive) {
+      if (!_pulseController.isAnimating) _pulseController.repeat();
+    } else {
+      if (_pulseController.isAnimating) _pulseController.stop();
     }
   }
 
   @override
   void didUpdateWidget(LiveStatusBadge oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.isLive && widget.isActive) {
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (!disableAnimations && widget.isLive && widget.isActive) {
       if (!_pulseController.isAnimating) {
         _pulseController.repeat();
       }
@@ -1477,16 +1503,31 @@ class _StatusDotState extends State<StatusDot>
       vsync: this,
       duration: const Duration(milliseconds: 1000),
     );
-    if (widget.animate && widget.status == AccessStatus.active) {
-      _controller.repeat(reverse: true);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (!disableAnimations &&
+        widget.animate &&
+        widget.status == AccessStatus.active) {
+      if (!_controller.isAnimating) _controller.repeat(reverse: true);
+    } else {
+      _controller.stop();
     }
   }
 
   @override
   void didUpdateWidget(StatusDot oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.animate && widget.status == AccessStatus.active) {
-      _controller.repeat(reverse: true);
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (!disableAnimations &&
+        widget.animate &&
+        widget.status == AccessStatus.active) {
+      if (!_controller.isAnimating) _controller.repeat(reverse: true);
     } else {
       _controller.stop();
     }

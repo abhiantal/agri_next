@@ -1,10 +1,12 @@
 // lib/features/bucket/screens_widgets/bucket_list_screen.dart
 
+import 'dart:async';
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:time_chart/core/theme/app_layout.dart';
 import 'package:time_chart/features/personal/bucket_model/providers/bucket_provider.dart';
 import 'package:time_chart/features/personal/bucket_model/widgets/bucket_card_widget.dart';
 import 'package:time_chart/widgets/logger.dart';
@@ -71,6 +73,8 @@ class _BucketListScreenState extends State<BucketListScreen>
   bool _isSearching = false;
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
+  Timer? _searchDebounce;
+  bool _didStartAnimations = false;
 
   @override
   /// Initializes animations and loads bucket data
@@ -89,10 +93,26 @@ class _BucketListScreenState extends State<BucketListScreen>
     _scrollController.addListener(_onScroll);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       _loadBuckets();
-      _fabController.forward();
-      _headerController.forward();
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_didStartAnimations) {
+      _didStartAnimations = true;
+      final reduceMotion =
+          MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+      if (reduceMotion) {
+        _fabController.value = 1.0;
+        _headerController.value = 1.0;
+      } else {
+        _fabController.forward();
+        _headerController.forward();
+      }
+    }
   }
 
   Future<void> _checkLockStatus() async {
@@ -128,6 +148,7 @@ class _BucketListScreenState extends State<BucketListScreen>
   @override
   /// Disposes controllers and listeners to prevent memory leaks
   void dispose() {
+    _searchDebounce?.cancel();
     _fabController.dispose();
     _headerController.dispose();
     _scrollController.dispose();
@@ -292,75 +313,69 @@ class _BucketListScreenState extends State<BucketListScreen>
 
         final filteredBuckets = _filterBuckets(provider.buckets);
 
-        return SafeArea(
-          top: false,
-          child: Stack(
-            children: [
-              CustomScrollView(
-                controller: _scrollController,
-                physics: const AlwaysScrollableScrollPhysics(
-                  parent: BouncingScrollPhysics(),
+        return Scaffold(
+          backgroundColor: colorScheme.surface,
+          body: SafeArea(
+            top: false,
+            child: CustomScrollView(
+              controller: _scrollController,
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              slivers: [
+                // SliverAppBar with Header and Stats
+                _buildSliverAppBar(theme, colorScheme),
+
+                // Active filter chips tag row
+                if (_currentFilter.hasActiveFilters &&
+                    (_currentFilter.priority != null ||
+                        _currentFilter.status != null))
+                  SliverToBoxAdapter(child: _buildActiveFiltersBar()),
+
+                // Quick Filter Chips (All, Active, Completed, Pending)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                    child: _buildQuickFilters(provider),
+                  ),
                 ),
-                slivers: [
-                  // SliverAppBar with Header and Stats
-                  _buildSliverAppBar(theme, colorScheme),
 
-                  // Active filter chips tag row
-                  if (_currentFilter.hasActiveFilters &&
-                      (_currentFilter.priority != null ||
-                          _currentFilter.status != null))
-                    SliverToBoxAdapter(child: _buildActiveFiltersBar()),
+                // Search Header (Directory badge + Count + Search expander)
+                SliverToBoxAdapter(
+                  child: _buildSearchHeader(provider, filteredBuckets.length),
+                ),
 
-                  // Quick Filter Chips (All, Active, Completed, Pending)
+                // Content
+                if (filteredBuckets.isEmpty && _currentFilter.hasActiveFilters)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: _buildNoResultsState(theme),
+                  )
+                else if (_isGridView)
+                  _buildGridSliver(filteredBuckets, theme, colorScheme)
+                else
+                  _buildListSliver(filteredBuckets, theme, colorScheme),
+
+                // Loading more indicator
+                if (provider.isLoading && provider.buckets.isNotEmpty)
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                      child: _buildQuickFilters(provider),
-                    ),
-                  ),
-
-                  // Search Header (Directory badge + Count + Search expander)
-                  SliverToBoxAdapter(
-                    child: _buildSearchHeader(provider, filteredBuckets.length),
-                  ),
-
-                  // Content
-                  if (filteredBuckets.isEmpty &&
-                      _currentFilter.hasActiveFilters)
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: _buildNoResultsState(theme),
-                    )
-                  else if (_isGridView)
-                    _buildGridSliver(filteredBuckets, theme, colorScheme)
-                  else
-                    _buildListSliver(filteredBuckets, theme, colorScheme),
-
-                  // Loading more indicator
-                  if (provider.isLoading && provider.buckets.isNotEmpty)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 32),
-                        child: Center(
-                          child: FuturisticLoadingIndicator(
-                            strokeWidth: 2,
-                            color: theme.colorScheme.primary,
-                          ),
+                      padding: const EdgeInsets.symmetric(vertical: 32),
+                      child: Center(
+                        child: FuturisticLoadingIndicator(
+                          strokeWidth: 2,
+                          color: theme.colorScheme.primary,
                         ),
                       ),
                     ),
+                  ),
 
-                  // Bottom Padding
-                  const SliverToBoxAdapter(child: SizedBox(height: 100)),
-                ],
-              ),
-              Positioned(
-                right: 16,
-                bottom: 16,
-                child: _buildFAB(theme, colorScheme),
-              ),
-            ],
+                // Bottom Padding
+                const SliverToBoxAdapter(child: SizedBox(height: 100)),
+              ],
+            ),
           ),
+          floatingActionButton: _buildFAB(theme, colorScheme),
         );
       },
     );
@@ -858,11 +873,19 @@ class _BucketListScreenState extends State<BucketListScreen>
                   });
                 },
                 onChanged: (val) {
-                  setState(() {
-                    _currentFilter = _currentFilter.copyWith(
-                      searchQuery: val.trim(),
-                    );
-                  });
+                  final trimmed = val.trim();
+                  _searchDebounce?.cancel();
+                  _searchDebounce = Timer(
+                    const Duration(milliseconds: 180),
+                    () {
+                      if (!mounted) return;
+                      setState(() {
+                        _currentFilter = _currentFilter.copyWith(
+                          searchQuery: trimmed,
+                        );
+                      });
+                    },
+                  );
                 },
               )
             : Row(
@@ -960,7 +983,7 @@ class _BucketListScreenState extends State<BucketListScreen>
                       HapticFeedback.lightImpact();
                       setState(() => _isSearching = true);
                       Future.delayed(const Duration(milliseconds: 60), () {
-                        _searchFocusNode.requestFocus();
+                        if (mounted) _searchFocusNode.requestFocus();
                       });
                     },
                     icon: const Icon(Icons.search_rounded, size: 20),
@@ -1168,8 +1191,11 @@ class _BucketListScreenState extends State<BucketListScreen>
   }
 
   String _formatStatusLabel(String s) {
-    switch (s.toLowerCase()) {
+    final trimmed = s.trim();
+    if (trimmed.isEmpty) return 'Pending';
+    switch (trimmed.toLowerCase()) {
       case 'inprogress':
+      case 'in_progress':
         return 'In Progress';
       case 'active':
         return 'Active';
@@ -1177,8 +1203,12 @@ class _BucketListScreenState extends State<BucketListScreen>
         return 'Completed';
       case 'pending':
         return 'Pending';
+      case 'missed':
+        return 'Missed';
+      case 'overdue':
+        return 'Overdue';
       default:
-        return s[0].toUpperCase() + s.substring(1);
+        return trimmed[0].toUpperCase() + trimmed.substring(1);
     }
   }
 
@@ -1188,6 +1218,7 @@ class _BucketListScreenState extends State<BucketListScreen>
         return Colors.red;
       case 'high':
         return Colors.orange;
+      case 'medium':
       case 'normal':
         return Colors.blue;
       case 'low':
@@ -1227,10 +1258,15 @@ class _BucketListScreenState extends State<BucketListScreen>
   /// Builds the empty state view when no buckets exist
   Widget _buildEmptyState(ThemeData theme, ColorScheme colorScheme) {
     return SingleChildScrollView(
-      physics: const NeverScrollableScrollPhysics(),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-        child: FeatureInfoCard(feature: EliteFeatures.buckets),
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: BouncingScrollPhysics(),
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 120),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 540),
+          child: FeatureInfoCard(feature: EliteFeatures.buckets),
+        ),
       ),
     );
   }
@@ -1256,7 +1292,7 @@ class _BucketListScreenState extends State<BucketListScreen>
               bucket: bucket,
               isListView: true,
               onTap: () {
-                context.goNamed(
+                context.pushNamed(
                   'bucketDetailScreen',
                   pathParameters: {'bucketId': bucket.bucketId},
                   extra: bucket,
@@ -1278,11 +1314,12 @@ class _BucketListScreenState extends State<BucketListScreen>
     ThemeData theme,
     ColorScheme colorScheme,
   ) {
+    final crossAxisCount = context.isTablet ? 3 : 2;
     return SliverPadding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       sliver: SliverGrid(
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: crossAxisCount,
           childAspectRatio: 0.65,
           crossAxisSpacing: 12,
           mainAxisSpacing: 12,
@@ -1294,7 +1331,7 @@ class _BucketListScreenState extends State<BucketListScreen>
             bucket: bucket,
             isListView: false,
             onTap: () {
-              context.goNamed(
+              context.pushNamed(
                 'bucketDetailScreen',
                 pathParameters: {'bucketId': bucket.bucketId},
                 extra: bucket,
@@ -1352,7 +1389,7 @@ class _BucketListScreenState extends State<BucketListScreen>
     final activeCount = context
         .read<BucketProvider>()
         .buckets
-        .where((b) => !b.isCompleted)
+        .where((b) => !b.isLocked)
         .length;
     if (!EntitlementGuard.canCreateBucketItem(
       context: context,
@@ -1360,7 +1397,7 @@ class _BucketListScreenState extends State<BucketListScreen>
     )) {
       return;
     }
-    context.goNamed('AddEditBucketScreen');
+    context.pushNamed('AddEditBucketScreen');
   }
 
   // ============================================================

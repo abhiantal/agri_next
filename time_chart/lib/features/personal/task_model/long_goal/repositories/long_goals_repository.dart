@@ -29,13 +29,53 @@ class LongGoalsRepository {
   final String? currentUserId;
   final PowerSyncService _powerSync;
   final LongGoalAIService _aiService;
+  final PostRepository? _postRepository;
+  final UniversalMediaService? _mediaService;
+  final SupabaseClient? _supabaseClient;
+  final LongGoalNotificationService? _notificationService;
+  final SubscriptionNotificationService? _subscriptionNotificationService;
+
+  String? lastErrorMessage;
 
   LongGoalsRepository({
     this.currentUserId,
     PowerSyncService? powerSync,
     LongGoalAIService? aiService,
+    PostRepository? postRepository,
+    UniversalMediaService? mediaService,
+    SupabaseClient? supabaseClient,
+    LongGoalNotificationService? notificationService,
+    SubscriptionNotificationService? subscriptionNotificationService,
   }) : _powerSync = powerSync ?? PowerSyncService(),
-       _aiService = aiService ?? LongGoalAIService();
+       _aiService = aiService ?? LongGoalAIService(),
+       _postRepository = postRepository,
+       _mediaService = mediaService,
+       _supabaseClient = supabaseClient,
+       _notificationService = notificationService,
+       _subscriptionNotificationService = subscriptionNotificationService;
+
+  PostRepository get _posts => _postRepository ?? PostRepository();
+  UniversalMediaService get _media => _mediaService ?? UniversalMediaService();
+  LongGoalNotificationService get _notifications =>
+      _notificationService ?? LongGoalNotificationService();
+  SubscriptionNotificationService get _subscriptionNotifications =>
+      _subscriptionNotificationService ?? SubscriptionNotificationService();
+
+  SupabaseClient? _trySupabase() {
+    if (_supabaseClient != null) return _supabaseClient;
+    try {
+      return Supabase.instance.client;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String _escapeLikeQuery(String raw) {
+    return raw
+        .replaceAll(r'\', r'\\')
+        .replaceAll('%', r'\%')
+        .replaceAll('_', r'\_');
+  }
 
   static const String _tableName = 'long_goals';
 
@@ -62,8 +102,13 @@ class LongGoalsRepository {
     int limit = 50,
     int offset = 0,
   }) async {
+    final normalizedUserId = userId.trim();
+    if (normalizedUserId.isEmpty) return [];
+    final safeLimit = limit.clamp(1, 200);
+    final safeOffset = offset < 0 ? 0 : offset;
     try {
-      logI('📥 Fetching long goals for user: $userId');
+      lastErrorMessage = null;
+      logI('📥 Fetching long goals for user: $normalizedUserId');
       final results = await _powerSync.executeQuery(
         '''
         SELECT * FROM $_tableName
@@ -74,7 +119,7 @@ class LongGoalsRepository {
         ORDER BY created_at DESC
         LIMIT ? OFFSET ?
         ''',
-        parameters: [userId, _tableName, limit, offset],
+        parameters: [normalizedUserId, _tableName, safeLimit, safeOffset],
       );
 
       final goals = results
@@ -91,6 +136,7 @@ class LongGoalsRepository {
 
       return goals;
     } catch (e, stack) {
+      lastErrorMessage = e.toString();
       ErrorHandler.handleError(e, stack, 'Fetch user long goals');
       return [];
     }
@@ -103,6 +149,11 @@ class LongGoalsRepository {
     required String userId,
     int limit = 1000,
   }) {
+    final normalizedUserId = userId.trim();
+    if (normalizedUserId.isEmpty) {
+      return Stream.value(const []);
+    }
+    final safeLimit = limit.clamp(1, 1000);
     return _powerSync
         .watchQuery(
           '''
@@ -114,7 +165,7 @@ class LongGoalsRepository {
           ORDER BY created_at DESC
           LIMIT ?
           ''',
-          parameters: [userId, _tableName, limit],
+          parameters: [normalizedUserId, _tableName, safeLimit],
         )
         .map(
           (results) =>
@@ -143,17 +194,20 @@ class LongGoalsRepository {
         (r) => r != ConnectivityResult.none,
       );
       if (hasInternet) {
-        try {
-          final response = await Supabase.instance.client
-              .from(_tableName)
-              .select()
-              .eq('id', id)
-              .maybeSingle();
-          if (response != null) {
-            return _rowToModel(response);
+        final client = _trySupabase();
+        if (client != null) {
+          try {
+            final response = await client
+                .from(_tableName)
+                .select()
+                .eq('id', id)
+                .maybeSingle();
+            if (response != null) {
+              return _rowToModel(response);
+            }
+          } catch (e) {
+            logI('Supabase fallback error: $e');
           }
-        } catch (e) {
-          logI('Supabase fallback error: $e');
         }
       }
       return null;
@@ -187,7 +241,13 @@ class LongGoalsRepository {
     required String userId,
     required LongGoalModel goal,
   }) async {
+    lastErrorMessage = null;
     try {
+      final normalizedUserId = userId.trim();
+      if (normalizedUserId.isEmpty) {
+        lastErrorMessage = 'User ID is required to create a goal.';
+        return null;
+      }
       logI('📝 Creating long goal: ${goal.title}');
 
       final goalId = (goal.id != null && goal.id!.isNotEmpty)
@@ -195,8 +255,18 @@ class LongGoalsRepository {
           : const Uuid().v4();
 
       // R9: Set initial status to pending, and initialize all JSONB fields
+      final sanitizedCategoryId =
+          (goal.categoryId != null &&
+              RegExp(
+                r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+              ).hasMatch(goal.categoryId!.trim()))
+          ? goal.categoryId!.trim()
+          : null;
+
       var enriched = goal.copyWith(
         id: goalId,
+        userId: normalizedUserId,
+        categoryId: sanitizedCategoryId,
         description: goal.description ?? const Description(),
         metadata: goal.metadata ?? const Metadata(),
         weeklyInfo: goal.weeklyInfo ?? const WeeklyInfo(weeks: []),
@@ -216,24 +286,24 @@ class LongGoalsRepository {
       enriched = _calculateEmbeddedRewards(enriched);
 
       final data = enriched.toJson();
-      data['user_id'] = userId;
+      data['user_id'] = normalizedUserId;
       data['id'] = goalId;
+      data['category_id'] = sanitizedCategoryId;
 
       await _powerSync.insert(_tableName, data);
       logI('✅ Long goal created: $goalId');
 
-      unawaited(
-        LongGoalNotificationService().scheduleNotificationsForGoal(enriched),
-      );
-      SubscriptionNotificationService()
-          .checkLongGoalLimitsOffline(userId)
+      unawaited(_notifications.scheduleNotificationsForGoal(enriched));
+      _subscriptionNotifications
+          .checkLongGoalLimitsOffline(normalizedUserId)
           .ignore();
 
       // R10: Generate initial insights (goal + week 1)
-      unawaited(_generateInitialInsights(userId, enriched));
+      unawaited(_generateInitialInsights(normalizedUserId, enriched));
 
       return enriched;
     } catch (e, stack) {
+      lastErrorMessage = e.toString();
       ErrorHandler.handleError(e, stack, 'Create long goal');
       return null;
     }
@@ -331,7 +401,12 @@ class LongGoalsRepository {
     required LongGoalModel goal,
     bool checkActivePeriod = false,
   }) async {
+    lastErrorMessage = null;
     try {
+      final goalId = goal.id;
+      if (goalId == null || goalId.trim().isEmpty) {
+        throw Exception('Goal ID is required for update.');
+      }
       // R1: Enforce end-date write lock only if explicitly requested (e.g. feedback logging)
       if (checkActivePeriod && !goal.isWithinActivePeriod) {
         throw Exception(
@@ -339,22 +414,21 @@ class LongGoalsRepository {
         );
       }
 
-      logI('🔄 Updating long goal: ${goal.id}');
+      logI('🔄 Updating long goal: $goalId');
 
       // R2: Re-embed reward calculations on every save
       // R9: Recalculate status
       final enriched = _calculateEmbeddedRewards(goal);
       final data = enriched.toJson();
 
-      await _powerSync.update(_tableName, data, goal.id!);
-      logI('✅ Long goal updated: ${goal.id}');
+      await _powerSync.update(_tableName, data, goalId);
+      logI('✅ Long goal updated: $goalId');
 
-      unawaited(
-        LongGoalNotificationService().rescheduleNotificationsForGoal(enriched),
-      );
+      unawaited(_notifications.rescheduleNotificationsForGoal(enriched));
 
       return enriched;
     } catch (e, stack) {
+      lastErrorMessage = e.toString();
       ErrorHandler.handleError(e, stack, 'Update long goal');
       rethrow; // R1: Rethrow to surface the lock error
     }
@@ -381,60 +455,32 @@ class LongGoalsRepository {
         throw Exception('Goal period has ended. No further updates allowed.');
       }
 
-      // Future date lock
-      final fbDateStr = feedbackEntry.feedbackDate;
-      DateTime? fbDate;
-      if (fbDateStr != null) {
-        fbDate = DateTime.tryParse(fbDateStr);
-        if (fbDate != null) {
-          final now = DateTime.now();
-          final today = DateTime(now.year, now.month, now.day);
-          final fbDay = DateTime(fbDate.year, fbDate.month, fbDate.day);
-          if (fbDay.isAfter(today)) {
-            throw Exception('Feedback for future dates is not allowed.');
-          }
-        }
+      // Future date lock & calendar-date resolution
+      final fbDateStr =
+          feedbackEntry.scheduledDate ??
+          feedbackEntry.feedbackDate ??
+          feedbackEntry.dayId;
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final fbDate = LongGoalModel.parseDateOnly(fbDateStr);
+      if (fbDate != null && fbDate.isAfter(today)) {
+        throw Exception('Feedback for future dates is not allowed.');
       }
 
       // Resolve target week and week number
       String targetWeekId = weekId;
       int targetWeekNumber = 1;
       if (fbDate != null) {
-        final weeks = goal.weeklyInfo?.weeks ?? [];
-        bool matched = false;
-        for (final week in weeks) {
-          final start = week.startDate != null
-              ? DateTime.tryParse(week.startDate!)
-              : null;
-          final end = week.endDate != null
-              ? DateTime.tryParse(week.endDate!)
-              : null;
-          if (start != null &&
-              end != null &&
-              fbDate.isAfter(start.subtract(const Duration(days: 1))) &&
-              fbDate.isBefore(end.add(const Duration(days: 1)))) {
-            targetWeekId = week.weekId ?? 'week_${week.weekNumber}';
-            targetWeekNumber = week.weekNumber ?? 1;
-            matched = true;
-            break;
-          }
-        }
-
-        if (!matched) {
-          final startStr = goal.timeline?.startDate;
-          if (startStr != null) {
-            final startDt = DateTime.tryParse(startStr);
-            if (startDt != null) {
-              final startOnly = DateTime(
-                startDt.year,
-                startDt.month,
-                startDt.day,
-              );
-              final fbOnly = DateTime(fbDate.year, fbDate.month, fbDate.day);
-              final diff = fbOnly.difference(startOnly).inDays;
-              targetWeekNumber = (diff ~/ 7) + 1;
-              targetWeekId = 'week_$targetWeekNumber';
-            }
+        final targetWeek = goal.weekForDate(fbDate);
+        if (targetWeek != null) {
+          targetWeekId = targetWeek.weekId ?? 'week_${targetWeek.weekNumber ?? 1}';
+          targetWeekNumber = targetWeek.weekNumber ?? 1;
+        } else {
+          final startDt = LongGoalModel.parseDateOnly(goal.timeline?.startDate);
+          if (startDt != null) {
+            final diff = fbDate.difference(startDt).inDays;
+            targetWeekNumber = diff < 0 ? 1 : (diff ~/ 7) + 1;
+            targetWeekId = 'week_$targetWeekNumber';
           }
         }
       } else {
@@ -446,7 +492,7 @@ class LongGoalsRepository {
 
       final currentLogs = List<WeeklyLog>.from(goal.feedback?.weeklyLogs ?? []);
 
-      // Find existing entry by dayId (across all weeks)
+      // Find existing entry by dayId or normalized date across all weeks
       DailyFeedbackEntry? existingEntry;
       int existingWeekIndex = -1;
       int existingDayIndex = -1;
@@ -454,13 +500,22 @@ class LongGoalsRepository {
       for (int wIdx = 0; wIdx < currentLogs.length; wIdx++) {
         final wLog = currentLogs[wIdx];
         final dayIdx =
-            wLog.dailyFeedbacks?.indexWhere(
-              (d) =>
-                  d.dayId == feedbackEntry.dayId ||
-                  (d.scheduledDate != null &&
-                      feedbackEntry.scheduledDate != null &&
-                      d.scheduledDate == feedbackEntry.scheduledDate),
-            ) ??
+            wLog.dailyFeedbacks?.indexWhere((d) {
+              if (d.dayId != null &&
+                  feedbackEntry.dayId != null &&
+                  d.dayId == feedbackEntry.dayId) {
+                return true;
+              }
+              final dParsed =
+                  LongGoalModel.parseDateOnly(d.scheduledDate) ??
+                  LongGoalModel.parseDateOnly(d.feedbackDate) ??
+                  LongGoalModel.parseDateOnly(d.dayId);
+              final fbParsed =
+                  LongGoalModel.parseDateOnly(feedbackEntry.scheduledDate) ??
+                  LongGoalModel.parseDateOnly(feedbackEntry.feedbackDate) ??
+                  LongGoalModel.parseDateOnly(feedbackEntry.dayId);
+              return dParsed != null && fbParsed != null && dParsed == fbParsed;
+            }) ??
             -1;
         if (dayIdx >= 0) {
           existingEntry = wLog.dailyFeedbacks![dayIdx];
@@ -470,9 +525,14 @@ class LongGoalsRepository {
         }
       }
 
+      final bool hadRealFeedback = LongGoalModel.hasRealFeedbackContent(
+        existingEntry,
+      );
+      final targetDayOnly = fbDate ?? today;
+
       DailyFeedbackEntry mergedEntry;
       if (existingEntry != null) {
-        // Merge text and media
+        // Merge text and media (if prior row was only an overdue/missed placeholder, start at count 1)
         final prevText = existingEntry.content?.feedbackText;
         final newText = feedbackEntry.content?.feedbackText;
         final combinedText = (prevText == null || prevText.isEmpty)
@@ -485,12 +545,32 @@ class LongGoalsRepository {
           ...?existingEntry.content?.mediaUrls,
           ...?feedbackEntry.content?.mediaUrls,
         ];
+        final combinedLearnings = [
+          ...?existingEntry.content?.keyLearnings,
+          ...?feedbackEntry.content?.keyLearnings,
+        ];
+        final combinedChallenges = [
+          ...?existingEntry.content?.challengesFaced,
+          ...?feedbackEntry.content?.challengesFaced,
+        ];
 
         mergedEntry = existingEntry.copyWith(
+          dayOfWeek:
+              existingEntry.dayOfWeek ??
+              feedbackEntry.dayOfWeek ??
+              LongGoalModel.weekdayName(targetDayOnly.weekday),
+          scheduledDate:
+              existingEntry.scheduledDate ??
+              feedbackEntry.scheduledDate ??
+              targetDayOnly.toIso8601String(),
           content: FeedbackContent(
             feedbackText: combinedText,
+            keyLearnings: combinedLearnings,
+            challengesFaced: combinedChallenges,
             mediaUrls: combinedMedia,
-            feedbackCount: (existingEntry.content?.feedbackCount ?? 0) + 1,
+            feedbackCount: hadRealFeedback
+                ? (existingEntry.content?.feedbackCount ?? 0) + 1
+                : 1,
           ),
           metrics: feedbackEntry.metrics ?? existingEntry.metrics,
           isOnTime: feedbackEntry.isOnTime ?? existingEntry.isOnTime,
@@ -498,10 +578,12 @@ class LongGoalsRepository {
               feedbackEntry.submissionDelayMinutes ??
               existingEntry.submissionDelayMinutes,
           feedbackDate:
-              feedbackEntry.feedbackDate ?? existingEntry.feedbackDate,
+              feedbackEntry.feedbackDate ??
+              existingEntry.feedbackDate ??
+              now.toIso8601String(),
         );
 
-        // Remove from old position
+        // Remove from old position (we re-insert under targetWeekId cleanly)
         final oldWeek = currentLogs[existingWeekIndex];
         final oldList = List<DailyFeedbackEntry>.from(
           oldWeek.dailyFeedbacks ?? [],
@@ -512,6 +594,12 @@ class LongGoalsRepository {
         );
       } else {
         mergedEntry = feedbackEntry.copyWith(
+          dayOfWeek:
+              feedbackEntry.dayOfWeek ??
+              LongGoalModel.weekdayName(targetDayOnly.weekday),
+          scheduledDate:
+              feedbackEntry.scheduledDate ?? targetDayOnly.toIso8601String(),
+          feedbackDate: feedbackEntry.feedbackDate ?? now.toIso8601String(),
           content: (feedbackEntry.content ?? const FeedbackContent()).copyWith(
             feedbackCount: 1,
           ),
@@ -523,40 +611,20 @@ class LongGoalsRepository {
         mergedEntry,
       ], goal);
 
-      // R5: Compute status based on timing
+      // R5: Compute status & late penalty accurately using current submission time
+      // against the scheduled day's deadline (handles flexible/null & 12h/24h endTime).
       final dailyTimeSlotEndTime = goal.timeline?.dailyTimeSlot?.endTime;
-      final fbDateObj = fbDate ?? DateTime.now();
-      final fbDateOnly = DateTime(
-        fbDateObj.year,
-        fbDateObj.month,
-        fbDateObj.day,
+      final endDtTime = LongGoalModel.slotDeadlineForDate(
+        targetDayOnly,
+        dailyTimeSlotEndTime,
       );
 
-      DateTime? endDtTime;
-      if (dailyTimeSlotEndTime != null && dailyTimeSlotEndTime.isNotEmpty) {
-        final parts = dailyTimeSlotEndTime.split(':');
-        if (parts.length >= 2) {
-          final h = int.tryParse(parts[0]) ?? 23;
-          final m = int.tryParse(parts[1]) ?? 59;
-          endDtTime = DateTime(
-            fbDateOnly.year,
-            fbDateOnly.month,
-            fbDateOnly.day,
-            h,
-            m,
-          );
-        }
-      }
-
-      final goalEndDateStr = goal.timeline?.endDate;
-      final goalEndDate = goalEndDateStr != null
-          ? DateTime.tryParse(goalEndDateStr)
-          : null;
-      final endOfGoal = goalEndDate != null
+      final goalEndOnly = LongGoalModel.parseDateOnly(goal.timeline?.endDate);
+      final endOfGoal = goalEndOnly != null
           ? DateTime(
-              goalEndDate.year,
-              goalEndDate.month,
-              goalEndDate.day,
+              goalEndOnly.year,
+              goalEndOnly.month,
+              goalEndOnly.day,
               23,
               59,
               59,
@@ -564,29 +632,43 @@ class LongGoalsRepository {
             )
           : null;
 
-      final isPastGoalEnd = endOfGoal != null && fbDateObj.isAfter(endOfGoal);
-      final isPastDailySlot = endDtTime != null && fbDateObj.isAfter(endDtTime);
+      final isPastGoalEnd = endOfGoal != null && now.isAfter(endOfGoal);
+      final isPastDailySlot =
+          targetDayOnly.isBefore(today) || now.isAfter(endDtTime);
+      final bool preserveOnTimeNoPenalty =
+          hadRealFeedback &&
+          existingEntry?.metrics?.status?.toLowerCase() == 'completed' &&
+          existingEntry?.isOnTime == true &&
+          (existingEntry?.metrics?.penaltyPoints ?? 0) == 0;
 
       String fbStatus;
       int penalty = 0;
+      String? penaltyReason;
 
       // Completion window stays open until the end date of the goal
       if (isPastGoalEnd) {
-        // Submitted after overall goal ended -> window closed
         fbStatus = 'missed';
-        penalty = 10;
-      } else if (isPastDailySlot) {
-        // Submitted after daily slot end_time, but before goal end date -> COMPLETED (overdue penalty applies)
+        penalty = 100;
+        penaltyReason = 'Submitted after goal end date (-100 pts max penalty)';
+      } else if (isPastDailySlot && !preserveOnTimeNoPenalty) {
         fbStatus = 'completed';
-        penalty = 10; // R7: Overdue Daily penalty
-      } else if (markDayCompleted) {
-        // Explicitly completed daily session on-time
+        penalty = LongGoalModel.calculateDailyOverduePenalty(
+          targetDayOnly,
+          referenceNow: now,
+          isGoalEnded: false,
+        );
+        final overdueDays = (penalty ~/ 10).clamp(1, 10);
+        penaltyReason = targetDayOnly.isBefore(today)
+            ? 'Late submission ($overdueDays day${overdueDays > 1 ? 's' : ''} overdue, -$penalty pts)'
+            : 'Submitted after daily time slot (-$penalty pts)';
+      } else if (markDayCompleted || preserveOnTimeNoPenalty) {
         fbStatus = 'completed';
         penalty = 0;
+        penaltyReason = null;
       } else {
-        // In-progress active session slot (session not ended yet)
         fbStatus = 'inProgress';
         penalty = 0;
+        penaltyReason = null;
       }
 
       final isTerminal = fbStatus == 'completed' || fbStatus == 'missed';
@@ -611,9 +693,16 @@ class LongGoalsRepository {
         submissionQuality: isTerminal
             ? verificationResult.submissionQuality
             : 'pending',
+        penaltyReason: penaltyReason,
       );
 
-      mergedEntry = mergedEntry.copyWith(metrics: finalMetrics);
+      mergedEntry = mergedEntry.copyWith(
+        metrics: finalMetrics,
+        isOnTime: penalty == 0,
+        submissionDelayMinutes: penalty > 0
+            ? now.difference(endDtTime).inMinutes.clamp(1, 9999999)
+            : 0,
+      );
 
       // Insert into target week
       int targetWeekIndex = currentLogs.indexWhere(
@@ -642,8 +731,7 @@ class LongGoalsRepository {
       final updatedFeedback = (goal.feedback ?? const Feedback()).copyWith(
         weeklyLogs: currentLogs,
         totalEntries:
-            (goal.feedback?.totalEntries ?? 0) +
-            (existingEntry != null ? 0 : 1),
+            (goal.feedback?.totalEntries ?? 0) + (hadRealFeedback ? 0 : 1),
       );
 
       final updatedGoal = goal.copyWith(
@@ -874,7 +962,7 @@ class LongGoalsRepository {
     required String dayId,
     bool forceRefresh = false,
   }) async {
-    final evalKey = 'day-insight-$dayId';
+    final evalKey = 'day-insight-${goal.id}-$dayId';
     if (_evaluatingDayIds.contains(evalKey)) return;
     _evaluatingDayIds.add(evalKey);
 
@@ -963,56 +1051,50 @@ class LongGoalsRepository {
       final endDt = DateTime.tryParse(timeline.endDate!);
       if (startDt == null || endDt == null) return goal;
 
+      final startDay = DateTime(startDt.year, startDt.month, startDt.day);
+      final endDay = DateTime(endDt.year, endDt.month, endDt.day);
+
       final workingDays = timeline.workingDays ?? [];
       if (workingDays.isEmpty) {
         return goal; // No schedule = nothing to reconcile
       }
 
       final now = DateTime.now();
-      final scanEnd = endDt.isBefore(now) ? endDt : now;
+      final today = DateTime(now.year, now.month, now.day);
+      final scanEnd = endDay.isBefore(today) ? endDay : today;
 
       final dailyTimeSlot = timeline.dailyTimeSlot;
       final endTimeStr = dailyTimeSlot?.endTime;
 
-      // Build set of existing feedback dates
+      // Build set of existing feedback dates (normalized to YYYY-MM-DD)
       final existingDates = <String>{};
       for (final log in goal.feedback?.weeklyLogs ?? []) {
         for (final entry in log.dailyFeedbacks ?? []) {
-          if (entry.scheduledDate != null) {
-            existingDates.add(entry.scheduledDate!);
-          }
+          final sDate = _normalizeDate(entry.scheduledDate);
+          if (sDate != null) existingDates.add(sDate);
+          final fDate = _normalizeDate(entry.feedbackDate);
+          if (fDate != null) existingDates.add(fDate);
+          final dId = _normalizeDate(entry.dayId);
+          if (dId != null) existingDates.add(dId);
         }
       }
 
       final missedEntries = <DailyFeedbackEntry>[];
-      DateTime current = startDt;
+      DateTime current = startDay;
 
-      while (current.isBefore(scanEnd) || current.isAtSameMomentAs(scanEnd)) {
-        final dayName = _getWeekdayName(current);
-        if (workingDays.contains(dayName)) {
+      while (!current.isAfter(scanEnd)) {
+        final dayName = _getWeekdayName(current).toLowerCase();
+        if (workingDays.any((d) => d.toLowerCase() == dayName)) {
           final dateStr = current.toIso8601String().split('T').first;
 
           if (!existingDates.contains(dateStr)) {
-            // No feedback exists for this scheduled day
+            // Compute slot cutoff safely for flexible/null and 12h/24h endTime formats
+            final endTimeDt = LongGoalModel.slotDeadlineForDate(
+              DateTime(current.year, current.month, current.day),
+              endTimeStr,
+            );
 
-            // Check if end_time has passed
-            DateTime? endTimeDt;
-            if (endTimeStr != null) {
-              final parts = endTimeStr.split(':');
-              if (parts.length >= 2) {
-                final h = int.tryParse(parts[0]) ?? 23;
-                final m = int.tryParse(parts[1]) ?? 59;
-                endTimeDt = DateTime(
-                  current.year,
-                  current.month,
-                  current.day,
-                  h,
-                  m,
-                );
-              }
-            }
-
-            if (endTimeDt != null && now.isAfter(endTimeDt)) {
+            if (now.isAfter(endTimeDt)) {
               final dayId =
                   'day_${current.year}_${current.month}_${current.day}';
 
@@ -1029,12 +1111,21 @@ class LongGoalsRepository {
               );
               final isPastGoalEnd = now.isAfter(endOfGoal);
               final status = isPastGoalEnd ? 'missed' : 'overdue';
-              final penalty = 10;
+              final penalty = LongGoalModel.calculateDailyOverduePenalty(
+                current,
+                referenceNow: now,
+                isGoalEnded: isPastGoalEnd,
+              );
+              final overdueDays = (penalty ~/ 10).clamp(1, 10);
+              final penaltyReason = isPastGoalEnd
+                  ? 'Missed — goal period ended without feedback (-100 pts)'
+                  : 'Overdue ($overdueDays day${overdueDays > 1 ? 's' : ''}) — -$penalty pts (-10 pts/day, max -100)';
 
               final missedMetrics = DailyMetrics(
                 progress: 0,
                 pointsEarned: 0,
                 penaltyPoints: penalty,
+                penaltyReason: penaltyReason,
                 netPoints: -penalty,
                 rating: 0.0,
                 isComplete: false,
@@ -1045,7 +1136,7 @@ class LongGoalsRepository {
 
               final missedEntry = DailyFeedbackEntry(
                 dayId: dayId,
-                dayOfWeek: dayName,
+                dayOfWeek: _getWeekdayName(current),
                 feedbackDate: null,
                 scheduledDate: dateStr,
                 isOnTime: false,
@@ -1083,7 +1174,7 @@ class LongGoalsRepository {
           }
         }
 
-        current = current.add(const Duration(days: 1));
+        current = DateTime(current.year, current.month, current.day + 1);
       }
 
       var updatedGoal = goal;
@@ -1101,59 +1192,154 @@ class LongGoalsRepository {
       final currentLogs = List<WeeklyLog>.from(goal.feedback?.weeklyLogs ?? []);
       bool logsModified = false;
 
-      // If goal end date has passed, transition any unfulfilled overdue entries to missed
-      if (isPastGoalEnd) {
-        for (int w = 0; w < currentLogs.length; w++) {
-          final wLog = currentLogs[w];
-          bool weekChanged = false;
-          final updatedDays = (wLog.dailyFeedbacks ?? []).map((d) {
-            if (d.metrics?.status == 'overdue' &&
-                d.metrics?.isComplete != true) {
+      // Normalize placeholder entries: ensure overdue/missed entries always carry -10 penalty
+      // & reason, and transition unfulfilled overdue entries to missed once goal end date passes.
+      for (int w = 0; w < currentLogs.length; w++) {
+        final wLog = currentLogs[w];
+        bool weekChanged = false;
+        final updatedDays = (wLog.dailyFeedbacks ?? []).map((d) {
+          final isUnsubmittedPlaceholder = !LongGoalModel.hasRealFeedbackContent(d);
+          final statusLower = d.metrics?.status?.toLowerCase();
+          if (isUnsubmittedPlaceholder &&
+              (statusLower == 'overdue' || statusLower == 'missed')) {
+            final targetStatus = isPastGoalEnd ? 'missed' : statusLower!;
+            final schedDate =
+                LongGoalModel.parseDateOnly(d.scheduledDate) ??
+                LongGoalModel.parseDateOnly(d.dayId) ??
+                now;
+            final currentPenalty = d.metrics?.penaltyPoints ?? 0;
+            final targetPenalty = LongGoalModel.calculateDailyOverduePenalty(
+              schedDate,
+              referenceNow: now,
+              isGoalEnded: isPastGoalEnd || targetStatus == 'missed',
+            );
+            final overdueDays = (targetPenalty ~/ 10).clamp(1, 10);
+            final targetReason =
+                (targetStatus == 'missed'
+                    ? 'Missed — goal period ended without feedback (-100 pts)'
+                    : 'Overdue ($overdueDays day${overdueDays > 1 ? 's' : ''}) — -$targetPenalty pts (-10 pts/day, max -100)');
+            if (statusLower != targetStatus ||
+                currentPenalty != targetPenalty ||
+                d.metrics?.penaltyReason != targetReason) {
               weekChanged = true;
               return d.copyWith(
                 metrics: (d.metrics ?? const DailyMetrics()).copyWith(
-                  status: 'missed',
+                  status: targetStatus,
                   isComplete: false,
+                  penaltyPoints: targetPenalty,
+                  netPoints: (d.metrics?.pointsEarned ?? 0) - targetPenalty,
+                  penaltyReason: targetReason,
                 ),
               );
             }
-            return d;
-          }).toList();
-          if (weekChanged) {
-            currentLogs[w] = wLog.copyWith(dailyFeedbacks: updatedDays);
-            logsModified = true;
           }
+          return d;
+        }).toList();
+        if (weekChanged) {
+          currentLogs[w] = wLog.copyWith(dailyFeedbacks: updatedDays);
+          logsModified = true;
+        }
+      }
+
+      // Purge any ghost/duplicate overdue or missed placeholder where a completed feedback exists for that date
+      final completedDates = <String>{};
+      for (final wLog in currentLogs) {
+        for (final d in wLog.dailyFeedbacks ?? []) {
+          final isCompleted = LongGoalModel.hasRealFeedbackContent(d);
+          if (isCompleted) {
+            final dtStr =
+                _normalizeDate(d.feedbackDate) ??
+                _normalizeDate(d.scheduledDate) ??
+                _normalizeDate(d.dayId);
+            if (dtStr != null) completedDates.add(dtStr);
+          }
+        }
+      }
+
+      for (int w = 0; w < currentLogs.length; w++) {
+        final wLog = currentLogs[w];
+        final days = wLog.dailyFeedbacks ?? [];
+        final filteredDays = <DailyFeedbackEntry>[];
+        final seenDatesInWeek = <String>{};
+        bool changed = false;
+
+        for (final d in days) {
+          String? dDate =
+              _normalizeDate(d.scheduledDate) ?? _normalizeDate(d.feedbackDate);
+          if (dDate == null && d.dayId != null) {
+            dDate = _normalizeDate(d.dayId);
+            if (dDate != null &&
+                (dDate.startsWith('day_') || int.tryParse(dDate) != null)) {
+              final cleanId = dDate.replaceFirst('day_', '');
+              final offset = int.tryParse(cleanId);
+              if (offset != null) {
+                final matchingWeek = goal.weeklyInfo?.weeks
+                    ?.where(
+                      (w) =>
+                          w.weekId == wLog.weekId ||
+                          w.weekNumber == wLog.weekNumber,
+                    )
+                    .firstOrNull;
+                final weekStartStr =
+                    matchingWeek?.startDate ?? goal.timeline?.startDate;
+                final wStart = weekStartStr != null
+                    ? DateTime.tryParse(weekStartStr)
+                    : null;
+                if (wStart != null) {
+                  final dt = wStart.add(Duration(days: offset));
+                  dDate =
+                      '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+                }
+              }
+            }
+          }
+          final isOverdueOrMissed = !LongGoalModel.hasRealFeedbackContent(d);
+
+          if (dDate != null) {
+            if (isOverdueOrMissed && completedDates.contains(dDate)) {
+              // Completed feedback exists for this date, drop the stale placeholder!
+              changed = true;
+              logsModified = true;
+              continue;
+            }
+            if (seenDatesInWeek.contains(dDate)) {
+              // Duplicate entry for same day in same week, drop duplicate
+              changed = true;
+              logsModified = true;
+              continue;
+            }
+            seenDatesInWeek.add(dDate);
+          }
+          filteredDays.add(d);
+        }
+
+        if (changed) {
+          currentLogs[w] = wLog.copyWith(
+            dailyFeedbacks: filteredDays,
+            totalDailyFeedbacks: filteredDays.length,
+          );
         }
       }
 
       if (missedEntries.isNotEmpty) {
         logsModified = true;
         for (final missedEntry in missedEntries) {
-          final scheduledDateStr = missedEntry.scheduledDate!;
-          final scheduledDate = DateTime.parse(scheduledDateStr);
+          final scheduledDate = LongGoalModel.parseDateOnly(
+            missedEntry.scheduledDate,
+          );
+          if (scheduledDate == null) continue;
 
-          // Find which week this belongs to
-          String targetWeekId = 'week_1';
-          int targetWeekNumber = 1;
-
-          for (final week in goal.weeklyInfo?.weeks ?? []) {
-            final wStart = week.startDate != null
-                ? DateTime.tryParse(week.startDate!)
-                : null;
-            final wEnd = week.endDate != null
-                ? DateTime.tryParse(week.endDate!)
-                : null;
-            if (wStart != null &&
-                wEnd != null &&
-                scheduledDate.isAfter(
-                  wStart.subtract(const Duration(days: 1)),
-                ) &&
-                scheduledDate.isBefore(wEnd.add(const Duration(days: 1)))) {
-              targetWeekId = week.weekId ?? 'week_${week.weekNumber}';
-              targetWeekNumber = week.weekNumber ?? 1;
-              break;
-            }
-          }
+          // Resolve week accurately from goal's weeklyInfo or startDate offset
+          final matchedWeek = goal.weekForDate(scheduledDate);
+          String targetWeekId =
+              matchedWeek?.weekId ??
+              (matchedWeek?.weekNumber != null
+                  ? 'week_${matchedWeek!.weekNumber}'
+                  : 'week_${((scheduledDate.difference(startDay).inDays) ~/ 7).clamp(0, 9999) + 1}');
+          int targetWeekNumber =
+              matchedWeek?.weekNumber ??
+              (((scheduledDate.difference(startDay).inDays) ~/ 7).clamp(0, 9999) +
+                  1);
 
           // Insert into week
           int weekIdx = currentLogs.indexWhere((w) => w.weekId == targetWeekId);
@@ -1180,10 +1366,17 @@ class LongGoalsRepository {
       }
 
       if (logsModified) {
+        final realEntriesCount = currentLogs.fold<int>(
+          0,
+          (sum, wl) =>
+              sum +
+              (wl.dailyFeedbacks ?? const <DailyFeedbackEntry>[])
+                  .where(LongGoalModel.hasRealFeedbackContent)
+                  .length,
+        );
         final updatedFeedback = (goal.feedback ?? const Feedback()).copyWith(
           weeklyLogs: currentLogs,
-          totalEntries:
-              (goal.feedback?.totalEntries ?? 0) + missedEntries.length,
+          totalEntries: realEntriesCount,
         );
 
         updatedGoal = goal.copyWith(
@@ -1193,33 +1386,66 @@ class LongGoalsRepository {
       }
 
       // R6: Apply quality evaluation to existing entries that need finalization
-      updatedGoal = await _finalizeQualityEvaluations(updatedGoal);
+      final evaluatedGoal = await _finalizeQualityEvaluations(updatedGoal);
+      final qualityModified = !identical(evaluatedGoal, updatedGoal);
+      updatedGoal = evaluatedGoal;
 
       // R10: Check for ended weeks and mark them complete + trigger insight generation
       final currentWeeks = updatedGoal.weeklyInfo?.weeks ?? [];
       final weeksNeedingInsights = <String>[];
+      var weeksChanged = false;
       final updatedWeeks = currentWeeks.map((w) {
         final wEnd = w.endDate != null ? DateTime.tryParse(w.endDate!) : null;
         final isPastEnd =
             wEnd != null &&
             now.isAfter(DateTime(wEnd.year, wEnd.month, wEnd.day, 23, 59, 59));
         final isComplete = w.isCompleted == true || isPastEnd;
+        if (w.isCompleted != isComplete) {
+          weeksChanged = true;
+        }
         if (isComplete && w.weeklyInsights == null && w.weekId != null) {
           weeksNeedingInsights.add(w.weekId!);
         }
-        return w.copyWith(isCompleted: isComplete);
+        return w.isCompleted == isComplete
+            ? w
+            : w.copyWith(isCompleted: isComplete);
       }).toList();
 
-      if (updatedWeeks != currentWeeks) {
+      if (weeksChanged) {
         updatedGoal = updatedGoal.copyWith(
           weeklyInfo: updatedGoal.weeklyInfo?.copyWith(weeks: updatedWeeks),
         );
       }
 
-      final saved = await _updateGoalDirect(goal: updatedGoal);
+      final previewGoal = _calculateEmbeddedRewards(updatedGoal);
+      final statusChanged =
+          updatedGoal.indicators?.status != previewGoal.indicators?.status;
+      final prevStats = updatedGoal.metadata?.overallStats;
+      final nextStats = previewGoal.metadata?.overallStats;
+      final rewardsChanged =
+          (prevStats?.totalPenaltyPoints ?? 0) !=
+              (nextStats?.totalPenaltyPoints ?? 0) ||
+          (prevStats?.netTotalPoints ?? 0) !=
+              (nextStats?.netTotalPoints ?? 0) ||
+          (prevStats?.totalPointsEarned ?? 0) !=
+              (nextStats?.totalPointsEarned ?? 0) ||
+          (prevStats?.totalMissedDays ?? 0) !=
+              (nextStats?.totalMissedDays ?? 0);
+
+      LongGoalModel saved = previewGoal;
+      if (logsModified ||
+          qualityModified ||
+          weeksChanged ||
+          statusChanged ||
+          rewardsChanged) {
+        final persisted = await _updateGoalDirect(goal: updatedGoal);
+        if (persisted != null) {
+          saved = persisted;
+        }
+      }
 
       // Async insight generation for ended weeks and goal insights refresh at end of week
-      if (saved != null && weeksNeedingInsights.isNotEmpty) {
+      if (weeksNeedingInsights.isNotEmpty) {
         unawaited(() async {
           for (final weekId in weeksNeedingInsights) {
             await _generateWeeklyInsightsIfNeeded(
@@ -1228,7 +1454,10 @@ class LongGoalsRepository {
               weekId: weekId,
             );
           }
-          final latestGoal = await _getGoalByIdRaw(id: saved.id!) ?? saved;
+          final goalId = saved.id;
+          final latestGoal =
+              (goalId != null ? await _getGoalByIdRaw(id: goalId) : null) ??
+              saved;
           await _refreshGoalInsights(
             userId: latestGoal.userId ?? currentUserId ?? '',
             goal: latestGoal,
@@ -1315,6 +1544,25 @@ class LongGoalsRepository {
     }
   }
 
+  static String? _normalizeDate(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    final clean = raw.trim();
+    final dt = DateTime.tryParse(clean);
+    if (dt != null) {
+      return '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+    }
+    if (clean.length == 8 && int.tryParse(clean) != null) {
+      return '${clean.substring(0, 4)}-${clean.substring(4, 6)}-${clean.substring(6, 8)}';
+    }
+    if (clean.startsWith('day_')) {
+      final parts = clean.substring(4).split('_');
+      if (parts.length >= 3) {
+        return '${parts[0].padLeft(4, '0')}-${parts[1].padLeft(2, '0')}-${parts[2].padLeft(2, '0')}';
+      }
+    }
+    return clean.split('T').first;
+  }
+
   static String _getWeekdayName(DateTime date) {
     const days = [
       'Monday',
@@ -1392,7 +1640,7 @@ class LongGoalsRepository {
     required String weekId,
     bool forceRefresh = false,
   }) async {
-    final evalKey = 'week-insight-$weekId';
+    final evalKey = 'week-insight-${goal.id}-$weekId';
     if (_evaluatingWeekIds.contains(evalKey)) return;
     _evaluatingWeekIds.add(evalKey);
 
@@ -1597,11 +1845,14 @@ class LongGoalsRepository {
     required LongGoalModel goal,
   }) async {
     try {
+      final goalId = goal.id;
+      if (goalId == null || goalId.trim().isEmpty) return null;
       final enriched = _calculateEmbeddedRewards(goal);
       final data = enriched.toJson();
-      await _powerSync.update(_tableName, data, goal.id!);
+      await _powerSync.update(_tableName, data, goalId);
       return enriched;
     } catch (e, stack) {
+      lastErrorMessage = e.toString();
       ErrorHandler.handleError(e, stack, 'Direct update goal');
       return null;
     }
@@ -1616,8 +1867,7 @@ class LongGoalsRepository {
       final goal = await getGoalById(id: id);
       if (goal == null) return null;
 
-      final postRepository = PostRepository();
-      final post = await postRepository.createPostFromSource(
+      final post = await _posts.createPostFromSource(
         postType: 'long_goal',
         sourceId: id,
         caption: caption ?? goal.title,
@@ -1648,8 +1898,7 @@ class LongGoalsRepository {
       final goal = await getGoalById(id: id);
       if (goal == null || goal.socialInfo?.postId == null) return false;
 
-      final postRepository = PostRepository();
-      final success = await postRepository.deletePost(goal.socialInfo!.postId!);
+      final success = await _posts.deletePost(goal.socialInfo!.postId!);
 
       if (success) {
         final currentSocialInfo = goal.socialInfo ?? const LongGoalSocialInfo();
@@ -1664,6 +1913,7 @@ class LongGoalsRepository {
               sharesCount: 0,
               postedAt: null,
               postInsights: null,
+              visibilitySettings: currentSocialInfo.visibilitySettings,
             ),
             updatedAt: DateTime.now().toIso8601String(),
           ),
@@ -1703,19 +1953,28 @@ class LongGoalsRepository {
     required String userId,
     int limit = 20,
   }) async {
+    final normalizedUserId = userId.trim();
+    if (normalizedUserId.isEmpty) return [];
+    final safeLimit = limit.clamp(1, 100);
+    final escapedQuery = _escapeLikeQuery(query.trim());
     try {
       final results = await _powerSync.executeQuery(
         '''
         SELECT * FROM $_tableName
         WHERE user_id = ?
-        AND title LIKE ?
+        AND title LIKE ? ESCAPE '\\'
         AND id NOT IN (
           SELECT excluded_id FROM local_sync_exclusions WHERE table_name = ?
         )
         ORDER BY created_at DESC
         LIMIT ?
         ''',
-        parameters: [userId, '%$query%', _tableName, limit],
+        parameters: [
+          normalizedUserId,
+          '%$escapedQuery%',
+          _tableName,
+          safeLimit,
+        ],
       );
       return results.map(_rowToModel).whereType<LongGoalModel>().toList();
     } catch (e) {
@@ -1779,19 +2038,20 @@ class LongGoalsRepository {
           final workingDays = goal.timeline?.workingDays ?? [];
 
           if (wStart != null && wEnd != null && workingDays.isNotEmpty) {
-            DateTime current = wStart;
-            while (current.isBefore(wEnd) || current.isAtSameMomentAs(wEnd)) {
-              final dayName = _getWeekdayName(current);
-              if (workingDays.contains(dayName)) {
+            DateTime current = DateTime(wStart.year, wStart.month, wStart.day);
+            final endDay = DateTime(wEnd.year, wEnd.month, wEnd.day);
+            while (!current.isAfter(endDay)) {
+              final dayName = _getWeekdayName(current).toLowerCase();
+              if (workingDays.any((d) => d.toLowerCase() == dayName)) {
                 totalScheduledDays++;
               }
-              current = current.add(const Duration(days: 1));
+              current = DateTime(current.year, current.month, current.day + 1);
             }
           }
         }
 
         final consistencyPercentage = totalScheduledDays > 0
-            ? ((completedDays / totalScheduledDays) * 100).round()
+            ? ((completedDays / totalScheduledDays) * 100).round().clamp(0, 100)
             : 0;
 
         final wm = (week.metrics ?? const WeekMetrics()).copyWith(
@@ -1809,23 +2069,53 @@ class LongGoalsRepository {
         return week.copyWith(metrics: wm);
       }).toList();
 
-      // ── Level 1: Overall stats (aggregated from weeks) ──
+      // ── Level 1: Overall stats (aggregated from weeks + any unmapped logs) ──
       final weeks = updatedWeeks ?? [];
-      final totalCompletedDays = weeks
+      final mappedWeekIds = weeks.map((w) => w.weekId).whereType<String>().toSet();
+
+      int totalCompletedDays = weeks
           .map((w) => w.metrics?.completedDays ?? 0)
           .fold<int>(0, (sum, d) => sum + d);
-      final totalScheduledDays = weeks
+      int totalScheduledDays = weeks
           .map((w) => w.metrics?.totalScheduledDays ?? 0)
           .fold<int>(0, (sum, d) => sum + d);
-      final totalMissedDays = weeks
+      int totalMissedDays = weeks
           .map((w) => w.metrics?.missedDays ?? 0)
           .fold<int>(0, (sum, d) => sum + d);
-      final totalPointsEarned = weeks
+      int totalPointsEarned = weeks
           .map((w) => w.metrics?.pointsEarned ?? 0)
           .fold<int>(0, (sum, p) => sum + p);
       int totalPenaltyPoints = weeks
           .map((w) => w.metrics?.penaltyPoints ?? 0)
           .fold<int>(0, (sum, p) => sum + p);
+
+      // Include any logs whose weekId is not present in weeklyInfo.weeks
+      for (final log in updatedWeeklyLogs ?? const <WeeklyLog>[]) {
+        if (log.weekId != null && mappedWeekIds.contains(log.weekId)) continue;
+        for (final fb in log.dailyFeedbacks ?? const <DailyFeedbackEntry>[]) {
+          if (fb.metrics?.isComplete == true) totalCompletedDays++;
+          if (fb.metrics?.status == 'missed') totalMissedDays++;
+          totalPointsEarned += ((fb.metrics?.pointsEarned ?? 0) as num).toInt();
+          totalPenaltyPoints += ((fb.metrics?.penaltyPoints ?? 0) as num).toInt();
+        }
+      }
+
+      if (totalScheduledDays == 0) {
+        final sDate = LongGoalModel.parseDateOnly(goal.timeline?.startDate);
+        final eDate = LongGoalModel.parseDateOnly(goal.timeline?.endDate);
+        final workingDays = goal.timeline?.workingDays ?? const <String>[];
+        if (sDate != null && eDate != null && !sDate.isAfter(eDate)) {
+          var cursor = sDate;
+          while (!cursor.isAfter(eDate)) {
+            final dName = LongGoalModel.weekdayName(cursor.weekday).toLowerCase();
+            if (workingDays.isEmpty ||
+                workingDays.any((d) => d.toLowerCase() == dName)) {
+              totalScheduledDays++;
+            }
+            cursor = DateTime(cursor.year, cursor.month, cursor.day + 1);
+          }
+        }
+      }
 
       final avgProgress = weeks.isNotEmpty
           ? weeks
@@ -1947,6 +2237,7 @@ class LongGoalsRepository {
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
   Future<bool> deleteGoal(String goalId) async {
+    if (goalId.trim().isEmpty) return false;
     try {
       logI('🗑️ Cascade deleting long goal: $goalId');
       final goal = await getGoalById(id: goalId);
@@ -1964,10 +2255,9 @@ class LongGoalsRepository {
       // 2. Attached Storage Media deletion (long-goals-media)
       if (goal != null) {
         try {
-          final mediaService = UniversalMediaService();
           if (goal.description?.mediaUrl != null &&
               goal.description!.mediaUrl!.isNotEmpty) {
-            await mediaService.deleteSingle(
+            await _media.deleteSingle(
               mediaUrl: goal.description!.mediaUrl!,
               bucket: MediaBucket.longGoalsMedia,
             );
@@ -1979,7 +2269,7 @@ class LongGoalsRepository {
                   if (daily.content?.mediaUrls != null) {
                     for (final media in daily.content!.mediaUrls!) {
                       if (media.url != null && media.url!.isNotEmpty) {
-                        await mediaService.deleteSingle(
+                        await _media.deleteSingle(
                           mediaUrl: media.url!,
                           bucket: MediaBucket.longGoalsMedia,
                         );
@@ -1996,16 +2286,18 @@ class LongGoalsRepository {
       }
 
       // 3. Supabase Cloud cascade deletion (posts, chat_messages, long_goals)
-      try {
-        final client = Supabase.instance.client;
-        await client.from('posts').delete().eq('source_id', goalId);
-        await client
-            .from('chat_messages')
-            .delete()
-            .eq('shared_content_id', goalId);
-        await client.from(_tableName).delete().eq('id', goalId);
-      } catch (e) {
-        logW('Supabase cloud delete failed (might be offline): $e');
+      final client = _trySupabase();
+      if (client != null) {
+        try {
+          await client.from('posts').delete().eq('source_id', goalId);
+          await client
+              .from('chat_messages')
+              .delete()
+              .eq('shared_content_id', goalId);
+          await client.from(_tableName).delete().eq('id', goalId);
+        } catch (e) {
+          logW('Supabase cloud delete failed (might be offline): $e');
+        }
       }
 
       // 4. Local PowerSync cascade deletion
@@ -2017,7 +2309,7 @@ class LongGoalsRepository {
 
       // 5. Cancel all local notifications for this goal
       try {
-        await LongGoalNotificationService().cancelNotificationsForGoal(goalId);
+        await _notifications.cancelNotificationsForGoal(goalId);
       } catch (e) {
         logW('Error cancelling notifications for long goal $goalId: $e');
       }

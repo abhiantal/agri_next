@@ -11,13 +11,12 @@ import 'package:uuid/uuid.dart';
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import 'package:time_chart/widgets/custom_text_field.dart';
 import 'package:time_chart/widgets/app_snackbar.dart';
-import 'package:time_chart/widgets/standard_bottom_sheet_header.dart';
 
 import '../../models/study_subject_model.dart';
-import '../../providers/study_library_provider.dart';
 import 'package:time_chart/ai_services/features/studybook/study_ai_assistant_service.dart';
 import 'package:time_chart/ai_services/features/studybook/study_ai_history_service.dart';
 import '../../bottom_sheets/study_ai_history_bottom_sheet.dart';
+import '../../bottom_sheets/study_ai_context_bottom_sheet.dart';
 import 'package:time_chart/features/study_notes/notebook/models/note_model.dart';
 import 'package:time_chart/features/study_notes/notebook/providers/note_provider.dart';
 import 'package:time_chart/features/study_notes/notebook/screens/note_editor_screen.dart';
@@ -92,7 +91,7 @@ class _StudyAiTabState extends State<StudyAiTab>
     final res = await StudyAiAssistantService().explainConcept(
       concept: query,
       level: _explainLevel,
-      courseContext: 'Higher Education',
+      courseContext: _linkedSubjectName != null ? 'Curriculum' : 'General',
       subjectContext: _linkedSubjectName,
       chapterContext: _linkedChapterTitle,
       attachedNoteContent: _linkedNote != null
@@ -144,7 +143,9 @@ class _StudyAiTabState extends State<StudyAiTab>
     }
 
     if (content.isEmpty) {
-      AppSnackbar.error('Please paste notes text or link an existing note/topic');
+      AppSnackbar.error(
+        'Please paste notes text or link an existing note/topic',
+      );
       return;
     }
 
@@ -323,312 +324,69 @@ class _StudyAiTabState extends State<StudyAiTab>
   }
 
   // ============================================================
-  // TOPIC & NOTE PICKER MODALS
+  // UNIFIED TOPIC & NOTE CONTEXT PICKER (THEME-REACTIVE)
   // ============================================================
-  void _showTopicPickerSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        return DraggableScrollableSheet(
-          initialChildSize: 0.78,
-          minChildSize: 0.45,
-          maxChildSize: 0.94,
-          expand: false,
-          builder: (context, scrollController) {
-            final subjects = context.watch<StudyLibraryProvider>().subjects;
-            final theme = Theme.of(context);
-
-            return ClipRRect(
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(28)),
-              child: Material(
-                color: theme.colorScheme.surface,
-                child: SafeArea(
-                  top: false,
-                  child: Column(
-                    children: [
-                      StandardBottomSheetHeader(
-                        title: 'Link Syllabus Topic',
-                        subtitle: 'Provide exact curriculum context to AI',
-                        icon: Icons.hub_rounded,
-                      ),
-                      if (subjects.isEmpty)
-                        const Expanded(
-                          child: Center(
-                            child: Text(
-                              'No subjects or syllabus topics found.',
-                            ),
-                          ),
-                        )
-                      else
-                        Expanded(
-                          child: ListView.builder(
-                            controller: scrollController,
-                            itemCount: subjects.length,
-                            itemBuilder: (context, sIdx) {
-                              final subject = subjects[sIdx];
-                              return ExpansionTile(
-                                initiallyExpanded: sIdx == 0,
-                                leading: Container(
-                                  padding: const EdgeInsets.all(6),
-                                  decoration: BoxDecoration(
-                                    color: const Color(
-                                      0xFF3B82F6,
-                                    ).withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: const Icon(
-                                    Icons.menu_book_rounded,
-                                    color: Color(0xFF3B82F6),
-                                    size: 18,
-                                  ),
-                                ),
-                                title: Text(
-                                  subject.name,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                                subtitle: Text(
-                                  '${subject.totalTopicsCount} Topics • ${subject.courseName}',
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: Colors.grey,
-                                  ),
-                                ),
-                                children: subject.syllabusTree.expand((unit) {
-                                  return unit.chapters.expand((chapter) {
-                                    return chapter.topics.map((t) {
-                                      final isSelected =
-                                          _linkedTopic?.topicId == t.topicId;
-                                      return ListTile(
-                                        contentPadding: const EdgeInsets.only(
-                                          left: 32,
-                                          right: 16,
-                                        ),
-                                        dense: true,
-                                        leading: Icon(
-                                          isSelected
-                                              ? Icons.check_circle_rounded
-                                              : Icons.fiber_manual_record,
-                                          size: 14,
-                                          color: isSelected
-                                              ? const Color(0xFF3B82F6)
-                                              : Colors.grey,
-                                        ),
-                                        title: Text(
-                                          t.name,
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: isSelected
-                                                ? FontWeight.bold
-                                                : FontWeight.normal,
-                                            color: isSelected
-                                                ? const Color(0xFF3B82F6)
-                                                : null,
-                                          ),
-                                        ),
-                                        subtitle: Text(
-                                          '${unit.unitTitle} • ${chapter.title}',
-                                          style: const TextStyle(
-                                            fontSize: 10,
-                                            color: Colors.grey,
-                                          ),
-                                        ),
-                                        onTap: () {
-                                          setState(() {
-                                            _linkedTopic = t;
-                                            _linkedSubjectId = subject.id;
-                                            _linkedSubjectName = subject.name;
-                                            _linkedChapterTitle = chapter.title;
-
-                                            if (_explainController
-                                                .text
-                                                .isEmpty) {
-                                              _explainController.text =
-                                                  'Explain ${t.name} with key mechanisms, exam questions and clinical importance';
-                                            }
-                                            if (_recallController
-                                                .text
-                                                .isEmpty) {
-                                              _recallController.text = t.name;
-                                            }
-                                          });
-                                          Navigator.pop(ctx);
-                                          AppSnackbar.info(
-                                            title: 'Linked Topic: ${t.name}',
-                                          );
-                                        },
-                                      );
-                                    });
-                                  });
-                                }).toList(),
-                              );
-                            },
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
+  Future<void> _showContextPicker({int? initialTab}) async {
+    final result = await StudyAiContextBottomSheet.show(
+      context,
+      initialTab: initialTab,
+      activeTopic: _linkedTopic,
+      activeNote: _linkedNote,
     );
+
+    if (!mounted || result == null) return;
+
+    if (result.isCleared) {
+      setState(() {
+        _linkedTopic = null;
+        _linkedSubjectId = null;
+        _linkedSubjectName = null;
+        _linkedChapterTitle = null;
+        _linkedNote = null;
+      });
+      AppSnackbar.info(title: 'Linked context cleared');
+      return;
+    }
+
+    if (result.topic != null) {
+      setState(() {
+        _linkedTopic = result.topic;
+        _linkedSubjectId = result.subject?.id;
+        _linkedSubjectName = result.subject?.name;
+        _linkedChapterTitle = result.chapter?.title;
+        if (_explainController.text.isEmpty) {
+          _explainController.text =
+              'Explain ${result.topic!.name} with key mechanisms, exam questions and clinical importance';
+        }
+        if (_recallController.text.isEmpty) {
+          _recallController.text = result.topic!.name;
+        }
+      });
+      AppSnackbar.info(title: 'Linked Topic: ${result.topic!.name}');
+    } else if (result.note != null) {
+      setState(() {
+        _linkedNote = result.note;
+        if (_linkedSubjectId == null && result.note!.subjectId != null) {
+          _linkedSubjectId = result.note!.subjectId;
+          _linkedChapterTitle = result.note!.chapterTitle;
+        }
+        if (_explainController.text.isEmpty) {
+          _explainController.text =
+              'Synthesize and explain notes from "${result.note!.title}"';
+        }
+      });
+      AppSnackbar.info(
+        title:
+            'Linked Note: ${result.note!.title.isNotEmpty ? result.note!.title : "Note"}',
+      );
+    }
   }
 
-  void _showNotePickerSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        return DraggableScrollableSheet(
-          initialChildSize: 0.75,
-          minChildSize: 0.45,
-          maxChildSize: 0.94,
-          expand: false,
-          builder: (context, scrollController) {
-            final notes = context.watch<NoteProvider>().notes;
-            final theme = Theme.of(context);
-
-            return ClipRRect(
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(28)),
-              child: Material(
-                color: theme.colorScheme.surface,
-                child: SafeArea(
-                  top: false,
-                  child: Column(
-                    children: [
-                      StandardBottomSheetHeader(
-                        title: 'Link Existing Note',
-                        subtitle: 'Attach note for AI synthesis',
-                        icon: Icons.description_outlined,
-                      ),
-                      if (notes.isEmpty)
-                        const Expanded(
-                          child: Center(
-                            child: Text(
-                              'No notes created yet in StudyBook or Notebook.',
-                            ),
-                          ),
-                        )
-                      else
-                        Expanded(
-                          child: ListView.separated(
-                            controller: scrollController,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 8,
-                            ),
-                            itemCount: notes.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 8),
-                        itemBuilder: (context, index) {
-                          final n = notes[index];
-                          final isSelected = _linkedNote?.id == n.id;
-                          final isCanvas = n.noteType == 'canvas';
-
-                          return Container(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: isSelected
-                                    ? const Color(0xFF10B981)
-                                    : Colors.grey.withValues(alpha: 0.2),
-                                width: isSelected ? 1.5 : 1,
-                              ),
-                              color: isSelected
-                                  ? const Color(
-                                      0xFF10B981,
-                                    ).withValues(alpha: 0.08)
-                                  : null,
-                            ),
-                            child: ListTile(
-                              leading: Container(
-                                padding: const EdgeInsets.all(8),
-                                decoration: BoxDecoration(
-                                  color: isCanvas
-                                      ? Colors.purple.withValues(alpha: 0.15)
-                                      : const Color(
-                                          0xFF10B981,
-                                        ).withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Icon(
-                                  isCanvas
-                                      ? Icons.draw_rounded
-                                      : Icons.description_rounded,
-                                  color: isCanvas
-                                      ? Colors.purple
-                                      : const Color(0xFF10B981),
-                                  size: 18,
-                                ),
-                              ),
-                              title: Text(
-                                n.title.isNotEmpty ? n.title : 'Untitled Note',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13,
-                                ),
-                              ),
-                              subtitle: Text(
-                                n.topicTitle.isNotEmpty
-                                    ? 'Topic: ${n.topicTitle}'
-                                    : (n.content.isNotEmpty
-                                          ? n.content.replaceAll('\n', ' ')
-                                          : 'No content text'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: Colors.grey,
-                                ),
-                              ),
-                              trailing: isSelected
-                                  ? const Icon(
-                                      Icons.check_circle_rounded,
-                                      color: Color(0xFF10B981),
-                                    )
-                                  : const Icon(
-                                      Icons.chevron_right_rounded,
-                                      size: 18,
-                                    ),
-                              onTap: () {
-                                setState(() {
-                                  _linkedNote = n;
-                                  if (_linkedSubjectId == null &&
-                                      n.subjectId != null) {
-                                    _linkedSubjectId = n.subjectId;
-                                    _linkedChapterTitle = n.chapterTitle;
-                                  }
-                                });
-                                Navigator.pop(ctx);
-                                AppSnackbar.info(
-                                  title:
-                                      'Attached Note: ${n.title.isNotEmpty ? n.title : "Note"}',
-                                );
-                              },
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  },
-);
-}
+  // Legacy wrappers for backwards compatibility
+  void _showTopicPickerSheet(BuildContext context) =>
+      _showContextPicker(initialTab: 0);
+  void _showNotePickerSheet(BuildContext context) =>
+      _showContextPicker(initialTab: 1);
 
   // ============================================================
   // BUILD METHOD
@@ -741,10 +499,7 @@ class _StudyAiTabState extends State<StudyAiTab>
                   const Color(0xFF1E1B4B).withValues(alpha: 0.75),
                   const Color(0xFF0F172A).withValues(alpha: 0.95),
                 ]
-              : [
-                  const Color(0xFFEEF2FF),
-                  const Color(0xFFE0E7FF),
-                ],
+              : [const Color(0xFFEEF2FF), const Color(0xFFE0E7FF)],
         ),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
@@ -753,7 +508,9 @@ class _StudyAiTabState extends State<StudyAiTab>
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF6366F1).withValues(alpha: isDark ? 0.2 : 0.08),
+            color: const Color(
+              0xFF6366F1,
+            ).withValues(alpha: isDark ? 0.2 : 0.08),
             blurRadius: 12,
             offset: const Offset(0, 3),
           ),
@@ -799,7 +556,9 @@ class _StudyAiTabState extends State<StudyAiTab>
                             fontSize: 13,
                             fontWeight: FontWeight.w900,
                             letterSpacing: 0.6,
-                            color: isDark ? Colors.white : const Color(0xFF1E1B4B),
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF1E1B4B),
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -809,10 +568,14 @@ class _StudyAiTabState extends State<StudyAiTab>
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF10B981).withValues(alpha: 0.16),
+                            color: const Color(
+                              0xFF10B981,
+                            ).withValues(alpha: 0.16),
                             borderRadius: BorderRadius.circular(6),
                             border: Border.all(
-                              color: const Color(0xFF10B981).withValues(alpha: 0.4),
+                              color: const Color(
+                                0xFF10B981,
+                              ).withValues(alpha: 0.4),
                               width: 0.8,
                             ),
                           ),
@@ -853,7 +616,10 @@ class _StudyAiTabState extends State<StudyAiTab>
                 onTap: _showAiHistorySheet,
                 borderRadius: BorderRadius.circular(10),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
                     color: colorScheme.surface.withValues(alpha: 0.7),
                     borderRadius: BorderRadius.circular(10),
@@ -864,7 +630,11 @@ class _StudyAiTabState extends State<StudyAiTab>
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.history_rounded, size: 14, color: Color(0xFF6366F1)),
+                      Icon(
+                        Icons.history_rounded,
+                        size: 14,
+                        color: Color(0xFF6366F1),
+                      ),
                       SizedBox(width: 4),
                       Text(
                         'History',
@@ -915,7 +685,8 @@ class _StudyAiTabState extends State<StudyAiTab>
                   setState(() => _summaryFocus = 'key_points');
                   if (_linkedNote == null) {
                     AppSnackbar.info(
-                      title: 'Attach a note or paste text to generate Cornell summary',
+                      title:
+                          'Attach a note or paste text to generate Cornell summary',
                     );
                   }
                 }),
@@ -935,6 +706,7 @@ class _StudyAiTabState extends State<StudyAiTab>
   }
 
   Widget _buildPromptChip(String label, VoidCallback onTap) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return InkWell(
       onTap: () {
         HapticFeedback.selectionClick();
@@ -953,10 +725,10 @@ class _StudyAiTabState extends State<StudyAiTab>
         ),
         child: Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 10.5,
             fontWeight: FontWeight.w600,
-            color: Color(0xFF818CF8),
+            color: isDark ? const Color(0xFF818CF8) : const Color(0xFF4F46E5),
           ),
         ),
       ),

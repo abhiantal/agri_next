@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../../../widgets/app_snackbar.dart';
-import '../../../../../widgets/error_handler.dart';
+import '../../../../../widgets/logger.dart';
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import '../../../providers/chat_provider.dart';
 import '../../../repositories/chat_repository.dart';
@@ -112,7 +112,10 @@ class _GroupPermissionsScreenState extends State<GroupPermissionsScreen> {
         });
       }
     } catch (e, st) {
-      ErrorHandler.handleError(e, st, 'GroupPermissionsScreen.loadData');
+      logE('GroupPermissionsScreen.loadData error', error: e, stackTrace: st);
+      if (mounted) {
+        AppSnackbar.error('Could not load group permissions.');
+      }
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -450,8 +453,14 @@ class _GroupPermissionsScreenState extends State<GroupPermissionsScreen> {
         Navigator.pop(context);
       }
     } catch (e, st) {
-      ErrorHandler.handleError(e, st, 'GroupPermissionsScreen.savePermissions');
-      AppSnackbar.error('Failed to update permissions');
+      logE(
+        'GroupPermissionsScreen.savePermissions error',
+        error: e,
+        stackTrace: st,
+      );
+      if (mounted) {
+        AppSnackbar.error('Failed to update permissions');
+      }
     } finally {
       if (mounted) {
         setState(() => _isSaving = false);

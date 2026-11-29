@@ -5,8 +5,12 @@ import '../services/timekeeper_alarm_service.dart';
 import '../services/timekeeper_storage_service.dart';
 
 class TimekeeperAlarmProvider extends ChangeNotifier {
+  final TimekeeperStorageService _storageService;
+  final TimekeeperAlarmService _alarmService;
+
   List<TimekeeperAlarmModel> _alarms = [];
   bool _isLoading = true;
+  bool _isDisposed = false;
   TimekeeperAlarmModel? _currentlyRingingAlarm;
 
   Timer? _tickerTimer;
@@ -14,24 +18,42 @@ class TimekeeperAlarmProvider extends ChangeNotifier {
 
   List<TimekeeperAlarmModel> get alarms => List.unmodifiable(_alarms);
   bool get isLoading => _isLoading;
+  bool get isDisposed => _isDisposed;
   TimekeeperAlarmModel? get currentlyRingingAlarm => _currentlyRingingAlarm;
 
-  TimekeeperAlarmProvider() {
-    _init();
+  TimekeeperAlarmProvider({
+    TimekeeperStorageService? storageService,
+    TimekeeperAlarmService? alarmService,
+    bool autoInit = true,
+  }) : _storageService = storageService ?? TimekeeperStorageService.instance,
+       _alarmService = alarmService ?? TimekeeperAlarmService.instance {
+    if (autoInit) {
+      _init();
+    } else {
+      _isLoading = false;
+    }
+  }
+
+  @override
+  void notifyListeners() {
+    if (!_isDisposed) {
+      super.notifyListeners();
+    }
   }
 
   Future<void> _init() async {
-    await TimekeeperAlarmService.instance.initialize();
+    await _alarmService.initialize();
+    if (_isDisposed) return;
 
     // Listen to ringing alarms from Timekeeper
-    _ringSubscription = TimekeeperAlarmService.instance.ringingStream.listen((
-      alarm,
-    ) {
+    _ringSubscription = _alarmService.ringingStream.listen((alarm) {
+      if (_isDisposed) return;
       _currentlyRingingAlarm = alarm;
       notifyListeners();
     });
 
     await loadAlarms();
+    if (_isDisposed) return;
 
     // Periodic timer to keep upcoming countdown texts fresh
     _tickerTimer = Timer.periodic(const Duration(seconds: 30), (_) {
@@ -39,20 +61,37 @@ class TimekeeperAlarmProvider extends ChangeNotifier {
     });
   }
 
+  /// Generates a unique alarm ID that does not collide with existing IDs or hardware ID slots.
+  int generateUniqueAlarmId() {
+    final existingIds = _alarms.map((a) => a.id).toSet();
+    final existingHwIds = _alarms
+        .map((a) => _alarmService.getHardwareId(a.id))
+        .toSet();
+    int candidate = (DateTime.now().microsecondsSinceEpoch % 399998) + 1;
+    while (existingIds.contains(candidate) ||
+        existingHwIds.contains(_alarmService.getHardwareId(candidate))) {
+      candidate = (candidate % 399998) + 1;
+    }
+    return candidate;
+  }
+
   /// Load all alarms from local storage and sync hardware schedules
   Future<void> loadAlarms() async {
+    if (_isDisposed) return;
     _isLoading = true;
     notifyListeners();
 
-    _alarms = await TimekeeperStorageService.instance.loadAlarms();
+    _alarms = await _storageService.loadAlarms();
+    if (_isDisposed) return;
 
     // Ensure all enabled alarms are scheduled
     for (final alarm in _alarms) {
       if (alarm.isEnabled) {
-        await TimekeeperAlarmService.instance.scheduleAlarm(alarm);
+        await _alarmService.scheduleAlarm(alarm);
       }
     }
 
+    if (_isDisposed) return;
     _isLoading = false;
     notifyListeners();
   }
@@ -74,6 +113,7 @@ class TimekeeperAlarmProvider extends ChangeNotifier {
 
   /// Toggle an alarm on or off
   Future<void> toggleAlarm(int alarmId, bool isEnabled) async {
+    if (_isDisposed) return;
     final index = _alarms.indexWhere((a) => a.id == alarmId);
     if (index == -1) return;
 
@@ -84,12 +124,13 @@ class TimekeeperAlarmProvider extends ChangeNotifier {
     _alarms[index] = updated;
     notifyListeners();
 
-    await TimekeeperStorageService.instance.saveAlarms(_alarms);
-    await TimekeeperAlarmService.instance.scheduleAlarm(updated);
+    await _storageService.saveAlarms(_alarms);
+    await _alarmService.scheduleAlarm(updated);
   }
 
   /// Create a new alarm or update an existing one
   Future<void> saveAlarm(TimekeeperAlarmModel alarm) async {
+    if (_isDisposed) return;
     final index = _alarms.indexWhere((a) => a.id == alarm.id);
     if (index != -1) {
       _alarms[index] = alarm;
@@ -106,25 +147,26 @@ class TimekeeperAlarmProvider extends ChangeNotifier {
 
     notifyListeners();
 
-    await TimekeeperStorageService.instance.saveAlarms(_alarms);
-    await TimekeeperAlarmService.instance.scheduleAlarm(alarm);
+    await _storageService.saveAlarms(_alarms);
+    await _alarmService.scheduleAlarm(alarm);
   }
 
   /// Delete an alarm
   Future<void> deleteAlarm(int alarmId) async {
+    if (_isDisposed) return;
     final index = _alarms.indexWhere((a) => a.id == alarmId);
     if (index == -1) return;
 
     _alarms.removeAt(index);
     notifyListeners();
 
-    await TimekeeperStorageService.instance.saveAlarms(_alarms);
-    await TimekeeperAlarmService.instance.cancelAlarm(alarmId);
+    await _storageService.saveAlarms(_alarms);
+    await _alarmService.cancelAlarm(alarmId);
   }
 
   /// Duplicate an existing alarm with a unique ID
   Future<void> duplicateAlarm(TimekeeperAlarmModel alarm) async {
-    final newId = DateTime.now().millisecondsSinceEpoch % 1000000;
+    final newId = generateUniqueAlarmId();
     final duplicated = alarm.copyWith(
       id: newId,
       label: alarm.label.isNotEmpty ? '${alarm.label} (Copy)' : 'Alarm Copy',
@@ -138,30 +180,33 @@ class TimekeeperAlarmProvider extends ChangeNotifier {
 
   /// Dismiss the currently ringing alarm
   Future<void> dismissRingingAlarm() async {
+    if (_isDisposed) return;
     final ringing = _currentlyRingingAlarm;
     if (ringing == null) return;
 
     _currentlyRingingAlarm = null;
     notifyListeners();
 
-    await TimekeeperAlarmService.instance.dismissRingingAlarm(ringing);
+    await _alarmService.dismissRingingAlarm(ringing);
     await loadAlarms();
   }
 
   /// Snooze the currently ringing alarm
   Future<void> snoozeRingingAlarm() async {
+    if (_isDisposed) return;
     final ringing = _currentlyRingingAlarm;
     if (ringing == null) return;
 
     _currentlyRingingAlarm = null;
     notifyListeners();
 
-    await TimekeeperAlarmService.instance.snoozeAlarm(ringing);
+    await _alarmService.snoozeAlarm(ringing);
     await loadAlarms();
   }
 
   @override
   void dispose() {
+    _isDisposed = true;
     _tickerTimer?.cancel();
     _ringSubscription?.cancel();
     super.dispose();

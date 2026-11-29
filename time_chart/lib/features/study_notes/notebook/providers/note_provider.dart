@@ -13,15 +13,44 @@ import '../models/note_model.dart';
 import '../repositories/note_repository.dart';
 
 class NoteProvider extends ChangeNotifier {
-  static final NoteProvider _instance = NoteProvider._internal();
-  factory NoteProvider() => _instance;
+  static NoteProvider? _instance;
+  static bool _disposed = false;
+
+  factory NoteProvider() {
+    if (_disposed || _instance == null || _instance!._isDisposed) {
+      _disposed = false;
+      _instance = NoteProvider._internal();
+    }
+    return _instance!;
+  }
+
   NoteProvider._internal() {
     _loadNotes();
   }
 
+  /// Isolated constructor for unit/integration tests with injectable repository.
+  NoteProvider.withRepository({
+    NoteRepository? repository,
+    bool autoLoad = true,
+  }) : _injectedRepository = repository {
+    if (autoLoad) {
+      _loadNotes();
+    }
+  }
+
   static const String _storageKey = 'cyber_notes_cache_v1';
-  final NoteRepository _repository = NoteRepository();
+  NoteRepository? _injectedRepository;
+  NoteRepository get _repository => _injectedRepository ?? NoteRepository();
   StreamSubscription<List<NoteModel>>? _notesSubscription;
+  bool _isDisposed = false;
+  bool get isDisposed => _isDisposed;
+
+  @override
+  void notifyListeners() {
+    if (!_isDisposed) {
+      super.notifyListeners();
+    }
+  }
 
   List<NoteModel> _notes = [];
   String _searchQuery = '';
@@ -100,13 +129,19 @@ class NoteProvider extends ChangeNotifier {
 
         // Real-time PowerSync SQLite watch
         _notesSubscription?.cancel();
-        _notesSubscription = _repository.watchNotes(userId).listen((
-          updatedList,
-        ) {
-          _notes = updatedList;
-          notifyListeners();
-          _saveToLocalStorage();
-        });
+        _notesSubscription = _repository
+            .watchNotes(userId)
+            .listen(
+              (updatedList) {
+                if (_isDisposed) return;
+                _notes = updatedList;
+                notifyListeners();
+                _saveToLocalStorage();
+              },
+              onError: (Object error) {
+                logW('PowerSync study_notes stream error: $error');
+              },
+            );
         return;
       } catch (e) {
         logW('PowerSync study_notes load warning: $e');
@@ -248,6 +283,10 @@ class NoteProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _isDisposed = true;
+    if (identical(this, _instance)) {
+      _disposed = true;
+    }
     _notesSubscription?.cancel();
     super.dispose();
   }

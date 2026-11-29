@@ -122,9 +122,9 @@ class TopicNotesSheet extends StatelessWidget {
                             label: 'Canvas Note',
                             color: const Color(0xFF8B5CF6),
                             onTap: () {
-                              Navigator.pop(context);
-                              Navigator.push(
-                                context,
+                              final navigator = Navigator.of(context);
+                              navigator.pop();
+                              navigator.push(
                                 MaterialPageRoute(
                                   builder: (_) => AcademicNoteEditorScreen(
                                     initialSubjectId: subjectId,
@@ -142,9 +142,9 @@ class TopicNotesSheet extends StatelessWidget {
                             label: 'Standard Note',
                             color: const Color(0xFF3B82F6),
                             onTap: () {
-                              Navigator.pop(context);
-                              Navigator.push(
-                                context,
+                              final navigator = Navigator.of(context);
+                              navigator.pop();
+                              navigator.push(
                                 MaterialPageRoute(
                                   builder: (_) => NoteEditorScreen(
                                     initialSubjectId: subjectId,
@@ -311,60 +311,66 @@ class TopicNotesSheet extends StatelessWidget {
               // Row 1: Note Type Badge & Date
               Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isCanvasNote
-                          ? colorScheme.primary.withValues(alpha: 0.14)
-                          : (hasPdfAttached
-                                ? const Color(
-                                    0xFFF59E0B,
-                                  ).withValues(alpha: 0.14)
-                                : colorScheme.secondary.withValues(
-                                    alpha: 0.14,
-                                  )),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          isCanvasNote
-                              ? Icons.draw_rounded
-                              : (hasPdfAttached
-                                    ? Icons.picture_as_pdf_rounded
-                                    : Icons.note_alt_rounded),
-                          size: 13,
-                          color: isCanvasNote
-                              ? colorScheme.primary
-                              : (hasPdfAttached
-                                    ? const Color(0xFFD97706)
-                                    : colorScheme.secondary),
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          isCanvasNote
-                              ? 'Canvas Note'
-                              : (hasPdfAttached
-                                    ? 'PDF Document'
-                                    : 'Standard Note'),
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isCanvasNote
+                            ? colorScheme.primary.withValues(alpha: 0.14)
+                            : (hasPdfAttached
+                                  ? const Color(
+                                      0xFFF59E0B,
+                                    ).withValues(alpha: 0.14)
+                                  : colorScheme.secondary.withValues(
+                                      alpha: 0.14,
+                                    )),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isCanvasNote
+                                ? Icons.draw_rounded
+                                : (hasPdfAttached
+                                      ? Icons.picture_as_pdf_rounded
+                                      : Icons.note_alt_rounded),
+                            size: 13,
                             color: isCanvasNote
                                 ? colorScheme.primary
                                 : (hasPdfAttached
                                       ? const Color(0xFFD97706)
                                       : colorScheme.secondary),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              isCanvasNote
+                                  ? 'Canvas Note'
+                                  : (hasPdfAttached
+                                        ? 'PDF Document'
+                                        : 'Standard Note'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: isCanvasNote
+                                    ? colorScheme.primary
+                                    : (hasPdfAttached
+                                          ? const Color(0xFFD97706)
+                                          : colorScheme.secondary),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   Text(
                     DateFormat.MMMd().format(note.updatedAt),
                     style: TextStyle(

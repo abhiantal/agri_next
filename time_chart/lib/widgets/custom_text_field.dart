@@ -403,7 +403,40 @@ class _CustomTextFieldState extends State<CustomTextField> {
   }
 
   @override
+  void didUpdateWidget(covariant CustomTextField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.controller != widget.controller) {
+      if (_controllerListener != null) {
+        _controller.removeListener(_controllerListener!);
+      }
+      if (oldWidget.controller == null) {
+        _controller.dispose();
+      }
+      _controller = widget.controller ?? TextEditingController();
+      if (_controllerListener != null) {
+        _controller.addListener(_controllerListener!);
+      }
+    }
+
+    if (oldWidget.focusNode != widget.focusNode) {
+      _focusNode.removeListener(_onFocusChange);
+      if (oldWidget.focusNode == null) {
+        _focusNode.dispose();
+      }
+      _focusNode = widget.focusNode ?? FocusNode();
+      _focusNode.addListener(_onFocusChange);
+      _isFocused = _focusNode.hasFocus;
+    }
+
+    if (oldWidget.obscureText != widget.obscureText) {
+      _obscureText = widget.obscureText;
+    }
+  }
+
+  @override
   void dispose() {
+    _focusNode.removeListener(_onFocusChange);
     // Remove listener to avoid setState after dispose
     if (_controllerListener != null) {
       _controller.removeListener(_controllerListener!);
@@ -446,7 +479,7 @@ class _CustomTextFieldState extends State<CustomTextField> {
       keyboardType: widget.keyboardType,
       textInputAction: widget.textInputAction,
       textCapitalization: widget.textCapitalization,
-      textDirection: widget.textDirection ?? TextDirection.ltr,
+      textDirection: widget.textDirection,
       textAlign: widget.textAlign,
       maxLines: widget.obscureText ? 1 : widget.maxLines,
       minLines: widget.minLines,

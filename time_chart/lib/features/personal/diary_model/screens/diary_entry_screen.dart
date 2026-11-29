@@ -10,7 +10,6 @@ import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../../../widgets/error_handler.dart';
 import '../../../../../widgets/app_snackbar.dart';
 import '../../../../../widgets/logger.dart';
 import '../../../../media_utility/media_display.dart';
@@ -21,7 +20,9 @@ import 'package:time_chart/ai_services/features/personal/diary_ai_service.dart';
 import '../providers/diary_provider.dart';
 import '../models/diary_entry_model.dart';
 import '../bottom_sheets/diary_summary_bottom_sheet.dart';
+import 'package:time_chart/features/personal/shared_widgets/personal_widgets/feedback_note_document_card.dart';
 import 'package:time_chart/features/study_notes/studybook/bottom_sheets/study_note_picker_bottom_sheet.dart';
+import 'package:time_chart/core/theme/app_layout.dart';
 
 // Import other feature repositories
 import '../../task_model/long_goal/repositories/long_goals_repository.dart';
@@ -147,21 +148,57 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
 
     _scrollController.addListener(_onScroll);
 
-    logD('Generating new questions for date: ${_entryDate.toIso8601String()}');
-    _generateQuestions();
+    logD(
+      'Loading instant reflection questions for date: ${_entryDate.toIso8601String()}',
+    );
+    if (widget.entry == null) {
+      final instantQna = DiaryAIService.getInstantQuestions(date: _entryDate);
+      _questions = List.from(instantQna);
+      for (int i = 0; i < instantQna.length; i++) {
+        _answerControllers[i] = TextEditingController(
+          text: instantQna[i].answer,
+        );
+      }
+    }
     _loadLinkedItems();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _animationController.value = 1.0;
+    }
+  }
+
+  User? get _tryCurrentUser {
+    try {
+      return Supabase.instance.client.auth.currentUser;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> _loadLinkedItems() async {
     try {
-      final user = Supabase.instance.client.auth.currentUser;
-      if (user == null) return;
+      final user = _tryCurrentUser;
+      if (user == null) {
+        if (mounted) setState(() => _isLoadingLinkedItems = false);
+        return;
+      }
       final userId = user.id;
 
-      final goals = await _fetchUserGoals(userId);
-      final dayTasks = await _fetchUserTasks(userId);
-      final weeklyTasks = await _fetchWeeklyTasks(userId);
-      final buckets = await _fetchBucketItems(userId);
+      // Parallelize queries to load linked items 4x faster
+      final results = await Future.wait([
+        _fetchUserGoals(userId),
+        _fetchUserTasks(userId),
+        _fetchWeeklyTasks(userId),
+        _fetchBucketItems(userId),
+      ]);
+      final goals = results[0];
+      final dayTasks = results[1];
+      final weeklyTasks = results[2];
+      final buckets = results[3];
 
       // Ensure any already-linked items from existing entry are available in selectable lists
       if (widget.entry?.linkedItems != null) {
@@ -262,14 +299,14 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
         });
 
         HapticFeedback.lightImpact();
-        snackbarService.showSuccess(
+        AppSnackbar.success(
           'Media Added',
           description: 'File added successfully',
         );
       }
     } catch (e) {
       logE('Error picking media', error: e);
-      ErrorHandler.showErrorSnackbar('Failed to pick media');
+      AppSnackbar.error('Failed to pick media');
     }
   }
 
@@ -279,13 +316,14 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
       _existingMedia.removeWhere((m) => m.id == mediaId);
     });
     HapticFeedback.mediumImpact();
-    snackbarService.showInfo('Media removed');
+    AppSnackbar.info(title: 'Media removed');
   }
 
   Future<void> _attachStudyNote() async {
     try {
       final note = await StudyNotePickerBottomSheet.show(context);
-      if (note != null &&
+      if (mounted &&
+          note != null &&
           note.documentUrl != null &&
           note.documentUrl!.isNotEmpty) {
         final mediaFile = EnhancedMediaFile.fromUrl(
@@ -310,15 +348,21 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
       return;
     }
 
-    final userId = Supabase.instance.client.auth.currentUser!.id;
+    final user = _tryCurrentUser;
+    if (user == null) return;
+    final userId = user.id;
     final aiService = DiaryAIService();
 
     setState(() => _isGeneratingQuestions = true);
 
     try {
-      logD('Fetching linked goals and tasks for context');
-      final linkedGoals = await _fetchUserGoals(userId);
-      final linkedTasks = await _fetchUserTasks(userId);
+      // Re-use already loaded goals and tasks to eliminate duplicate DB round-trips
+      final linkedGoals = _allGoals.isNotEmpty
+          ? _allGoals
+          : await _fetchUserGoals(userId);
+      final linkedTasks = _allDayTasks.isNotEmpty
+          ? _allDayTasks
+          : await _fetchUserTasks(userId);
 
       logI('🤖 Starting AI question generation...');
       final questionsMap = await aiService.generateDailyQuestions(
@@ -326,7 +370,7 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
         linkedGoals: linkedGoals,
         linkedTasks: linkedTasks,
         entryDate: _entryDate,
-        showLoadingIndicator: true,
+        showLoadingIndicator: false, // Non-blocking: uses inline spinner
       );
 
       // Convert Map<String, String> to DiaryQnA
@@ -340,24 +384,42 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
         );
       }).toList();
 
-      // Initialize answer controllers
-      _answerControllers.clear();
-      for (int i = 0; i < questions.length; i++) {
-        _answerControllers[i] = TextEditingController(
-          text: questions[i].answer,
-        );
+      if (mounted && questions.isNotEmpty) {
+        setState(() {
+          _questions = questions;
+          for (int i = 0; i < questions.length; i++) {
+            final existing = _answerControllers[i];
+            if (existing != null) {
+              existing.text = questions[i].answer;
+            } else {
+              _answerControllers[i] = TextEditingController(
+                text: questions[i].answer,
+              );
+            }
+          }
+          _isGeneratingQuestions = false;
+        });
+        AppSnackbar.success('Refreshed reflection questions ✨');
+        logI('✅ Generated ${questions.length} diary questions');
       }
-
-      setState(() {
-        _questions = questions;
-        _isGeneratingQuestions = false;
-      });
-
-      logI('✅ Generated ${questions.length} diary questions');
-    } catch (e, stackTrace) {
-      logE('❌ Error generating questions', error: e, stackTrace: stackTrace);
-      setState(() => _isGeneratingQuestions = false);
-      ErrorHandler.showErrorSnackbar('Failed to generate questions');
+    } catch (e) {
+      logW(
+        '⚠️ Non-fatal issue generating questions, keeping instant questions: $e',
+      );
+      if (mounted) {
+        setState(() => _isGeneratingQuestions = false);
+        if (_questions.isEmpty) {
+          final fallback = DiaryAIService.getInstantQuestions(date: _entryDate);
+          setState(() {
+            _questions = fallback;
+            for (int i = 0; i < fallback.length; i++) {
+              _answerControllers[i] = TextEditingController(
+                text: fallback[i].answer,
+              );
+            }
+          });
+        }
+      }
     }
   }
 
@@ -366,9 +428,9 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
   // ============================================================
   Future<void> _saveEntry() async {
     if (_isLoading) return;
-    final user = Supabase.instance.client.auth.currentUser;
+    final user = _tryCurrentUser;
     if (user == null) {
-      ErrorHandler.showErrorSnackbar('Please sign in to save entry');
+      AppSnackbar.error('Please sign in to save entry');
       return;
     }
 
@@ -392,7 +454,7 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
         _selectedMedia.isEmpty &&
         _existingMedia.isEmpty) {
       logW('⚠️ No content provided for entry');
-      ErrorHandler.showWarningSnackbar(
+      AppSnackbar.warning(
         'Please add some content, answer questions, or attach media',
       );
       return;
@@ -456,11 +518,11 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
 
     if (mounted) {
       logI('✅ Optimistic UI: Diary entry pop');
-      snackbarService.showSuccess(
-        'Entry Saved',
-        description: 'Ready for reward!',
-      );
-      context.pop(true);
+      if (GoRouter.maybeOf(context) != null) {
+        context.pop(true);
+      } else {
+        Navigator.of(context).maybePop(true);
+      }
     }
 
     unawaited(
@@ -521,7 +583,7 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
                 (e) => e?['id']?.toString() == id,
                 orElse: () => null,
               );
-              final existingTitle = widget.entry?.linkedItems?.longGoals
+              final existingTitle = existingEntry?.linkedItems?.longGoals
                   .cast<LinkedItem?>()
                   .firstWhere((g) => g?.id == id, orElse: () => null)
                   ?.title;
@@ -537,7 +599,7 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
                     (e) => e?['id']?.toString() == id,
                     orElse: () => null,
                   );
-              final existingTitle = widget.entry?.linkedItems?.dayTasks
+              final existingTitle = existingEntry?.linkedItems?.dayTasks
                   .cast<LinkedItem?>()
                   .firstWhere((t) => t?.id == id, orElse: () => null)
                   ?.title;
@@ -553,7 +615,7 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
                     (e) => e?['id']?.toString() == id,
                     orElse: () => null,
                   );
-              final existingTitle = widget.entry?.linkedItems?.weeklyTasks
+              final existingTitle = existingEntry?.linkedItems?.weeklyTasks
                   .cast<LinkedItem?>()
                   .firstWhere((t) => t?.id == id, orElse: () => null)
                   ?.title;
@@ -569,7 +631,7 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
                     (e) => e?['id']?.toString() == id,
                     orElse: () => null,
                   );
-              final existingTitle = widget.entry?.linkedItems?.bucketItems
+              final existingTitle = existingEntry?.linkedItems?.bucketItems
                   .cast<LinkedItem?>()
                   .firstWhere((b) => b?.id == id, orElse: () => null)
                   ?.title;
@@ -586,7 +648,7 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
             challengesFaced: challengesFaced,
           );
 
-          if (isUpdate && widget.entry != null) {
+          if (isUpdate && existingEntry != null) {
             success = await diaryProvider.updateEntry(
               entryId: entryId,
               title: title,
@@ -642,7 +704,7 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
                     logI(
                       '🤖 Starting background advanced AI insights generation...',
                     );
-                    final user = Supabase.instance.client.auth.currentUser;
+                    final user = _tryCurrentUser;
                     if (user == null) return;
 
                     final contentText =
@@ -725,8 +787,8 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
                 'ℹ️ Background AI insights skipped: User plan does not include Diary AI Insights (Requires Ultimate/VIP).',
               );
             }
-          } else {
-            ErrorHandler.showErrorSnackbar('Failed to save entry');
+          } else if (diaryProvider.error == null) {
+            AppSnackbar.error('Failed to save entry');
           }
         } catch (e, stackTrace) {
           logE(
@@ -766,7 +828,7 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
         backgroundColor: colorScheme.surface,
         appBar: AppBar(
           title: Text(
-            '📝 New Entry',
+            widget.entry != null ? '📝 Edit Entry' : '📝 New Entry',
             style: TextStyle(
               color: colorScheme.onSurface,
               fontWeight: FontWeight.bold,
@@ -937,11 +999,11 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
           ),
         ],
       ),
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(context.isCompact ? 14 : 20),
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.all(context.isCompact ? 10 : 16),
             decoration: BoxDecoration(
               color: colorScheme.surface,
               borderRadius: BorderRadius.circular(20),
@@ -957,7 +1019,7 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
                 Text(
                   '${_entryDate.day}',
                   style: TextStyle(
-                    fontSize: 32,
+                    fontSize: context.isCompact ? 24 : 32,
                     fontWeight: FontWeight.bold,
                     color: colorScheme.primary,
                     height: 1,
@@ -975,18 +1037,57 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
               ],
             ),
           ),
-          const SizedBox(width: 16),
+          SizedBox(width: context.isCompact ? 12 : 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  _getDayOfWeek(_entryDate.weekday),
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onPrimaryContainer,
-                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      _getDayOfWeek(_entryDate.weekday),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: context.isCompact ? 19 : 22,
+                        fontWeight: FontWeight.bold,
+                        color: colorScheme.onPrimaryContainer,
+                      ),
+                    ),
+                    if (isToday && context.isCompact)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colorScheme.surface,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.wb_sunny_rounded,
+                              size: 14,
+                              color: Colors.orange,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Today',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: colorScheme.primary,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 4),
                 Row(
@@ -1016,39 +1117,47 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
               ],
             ),
           ),
-          if (isToday)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: colorScheme.surface,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.05),
-                    blurRadius: 8,
-                  ),
-                ],
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.wb_sunny_rounded,
-                    size: 16,
-                    color: Colors.orange,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    'Today',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: colorScheme.primary,
-                      fontSize: 12,
+          if (isToday && !context.isCompact) ...[
+            const SizedBox(width: 6),
+            Flexible(
+              flex: 0,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: colorScheme.surface,
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.05),
+                      blurRadius: 8,
                     ),
-                  ),
-                ],
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.wb_sunny_rounded,
+                      size: 16,
+                      color: Colors.orange,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Today',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: colorScheme.primary,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
+          ],
         ],
       ),
     );
@@ -1166,7 +1275,6 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
           ),
           const SizedBox(height: 20),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               _buildProgressItem(
                 Icons.title_rounded,
@@ -1211,37 +1319,45 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
     bool isCompleted,
     ColorScheme colorScheme,
   ) {
-    return Column(
-      children: [
-        AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: isCompleted
-                ? Colors.green.withValues(alpha: 0.1)
-                : colorScheme.surfaceContainerHighest,
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: isCompleted ? Colors.green : Colors.transparent,
-              width: 2,
+    return Expanded(
+      child: Column(
+        children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 300),
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: isCompleted
+                  ? Colors.green.withValues(alpha: 0.1)
+                  : colorScheme.surfaceContainerHighest,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: isCompleted ? Colors.green : Colors.transparent,
+                width: 2,
+              ),
+            ),
+            child: Icon(
+              isCompleted ? Icons.check_rounded : icon,
+              size: 18,
+              color: isCompleted ? Colors.green : colorScheme.onSurfaceVariant,
             ),
           ),
-          child: Icon(
-            isCompleted ? Icons.check_rounded : icon,
-            size: 20,
-            color: isCompleted ? Colors.green : colorScheme.onSurfaceVariant,
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: isCompleted ? FontWeight.bold : FontWeight.w500,
+                color: isCompleted
+                    ? Colors.green
+                    : colorScheme.onSurfaceVariant,
+              ),
+            ),
           ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: isCompleted ? FontWeight.bold : FontWeight.w500,
-            color: isCompleted ? Colors.green : colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -1384,11 +1500,15 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
                               color: _getMoodColor(_mood!.rating),
                             ),
                             const SizedBox(width: 6),
-                            Text(
-                              'Mood Score: ${_mood!.rating}/10',
-                              style: TextStyle(
-                                color: colorScheme.onSurfaceVariant,
-                                fontSize: 13,
+                            Flexible(
+                              child: Text(
+                                'Mood Score: ${_mood!.rating}/10',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: colorScheme.onSurfaceVariant,
+                                  fontSize: 13,
+                                ),
                               ),
                             ),
                           ],
@@ -1574,24 +1694,18 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
               const SizedBox(height: 14),
               Wrap(
                 crossAxisAlignment: WrapCrossAlignment.center,
-                alignment: WrapAlignment.spaceBetween,
+                spacing: 8,
                 runSpacing: 8,
                 children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _buildStatChip(
-                        Icons.text_fields_rounded,
-                        '$charCount chars',
-                        Colors.blue,
-                      ),
-                      const SizedBox(width: 12),
-                      _buildStatChip(
-                        Icons.short_text_rounded,
-                        '$wordCount words',
-                        Colors.purple,
-                      ),
-                    ],
+                  _buildStatChip(
+                    Icons.text_fields_rounded,
+                    '$charCount chars',
+                    Colors.blue,
+                  ),
+                  _buildStatChip(
+                    Icons.short_text_rounded,
+                    '$wordCount words',
+                    Colors.purple,
                   ),
                   if (charCount > 0 && charCount < 50)
                     Text(
@@ -1730,24 +1844,42 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
             ),
           ],
           if (allMedia.isNotEmpty) ...[
-            const SizedBox(height: 20),
-            EnhancedMediaDisplay(
-              mediaFiles: allMedia,
-              config: const MediaDisplayConfig(
-                layoutMode: MediaLayoutMode.grid,
-                gridColumns: 3,
-                mediaBucket: MediaBucket.diaryMedia,
-                borderRadius: 16,
-                spacing: 10,
-                allowDelete: true,
-                allowFullScreen: true,
-                showFileName: false,
-                showFileSize: false,
-                showDate: false,
+            const SizedBox(height: 16),
+            ...allMedia
+                .where((m) => FeedbackNoteDocumentCard.isStudyNotePdf(m.url))
+                .map(
+                  (noteMedia) => FeedbackNoteDocumentCard(
+                    documentUrl: noteMedia.url,
+                    isReadOnly: false,
+                    onRemove: () => _removeMedia(noteMedia.id),
+                  ),
+                ),
+            if (allMedia.any(
+              (m) => !FeedbackNoteDocumentCard.isStudyNotePdf(m.url),
+            )) ...[
+              const SizedBox(height: 12),
+              EnhancedMediaDisplay(
+                mediaFiles: allMedia
+                    .where(
+                      (m) => !FeedbackNoteDocumentCard.isStudyNotePdf(m.url),
+                    )
+                    .toList(),
+                config: const MediaDisplayConfig(
+                  layoutMode: MediaLayoutMode.grid,
+                  gridColumns: 3,
+                  mediaBucket: MediaBucket.diaryMedia,
+                  borderRadius: 16,
+                  spacing: 10,
+                  allowDelete: true,
+                  allowFullScreen: true,
+                  showFileName: false,
+                  showFileSize: false,
+                  showDate: false,
+                ),
+                onDelete: _removeMedia,
+                emptyMessage: 'No media attached',
               ),
-              onDelete: _removeMedia,
-              emptyMessage: 'No media attached',
-            ),
+            ],
           ],
         ],
       ),
@@ -1766,7 +1898,10 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 16),
+          padding: EdgeInsets.symmetric(
+            vertical: 16,
+            horizontal: context.isCompact ? 8 : 12,
+          ),
           decoration: BoxDecoration(
             color: color.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(16),
@@ -1775,14 +1910,18 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, color: color, size: 22),
-              const SizedBox(width: 10),
-              Text(
-                label,
-                style: TextStyle(
-                  color: color,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
+              Icon(icon, color: color, size: context.isCompact ? 18 : 22),
+              SizedBox(width: context.isCompact ? 6 : 10),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: color,
+                    fontWeight: FontWeight.bold,
+                    fontSize: context.isCompact ? 12.5 : 14,
+                  ),
                 ),
               ),
             ],
@@ -1995,24 +2134,27 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
                             color: Colors.green.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.check_circle_rounded,
-                                size: 14,
-                                color: Colors.green,
-                              ),
-                              SizedBox(width: 4),
-                              Text(
-                                'Answered',
-                                style: TextStyle(
-                                  fontSize: 11,
+                          child: const FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.check_circle_rounded,
+                                  size: 14,
                                   color: Colors.green,
-                                  fontWeight: FontWeight.bold,
                                 ),
-                              ),
-                            ],
+                                SizedBox(width: 4),
+                                Text(
+                                  'Answered',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: Colors.green,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ],
@@ -2191,16 +2333,20 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
                 else
                   const Icon(Icons.save_rounded, color: Colors.white, size: 22),
                 const SizedBox(width: 12),
-                Text(
-                  _isUploadingMedia
-                      ? 'Uploading...'
-                      : _isLoading
-                      ? 'Saving...'
-                      : 'Save Entry',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 17,
+                Flexible(
+                  child: Text(
+                    _isUploadingMedia
+                        ? 'Uploading...'
+                        : _isLoading
+                        ? 'Saving...'
+                        : 'Save Entry',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 17,
+                    ),
                   ),
                 ),
               ],

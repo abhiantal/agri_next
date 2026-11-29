@@ -190,26 +190,35 @@ class _PaywallBottomSheetState extends State<PaywallBottomSheet> {
     }
   }
 
+  static Color _accessibleAccent(Color color, bool isDark) {
+    if (isDark) return color;
+    final hsl = HSLColor.fromColor(color);
+    if (hsl.lightness > 0.42) {
+      return hsl.withLightness(0.32).toColor();
+    }
+    return color;
+  }
+
   Future<void> _handleBuyPass(String passId) async {
     HapticFeedback.mediumImpact();
     setState(() => _isPurchasing = true);
     final parentContext = Navigator.of(context).context;
 
     try {
-      final pass = PlanCardData.getById(passId);
-      if (pass != null) {
-        final res = await SubscriptionService().purchasePlan(
-          context: parentContext,
-          plan: pass,
-        );
-        if (res.isSuccess) {
-          if (!mounted) return;
-          if (widget.onPlanSelected != null) {
-            widget.onPlanSelected!(passId);
-          }
-          Navigator.of(context).pop(passId);
-          return;
+      final passType = passId == 'pass_24h'
+          ? SachetPassType.crunch24h
+          : SachetPassType.sprint7d;
+      final res = await SubscriptionService().purchaseSachetPass(
+        context: parentContext,
+        passType: passType,
+      );
+      if (res.isSuccess) {
+        if (!mounted) return;
+        if (widget.onPlanSelected != null) {
+          widget.onPlanSelected!(passId);
         }
+        Navigator.of(context).pop(passId);
+        return;
       }
     } catch (e, s) {
       logE('Paywall pass purchase error', error: e, stackTrace: s);
@@ -698,6 +707,7 @@ class _PaywallBottomSheetState extends State<PaywallBottomSheet> {
       SubscriptionTier.creatorVip => 'Creator & Mentor VIP',
     };
 
+    final readableAccent = _accessibleAccent(accentColor, isDark);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       decoration: BoxDecoration(
@@ -708,8 +718,11 @@ class _PaywallBottomSheetState extends State<PaywallBottomSheet> {
           width: 1,
         ),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 4,
         children: [
           Text(
             currentBadge,
@@ -721,20 +734,18 @@ class _PaywallBottomSheetState extends State<PaywallBottomSheet> {
                   : theme.colorScheme.onSurfaceVariant,
             ),
           ),
-          const SizedBox(width: 8),
           Icon(
             Icons.arrow_forward_rounded,
             size: 13,
-            color: accentColor,
+            color: readableAccent,
           ),
-          const SizedBox(width: 8),
           Text(
             'Upgrade to $targetBadge',
             style: TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w900,
               letterSpacing: 0.2,
-              color: accentColor,
+              color: readableAccent,
             ),
           ),
         ],
@@ -749,6 +760,9 @@ class _PaywallBottomSheetState extends State<PaywallBottomSheet> {
     required bool isDark,
     required ThemeData theme,
   }) {
+    final toggleDuration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 200);
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
@@ -771,7 +785,7 @@ class _PaywallBottomSheetState extends State<PaywallBottomSheet> {
                 setState(() => _selectedCycle = BillingCycle.monthly);
               },
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
+                duration: toggleDuration,
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 decoration: BoxDecoration(
                   color: _selectedCycle == BillingCycle.monthly
@@ -814,7 +828,7 @@ class _PaywallBottomSheetState extends State<PaywallBottomSheet> {
                 setState(() => _selectedCycle = BillingCycle.annual);
               },
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
+                duration: toggleDuration,
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 decoration: BoxDecoration(
                   color: _selectedCycle == BillingCycle.annual
@@ -831,8 +845,11 @@ class _PaywallBottomSheetState extends State<PaywallBottomSheet> {
                         ]
                       : [],
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  runSpacing: 2,
                   children: [
                     Text(
                       'Annual',
@@ -850,7 +867,6 @@ class _PaywallBottomSheetState extends State<PaywallBottomSheet> {
                                 : theme.colorScheme.onSurfaceVariant),
                       ),
                     ),
-                    const SizedBox(width: 6),
                     Container(
                       padding:
                           const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -858,12 +874,14 @@ class _PaywallBottomSheetState extends State<PaywallBottomSheet> {
                         color: const Color(0xFF10B981).withValues(alpha: 0.22),
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: const Text(
+                      child: Text(
                         'SAVE ~33%',
                         style: TextStyle(
                           fontSize: 9.5,
                           fontWeight: FontWeight.w900,
-                          color: Color(0xFF10B981),
+                          color: isDark
+                              ? const Color(0xFF10B981)
+                              : const Color(0xFF047857),
                         ),
                       ),
                     ),
@@ -888,6 +906,7 @@ class _PaywallBottomSheetState extends State<PaywallBottomSheet> {
     required SubscriptionTier userTier,
   }) {
     final accentColor = targetPlan.accentColor;
+    final readableAccent = _accessibleAccent(accentColor, isDark);
     final isAnnual = _selectedCycle == BillingCycle.annual;
     final priceText = isAnnual && targetPlan.annualPriceINR != null
         ? '₹${targetPlan.annualPriceINR} / year'
@@ -939,7 +958,10 @@ class _PaywallBottomSheetState extends State<PaywallBottomSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      runSpacing: 4,
                       children: [
                         Text(
                           targetPlan.title,
@@ -951,7 +973,6 @@ class _PaywallBottomSheetState extends State<PaywallBottomSheet> {
                                 : theme.colorScheme.onSurface,
                           ),
                         ),
-                        const SizedBox(width: 6),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 6,
@@ -966,7 +987,7 @@ class _PaywallBottomSheetState extends State<PaywallBottomSheet> {
                             style: TextStyle(
                               fontSize: 9,
                               fontWeight: FontWeight.w900,
-                              color: accentColor,
+                              color: readableAccent,
                               letterSpacing: 0.4,
                             ),
                           ),
@@ -979,7 +1000,7 @@ class _PaywallBottomSheetState extends State<PaywallBottomSheet> {
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w900,
-                        color: accentColor,
+                        color: readableAccent,
                       ),
                     ),
                     Text(

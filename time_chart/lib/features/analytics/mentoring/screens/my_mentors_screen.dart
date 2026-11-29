@@ -6,9 +6,11 @@
 // ============================================================
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../models/mentorship_model.dart';
@@ -36,6 +38,7 @@ class _MyMentorsScreenState extends State<MyMentorsScreen>
 
   String _searchQuery = '';
   bool _isSearching = false;
+  String _sortAction = 'sort_recent';
 
   // Stream-based single source of truth
   final MentorshipRepository _repository = MentorshipRepository();
@@ -360,6 +363,31 @@ class _MyMentorsScreenState extends State<MyMentorsScreen>
       }).toList();
     }
 
+    switch (_sortAction) {
+      case 'sort_name':
+        mentors.sort((a, b) {
+          final nameA = _getMentorDisplayName(a, provider).toLowerCase();
+          final nameB = _getMentorDisplayName(b, provider).toLowerCase();
+          return nameA.compareTo(nameB);
+        });
+        break;
+      case 'sort_views':
+        mentors.sort((a, b) => b.viewCount.compareTo(a.viewCount));
+        break;
+      case 'expiring_soon':
+        mentors.sort((a, b) {
+          if (a.expiresAt == null && b.expiresAt == null) return 0;
+          if (a.expiresAt == null) return 1;
+          if (b.expiresAt == null) return -1;
+          return a.expiresAt!.compareTo(b.expiresAt!);
+        });
+        break;
+      case 'sort_recent':
+      default:
+        mentors.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+        break;
+    }
+
     // Loading state
     if (_isStreamLoading && mentors.isEmpty) {
       return MentoringLoadingState.cards(count: 3);
@@ -543,7 +571,7 @@ class _MyMentorsScreenState extends State<MyMentorsScreen>
       return mentor.relationshipLabel!;
     }
     // Fallback to relationship type + ID
-    return '${mentor.relationshipType.mentorLabel} (${mentor.mentorId.substring(0, 6)})';
+    return '${mentor.relationshipType.mentorLabel} (${mentor.mentorId.substring(0, math.min(6, mentor.mentorId.length))})';
   }
 
   /// Get the avatar URL for a mentor from the profile cache
@@ -567,38 +595,7 @@ class _MyMentorsScreenState extends State<MyMentorsScreen>
 
   void _handleFilterAction(String action) {
     HapticFeedback.selectionClick();
-    switch (action) {
-      case 'sort_recent':
-        setState(() {
-          _liveMentors.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-        });
-        break;
-      case 'sort_name':
-        final provider = context.read<MentorshipProvider>();
-        setState(() {
-          _liveMentors.sort((a, b) {
-            final nameA = _getMentorDisplayName(a, provider).toLowerCase();
-            final nameB = _getMentorDisplayName(b, provider).toLowerCase();
-            return nameA.compareTo(nameB);
-          });
-        });
-        break;
-      case 'sort_views':
-        setState(() {
-          _liveMentors.sort((a, b) => b.viewCount.compareTo(a.viewCount));
-        });
-        break;
-      case 'expiring_soon':
-        setState(() {
-          _liveMentors.sort((a, b) {
-            if (a.expiresAt == null && b.expiresAt == null) return 0;
-            if (a.expiresAt == null) return 1;
-            if (b.expiresAt == null) return -1;
-            return a.expiresAt!.compareTo(b.expiresAt!);
-          });
-        });
-        break;
-    }
+    setState(() => _sortAction = action);
   }
 
   // ============================================================
@@ -606,6 +603,10 @@ class _MyMentorsScreenState extends State<MyMentorsScreen>
   // ============================================================
 
   void _navigateToSettings(MentorshipConnection mentor) {
+    if (GoRouter.maybeOf(context) != null) {
+      context.pushNamed('menteeAccessSettingsScreen', extra: mentor);
+      return;
+    }
     Navigator.push(
       context,
       MaterialPageRoute(

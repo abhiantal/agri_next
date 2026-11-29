@@ -249,114 +249,134 @@ class _SyllabusUnitTileState extends State<SyllabusUnitTile> {
           const SizedBox(height: 10),
 
           // ROW 2: CONFIDENCE STARS / REVISION DATE + ACTION ICONS
-          Row(
-            children: [
-              // Confidence Stars (1..5)
-              Row(
-                children: List.generate(
-                  5,
-                  (idx) => Icon(
-                    idx < topic.confidenceLevel
-                        ? Icons.star_rounded
-                        : Icons.star_outline_rounded,
-                    color: idx < topic.confidenceLevel
-                        ? Colors.amber
-                        : theme.colorScheme.onSurface.withValues(alpha: 0.2),
-                    size: 15,
-                  ),
-                ),
-              ),
-
-              if (topic.lastRevisedAt != null) ...[
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.06),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    DateFormat.MMMd().format(topic.lastRevisedAt!),
-                    style: TextStyle(
-                      color: theme.colorScheme.onSurfaceVariant,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w500,
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Confidence Stars (1..5)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: List.generate(
+                        5,
+                        (idx) => Icon(
+                          idx < topic.confidenceLevel
+                              ? Icons.star_rounded
+                              : Icons.star_outline_rounded,
+                          color: idx < topic.confidenceLevel
+                              ? Colors.amber
+                              : theme.colorScheme.onSurface.withValues(
+                                  alpha: 0.2,
+                                ),
+                          size: 15,
+                        ),
+                      ),
                     ),
-                  ),
+                    if (topic.lastRevisedAt != null) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.06,
+                          ),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          DateFormat.MMMd().format(topic.lastRevisedAt!),
+                          style: TextStyle(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+
+                // Action Buttons in Row 2
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    // 0. "Edit Topic" Action
+                    _buildActionChipButton(
+                      icon: Icons.edit_outlined,
+                      color: theme.colorScheme.primary,
+                      tooltip: 'Edit Topic',
+                      onTap: () {
+                        if (widget.onEditTopic != null) {
+                          widget.onEditTopic!(topic, chapterTitle);
+                        } else if (widget.subjectId != null) {
+                          CreateStudyTaskSheet.show(
+                            context,
+                            topic: topic,
+                            chapterTitle: chapterTitle,
+                            subjectId: widget.subjectId!,
+                            subjectName: widget.subjectName ?? 'Subject',
+                          );
+                        }
+                      },
+                    ),
+
+                    // 1. "View Topic Notes" Action (shows note count badge & opens sheet)
+                    _buildViewNotesButton(context, topic, chapterTitle),
+
+                    // 1. "Academic Canvas Note" Action (Notability Style)
+                    if (widget.onAddCanvasNoteForTopic != null)
+                      _buildActionChipButton(
+                        icon: Icons.draw_rounded,
+                        color: theme.colorScheme.primary,
+                        tooltip: 'Canvas Note (Notability)',
+                        onTap: () => widget.onAddCanvasNoteForTopic!(
+                          topic,
+                          chapterTitle,
+                        ),
+                      ),
+
+                    // 2. "Standard Note" Action
+                    if (widget.onAddStandardNoteForTopic != null)
+                      _buildActionChipButton(
+                        icon: Icons.note_alt_rounded,
+                        color: theme.colorScheme.secondary,
+                        tooltip: 'Standard Note',
+                        onTap: () => widget.onAddStandardNoteForTopic!(
+                          topic,
+                          chapterTitle,
+                        ),
+                      )
+                    else if (widget.onAddNoteForTopic != null)
+                      _buildActionChipButton(
+                        icon: Icons.edit_note_rounded,
+                        color: theme.colorScheme.primary,
+                        tooltip: 'Topic Notes',
+                        onTap: () =>
+                            widget.onAddNoteForTopic!(topic, chapterTitle),
+                      ),
+
+                    // 3. "Convert to Day Task" Action
+                    _buildActionChipButton(
+                      icon: Icons.add_task_rounded,
+                      color: theme.colorScheme.primary,
+                      tooltip: 'Add to Day Tasks',
+                      onTap: () =>
+                          widget.onConvertTopicToTask(topic, chapterTitle),
+                    ),
+                  ],
                 ),
               ],
-
-              const Spacer(),
-
-              // Action Buttons in Row 2
-              // 0. "Edit Topic" Action
-              _buildActionChipButton(
-                icon: Icons.edit_outlined,
-                color: theme.colorScheme.primary,
-                tooltip: 'Edit Topic',
-                onTap: () {
-                  if (widget.onEditTopic != null) {
-                    widget.onEditTopic!(topic, chapterTitle);
-                  } else if (widget.subjectId != null) {
-                    CreateStudyTaskSheet.show(
-                      context,
-                      topic: topic,
-                      chapterTitle: chapterTitle,
-                      subjectId: widget.subjectId!,
-                      subjectName: widget.subjectName ?? 'Subject',
-                    );
-                  }
-                },
-              ),
-              const SizedBox(width: 6),
-
-              // 1. "View Topic Notes" Action (shows note count badge & opens sheet)
-              _buildViewNotesButton(context, topic, chapterTitle),
-              const SizedBox(width: 6),
-
-              // 1. "Academic Canvas Note" Action (Notability Style)
-              if (widget.onAddCanvasNoteForTopic != null) ...[
-                _buildActionChipButton(
-                  icon: Icons.draw_rounded,
-                  color: theme.colorScheme.primary,
-                  tooltip: 'Canvas Note (Notability)',
-                  onTap: () =>
-                      widget.onAddCanvasNoteForTopic!(topic, chapterTitle),
-                ),
-                const SizedBox(width: 6),
-              ],
-
-              // 2. "Standard Note" Action
-              if (widget.onAddStandardNoteForTopic != null) ...[
-                _buildActionChipButton(
-                  icon: Icons.note_alt_rounded,
-                  color: theme.colorScheme.secondary,
-                  tooltip: 'Standard Note',
-                  onTap: () =>
-                      widget.onAddStandardNoteForTopic!(topic, chapterTitle),
-                ),
-                const SizedBox(width: 6),
-              ] else if (widget.onAddNoteForTopic != null) ...[
-                _buildActionChipButton(
-                  icon: Icons.edit_note_rounded,
-                  color: theme.colorScheme.primary,
-                  tooltip: 'Topic Notes',
-                  onTap: () => widget.onAddNoteForTopic!(topic, chapterTitle),
-                ),
-                const SizedBox(width: 6),
-              ],
-
-              // 3. "Convert to Day Task" Action
-              _buildActionChipButton(
-                icon: Icons.add_task_rounded,
-                color: theme.colorScheme.primary,
-                tooltip: 'Add to Day Tasks',
-                onTap: () => widget.onConvertTopicToTask(topic, chapterTitle),
-              ),
-            ],
+            ),
           ),
         ],
       ),

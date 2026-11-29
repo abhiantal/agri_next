@@ -23,6 +23,8 @@ import 'package:time_chart/features/study_notes/notebook/bottom_sheet/sketch_cus
 import 'package:time_chart/features/study_notes/notebook/screens/note_sketch_screen.dart';
 import 'package:time_chart/media_utility/media_picker.dart';
 import 'package:time_chart/media_utility/enhanced_audio_recorder.dart';
+import 'package:time_chart/media_utility/universal_media_service.dart';
+import 'package:time_chart/widgets/logger.dart';
 
 import '../providers/study_library_provider.dart';
 import '../models/study_subject_model.dart';
@@ -102,6 +104,7 @@ class CanvasStroke {
 class CanvasPlacedImage {
   final String id;
   final String path;
+  final String? storagePath;
   Offset position;
   double width;
   double height;
@@ -109,14 +112,28 @@ class CanvasPlacedImage {
   CanvasPlacedImage({
     required this.id,
     required this.path,
+    this.storagePath,
     required this.position,
     this.width = 240,
     this.height = 180,
   });
 
+  CanvasPlacedImage copyWith({String? storagePath}) {
+    return CanvasPlacedImage(
+      id: id,
+      path: path,
+      storagePath: storagePath ?? this.storagePath,
+      position: position,
+      width: width,
+      height: height,
+    );
+  }
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'path': path,
+    if (storagePath != null && storagePath!.isNotEmpty)
+      'storage_path': storagePath,
     'x': position.dx,
     'y': position.dy,
     'width': width,
@@ -127,6 +144,7 @@ class CanvasPlacedImage {
     return CanvasPlacedImage(
       id: json['id']?.toString() ?? const Uuid().v4(),
       path: json['path']?.toString() ?? '',
+      storagePath: json['storage_path']?.toString(),
       position: Offset(
         (json['x'] as num?)?.toDouble() ?? 40.0,
         (json['y'] as num?)?.toDouble() ?? 60.0,
@@ -198,6 +216,7 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
   String? _audioMemoPath;
 
   bool _isSaving = false;
+  bool _isCapturingForExport = false;
   bool _isRecording = false;
 
   // Floating Draggable Tool Dock Offset
@@ -234,7 +253,7 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
     super.initState();
     final n = widget.note;
     _titleController = TextEditingController(
-      text: n?.title.isNotEmpty == true ? n!.title : 'Lecture Canvas',
+      text: n?.title.isNotEmpty == true ? n!.title : '',
     );
     _contentController = TextEditingController(text: n?.content ?? '');
 
@@ -277,6 +296,24 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
       }
 
       _canvasHeight = (meta['canvas_height'] as num?)?.toDouble() ?? 1400.0;
+
+      // Restore Colors & Typography Settings
+      if (meta['text_color'] != null) {
+        _textColor = Color((meta['text_color'] as num).toInt());
+      }
+      if (meta['pen_color'] != null) {
+        _penColor = Color((meta['pen_color'] as num).toInt());
+      }
+      if (meta['highlighter_color'] != null) {
+        _highlighterColor = Color((meta['highlighter_color'] as num).toInt());
+      }
+      if (meta['font_size'] != null) {
+        _fontSize = (meta['font_size'] as num).toDouble();
+      }
+      if (meta['font_family'] != null) {
+        _fontFamily = meta['font_family'].toString();
+      }
+
       // Restore Strokes
       final rawStrokes = meta['canvas_strokes'];
       if (rawStrokes is List) {
@@ -424,20 +461,43 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
       );
 
       if (pickedFiles.isNotEmpty && mounted) {
+        final List<CanvasPlacedImage> newImages = [];
+        for (int i = 0; i < pickedFiles.length; i++) {
+          final f = pickedFiles[i];
+
+          double initialWidth = 260.0;
+          double initialHeight = 200.0;
+          try {
+            final bytes = await f.readAsBytes();
+            final decoded = await decodeImageFromList(bytes);
+            if (decoded.width > 0 && decoded.height > 0) {
+              final aspect = decoded.width / decoded.height;
+              if (aspect < 1.0) {
+                // Portrait mobile screenshots
+                initialWidth = 240.0;
+                initialHeight = (initialWidth / aspect).clamp(180.0, 520.0);
+              } else {
+                // Landscape / Square images
+                initialWidth = 280.0;
+                initialHeight = (initialWidth / aspect).clamp(140.0, 360.0);
+              }
+            }
+          } catch (_) {}
+
+          newImages.add(
+            CanvasPlacedImage(
+              id: const Uuid().v4(),
+              path: f.path,
+              position: Offset(40.0 + (i * 30), 120.0 + (i * 30)),
+              width: initialWidth,
+              height: initialHeight,
+            ),
+          );
+        }
+
+        if (!mounted) return;
         setState(() {
-          for (int i = 0; i < pickedFiles.length; i++) {
-            final f = pickedFiles[i];
-            _mediaUrls.add(f.path);
-            _placedImages.add(
-              CanvasPlacedImage(
-                id: const Uuid().v4(),
-                path: f.path,
-                position: Offset(40.0 + (i * 30), 120.0 + (i * 30)),
-                width: 250,
-                height: 180,
-              ),
-            );
-          }
+          _placedImages.addAll(newImages);
           _activeTool = CanvasTool.image;
         });
         AppSnackbar.success(
@@ -445,6 +505,7 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
         );
       }
     } catch (e) {
+      if (!mounted) return;
       AppSnackbar.error('Could not add image. Please try again.');
     }
   }
@@ -461,7 +522,6 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
       );
       if (file != null && mounted) {
         setState(() {
-          _mediaUrls.add(file.path);
           _placedImages.add(
             CanvasPlacedImage(
               id: const Uuid().v4(),
@@ -479,6 +539,7 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
         AppSnackbar.success('Blueprint sketch added to canvas');
       }
     } catch (e) {
+      if (!mounted) return;
       AppSnackbar.error('Could not open sketch canvas. Please try again.');
     }
   }
@@ -529,6 +590,7 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
         AppSnackbar.success('🎙️ Lecture audio memo attached to canvas');
       }
     } catch (e) {
+      if (!mounted) return;
       AppSnackbar.error(
         'Could not record audio memo. Please check permissions.',
       );
@@ -542,22 +604,30 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
   // ============================================================
   Future<NoteModel?> _saveCanvas({bool popOnSuccess = true}) async {
     if (_isSaving) return null;
-    final title = _titleController.text.trim();
-    if (title.isEmpty) {
-      AppSnackbar.error('Please enter a note title');
-      return null;
-    }
+    final rawTitle = _titleController.text.trim();
+    final title = rawTitle.isEmpty ? 'Untitled Note' : rawTitle;
+    final isDarkTheme = Theme.of(context).brightness == Brightness.dark;
+    final canvasWidth = MediaQuery.of(context).size.width;
 
-    setState(() => _isSaving = true);
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _isSaving = true;
+      _isCapturingForExport = true;
+    });
     HapticFeedback.mediumImpact();
 
     try {
-      // 1. Export High-Resolution PNG of Canvas
-      await Future.delayed(const Duration(milliseconds: 60));
+      final noteId = widget.note?.id ?? const Uuid().v4();
+
+      // 1. Export clean High-Resolution PNG of Canvas (with selection handles/cursor hidden)
+      await WidgetsBinding.instance.endOfFrame;
+      await Future.delayed(const Duration(milliseconds: 50));
       final boundary =
           _canvasKey.currentContext?.findRenderObject()
               as RenderRepaintBoundary?;
 
+      String? uploadedCanvasPath;
+      String? localCanvasPath;
       if (boundary != null) {
         final ui.Image image = await boundary.toImage(pixelRatio: 2.5);
         final ByteData? byteData = await image.toByteData(
@@ -568,14 +638,98 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
           final timestamp = DateTime.now().millisecondsSinceEpoch;
           final canvasFile = File('${tempDir.path}/canvas_$timestamp.png');
           await canvasFile.writeAsBytes(byteData.buffer.asUint8List());
-          _mediaUrls.removeWhere((url) => url.contains('canvas_'));
-          _mediaUrls.insert(0, canvasFile.path);
+          localCanvasPath = canvasFile.path;
+
+          // Upload to Supabase notes-media storage: {userId}/{noteId}/notes-media/{hash}.png
+          try {
+            uploadedCanvasPath = await UniversalMediaService().uploadSingle(
+              file: canvasFile,
+              bucket: MediaBucket.notesMedia,
+              customPath: noteId,
+            );
+
+            if (uploadedCanvasPath != null) {
+              UniversalMediaService().primeLocalCache(
+                uploadedCanvasPath,
+                canvasFile.path,
+              );
+            }
+          } catch (e) {
+            logW('⚠️ Failed to upload canvas PNG to notes-media: $e');
+          }
         }
       }
 
-      // 2. Prepare Meta and Serialization
+      // 2. Upload audio memo if recorded locally
+      String? canonicalAudioPath = _audioMemoPath;
+      if (_audioMemoPath != null) {
+        final audioFile = File(_audioMemoPath!);
+        if (audioFile.existsSync()) {
+          try {
+            final remoteAudio = await UniversalMediaService().uploadSingle(
+              file: audioFile,
+              bucket: MediaBucket.notesMedia,
+              customPath: noteId,
+            );
+            if (remoteAudio != null) {
+              UniversalMediaService().primeLocalCache(
+                remoteAudio,
+                audioFile.path,
+              );
+              canonicalAudioPath = remoteAudio;
+            }
+          } catch (e) {
+            logW('⚠️ Failed to upload audio memo: $e');
+          }
+        }
+      }
+
+      // 2b. Upload clean un-selected placed images to notes-media so A4 PDF generation
+      //     and cross-device sync always have pristine source visuals without canvas handles
+      for (int i = 0; i < _placedImages.length; i++) {
+        final placed = _placedImages[i];
+        if ((placed.storagePath == null || placed.storagePath!.isEmpty) &&
+            placed.path.isNotEmpty) {
+          final imgFile = File(placed.path);
+          if (imgFile.existsSync()) {
+            try {
+              final remotePlaced = await UniversalMediaService().uploadSingle(
+                file: imgFile,
+                bucket: MediaBucket.notesMedia,
+                customPath: noteId,
+              );
+              if (remotePlaced != null && remotePlaced.isNotEmpty) {
+                UniversalMediaService().primeLocalCache(
+                  remotePlaced,
+                  imgFile.path,
+                );
+                _placedImages[i] = placed.copyWith(storagePath: remotePlaced);
+              }
+            } catch (e) {
+              logW('⚠️ Failed to upload placed canvas image: $e');
+            }
+          }
+        }
+      }
+
+      // 3. Assemble unified media list containing solely the latest clean canvas & audio
+      final List<String> finalMediaUrls = [];
+      final resolvedCanvasRef = (uploadedCanvasPath != null &&
+              uploadedCanvasPath.isNotEmpty)
+          ? uploadedCanvasPath
+          : localCanvasPath;
+      if (resolvedCanvasRef != null && resolvedCanvasRef.isNotEmpty) {
+        finalMediaUrls.add(resolvedCanvasRef);
+      }
+      if (canonicalAudioPath != null && canonicalAudioPath.isNotEmpty) {
+        finalMediaUrls.add(canonicalAudioPath);
+      }
+
+      // 4. Prepare Meta and Serialization
       final now = DateTime.now();
       final academicMeta = <String, dynamic>{
+        ...?widget.note?.academicMeta,
+        'app_theme': isDarkTheme ? 'dark' : 'light',
         'paper_template': _paperTemplate.name,
         'paper_tone': _paperTone.name,
         'pen_color': _penColor.toARGB32(),
@@ -585,6 +739,7 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
         'font_family': _fontFamily,
         'cornell_cues_text': _cornellCueController.text.trim(),
         'cornell_summary': _cornellSummaryController.text.trim(),
+        'canvas_width': canvasWidth,
         'canvas_height': _canvasHeight,
         'canvas_strokes': _strokes.map((s) => s.toJson()).toList(),
         'placed_images': _placedImages.map((img) => img.toJson()).toList(),
@@ -592,16 +747,19 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
 
       final repo = NoteRepository();
       final model = NoteModel(
-        id: widget.note?.id ?? const Uuid().v4(),
+        id: noteId,
         title: title,
         content: _contentController.text.trim(),
         subjectId: _selectedSubjectId,
         chapterTitle: _chapterTitle,
         topicTitle: _topicTitle,
         noteType: 'canvas',
-        audioUrl: _audioMemoPath,
+        documentUrl: widget.note?.documentUrl,
+        audioUrl: canonicalAudioPath,
         academicMeta: academicMeta,
-        mediaUrls: _mediaUrls.toSet().toList(),
+        mediaUrls: finalMediaUrls.isNotEmpty
+            ? finalMediaUrls
+            : (widget.note?.mediaUrls ?? []),
         createdAt: widget.note?.createdAt ?? now,
         updatedAt: now,
       );
@@ -611,6 +769,14 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
       } else {
         await repo.createNote(model);
       }
+
+      // Refresh local themed PDF cache synchronously before navigating back so
+      // immediate viewer/attachment previews reflect this exact save cleanly.
+      await StudyNotePdfService.ensureLocalPdf(
+        note: model,
+        isDarkTheme: isDarkTheme,
+        forceRegenerate: true,
+      );
 
       if (mounted) {
         AppSnackbar.success('✨ Canvas saved successfully');
@@ -626,15 +792,23 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
       return null;
     } finally {
       if (mounted) {
-        setState(() => _isSaving = false);
+        setState(() {
+          _isSaving = false;
+          _isCapturingForExport = false;
+        });
       }
     }
   }
 
   Future<void> _exportAsPdf() async {
+    final isDarkTheme = Theme.of(context).brightness == Brightness.dark;
     final model = await _saveCanvas(popOnSuccess: false);
     if (model != null && mounted) {
-      await StudyNotePdfService.previewOrPrintPdf(context, model);
+      await StudyNotePdfService.previewOrPrintPdf(
+        context,
+        model,
+        isDarkTheme: isDarkTheme,
+      );
     }
   }
 
@@ -695,9 +869,15 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
 
     final screenSize = MediaQuery.sizeOf(context);
     final topPadding = MediaQuery.of(context).padding.top;
-    final defaultX = screenSize.width - 58.0;
-    final defaultY = topPadding + 48.0;
-    final dockPos = _dockPosition ?? Offset(defaultX, defaultY);
+    final maxDockX = math.max(6.0, screenSize.width - 56.0);
+    final maxDockY = math.max(topPadding + 6.0, screenSize.height - 200.0);
+    final defaultX = (screenSize.width - 58.0).clamp(6.0, maxDockX);
+    final defaultY = (topPadding + 48.0).clamp(topPadding + 6.0, maxDockY);
+    final rawDock = _dockPosition ?? Offset(defaultX, defaultY);
+    final dockPos = Offset(
+      rawDock.dx.clamp(6.0, maxDockX),
+      rawDock.dy.clamp(topPadding + 6.0, maxDockY),
+    );
 
     return Scaffold(
       backgroundColor: _getPaperBgColor(isDark),
@@ -1141,18 +1321,21 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
                   setState(() {
                     final newX = (dockPos.dx + details.delta.dx).clamp(
                       6.0,
-                      screenSize.width - 56.0,
+                      maxDockX,
                     );
                     final newY = (dockPos.dy + details.delta.dy).clamp(
                       topPadding + 6.0,
-                      screenSize.height - 200.0,
+                      maxDockY,
                     );
                     _dockPosition = Offset(newX, newY);
                   });
                 },
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxHeight: screenSize.height - dockPos.dy - 16,
+                    maxHeight: math.max(
+                      80.0,
+                      screenSize.height - dockPos.dy - 16,
+                    ),
                   ),
                   child: AcademicCanvasToolDock(
                     activeTool: _activeTool,
@@ -1176,7 +1359,9 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
                     chapterTitle: _chapterTitle,
                     selectedSubjectId: _selectedSubjectId,
                     onToolSelected: (tool) {
-                      setState(() => _activeTool = tool);
+                      setState(() {
+                        _activeTool = tool;
+                      });
                       if (tool == CanvasTool.text) {
                         _contentFocusNode.requestFocus();
                       } else {
@@ -1185,12 +1370,10 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
                     },
                     onColorSelected: (color) {
                       setState(() {
+                        _penColor = color;
+                        _textColor = color;
                         if (_activeTool == CanvasTool.highlighter) {
                           _highlighterColor = color;
-                        } else if (_activeTool == CanvasTool.text) {
-                          _textColor = color;
-                        } else {
-                          _penColor = color;
                         }
                       });
                     },
@@ -1251,7 +1434,11 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
           style: TextStyle(
             fontSize: _fontSize,
             height: 1.88, // Aligns lines precisely with 32px ruled lines
-            color: (_paperTone == PaperTone.dark) ? Colors.white70 : _textColor,
+            color:
+                (_paperTone == PaperTone.dark &&
+                    _textColor == const Color(0xFF1E293B))
+                ? Colors.white70
+                : _textColor,
             fontFamily: _fontFamily == 'Default' ? null : _fontFamily,
           ),
           decoration: InputDecoration(
@@ -1262,7 +1449,9 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
             focusedBorder: InputBorder.none,
             disabledBorder: InputBorder.none,
             errorBorder: InputBorder.none,
-            hintText: _activeTool == CanvasTool.text
+            hintText: (_activeTool == CanvasTool.text &&
+                    !_isCapturingForExport &&
+                    !widget.isReadOnly)
                 ? 'Tap anywhere to type directly on paper lines...'
                 : '',
             hintStyle: TextStyle(
@@ -1303,7 +1492,7 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
                   height: 1.88,
                   color: isDark ? Colors.amberAccent : const Color(0xFFB45309),
                 ),
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   filled: false,
                   fillColor: Colors.transparent,
                   border: InputBorder.none,
@@ -1311,8 +1500,10 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
                   focusedBorder: InputBorder.none,
                   disabledBorder: InputBorder.none,
                   errorBorder: InputBorder.none,
-                  hintText: 'Cues, Questions & Active Recall...',
-                  hintStyle: TextStyle(fontSize: 11, color: Colors.grey),
+                  hintText: (_isCapturingForExport || widget.isReadOnly)
+                      ? ''
+                      : 'Cues, Questions & Active Recall...',
+                  hintStyle: const TextStyle(fontSize: 11, color: Colors.grey),
                 ),
               ),
             ),
@@ -1357,7 +1548,10 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
   Widget _buildPlacedImageWidget(CanvasPlacedImage img, bool isDark) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final isSelected = _activeTool == CanvasTool.image;
+    final isSelected =
+        !_isCapturingForExport &&
+        !widget.isReadOnly &&
+        _activeTool == CanvasTool.image;
 
     return Positioned(
       left: img.position.dx,
@@ -1402,18 +1596,86 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
               Positioned.fill(
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(10),
-                  child: Image.file(
-                    File(img.path),
-                    width: img.width,
-                    height: img.height,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) => Container(
-                      color: colorScheme.surfaceContainerHighest,
-                      child: Icon(
-                        Icons.broken_image_rounded,
-                        color: colorScheme.error,
-                      ),
-                    ),
+                  child: Builder(
+                    builder: (context) {
+                      final localFile = File(img.path);
+                      if (localFile.existsSync()) {
+                        return Image.file(
+                          localFile,
+                          width: img.width,
+                          height: img.height,
+                          fit: BoxFit.contain,
+                          errorBuilder: (context, error, stackTrace) =>
+                              Container(
+                                color: colorScheme.surfaceContainerHighest,
+                                child: Icon(
+                                  Icons.broken_image_rounded,
+                                  color: colorScheme.error,
+                                ),
+                              ),
+                        );
+                      }
+                      return FutureBuilder<String?>(
+                        future: UniversalMediaService().resolveUrl(
+                          img.path,
+                          MediaBucket.notesMedia,
+                        ),
+                        builder: (context, snapshot) {
+                          final resolvedUrl = snapshot.data;
+                          if (resolvedUrl != null && resolvedUrl.isNotEmpty) {
+                            if (resolvedUrl.startsWith('http://') ||
+                                resolvedUrl.startsWith('https://')) {
+                              return Image.network(
+                                resolvedUrl,
+                                width: img.width,
+                                height: img.height,
+                                fit: BoxFit.contain,
+                                errorBuilder: (context, error, stackTrace) =>
+                                    Container(
+                                      color:
+                                          colorScheme.surfaceContainerHighest,
+                                      child: Icon(
+                                        Icons.broken_image_rounded,
+                                        color: colorScheme.error,
+                                      ),
+                                    ),
+                              );
+                            } else {
+                              final cached = File(resolvedUrl);
+                              if (cached.existsSync()) {
+                                return Image.file(
+                                  cached,
+                                  width: img.width,
+                                  height: img.height,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (context, error, stackTrace) =>
+                                      Container(
+                                        color:
+                                            colorScheme.surfaceContainerHighest,
+                                        child: Icon(
+                                          Icons.broken_image_rounded,
+                                          color: colorScheme.error,
+                                        ),
+                                      ),
+                                );
+                              }
+                            }
+                          }
+                          return Container(
+                            color: colorScheme.surfaceContainerHighest,
+                            child: const Center(
+                              child: SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
                   ),
                 ),
               ),
@@ -1505,14 +1767,15 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
                     behavior: HitTestBehavior.opaque,
                     onPanUpdate: (details) {
                       setState(() {
-                        img.width = math.max(
-                          100.0,
+                        final currentAspect = (img.width > 0 && img.height > 0)
+                            ? (img.width / img.height)
+                            : 1.0;
+                        final newWidth = math.max(
+                          80.0,
                           img.width + details.delta.dx,
                         );
-                        img.height = math.max(
-                          70.0,
-                          img.height + details.delta.dy,
-                        );
+                        img.width = newWidth;
+                        img.height = math.max(60.0, newWidth / currentAspect);
                       });
                     },
                     child: Container(
@@ -1559,19 +1822,18 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
       initialTopicTitle: _topicTitle,
     );
 
-    if (result != null) {
-      setState(() {
-        if (result.isCleared) {
-          _selectedSubjectId = null;
-          _chapterTitle = '';
-          _topicTitle = '';
-        } else {
-          _selectedSubjectId = result.subjectId;
-          _chapterTitle = result.chapterTitle ?? '';
-          _topicTitle = result.topicTitle ?? '';
-        }
-      });
-    }
+    if (!mounted || result == null) return;
+    setState(() {
+      if (result.isCleared) {
+        _selectedSubjectId = null;
+        _chapterTitle = '';
+        _topicTitle = '';
+      } else {
+        _selectedSubjectId = result.subjectId;
+        _chapterTitle = result.chapterTitle ?? '';
+        _topicTitle = result.topicTitle ?? '';
+      }
+    });
   }
 }
 
@@ -1640,7 +1902,7 @@ class _PaperBackgroundPainter extends CustomPainter {
     if (template == PaperTemplate.dots) {
       const double dotSpacing = 24.0;
       final dotPaint = Paint()
-        ..color = (isDark ? Colors.white30 : const Color(0xFF94A3B8))
+        ..color = (isPaperDark ? Colors.white30 : const Color(0xFF94A3B8))
         ..strokeWidth = 1.8
         ..strokeCap = StrokeCap.round;
 

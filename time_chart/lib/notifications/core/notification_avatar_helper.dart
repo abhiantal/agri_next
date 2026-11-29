@@ -46,10 +46,19 @@ class NotificationAvatarHelper {
   }
 
   static Future<Uint8List?> _getCircularBytes(String url) async {
-    final cached = _cache[url];
+    final trimmed = url.trim();
+    final cached = _cache[trimmed];
     if (cached != null) return cached;
 
-    final response = await http.get(Uri.parse(url));
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null ||
+        !uri.hasScheme ||
+        (uri.scheme != 'http' && uri.scheme != 'https') ||
+        uri.host.isEmpty) {
+      return null;
+    }
+
+    final response = await http.get(uri).timeout(const Duration(seconds: 4));
     if (response.statusCode != 200 || response.bodyBytes.isEmpty) {
       return null;
     }

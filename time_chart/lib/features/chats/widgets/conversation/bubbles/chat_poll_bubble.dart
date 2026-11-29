@@ -46,6 +46,18 @@ class _ChatPollBubbleState extends State<ChatPollBubble> {
   bool _isVoting = false;
 
   @override
+  void didUpdateWidget(covariant ChatPollBubble oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.message.id != widget.message.id ||
+        oldWidget.message.metadata['total_votes'] !=
+            widget.message.metadata['total_votes'] ||
+        oldWidget.message.metadata['options'] !=
+            widget.message.metadata['options']) {
+      _optimisticSelectedIds = null;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final snapshot = widget.message.metadata;
     final question = (snapshot['question'] as String?)?.isNotEmpty == true
@@ -150,7 +162,7 @@ class _ChatPollBubbleState extends State<ChatPollBubble> {
       receivedColor: Colors.transparent,
       child: Container(
         width: double.infinity,
-        constraints: const BoxConstraints(minWidth: 260, maxWidth: 310),
+        constraints: const BoxConstraints(minWidth: 200, maxWidth: 310),
         decoration: BoxDecoration(
           gradient: bgGradient,
           borderRadius: BorderRadius.circular(18),
@@ -186,102 +198,112 @@ class _ChatPollBubbleState extends State<ChatPollBubble> {
                   vertical: 10,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.04),
+                  color: textColor.withValues(alpha: 0.04),
                   border: Border(
                     bottom: BorderSide(
-                      color: Colors.white.withValues(alpha: 0.08),
+                      color: textColor.withValues(alpha: 0.08),
                       width: 0.8,
                     ),
                   ),
                 ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: accentGreen.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: accentGreen.withValues(alpha: 0.4),
-                          width: 0.8,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.poll_rounded,
-                            size: 13,
-                            color: accentGreen,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            allowMultiple ? 'POLL • MULTI' : 'POLL',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              color: accentGreen,
-                              letterSpacing: 0.6,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Spacer(),
-                    if (isEnded)
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 7,
-                          vertical: 2.5,
+                          vertical: 3,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.redAccent.withValues(alpha: 0.15),
+                          color: accentGreen.withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: accentGreen.withValues(alpha: 0.4),
+                            width: 0.8,
+                          ),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
-                              Icons.lock_clock_rounded,
-                              size: 11,
-                              color: Colors.redAccent,
+                              Icons.poll_rounded,
+                              size: 13,
+                              color: accentGreen,
                             ),
-                            SizedBox(width: 3),
-                            Text(
-                              'Ended',
-                              style: TextStyle(
-                                color: Colors.redAccent,
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                allowMultiple ? 'POLL • MULTI' : 'POLL',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: accentGreen,
+                                  letterSpacing: 0.6,
+                                ),
                               ),
                             ),
                           ],
                         ),
-                      )
-                    else if (endsAt != null)
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.access_time_rounded,
-                            size: 12,
-                            color: subtextColor,
+                      ),
+                      if (isEnded)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2.5,
                           ),
-                          const SizedBox(width: 4),
-                          Text(
-                            _timeLeft(endsAt),
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
+                          decoration: BoxDecoration(
+                            color: Colors.redAccent.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.lock_clock_rounded,
+                                size: 11,
+                                color: Colors.redAccent,
+                              ),
+                              SizedBox(width: 3),
+                              Text(
+                                'Ended',
+                                style: TextStyle(
+                                  color: Colors.redAccent,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else if (endsAt != null)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.access_time_rounded,
+                              size: 12,
                               color: subtextColor,
                             ),
-                          ),
-                        ],
-                      ),
-                  ],
+                            const SizedBox(width: 4),
+                            Text(
+                              _timeLeft(endsAt),
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: subtextColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
                 ),
               ),
 
@@ -332,202 +354,220 @@ class _ChatPollBubbleState extends State<ChatPollBubble> {
                         ),
                       )
                     else
-                      Column(
-                        children: options.map<Widget>((opt) {
-                          final optId = opt['id']?.toString() ?? '';
-                          final text = opt['text']?.toString() ?? '';
-                          final voters = List<String>.from(
-                            opt['voter_ids'] ?? [],
-                          );
+                      Builder(
+                        builder: (context) {
+                          String? currentUserId;
+                          try {
+                            currentUserId = context
+                                .read<ChatMessageProvider>()
+                                .currentUserId;
+                          } catch (_) {}
+                          return Column(
+                            children: options.map<Widget>((opt) {
+                              final optId = opt['id']?.toString() ?? '';
+                              final text = opt['text']?.toString() ?? '';
+                              final voters = List<String>.from(
+                                opt['voter_ids'] ?? [],
+                              );
 
-                          final currentUserId = context
-                              .read<ChatMessageProvider>()
-                              .currentUserId;
-                          final isVotedByUser =
-                              currentUserId != null &&
-                              voters.contains(currentUserId);
+                              final isVotedByUser =
+                                  currentUserId != null &&
+                                  voters.contains(currentUserId);
 
-                          final isSelected = _optimisticSelectedIds != null
-                              ? _optimisticSelectedIds!.contains(optId)
-                              : isVotedByUser;
+                              final isSelected = _optimisticSelectedIds != null
+                                  ? _optimisticSelectedIds!.contains(optId)
+                                  : isVotedByUser;
 
-                          final int votes = opt['votes'] ?? voters.length;
-                          final int displayTotalVotes = totalVotes;
-                          final double percentage = displayTotalVotes > 0
-                              ? (votes / displayTotalVotes).clamp(0.0, 1.0)
-                              : 0.0;
-                          final int pctInt = (percentage * 100).round();
+                              final int votes = opt['votes'] ?? voters.length;
+                              final int displayTotalVotes = totalVotes;
+                              final double percentage = displayTotalVotes > 0
+                                  ? (votes / displayTotalVotes).clamp(0.0, 1.0)
+                                  : 0.0;
+                              final int pctInt = (percentage * 100).round();
 
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: Material(
-                              color: Colors.transparent,
-                              child: InkWell(
-                                onTap: isEnded || _isVoting
-                                    ? null
-                                    : () => _vote(
-                                        optId,
-                                        allowMultiple: allowMultiple,
-                                        currentlySelected: isSelected,
-                                      ),
-                                borderRadius: BorderRadius.circular(10),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 8,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: isSelected
-                                        ? accentGreen.withValues(
-                                            alpha: isDark ? 0.16 : 0.12,
-                                          )
-                                        : (isDark
-                                              ? Colors.white.withValues(
-                                                  alpha: 0.05,
-                                                )
-                                              : Colors.black.withValues(
-                                                  alpha: 0.03,
-                                                )),
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 4,
+                                ),
+                                child: Material(
+                                  color: Colors.transparent,
+                                  child: InkWell(
+                                    onTap: isEnded || _isVoting
+                                        ? null
+                                        : () => _vote(
+                                            optId,
+                                            allowMultiple: allowMultiple,
+                                            currentlySelected: isSelected,
+                                          ),
                                     borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: isSelected
-                                          ? accentGreen.withValues(
-                                              alpha: isDark ? 0.45 : 0.35,
-                                            )
-                                          : (isDark
-                                                ? Colors.white.withValues(
-                                                    alpha: 0.09,
-                                                  )
-                                                : Colors.black.withValues(
-                                                    alpha: 0.06,
-                                                  )),
-                                      width: 0.8,
-                                    ),
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      // Top row: Radio/check + Text + Vote count
-                                      Row(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 8,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: isSelected
+                                            ? accentGreen.withValues(
+                                                alpha: isDark ? 0.16 : 0.12,
+                                              )
+                                            : (isDark
+                                                  ? Colors.white.withValues(
+                                                      alpha: 0.05,
+                                                    )
+                                                  : Colors.black.withValues(
+                                                      alpha: 0.03,
+                                                    )),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: isSelected
+                                              ? accentGreen.withValues(
+                                                  alpha: isDark ? 0.45 : 0.35,
+                                                )
+                                              : (isDark
+                                                    ? Colors.white.withValues(
+                                                        alpha: 0.09,
+                                                      )
+                                                    : Colors.black.withValues(
+                                                        alpha: 0.06,
+                                                      )),
+                                          width: 0.8,
+                                        ),
+                                      ),
+                                      child: Column(
                                         crossAxisAlignment:
-                                            CrossAxisAlignment.center,
+                                            CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          _buildSelectionIndicator(
-                                            isSelected: isSelected,
-                                            isMultiple: allowMultiple,
-                                            accentGreen: accentGreen,
-                                            isDark: isDark,
-                                          ),
-                                          const SizedBox(width: 10),
-                                          Expanded(
-                                            child: Text(
-                                              ChatTextUtils.cleanMentions(text),
-                                              style: TextStyle(
-                                                fontSize: 14,
-                                                fontWeight: isSelected
-                                                    ? FontWeight.w700
-                                                    : FontWeight.w500,
-                                                color: textColor,
+                                          // Top row: Radio/check + Text + Vote count
+                                          Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.center,
+                                            children: [
+                                              _buildSelectionIndicator(
+                                                isSelected: isSelected,
+                                                isMultiple: allowMultiple,
+                                                accentGreen: accentGreen,
+                                                isDark: isDark,
                                               ),
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
+                                              const SizedBox(width: 10),
+                                              Expanded(
+                                                child: Text(
+                                                  ChatTextUtils.cleanMentions(
+                                                    text,
+                                                  ),
+                                                  style: TextStyle(
+                                                    fontSize: 14,
+                                                    fontWeight: isSelected
+                                                        ? FontWeight.w700
+                                                        : FontWeight.w500,
+                                                    color: textColor,
+                                                  ),
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                              if (displayTotalVotes > 0) ...[
+                                                const SizedBox(width: 8),
+                                                Text(
+                                                  '$votes ${votes == 1 ? 'vote' : 'votes'}',
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: isSelected
+                                                        ? FontWeight.w700
+                                                        : FontWeight.w500,
+                                                    color: isSelected
+                                                        ? (widget.isMe
+                                                              ? textColor
+                                                              : accentGreen)
+                                                        : subtextColor,
+                                                  ),
+                                                ),
+                                              ],
+                                            ],
                                           ),
+
+                                          // Bottom row: Sleek progress bar + Percentage
                                           if (displayTotalVotes > 0) ...[
-                                            const SizedBox(width: 8),
-                                            Text(
-                                              '$votes ${votes == 1 ? 'vote' : 'votes'}',
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: isSelected
-                                                    ? FontWeight.w700
-                                                    : FontWeight.w500,
-                                                color: isSelected
-                                                    ? (widget.isMe
-                                                          ? Colors.white
-                                                          : accentGreen)
-                                                    : subtextColor,
+                                            const SizedBox(height: 6),
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                left: 29,
+                                              ),
+                                              child: Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: ClipRRect(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            4,
+                                                          ),
+                                                      child: Container(
+                                                        height: 5,
+                                                        color: textColor
+                                                            .withValues(
+                                                              alpha: isDark
+                                                                  ? 0.15
+                                                                  : 0.12,
+                                                            ),
+                                                        child: AnimatedFractionallySizedBox(
+                                                          duration:
+                                                              const Duration(
+                                                                milliseconds:
+                                                                    400,
+                                                              ),
+                                                          curve: Curves
+                                                              .easeOutCubic,
+                                                          alignment: Alignment
+                                                              .centerLeft,
+                                                          widthFactor:
+                                                              percentage,
+                                                          child: Container(
+                                                            decoration: BoxDecoration(
+                                                              color: isSelected
+                                                                  ? accentGreen
+                                                                  : textColor
+                                                                        .withValues(
+                                                                          alpha:
+                                                                              0.45,
+                                                                        ),
+                                                              borderRadius:
+                                                                  BorderRadius.circular(
+                                                                    4,
+                                                                  ),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 10),
+                                                  Text(
+                                                    '$pctInt%',
+                                                    style: TextStyle(
+                                                      fontSize: 11.5,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      color: isSelected
+                                                          ? (widget.isMe
+                                                                ? textColor
+                                                                : accentGreen)
+                                                          : subtextColor,
+                                                    ),
+                                                  ),
+                                                ],
                                               ),
                                             ),
                                           ],
                                         ],
                                       ),
-
-                                      // Bottom row: Sleek progress bar + Percentage
-                                      if (displayTotalVotes > 0) ...[
-                                        const SizedBox(height: 6),
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                            left: 29,
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              Expanded(
-                                                child: ClipRRect(
-                                                  borderRadius:
-                                                      BorderRadius.circular(4),
-                                                  child: Container(
-                                                    height: 5,
-                                                    color: Colors.white
-                                                        .withValues(
-                                                          alpha: isDark
-                                                              ? 0.15
-                                                              : 0.1,
-                                                        ),
-                                                    child: AnimatedFractionallySizedBox(
-                                                      duration: const Duration(
-                                                        milliseconds: 400,
-                                                      ),
-                                                      curve:
-                                                          Curves.easeOutCubic,
-                                                      alignment:
-                                                          Alignment.centerLeft,
-                                                      widthFactor: percentage,
-                                                      child: Container(
-                                                        decoration: BoxDecoration(
-                                                          color: isSelected
-                                                              ? accentGreen
-                                                              : Colors.white
-                                                                    .withValues(
-                                                                      alpha:
-                                                                          0.5,
-                                                                    ),
-                                                          borderRadius:
-                                                              BorderRadius.circular(
-                                                                4,
-                                                              ),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                              const SizedBox(width: 10),
-                                              Text(
-                                                '$pctInt%',
-                                                style: TextStyle(
-                                                  fontSize: 11.5,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: isSelected
-                                                      ? (widget.isMe
-                                                            ? Colors.white
-                                                            : accentGreen)
-                                                      : subtextColor,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ],
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ),
+                              );
+                            }).toList(),
                           );
-                        }).toList(),
+                        },
                       ),
                   ],
                 ),
@@ -536,10 +576,10 @@ class _ChatPollBubbleState extends State<ChatPollBubble> {
               // Bottom Bar: View Votes Button & Embedded Timestamp
               Container(
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.03),
+                  color: textColor.withValues(alpha: 0.03),
                   border: Border(
                     top: BorderSide(
-                      color: Colors.white.withValues(alpha: 0.08),
+                      color: textColor.withValues(alpha: 0.09),
                       width: 0.8,
                     ),
                   ),
@@ -696,6 +736,9 @@ class _ChatPollBubbleState extends State<ChatPollBubble> {
     required Color accentGreen,
     required bool isDark,
   }) {
+    final borderBaseColor = isDark || widget.isMe
+        ? Colors.white.withValues(alpha: 0.5)
+        : Colors.black.withValues(alpha: 0.35);
     if (isMultiple) {
       return AnimatedContainer(
         duration: const Duration(milliseconds: 200),
@@ -705,9 +748,7 @@ class _ChatPollBubbleState extends State<ChatPollBubble> {
           borderRadius: BorderRadius.circular(5),
           color: isSelected ? accentGreen : Colors.transparent,
           border: Border.all(
-            color: isSelected
-                ? accentGreen
-                : Colors.white.withValues(alpha: 0.5),
+            color: isSelected ? accentGreen : borderBaseColor,
             width: 1.5,
           ),
         ),
@@ -724,9 +765,7 @@ class _ChatPollBubbleState extends State<ChatPollBubble> {
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           border: Border.all(
-            color: isSelected
-                ? accentGreen
-                : Colors.white.withValues(alpha: 0.5),
+            color: isSelected ? accentGreen : borderBaseColor,
             width: 1.5,
           ),
         ),

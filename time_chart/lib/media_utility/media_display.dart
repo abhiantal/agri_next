@@ -20,6 +20,9 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'animated_audio_player.dart';
 import 'universal_media_service.dart';
+import 'package:time_chart/features/personal/shared_widgets/personal_widgets/study_note_read_only_viewer.dart';
+import 'package:time_chart/features/study_notes/notebook/models/note_model.dart';
+import 'package:time_chart/features/study_notes/notebook/repositories/note_repository.dart';
 import 'package:time_chart/widgets/app_snackbar.dart';
 import 'package:time_chart/widgets/logger.dart';
 export 'media_asset_model.dart';
@@ -28,15 +31,6 @@ export 'animated_audio_player.dart' show AudioPlayerStyle;
 // ============================================================
 // COMPATIBILITY HELPERS
 // ============================================================
-
-List<EnhancedMediaFile> convertUrlsToEnhancedMedia(List<String> urls) {
-  return urls.asMap().entries.map((entry) {
-    return EnhancedMediaFile.fromUrl(
-      id: '${entry.value}_${entry.key}',
-      url: entry.value,
-    );
-  }).toList();
-}
 
 class FullScreenViewer extends FullScreenMediaViewer {
   const FullScreenViewer({
@@ -85,7 +79,7 @@ class MediaDisplayConfig {
     this.showFileName = true,
     this.showFileSize = true,
     this.showDate = true,
-    this.allowDelete = true,
+    this.allowDelete = false,
     this.allowFullScreen = true,
     this.autoPlay = false,
     this.imageFit = BoxFit.cover,
@@ -338,7 +332,7 @@ class _EnhancedMediaDisplayState extends State<EnhancedMediaDisplay>
             config: widget.config,
             index: index,
             onTap: () => _openFullScreen(index),
-            onDelete: widget.config.allowDelete
+            onDelete: (widget.config.allowDelete && widget.onDelete != null)
                 ? () => _confirmDelete(widget.mediaFiles[index].id)
                 : null,
           ),
@@ -367,7 +361,7 @@ class _EnhancedMediaDisplayState extends State<EnhancedMediaDisplay>
           config: widget.config,
           index: index,
           onTap: () => _openFullScreen(index),
-          onDelete: widget.config.allowDelete
+          onDelete: (widget.config.allowDelete && widget.onDelete != null)
               ? () => _confirmDelete(media.id)
               : null,
         );
@@ -380,7 +374,9 @@ class _EnhancedMediaDisplayState extends State<EnhancedMediaDisplay>
       mediaFiles: widget.mediaFiles,
       config: widget.config,
       onTap: _openFullScreen,
-      onDelete: widget.config.allowDelete ? _confirmDelete : null,
+      onDelete: (widget.config.allowDelete && widget.onDelete != null)
+          ? _confirmDelete
+          : null,
     );
   }
 
@@ -395,7 +391,7 @@ class _EnhancedMediaDisplayState extends State<EnhancedMediaDisplay>
         config: widget.config,
         index: 0,
         onTap: () => _openFullScreen(0),
-        onDelete: widget.config.allowDelete
+        onDelete: (widget.config.allowDelete && widget.onDelete != null)
             ? () => _confirmDelete(media.id)
             : null,
       ),
@@ -422,7 +418,7 @@ class _EnhancedMediaDisplayState extends State<EnhancedMediaDisplay>
             config: widget.config,
             index: index,
             onTap: () => _openFullScreen(index),
-            onDelete: widget.config.allowDelete
+            onDelete: (widget.config.allowDelete && widget.onDelete != null)
                 ? () => _confirmDelete(widget.mediaFiles[index].id)
                 : null,
           ),
@@ -466,7 +462,20 @@ class _EnhancedMediaDisplayState extends State<EnhancedMediaDisplay>
 
   void _openFullScreen(int index) {
     if (!widget.config.allowFullScreen) return;
-    if (!widget.mediaFiles[index].supportsFullScreen) return;
+    final media = widget.mediaFiles[index];
+    if (widget.mediaFiles.length == 1 &&
+        (media.type == MediaFileType.document ||
+            StudyNoteMediaHelper.isStudyNotePdf(media.url))) {
+      HapticFeedback.lightImpact();
+      StudyNoteReadOnlyViewerScreen.show(
+        context,
+        documentUrl: media.url,
+        title: media.fileName,
+        attachedDate: media.uploadedAt,
+      );
+      return;
+    }
+    if (!media.supportsFullScreen) return;
     HapticFeedback.lightImpact();
     FullScreenMediaViewer.show(
       context,
@@ -635,6 +644,11 @@ class _MediaTileState extends State<_MediaTile>
   }
 
   Widget _buildMediaContent(BuildContext context) {
+    if (StudyNoteMediaHelper.isStudyNotePdf(widget.media.url) ||
+        widget.media.type == MediaFileType.document) {
+      return _buildDocumentTile(context);
+    }
+
     switch (widget.media.type) {
       case MediaFileType.image:
         return _SmartImageWidget(
@@ -748,37 +762,93 @@ class _MediaTileState extends State<_MediaTile>
         );
 
       case MediaFileType.document:
-        return Container(
-          color: Colors.blue.shade50,
-          child: Center(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.description_rounded,
-                    size: 40,
-                    color: Colors.blue.shade700,
-                  ),
-                  if (widget.media.fileName != null) ...[
-                    const SizedBox(height: 4),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Text(
-                        widget.media.fileName!,
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+        return _buildDocumentTile(context);
+    }
+  }
+
+  Widget _buildDocumentTile(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isPdf = StudyNoteMediaHelper.isStudyNotePdf(widget.media.url);
+    final label = StudyNoteMediaHelper.friendlyFileName(widget.media.url);
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            colorScheme.surface,
+            colorScheme.surfaceContainerHighest,
+          ],
+        ),
+      ),
+      padding: const EdgeInsets.all(10),
+      child: Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 160),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: colorScheme.primary.withValues(alpha: 0.4),
                     ),
-                  ],
-                ],
-              ),
+                  ),
+                  child: Icon(
+                    isPdf
+                        ? Icons.picture_as_pdf_rounded
+                        : Icons.description_rounded,
+                    size: 32,
+                    color: colorScheme.onPrimaryContainer,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colorScheme.secondaryContainer,
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                  child: Text(
+                    'READ-ONLY NOTE',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 8.5,
+                      fontWeight: FontWeight.w800,
+                      color: colorScheme.onSecondaryContainer,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  widget.media.fileName?.isNotEmpty == true
+                      ? widget.media.fileName!
+                      : label,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: colorScheme.onSurface,
+                  ),
+                ),
+              ],
             ),
           ),
-        );
-    }
+        ),
+      ),
+    );
   }
 
   Widget _buildOverlay() {
@@ -1417,9 +1487,13 @@ class _ResolvedMediaWidgetState extends State<ResolvedMediaWidget> {
 
     // Storage path — needs resolution
     try {
+      final effectiveBucket = StudyNoteMediaHelper.resolveEffectiveBucket(
+        url,
+        widget.bucket,
+      );
       String? resolved;
-      if (widget.bucket != null) {
-        resolved = await mediaService.resolveUrl(url, widget.bucket!);
+      if (effectiveBucket != null) {
+        resolved = await mediaService.resolveUrl(url, effectiveBucket);
       } else {
         resolved = await mediaService.getValidSignedUrl(url);
       }
@@ -1729,16 +1803,27 @@ class _MediaCarouselState extends State<_MediaCarousel> {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.7),
+                      color: Colors.black.withValues(alpha: 0.65),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Text(
-                      '${_currentIndex + 1}/${widget.mediaFiles.length}',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                      ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.photo_library_rounded,
+                          size: 11,
+                          color: Colors.white,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${_currentIndex + 1}/${widget.mediaFiles.length}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -1934,7 +2019,9 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer> {
                           heroAttributes: PhotoViewHeroAttributes(
                             tag: 'fs_${media.id}_$index',
                           ),
-                          disableGestures: media.type == MediaFileType.video,
+                          disableGestures: media.type == MediaFileType.video ||
+                              media.type == MediaFileType.document ||
+                              StudyNoteMediaHelper.isStudyNotePdf(media.url),
                         );
                       },
                       itemCount: widget.mediaFiles.length,
@@ -2179,6 +2266,31 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer> {
   }
 
   Widget _buildThumbnailPreview(EnhancedMediaFile media) {
+    if (media.type == MediaFileType.document ||
+        StudyNoteMediaHelper.isStudyNotePdf(media.url)) {
+      return Container(
+        color: Colors.redAccent.withValues(alpha: 0.16),
+        child: const Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.picture_as_pdf_rounded,
+              color: Colors.redAccent,
+              size: 22,
+            ),
+            SizedBox(height: 2),
+            Text(
+              'NOTE',
+              style: TextStyle(
+                fontSize: 8.5,
+                fontWeight: FontWeight.w800,
+                color: Colors.white70,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     if (media.type == MediaFileType.image) {
       if (media.isLocal ||
           media.url.startsWith('/') ||
@@ -2337,10 +2449,12 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer> {
     if (!hasAccess) {
       final granted = await Gal.requestAccess(toAlbum: true);
       if (!granted) {
-        AppSnackbar.warning(
-          'Permission Required',
-          description: 'Gallery permission is required to save media.',
-        );
+        if (mounted) {
+          AppSnackbar.warning(
+            'Permission Required',
+            description: 'Gallery permission is required to save media.',
+          );
+        }
         return;
       }
     }
@@ -2384,10 +2498,13 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer> {
         // Remote File
         final tempDir = await getTemporaryDirectory();
         final ext = media.type == MediaFileType.video ? 'mp4' : 'jpg';
-        final fileName =
+        final rawFileName =
             media.fileName ??
             'download_${DateTime.now().millisecondsSinceEpoch}.$ext';
-        final tempPath = '${tempDir.path}/$fileName';
+        final baseFileName = rawFileName.split(RegExp(r'[/\\]')).last;
+        final safeFileName = baseFileName.replaceAll(RegExp(r'[^\w\.\-]'), '_');
+        final tempPath =
+            '${tempDir.path}/${safeFileName.isEmpty ? 'download.$ext' : safeFileName}';
 
         final response = await http.get(Uri.parse(resolvedUrl));
         final file = File(tempPath);
@@ -2415,6 +2532,11 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer> {
   }
 
   Widget _buildFullScreenItem(EnhancedMediaFile media) {
+    if (media.type == MediaFileType.document ||
+        StudyNoteMediaHelper.isStudyNotePdf(media.url)) {
+      return _FullScreenDocumentView(media: media);
+    }
+
     switch (media.type) {
       case MediaFileType.video:
         return _FullScreenVideoPlayer(
@@ -2511,14 +2633,227 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer> {
         );
 
       default:
-        return const Center(
-          child: Icon(
-            Icons.description_rounded,
-            color: Colors.white54,
-            size: 64,
-          ),
-        );
+        return _FullScreenDocumentView(media: media);
     }
+  }
+}
+
+class _FullScreenDocumentView extends StatefulWidget {
+  final EnhancedMediaFile media;
+
+  const _FullScreenDocumentView({required this.media});
+
+  @override
+  State<_FullScreenDocumentView> createState() =>
+      _FullScreenDocumentViewState();
+}
+
+class _FullScreenDocumentViewState extends State<_FullScreenDocumentView> {
+  NoteModel? _note;
+  bool _isLoadingNote = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadNote();
+  }
+
+  @override
+  void didUpdateWidget(covariant _FullScreenDocumentView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.media.url != widget.media.url) {
+      _loadNote();
+    }
+  }
+
+  Future<void> _loadNote() async {
+    if (mounted) {
+      setState(() => _isLoadingNote = true);
+    }
+    final noteId = StudyNoteMediaHelper.extractNoteId(widget.media.url);
+    NoteModel? fetched;
+    if (noteId != null) {
+      final ownerId = StudyNoteMediaHelper.extractOwnerUserId(widget.media.url);
+      fetched = await NoteRepository().getNoteById(noteId, userId: ownerId);
+    }
+    if (mounted) {
+      setState(() {
+        _note = fetched;
+        _isLoadingNote = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final title = _note != null && _note!.title.trim().isNotEmpty
+        ? _note!.title.trim()
+        : (widget.media.fileName?.isNotEmpty == true &&
+                  !widget.media.fileName!.endsWith('.pdf')
+              ? widget.media.fileName!
+              : StudyNoteMediaHelper.friendlyFileName(
+                  widget.media.url,
+                  note: _note,
+                ));
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 96, 20, 108),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 460),
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            color: colorScheme.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: colorScheme.outlineVariant,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: colorScheme.shadow.withValues(alpha: 0.35),
+                blurRadius: 24,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: colorScheme.primaryContainer,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: colorScheme.primary.withValues(alpha: 0.4),
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.picture_as_pdf_rounded,
+                      color: colorScheme.onPrimaryContainer,
+                      size: 30,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colorScheme.secondaryContainer,
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Text(
+                            'STUDY NOTE • READ ONLY',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              color: colorScheme.onSecondaryContainer,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: colorScheme.onSurface,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (_isLoadingNote) ...[
+                const SizedBox(height: 18),
+                Center(
+                  child: SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: FuturisticLoadingIndicator(
+                      color: colorScheme.primary,
+                    ),
+                  ),
+                ),
+              ] else if (_note != null) ...[
+                const SizedBox(height: 16),
+                if (_note!.chapterTitle.isNotEmpty ||
+                    _note!.topicTitle.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text(
+                      [
+                        if (_note!.chapterTitle.isNotEmpty)
+                          _note!.chapterTitle,
+                        if (_note!.topicTitle.isNotEmpty) _note!.topicTitle,
+                      ].join(' • '),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                if (_note!.content.trim().isNotEmpty)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: colorScheme.outlineVariant,
+                      ),
+                    ),
+                    child: Text(
+                      _note!.content.trim(),
+                      maxLines: 8,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.onSurface,
+                        height: 1.5,
+                      ),
+                    ),
+                  ),
+              ],
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () {
+                    StudyNoteReadOnlyViewerScreen.show(
+                      context,
+                      documentUrl: widget.media.url,
+                      initialNote: _note,
+                      title: title,
+                      attachedDate: widget.media.uploadedAt,
+                    );
+                  },
+                  icon: const Icon(Icons.visibility_rounded, size: 18),
+                  label: const Text(
+                    'Open Full A4 Note & PDF (Read-Only)',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -2611,17 +2946,17 @@ class _FullScreenVideoPlayerState extends State<_FullScreenVideoPlayer> {
         controller = VideoPlayerController.networkUrl(Uri.parse(effectiveUrl));
       }
 
-      controller.addListener(_onControllerUpdate);
       await controller.initialize();
 
       if (mounted) {
+        controller.addListener(_onControllerUpdate);
         setState(() {
           _controller = controller;
           _initialized = true;
           // _isPlaying will be updated by VisibilityDetector
         });
       } else {
-        controller.dispose();
+        await controller.dispose();
       }
     } catch (e) {
       if (mounted) {

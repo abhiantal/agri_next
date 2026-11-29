@@ -17,12 +17,16 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:time_chart/widgets/app_snackbar.dart';
 import '../../models/post_model.dart';
+import '../../providers/post_provider.dart';
 import '../base_post_card.dart';
 import '../helper/post_caption.dart';
 import '../../../../../core/theme/app_theme.dart';
 import '../../../../../media_utility/media_display.dart';
+import '../../../reactions/models/reactions_model.dart';
 import '../../../reactions/providers/reaction_provider.dart';
+import '../../../views/providers/post_view_provider.dart';
 import 'audio_podcast_card.dart';
 
 enum _SlideType { article, media, poll }
@@ -74,6 +78,7 @@ class _CompositePostCardState extends State<CompositePostCard>
 
   // Poll state
   String? _selectedOptionId;
+  bool _isVoting = false;
   late AnimationController _pollResultController;
 
   static const List<List<Color>> _optionGradients = [
@@ -166,15 +171,35 @@ class _CompositePostCardState extends State<CompositePostCard>
     super.dispose();
   }
 
-  void _handleDoubleTapLike() {
+  Future<void> _handleDoubleTapLike() async {
     HapticFeedback.mediumImpact();
-    setState(() => _showHeartAnimation = true);
-    _heartController.forward(from: 0.0);
+    if (!(MediaQuery.maybeDisableAnimationsOf(context) ?? false)) {
+      setState(() => _showHeartAnimation = true);
+      _heartController.forward(from: 0.0);
+    }
 
     final reactionProvider = context.read<ReactionProvider>();
-    final currentReaction = widget.post.userReaction;
+    final liveState = reactionProvider.getReactionState(
+      ReactionTargetType.post,
+      widget.post.post.id,
+    );
+    final currentReaction =
+        liveState.currentReaction?.name ?? widget.post.userReaction;
     if (currentReaction == null || currentReaction.isEmpty) {
-      reactionProvider.togglePostLike(widget.post.post.id);
+      final res = await reactionProvider.togglePostLike(widget.post.post.id);
+      if (mounted && res != null && res.success) {
+        try {
+          final updated = reactionProvider.getReactionState(
+            ReactionTargetType.post,
+            widget.post.post.id,
+          );
+          context.read<PostProvider>().syncPostReaction(
+            postId: widget.post.post.id,
+            userReaction: updated.currentReaction?.name,
+            reactionsCount: updated.counts,
+          );
+        } catch (_) {}
+      }
     }
   }
 
@@ -189,13 +214,54 @@ class _CompositePostCardState extends State<CompositePostCard>
     return winner?.id;
   }
 
-  Future<void> _launchUrl(String url) async {
+  Future<void> _launchUrl(String url, {bool isAdClick = false}) async {
+    if (isAdClick) {
+      context.read<PostViewProvider>().recordAdClick(widget.post.post.id);
+    }
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null || !(uri.scheme == 'http' || uri.scheme == 'https')) {
+      AppSnackbar.error('Invalid promotion URL');
+      return;
+    }
     try {
-      final uri = Uri.parse(url);
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched && mounted) {
+        AppSnackbar.error('Could not open link');
       }
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) {
+        AppSnackbar.error('Could not open link');
+      }
+    }
+  }
+
+  Future<void> _submitPollVote(String optionId) async {
+    if (_showPollResults || _isPollEnded || _isVoting) return;
+    HapticFeedback.selectionClick();
+    final previousOption = _selectedOptionId;
+    setState(() {
+      _selectedOptionId = optionId;
+      _isVoting = true;
+    });
+    final success = await context.read<PostProvider>().votePoll(
+      postId: widget.post.post.id,
+      optionId: optionId,
+    );
+    if (!mounted) return;
+    setState(() {
+      _isVoting = false;
+      if (!success) {
+        _selectedOptionId = previousOption;
+      }
+    });
+    if (success) {
+      _pollResultController.forward();
+    } else {
+      AppSnackbar.error('Failed to submit vote');
+    }
   }
 
   @override
@@ -378,8 +444,8 @@ class _CompositePostCardState extends State<CompositePostCard>
                     color: slides[safeIndex].type == _SlideType.article
                         ? AppTheme.brandPrimary.withValues(alpha: 0.9)
                         : slides[safeIndex].type == _SlideType.poll
-                            ? AppTheme.emeraldAccent.withValues(alpha: 0.9)
-                            : Colors.black.withValues(alpha: 0.65),
+                        ? AppTheme.emeraldAccent.withValues(alpha: 0.9)
+                        : Colors.black.withValues(alpha: 0.65),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Row(
@@ -389,8 +455,8 @@ class _CompositePostCardState extends State<CompositePostCard>
                         slides[safeIndex].type == _SlideType.article
                             ? Icons.auto_stories_rounded
                             : slides[safeIndex].type == _SlideType.poll
-                                ? Icons.poll_rounded
-                                : Icons.image_rounded,
+                            ? Icons.poll_rounded
+                            : Icons.image_rounded,
                         size: 12,
                         color: Colors.white,
                       ),
@@ -399,8 +465,8 @@ class _CompositePostCardState extends State<CompositePostCard>
                         slides[safeIndex].type == _SlideType.article
                             ? 'ARTICLE'
                             : slides[safeIndex].type == _SlideType.poll
-                                ? 'POLL'
-                                : 'MEDIA',
+                            ? 'POLL'
+                            : 'MEDIA',
                         style: GoogleFonts.poppins(
                           fontSize: 10,
                           fontWeight: FontWeight.w800,
@@ -433,8 +499,8 @@ class _CompositePostCardState extends State<CompositePostCard>
                   color: isSelected
                       ? AppTheme.brandPrimary
                       : (isDark
-                          ? Colors.white.withValues(alpha: 0.25)
-                          : Colors.black.withValues(alpha: 0.2)),
+                            ? Colors.white.withValues(alpha: 0.25)
+                            : Colors.black.withValues(alpha: 0.2)),
                 ),
               );
             }),
@@ -557,13 +623,18 @@ class _CompositePostCardState extends State<CompositePostCard>
                     color: indigoColor,
                   ),
                 ),
-                const Spacer(),
-                Text(
-                  '~${readingTime}m read • $wordCount words',
-                  style: GoogleFonts.poppins(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w500,
-                    color: theme.colorScheme.onSurfaceVariant,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '~${readingTime}m read • $wordCount words',
+                    textAlign: TextAlign.end,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.poppins(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w500,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ],
@@ -648,13 +719,18 @@ class _CompositePostCardState extends State<CompositePostCard>
                     color: indigoColor,
                   ),
                 ),
-                const Spacer(),
-                Text(
-                  '~${readingTime}m read • $wordCount words',
-                  style: GoogleFonts.poppins(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w500,
-                    color: theme.colorScheme.onSurfaceVariant,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '~${readingTime}m read • $wordCount words',
+                    textAlign: TextAlign.end,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.poppins(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w500,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ],
@@ -807,13 +883,8 @@ class _CompositePostCardState extends State<CompositePostCard>
             return Container(
               margin: const EdgeInsets.only(bottom: 10),
               child: GestureDetector(
-                onTap: (!_showPollResults && !_isPollEnded)
-                    ? () {
-                        HapticFeedback.selectionClick();
-                        setState(() {
-                          _selectedOptionId = option.id;
-                        });
-                      }
+                onTap: (!_showPollResults && !_isPollEnded && !_isVoting)
+                    ? () => _submitPollVote(option.id)
                     : null,
                 child: Container(
                   height: 48,
@@ -981,31 +1052,41 @@ class _CompositePostCardState extends State<CompositePostCard>
               ],
             ),
           ),
-          ElevatedButton(
-            onPressed: (targetUrl != null && targetUrl.isNotEmpty)
-                ? () => _launchUrl(targetUrl)
-                : null,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: goldColor,
-              foregroundColor: Colors.black,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  ctaText,
-                  style: GoogleFonts.poppins(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 160),
+            child: ElevatedButton(
+              onPressed: (targetUrl != null && targetUrl.isNotEmpty)
+                  ? () => _launchUrl(targetUrl, isAdClick: true)
+                  : null,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: goldColor,
+                foregroundColor: Colors.black,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
                 ),
-                const SizedBox(width: 4),
-                const Icon(Icons.arrow_forward_rounded, size: 12),
-              ],
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      ctaText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.poppins(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  const Icon(Icons.arrow_forward_rounded, size: 12),
+                ],
+              ),
             ),
           ),
         ],

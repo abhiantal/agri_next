@@ -77,8 +77,8 @@ class AddEditDayTaskScreen extends StatefulWidget {
       startOfWeek.day,
     );
     final tasksThisWeek = context.read<DayTaskProvider>().tasks.where((t) {
-      final taskDate = DateTime.tryParse(t.timeline.taskDate);
-      return taskDate != null && !taskDate.isBefore(startOfWeekMidnight);
+      final taskDate = t.scheduledDate;
+      return !taskDate.isBefore(startOfWeekMidnight);
     }).length;
 
     if (!EntitlementGuard.canCreateDayTask(
@@ -138,8 +138,11 @@ class _AddEditDayTaskScreenState extends State<AddEditDayTaskScreen> {
     _taskId = widget.task?.id ?? const Uuid().v4();
     _initializeFormData();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
       await context.read<CategoryProvider>().loadCategoriesByType('day_task');
-      _bindRealCategory();
+      if (mounted) {
+        _bindRealCategory();
+      }
     });
   }
 
@@ -206,7 +209,7 @@ class _AddEditDayTaskScreenState extends State<AddEditDayTaskScreen> {
         text: widget.task!.aboutTask.taskDescription ?? '',
       );
       _selectedPriority = widget.task!.indicators.priority.toLowerCase();
-      _selectedDate = DateTime.parse(widget.task!.timeline.taskDate);
+      _selectedDate = widget.task!.scheduledDate;
       _startTime = TimeOfDay.fromDateTime(widget.task!.timeline.startingTime);
       _endTime = TimeOfDay.fromDateTime(widget.task!.timeline.endingTime);
       if (widget.task!.aboutTask.mediaUrl != null &&
@@ -275,11 +278,14 @@ class _AddEditDayTaskScreenState extends State<AddEditDayTaskScreen> {
           autoCompress: true,
         ),
       );
+      if (!mounted) return;
       if (file != null) {
         setState(() => _mediaUrl = file.path);
       }
     } catch (e) {
-      AppSnackbar.error('Upload failed');
+      if (mounted) {
+        AppSnackbar.error('Upload failed');
+      }
     }
   }
 
@@ -318,9 +324,7 @@ class _AddEditDayTaskScreenState extends State<AddEditDayTaskScreen> {
       _selectedDate.day,
     );
 
-    final originalDate = _isEditMode
-        ? DateTime.tryParse(widget.task!.timeline.taskDate)
-        : null;
+    final originalDate = _isEditMode ? widget.task!.scheduledDate : null;
     final isUnchangedPastDate =
         _isEditMode &&
         originalDate != null &&
@@ -350,7 +354,12 @@ class _AddEditDayTaskScreenState extends State<AddEditDayTaskScreen> {
     setState(() => _isSubmitting = true);
 
     try {
-      final userId = Supabase.instance.client.auth.currentUser?.id;
+      String? userId;
+      try {
+        userId = Supabase.instance.client.auth.currentUser?.id;
+      } catch (_) {
+        userId = null;
+      }
       final settings = context.read<SettingsProvider>().settings;
       final timezone = settings?.localization.timezone;
       final provider = context.read<DayTaskProvider>();
@@ -543,11 +552,16 @@ class _AddEditDayTaskScreenState extends State<AddEditDayTaskScreen> {
                                 _selectedDate.day,
                               )
                             : today;
+                        final maxPickerDate = today.add(
+                          const Duration(days: 365),
+                        );
                         return TaskDateTile(
                           label: 'Date',
                           date: _selectedDate,
                           firstDate: datePickerMinDate,
-                          lastDate: today.add(const Duration(days: 365)),
+                          lastDate: _selectedDate.isAfter(maxPickerDate)
+                              ? _selectedDate
+                              : maxPickerDate,
                           onPicked: (d) {
                             final pickedDateOnly = DateTime(
                               d.year,
@@ -716,7 +730,7 @@ class _AddEditDayTaskScreenState extends State<AddEditDayTaskScreen> {
           initialTime: time,
           referenceStartTime: referenceStartTime,
         );
-        if (t != null) onPicked(t);
+        if (t != null && mounted) onPicked(t);
       },
       borderRadius: BorderRadius.circular(12),
       child: Padding(

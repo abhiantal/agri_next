@@ -41,7 +41,16 @@ class _SignUpScreenState extends State<SignUpScreen>
     _animController = AnimationController(
       duration: const Duration(milliseconds: 800),
       vsync: this,
-    )..forward();
+    );
+    if (WidgetsBinding
+        .instance
+        .platformDispatcher
+        .accessibilityFeatures
+        .disableAnimations) {
+      _animController.value = 1.0;
+    } else {
+      _animController.forward();
+    }
   }
 
   @override
@@ -155,8 +164,13 @@ class _SignUpScreenState extends State<SignUpScreen>
         actions: [
           TextButton(
             onPressed: () {
-              Navigator.pop(ctx);
-              Navigator.of(context).pop();
+              if (Navigator.canPop(ctx)) Navigator.pop(ctx);
+              if (!context.mounted) return;
+              if (context.canPop()) {
+                context.pop();
+              } else {
+                context.goNamed('signIn');
+              }
             },
             child: const Text('Go to Sign In'),
           ),
@@ -203,7 +217,13 @@ class _SignUpScreenState extends State<SignUpScreen>
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.goNamed('signIn');
+            }
+          },
         ),
         title: const Text('Create Account'),
       ),
@@ -238,12 +258,18 @@ class _SignUpScreenState extends State<SignUpScreen>
                   CustomTextField(
                     controller: _usernameController,
                     label: 'Username',
-                    hint: 'Abhimanyu',
+                    hint: 'abhimanyu_01',
                     prefixIcon: Icons.person_outline,
-                    textCapitalization: TextCapitalization.words,
+                    textCapitalization: TextCapitalization.none,
                     validator: (value) {
-                      if (value?.isEmpty ?? true) return 'Username is required';
-                      if (value!.length < 2) return 'Username too short';
+                      final trimmed = value?.trim() ?? '';
+                      if (trimmed.isEmpty) return 'Username is required';
+                      if (trimmed.length < 3 || trimmed.length > 30) {
+                        return 'Username must be 3 to 30 characters';
+                      }
+                      if (!RegExp(r'^[a-zA-Z0-9_]+$').hasMatch(trimmed)) {
+                        return 'Use only letters, numbers, and underscores';
+                      }
                       return null;
                     },
                   ),
@@ -307,9 +333,8 @@ class _SignUpScreenState extends State<SignUpScreen>
                       children: [
                         const Text('I agree to the '),
                         GestureDetector(
-                          onTap: () {
-                            // Open terms
-                          },
+                          onTap: () =>
+                              context.pushNamed('termsAndConditionsScreen'),
                           child: Text(
                             'Terms & Conditions',
                             style: TextStyle(
@@ -370,21 +395,28 @@ class _SignUpScreenState extends State<SignUpScreen>
                   const SizedBox(height: 24),
 
                   // Google Sign-Up Button
-                  OutlinedButton.icon(
-                    onPressed: _handleGoogleSignUp,
-                    icon: Image.asset(
-                      'assets/images/google_logo.png',
-                      height: 24,
-                      fit: BoxFit.contain,
-                      errorBuilder: (_, _, _) => const Icon(Icons.g_mobiledata),
-                    ),
-                    label: const Text('Continue with Google'),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
+                  Consumer<AuthProvider>(
+                    builder: (context, auth, child) {
+                      return OutlinedButton.icon(
+                        onPressed: auth.isAuthenticating
+                            ? null
+                            : _handleGoogleSignUp,
+                        icon: Image.asset(
+                          'assets/images/google_logo.png',
+                          height: 24,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, _, _) =>
+                              const Icon(Icons.g_mobiledata),
+                        ),
+                        label: const Text('Continue with Google'),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      );
+                    },
                   ),
 
                   const SizedBox(height: 32),
@@ -399,7 +431,13 @@ class _SignUpScreenState extends State<SignUpScreen>
                         style: theme.textTheme.bodyMedium,
                       ),
                       TextButton(
-                        onPressed: () => Navigator.of(context).pop(),
+                        onPressed: () {
+                          if (context.canPop()) {
+                            context.pop();
+                          } else {
+                            context.goNamed('signIn');
+                          }
+                        },
                         child: const Text('Sign In'),
                       ),
                     ],

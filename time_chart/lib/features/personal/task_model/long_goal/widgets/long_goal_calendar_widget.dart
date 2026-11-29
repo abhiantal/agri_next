@@ -193,27 +193,32 @@ class _LGCalState extends State<LongGoalCalendarWidget>
   bool _isDateScheduled(DateTime date) {
     final timeline = widget.goal.timeline;
     if (timeline == null) return false;
-    final start = timeline.startDate != null
+    final dayOnly = _dateOnly(date);
+    final rawStart = timeline.startDate != null
         ? DateTime.tryParse(timeline.startDate!)
         : null;
-    final end = timeline.endDate != null
+    final rawEnd = timeline.endDate != null
         ? DateTime.tryParse(timeline.endDate!)
         : null;
-    if (start != null && date.isBefore(start)) return false;
-    if (end != null && date.isAfter(end)) return false;
+    final start = rawStart != null ? _dateOnly(rawStart) : null;
+    final end = rawEnd != null ? _dateOnly(rawEnd) : null;
+    if (start != null && dayOnly.isBefore(start)) return false;
+    if (end != null && dayOnly.isAfter(end)) return false;
     final workingDays = timeline.workingDays ?? [];
     if (workingDays.isEmpty) return true;
-    final dayName = DateFormat('EEEE').format(date).toLowerCase();
+    final dayName = DateFormat('EEEE').format(dayOnly).toLowerCase();
     return workingDays.any((d) => d.toLowerCase() == dayName);
   }
 
   DailyFeedbackEntry? _getFeedbackForDate(DateTime date) {
+    final targetDay = _dateOnly(date);
     final logs = widget.goal.feedback?.weeklyLogs ?? [];
     for (final week in logs) {
       for (final day in week.dailyFeedbacks ?? []) {
-        if (day.feedbackDate != null) {
-          final fbDate = DateTime.tryParse(day.feedbackDate!);
-          if (fbDate != null && _dateOnly(fbDate) == _dateOnly(date)) {
+        final rawDate = day.feedbackDate ?? day.scheduledDate ?? day.dayId;
+        if (rawDate != null) {
+          final fbDate = DateTime.tryParse(rawDate);
+          if (fbDate != null && _dateOnly(fbDate) == targetDay) {
             return day;
           }
         }
@@ -320,10 +325,17 @@ class _LGCalState extends State<LongGoalCalendarWidget>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncAnims();
+  }
+
+  @override
   void didUpdateWidget(covariant LongGoalCalendarWidget old) {
     super.didUpdateWidget(old);
     if (old.goal.id != widget.goal.id ||
         old.goal.updatedAt != widget.goal.updatedAt) {
+      _cachedStats = null;
       _computeDateRange();
       _months = _buildMonths();
       final p = _todayPage();
@@ -348,7 +360,7 @@ class _LGCalState extends State<LongGoalCalendarWidget>
     _shimC = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2000),
-    )..repeat();
+    );
     _shimA = Tween<double>(
       begin: -1.5,
       end: 2.5,
@@ -356,7 +368,7 @@ class _LGCalState extends State<LongGoalCalendarWidget>
     _pulC = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1200),
-    )..repeat(reverse: true);
+    );
     _pulA = Tween<double>(
       begin: 0.94,
       end: 1.08,
@@ -364,7 +376,7 @@ class _LGCalState extends State<LongGoalCalendarWidget>
     _floC = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 3000),
-    )..repeat(reverse: true);
+    );
     _floA = Tween<double>(
       begin: -2.0,
       end: 2.0,
@@ -372,11 +384,31 @@ class _LGCalState extends State<LongGoalCalendarWidget>
     _glC = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1800),
-    )..repeat(reverse: true);
+    );
     _glA = Tween<double>(
       begin: 0.3,
       end: 0.8,
     ).animate(CurvedAnimation(parent: _glC, curve: Curves.easeInOut));
+  }
+
+  void _syncAnims() {
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      _shimC.stop();
+      _shimC.value = 0.0;
+      _pulC.stop();
+      _pulC.value = 0.5;
+      _floC.stop();
+      _floC.value = 0.5;
+      _glC.stop();
+      _glC.value = 0.5;
+    } else {
+      if (!_shimC.isAnimating) _shimC.repeat();
+      if (!_pulC.isAnimating) _pulC.repeat(reverse: true);
+      if (!_floC.isAnimating) _floC.repeat(reverse: true);
+      if (!_glC.isAnimating) _glC.repeat(reverse: true);
+    }
   }
 
   void _computeDateRange() {
@@ -522,7 +554,10 @@ class _LGCalState extends State<LongGoalCalendarWidget>
     }).toList();
   }
 
+  Map<String, int>? _cachedStats;
+
   Map<String, int> _stats() {
+    if (_cachedStats != null) return _cachedStats!;
     int comp = 0, active = 0, missed = 0, sched = 0;
     var cur = DateTime(_startDate.year, _startDate.month, _startDate.day);
     while (!cur.isAfter(_endDate)) {
@@ -547,14 +582,15 @@ class _LGCalState extends State<LongGoalCalendarWidget>
             break;
         }
       }
-      cur = cur.add(const Duration(days: 1));
+      cur = DateTime(cur.year, cur.month, cur.day + 1);
     }
-    return {
+    _cachedStats = {
       'completed': comp,
       'active': active,
       'missed': missed,
       'scheduled': sched,
     };
+    return _cachedStats!;
   }
 
   DailyFeedbackSummaryData _buildSummaryData({
@@ -564,13 +600,15 @@ class _LGCalState extends State<LongGoalCalendarWidget>
     required bool isToday,
   }) {
     // Collect all feedback entries for the day
+    final targetDay = _dateOnly(date);
     final logs = widget.goal.feedback?.weeklyLogs ?? [];
     final dailyEntries = <DailyFeedbackEntry>[];
     for (final week in logs) {
       for (final day in week.dailyFeedbacks ?? []) {
-        if (day.feedbackDate != null) {
-          final fbDate = DateTime.tryParse(day.feedbackDate!);
-          if (fbDate != null && _dateOnly(fbDate) == _dateOnly(date)) {
+        final rawDate = day.feedbackDate ?? day.scheduledDate ?? day.dayId;
+        if (rawDate != null) {
+          final fbDate = DateTime.tryParse(rawDate);
+          if (fbDate != null && _dateOnly(fbDate) == targetDay) {
             dailyEntries.add(day);
           }
         }
@@ -741,14 +779,20 @@ class _LGCalState extends State<LongGoalCalendarWidget>
           alignment: Alignment.topRight,
           children: [
             ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: content,
+              constraints: BoxConstraints(
+                maxWidth: 420,
+                maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+              ),
+              child: SingleChildScrollView(child: content),
             ),
             GestureDetector(
               onTap: () {
                 HapticFeedback.lightImpact();
-                widget.onClose?.call();
-                Navigator.of(context).pop();
+                if (widget.onClose != null) {
+                  widget.onClose!.call();
+                } else if (Navigator.of(context).canPop()) {
+                  Navigator.of(context).pop();
+                }
               },
               child: Container(
                 margin: const EdgeInsets.all(16),
@@ -771,7 +815,12 @@ class _LGCalState extends State<LongGoalCalendarWidget>
         ),
       );
     }
-    return content;
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+      ),
+      child: SingleChildScrollView(child: content),
+    );
   }
 
   Widget _buildContent(ThemeData th, bool dk, Map<String, int> stats) {
@@ -822,8 +871,11 @@ class _LGCalState extends State<LongGoalCalendarWidget>
                   subtitle: 'Goal Timeline & Daily Check-ins',
                   icon: Icons.calendar_month_rounded,
                   onClose: () {
-                    widget.onClose?.call();
-                    Navigator.of(context).pop();
+                    if (widget.onClose != null) {
+                      widget.onClose!.call();
+                    } else if (Navigator.of(context).canPop()) {
+                      Navigator.of(context).pop();
+                    }
                   },
                 ),
               _goalInfo(th, dk),
@@ -1068,8 +1120,10 @@ class _LGCalState extends State<LongGoalCalendarWidget>
       ),
       child: Column(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
+          Wrap(
+            alignment: WrapAlignment.spaceEvenly,
+            spacing: 10,
+            runSpacing: 6,
             children: items.map((it) {
               final isToday = it.$1 == WeekDayStatus.inProgress;
               return AnimatedBuilder(
@@ -1114,67 +1168,79 @@ class _LGCalState extends State<LongGoalCalendarWidget>
             }).toList(),
           ),
           const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 16,
+            runSpacing: 4,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 6,
-                  vertical: 1.5,
-                ),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF06B6D4), Color(0xFF0891B2)],
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1.5,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF06B6D4), Color(0xFF0891B2)],
+                      ),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: const Text(
+                      'START',
+                      style: TextStyle(
+                        fontSize: 8,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
                   ),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: const Text(
-                  'START',
-                  style: TextStyle(
-                    fontSize: 8,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
+                  const SizedBox(width: 4),
+                  Text(
+                    'Start Date',
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w600,
+                      color: dk ? Colors.white54 : Colors.black45,
+                    ),
                   ),
-                ),
+                ],
               ),
-              const SizedBox(width: 4),
-              Text(
-                'Start Date',
-                style: TextStyle(
-                  fontSize: 9,
-                  fontWeight: FontWeight.w600,
-                  color: dk ? Colors.white54 : Colors.black45,
-                ),
-              ),
-              const SizedBox(width: 16),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 6,
-                  vertical: 1.5,
-                ),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFFF43F5E), Color(0xFFE11D48)],
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1.5,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFFF43F5E), Color(0xFFE11D48)],
+                      ),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: const Text(
+                      'END',
+                      style: TextStyle(
+                        fontSize: 8,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
                   ),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: const Text(
-                  'END',
-                  style: TextStyle(
-                    fontSize: 8,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
+                  const SizedBox(width: 4),
+                  Text(
+                    'End Date',
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w600,
+                      color: dk ? Colors.white54 : Colors.black45,
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(width: 4),
-              Text(
-                'End Date',
-                style: TextStyle(
-                  fontSize: 9,
-                  fontWeight: FontWeight.w600,
-                  color: dk ? Colors.white54 : Colors.black45,
-                ),
+                ],
               ),
             ],
           ),
@@ -1223,6 +1289,8 @@ class _LGCalState extends State<LongGoalCalendarWidget>
                 DateFormat('MMMM yyyy').format(_months[_pg]),
                 key: ValueKey(_months[_pg]),
                 textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w800,
@@ -1331,7 +1399,9 @@ class _LGCalState extends State<LongGoalCalendarWidget>
   Widget _cell(_Cell c, int idx, ThemeData th, bool dk) =>
       TweenAnimationBuilder<double>(
         tween: Tween(begin: 0.0, end: 1.0),
-        duration: Duration(milliseconds: 200 + (idx % 14) * 15),
+        duration: (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+            ? Duration.zero
+            : Duration(milliseconds: 200 + (idx % 14) * 15),
         curve: Curves.easeOutBack,
         builder: (_, s, child) => Transform.scale(scale: s, child: child),
         child: GestureDetector(
@@ -1563,27 +1633,57 @@ class _LGCalState extends State<LongGoalCalendarWidget>
     );
   }
 
-  Widget _dots(ThemeData th) => Row(
-    mainAxisAlignment: MainAxisAlignment.center,
-    children: List.generate(_months.length, (i) {
-      final act = i == _pg;
-      return AnimatedContainer(
-        duration: const Duration(milliseconds: 300),
-        margin: const EdgeInsets.symmetric(horizontal: 3),
-        width: act ? 18 : 6,
-        height: 6,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(3),
-          gradient: act
-              ? LinearGradient(
-                  colors: [th.colorScheme.primary, th.colorScheme.secondary],
-                )
-              : null,
-          color: act ? null : th.colorScheme.primary.withValues(alpha: 0.2),
-        ),
-      );
-    }),
-  );
+  Widget _dots(ThemeData th) {
+    const maxDots = 9;
+    final total = _months.length;
+    int start = 0;
+    int end = total;
+    if (total > maxDots) {
+      start = (_pg - (maxDots ~/ 2)).clamp(0, total - maxDots);
+      end = start + maxDots;
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (int i = start; i < end; i++)
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 300),
+              margin: const EdgeInsets.symmetric(horizontal: 3),
+              width: i == _pg ? 18 : 6,
+              height: 6,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(3),
+                gradient: i == _pg
+                    ? LinearGradient(
+                        colors: [
+                          th.colorScheme.primary,
+                          th.colorScheme.secondary,
+                        ],
+                      )
+                    : null,
+                color: i == _pg
+                    ? null
+                    : th.colorScheme.primary.withValues(alpha: 0.2),
+              ),
+            ),
+          if (total > maxDots) ...[
+            const SizedBox(width: 6),
+            Text(
+              '${_pg + 1}/$total',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                color: th.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 
   Widget _statsSummary(ThemeData th, bool dk, Map<String, int> stats) {
     final total =
@@ -1693,7 +1793,11 @@ class _Shimmer extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          stops: [a.value - 0.4, a.value, a.value + 0.4],
+          stops: [
+            (a.value - 0.4).clamp(0.0, 1.0),
+            a.value.clamp(0.0, 1.0),
+            (a.value + 0.4).clamp(0.0, 1.0),
+          ],
           colors: [
             Colors.white.withValues(alpha: 0),
             Colors.white.withValues(alpha: 0.15),

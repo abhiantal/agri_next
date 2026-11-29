@@ -3,8 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import 'package:time_chart/features/chats/repositories/chat_repository.dart';
-import '../../../../../widgets/error_handler.dart';
 import '../../../../../widgets/app_snackbar.dart';
+import '../../../../../widgets/logger.dart';
 import '../../../providers/chat_provider.dart';
 import '../../../model/chat_model.dart';
 import 'package:time_chart/widgets/custom_text_field.dart';
@@ -97,7 +97,14 @@ class _CommunityPermissionsScreenState
         });
       }
     } catch (e, st) {
-      ErrorHandler.handleError(e, st, 'CommunityPermissionsScreen.loadData');
+      logE(
+        'CommunityPermissionsScreen.loadData error',
+        error: e,
+        stackTrace: st,
+      );
+      if (mounted) {
+        AppSnackbar.error('Could not load community permissions.');
+      }
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -148,12 +155,14 @@ class _CommunityPermissionsScreenState
         Navigator.pop(context);
       }
     } catch (e, st) {
-      ErrorHandler.handleError(
-        e,
-        st,
-        'CommunityPermissionsScreen.savePermissions',
+      logE(
+        'CommunityPermissionsScreen.savePermissions error',
+        error: e,
+        stackTrace: st,
       );
-      AppSnackbar.error('Failed to update permissions');
+      if (mounted) {
+        AppSnackbar.error('Failed to update permissions');
+      }
     } finally {
       if (mounted) {
         setState(() => _isSaving = false);

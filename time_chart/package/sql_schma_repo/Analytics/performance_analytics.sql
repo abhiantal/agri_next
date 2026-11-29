@@ -315,6 +315,7 @@ CREATE TABLE IF NOT EXISTS public.performance_analytics (
     -- ──────────────────────────────────────────────────────
     recent_activity JSONB NOT NULL DEFAULT '[]'::jsonb,
     last_notified   JSONB NOT NULL DEFAULT '{}'::jsonb,
+    metadata        JSONB NOT NULL DEFAULT '{}'::jsonb,
 
     -- Timestamps
     snapshot_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -382,26 +383,63 @@ CREATE POLICY "pa_insert_own"
     ON public.performance_analytics FOR INSERT
     WITH CHECK (auth.uid() = user_id);
 
--- Anti-Cheat: Prevent direct client REST tampering with game points or streaks
-CREATE POLICY "pa_update_guard"
+-- User can update their own metadata only (direct client updates to computed columns blocked by trigger)
+CREATE POLICY "pa_update_own"
     ON public.performance_analytics FOR UPDATE
     USING (auth.uid() = user_id)
-    WITH CHECK (
-        auth.uid() = user_id AND
-        (overview IS NOT DISTINCT FROM overview)
-    );
+    WITH CHECK (auth.uid() = user_id);
 
--- Active mentors can read their mentee's analytics
+-- Active non-expired mentors can read their mentee's analytics
 CREATE POLICY "pa_select_mentors"
     ON public.performance_analytics FOR SELECT
     USING (
         EXISTS (
             SELECT 1 FROM public.mentorship_connections
-            WHERE mentor_id    = auth.uid()
-              AND owner_id     = performance_analytics.user_id
+            WHERE mentor_id     = auth.uid()
+              AND owner_id      = performance_analytics.user_id
               AND access_status = 'active'
+              AND (expires_at IS NULL OR expires_at > NOW())
         )
     );
+
+CREATE OR REPLACE FUNCTION internal.fn_guard_performance_analytics_tamper()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, internal, pg_temp
+AS $$
+BEGIN
+    IF pg_trigger_depth() > 0
+       OR COALESCE(current_setting('app.pa_server_write', true), '') = 'on'
+       OR auth.role() IN ('service_role', 'postgres')
+       OR auth.uid() IS NULL THEN
+        RETURN NEW;
+    END IF;
+
+    IF NEW.user_id IS DISTINCT FROM OLD.user_id
+       OR NEW.overview IS DISTINCT FROM OLD.overview
+       OR NEW.today IS DISTINCT FROM OLD.today
+       OR NEW.active_items IS DISTINCT FROM OLD.active_items
+       OR NEW.progress_history IS DISTINCT FROM OLD.progress_history
+       OR NEW.weekly_history IS DISTINCT FROM OLD.weekly_history
+       OR NEW.category_stats IS DISTINCT FROM OLD.category_stats
+       OR NEW.rewards IS DISTINCT FROM OLD.rewards
+       OR NEW.mood IS DISTINCT FROM OLD.mood
+       OR NEW.streaks IS DISTINCT FROM OLD.streaks
+       OR NEW.recent_activity IS DISTINCT FROM OLD.recent_activity
+       OR NEW.last_notified IS DISTINCT FROM OLD.last_notified THEN
+        RAISE EXCEPTION 'Direct modification of server-computed performance_analytics columns is forbidden';
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_guard_performance_analytics_tamper ON public.performance_analytics;
+CREATE TRIGGER trg_guard_performance_analytics_tamper
+    BEFORE UPDATE ON public.performance_analytics
+    FOR EACH ROW
+    EXECUTE FUNCTION internal.fn_guard_performance_analytics_tamper();
 
 -- Public profiles visible to all authenticated users (leaderboard)
 CREATE POLICY "pa_select_leaderboard"
@@ -435,7 +473,7 @@ CREATE OR REPLACE FUNCTION internal.calc_total_points(p_user_id UUID)
 RETURNS INT
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 AS $$
 DECLARE
     v_day    INT := 0;
@@ -482,7 +520,7 @@ CREATE OR REPLACE FUNCTION internal.calc_overview(p_user_id UUID)
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 AS $$
 DECLARE
     -- Summary metrics
@@ -556,7 +594,8 @@ BEGIN
             SELECT SUM(COALESCE((metadata->>'points_earned')::numeric::int, 0))
             FROM public.day_tasks
             WHERE user_id = p_user_id
-              AND (timeline->>'task_date')::date = CURRENT_DATE
+              AND COALESCE(timeline->>'task_date', '') ~ '^\d{4}-\d{2}-\d{2}'
+              AND (SUBSTRING(timeline->>'task_date' FROM 1 FOR 10))::date = CURRENT_DATE
         ), 0) +
         COALESCE((
             SELECT SUM(COALESCE((cl_item->>'points')::numeric::int, 0))
@@ -570,7 +609,11 @@ BEGIN
                  ) AS cl_item
             WHERE bm.user_id = p_user_id
               AND (cl_item->>'done')::boolean = true
-              AND (cl_item->>'date')::date = CURRENT_DATE
+              AND CASE
+                    WHEN COALESCE(cl_item->>'date', '') ~ '^\d{4}-\d{2}-\d{2}'
+                    THEN (SUBSTRING(cl_item->>'date' FROM 1 FOR 10))::date
+                    ELSE NULL
+                  END = CURRENT_DATE
         ), 0)
     INTO v_points_today;
 
@@ -580,7 +623,8 @@ BEGIN
             SELECT SUM(COALESCE((metadata->>'points_earned')::numeric::int, 0))
             FROM public.day_tasks
             WHERE user_id = p_user_id
-              AND (timeline->>'task_date')::date >= v_week_start
+              AND COALESCE(timeline->>'task_date', '') ~ '^\d{4}-\d{2}-\d{2}'
+              AND (SUBSTRING(timeline->>'task_date' FROM 1 FOR 10))::date >= v_week_start
         ), 0) +
         COALESCE((
             SELECT SUM(COALESCE((cl_item->>'points')::numeric::int, 0))
@@ -594,16 +638,26 @@ BEGIN
                  ) AS cl_item
             WHERE bm.user_id = p_user_id
               AND (cl_item->>'done')::boolean = true
-              AND (cl_item->>'date')::date >= v_week_start
+              AND CASE
+                    WHEN COALESCE(cl_item->>'date', '') ~ '^\d{4}-\d{2}-\d{2}'
+                    THEN (SUBSTRING(cl_item->>'date' FROM 1 FOR 10))::date
+                    ELSE NULL
+                  END >= v_week_start
         ), 0) +
         COALESCE((
             SELECT SUM(COALESCE((metadata->>'points_earned')::numeric::int, 0))
             FROM public.weekly_tasks
             WHERE user_id = p_user_id
-              AND (timeline->>'starting_time') IS NOT NULL
-              AND (timeline->>'ending_time') IS NOT NULL
-              AND (timeline->>'starting_time')::date <= CURRENT_DATE
-              AND (timeline->>'ending_time')::date >= v_week_start
+              AND CASE
+                    WHEN COALESCE(timeline->>'starting_time', '') ~ '^\d{4}-\d{2}-\d{2}'
+                    THEN (SUBSTRING(timeline->>'starting_time' FROM 1 FOR 10))::date
+                    ELSE NULL
+                  END <= CURRENT_DATE
+              AND CASE
+                    WHEN COALESCE(timeline->>'ending_time', '') ~ '^\d{4}-\d{2}-\d{2}'
+                    THEN (SUBSTRING(timeline->>'ending_time' FROM 1 FOR 10))::date
+                    ELSE NULL
+                  END >= v_week_start
         ), 0)
     INTO v_points_week;
 
@@ -626,7 +680,8 @@ BEGIN
            ELSE 0 END
     INTO v_rate_week FROM public.day_tasks
     WHERE user_id = p_user_id
-      AND (timeline->>'task_date')::date >= v_week_start;
+      AND COALESCE(timeline->>'task_date', '') ~ '^\d{4}-\d{2}-\d{2}'
+      AND (SUBSTRING(timeline->>'task_date' FROM 1 FOR 10))::date >= v_week_start;
 
     -- ── Completion rate TODAY (day_tasks) ─────────────────────
     SELECT CASE WHEN COUNT(*) > 0
@@ -636,7 +691,8 @@ BEGIN
            ELSE 0 END
     INTO v_rate_today FROM public.day_tasks
     WHERE user_id = p_user_id
-      AND (timeline->>'task_date')::date = CURRENT_DATE;
+      AND COALESCE(timeline->>'task_date', '') ~ '^\d{4}-\d{2}-\d{2}'
+      AND (SUBSTRING(timeline->>'task_date' FROM 1 FOR 10))::date = CURRENT_DATE;
 
     -- ── Inline streak calculation (60-day lookback) ───────────
     -- REASON: Calling calc_streaks() from here fails silently in
@@ -647,7 +703,8 @@ BEGIN
         v_streak_active := EXISTS (
             SELECT 1 FROM public.day_tasks
             WHERE user_id = p_user_id
-              AND (timeline->>'task_date')::date = v_streak_date
+              AND COALESCE(timeline->>'task_date', '') ~ '^\d{4}-\d{2}-\d{2}'
+              AND (SUBSTRING(timeline->>'task_date' FROM 1 FOR 10))::date = v_streak_date
               AND (metadata->>'is_complete')::boolean = true
             UNION ALL
             SELECT 1 FROM public.diary_entries
@@ -664,7 +721,11 @@ BEGIN
                  ) AS cl_item
             WHERE bm.user_id = p_user_id
               AND (cl_item->>'done')::boolean = true
-              AND (cl_item->>'date')::date = v_streak_date
+              AND CASE
+                    WHEN COALESCE(cl_item->>'date', '') ~ '^\d{4}-\d{2}-\d{2}'
+                    THEN (SUBSTRING(cl_item->>'date' FROM 1 FOR 10))::date
+                    ELSE NULL
+                  END = v_streak_date
         );
 
         -- Current streak: count consecutive days back from today
@@ -839,9 +900,9 @@ BEGIN
     -- ── long_goals_stats ──────────────────────────────────────
     SELECT
         COUNT(*),
-        COUNT(*) FILTER (WHERE indicators->>'status' IN ('inProgress', 'pending')),
-        COUNT(*) FILTER (WHERE indicators->>'status' = 'completed'),
-        COUNT(*) FILTER (WHERE indicators->>'status' = 'pending'
+        COUNT(*) FILTER (WHERE LOWER(COALESCE(indicators->>'status', '')) IN ('inprogress', 'in_progress', 'pending', 'upcoming')),
+        COUNT(*) FILTER (WHERE LOWER(COALESCE(indicators->>'status', '')) = 'completed'),
+        COUNT(*) FILTER (WHERE LOWER(COALESCE(indicators->>'status', '')) IN ('pending', 'upcoming')
                             OR indicators->>'status' IS NULL),
         COALESCE(SUM((metadata->'overall_stats'->>'total_points_earned')::numeric::int),    0),
         COALESCE(AVG((metadata->'overall_stats'->>'average_rating')::float),          0),
@@ -948,7 +1009,7 @@ CREATE OR REPLACE FUNCTION internal.calc_today(p_user_id UUID)
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 AS $$
 DECLARE
     v_today_name        TEXT;
@@ -1038,7 +1099,11 @@ BEGIN
          ) AS cl_item
     WHERE bm.user_id = p_user_id
       AND (cl_item->>'done')::boolean = true
-      AND (cl_item->>'date')::date = CURRENT_DATE;
+      AND CASE
+            WHEN COALESCE(cl_item->>'date', '') ~ '^\d{4}-\d{2}-\d{2}'
+            THEN (SUBSTRING(cl_item->>'date' FROM 1 FOR 10))::date
+            ELSE NULL
+          END = CURRENT_DATE;
 
     -- ── day_tasks ─────────────────────────────────────────────
     -- All day tasks scheduled for today
@@ -1076,7 +1141,8 @@ BEGIN
     ) ORDER BY timeline->>'starting_time'), '[]'::jsonb)
     INTO v_day_tasks FROM public.day_tasks
     WHERE user_id = p_user_id
-      AND (timeline->>'task_date')::date = CURRENT_DATE;
+      AND COALESCE(timeline->>'task_date', '') ~ '^\d{4}-\d{2}-\d{2}'
+      AND (SUBSTRING(timeline->>'task_date' FROM 1 FOR 10))::date = CURRENT_DATE;
 
     -- ── week_tasks_due_today ──────────────────────────────────
     -- Weekly tasks whose scheduled days include today
@@ -1090,11 +1156,15 @@ BEGIN
         'points',        COALESCE((metadata->>'points_earned')::int, 0),
         'progress',      COALESCE((metadata->>'progress')::int, 0),
         'penalty',       CASE
-                            WHEN jsonb_typeof(metadata->'penalty') = 'object' 
+                            WHEN jsonb_typeof(metadata->'penalty') = 'object'
                                  AND COALESCE((metadata->'penalty'->>'penalty_points')::numeric, 0) > 0
                             THEN jsonb_build_object(
                                 'penalty_points', (metadata->'penalty'->>'penalty_points')::int,
                                 'reason', COALESCE(metadata->'penalty'->>'reason', 'Weekly task penalty'))
+                            WHEN COALESCE((metadata->>'penalty_points')::numeric, 0) > 0
+                            THEN jsonb_build_object(
+                                'penalty_points', (metadata->>'penalty_points')::numeric::int,
+                                'reason', 'Weekly task penalty')
                             ELSE NULL END,
         'reward',        CASE
                             WHEN (metadata->'reward_package'->>'earned')::boolean = true
@@ -1106,27 +1176,34 @@ BEGIN
                             COALESCE(indicators->>'status', '') = 'completed'
                             OR EXISTS (
                                 SELECT 1 FROM jsonb_array_elements(
-                                    CASE 
-                                        WHEN jsonb_typeof(feedback) = 'object' AND feedback ? 'daily_progress_list' THEN feedback->'daily_progress_list'->'items'
+                                    CASE
+                                        WHEN jsonb_typeof(feedback->'daily_progress_list'->'daily_feedbacks') = 'array' THEN feedback->'daily_progress_list'->'daily_feedbacks'
+                                        WHEN jsonb_typeof(feedback->'daily_progress_list'->'items') = 'array' THEN feedback->'daily_progress_list'->'items'
                                         WHEN jsonb_typeof(feedback) = 'array' THEN feedback
                                         ELSE '[]'::jsonb
                                     END
-                                ) f 
-                                WHERE f->>'day_name' = INITCAP(v_today_name) 
-                                AND (f->'daily_progress'->>'is_complete')::boolean = true
+                                ) f
+                                WHERE LOWER(COALESCE(f->>'day_of_week', f->>'day_name', '')) = LOWER(v_today_name)
+                                AND (
+                                    COALESCE((f->'metrics'->>'is_complete')::boolean, false) = true
+                                    OR COALESCE((f->'daily_progress'->>'is_complete')::boolean, false) = true
+                                )
                             )
                          ),
-        'time_start',    timeline->>'starting_time',
-        'time_end',      timeline->>'ending_time'
+        'time_start',    COALESCE(timeline->'daily_time_slot'->>'start_time', timeline->'daily_time_slot'->>'startTime', timeline->>'starting_time'),
+        'time_end',      COALESCE(timeline->'daily_time_slot'->>'end_time', timeline->'daily_time_slot'->>'endTime', timeline->>'ending_time')
     )), '[]'::jsonb)
     INTO v_week_tasks FROM public.weekly_tasks
     WHERE user_id = p_user_id
-      AND LOWER(COALESCE(timeline->>'task_days', ''))
-          LIKE '%' || v_today_name_short || '%'
+      AND (
+          LOWER(COALESCE(timeline->>'working_days', '')) LIKE '%' || v_today_name_short || '%'
+          OR LOWER(COALESCE(timeline->>'task_days', '')) LIKE '%' || v_today_name_short || '%'
+      )
       AND COALESCE(indicators->>'status', '') NOT IN ('cancelled', 'onHold')
       AND (
-          (timeline->>'expected_ending_date') IS NULL
-          OR (timeline->>'expected_ending_date')::date >= CURRENT_DATE
+          COALESCE(NULLIF(timeline->>'end_date', ''), NULLIF(timeline->>'expected_ending_date', '')) IS NULL
+          OR NOT (COALESCE(NULLIF(timeline->>'end_date', ''), NULLIF(timeline->>'expected_ending_date', '')) ~ '^\d{4}-\d{2}-\d{2}')
+          OR (SUBSTRING(COALESCE(NULLIF(timeline->>'end_date', ''), NULLIF(timeline->>'expected_ending_date', '')) FROM 1 FOR 10))::date >= CURRENT_DATE
       );
 
     -- ── long_goals_due_today ──────────────────────────────────
@@ -1159,39 +1236,56 @@ BEGIN
                                 metadata->'rewards_summary'->'reward_package'->>'tag_name')
                             ELSE NULL END,
         'is_complete',   (
-                            COALESCE(indicators->>'status', '') = 'completed'
+                            LOWER(COALESCE(indicators->>'status', '')) = 'completed'
                             OR EXISTS (
                                 SELECT 1
                                 FROM jsonb_array_elements(
-                                    CASE 
+                                    CASE
+                                        WHEN jsonb_typeof(feedback->'weekly_logs') = 'array' THEN feedback->'weekly_logs'
                                         WHEN jsonb_typeof(weekly_info) = 'object' AND weekly_info ? 'weekly_logs' THEN weekly_info->'weekly_logs'->'items'
                                         WHEN jsonb_typeof(weekly_info) = 'array' THEN weekly_info
                                         ELSE '[]'::jsonb
                                     END
                                 ) week_log
                                 CROSS JOIN jsonb_array_elements(
-                                    CASE 
+                                    CASE
+                                        WHEN jsonb_typeof(week_log->'daily_feedbacks') = 'array' THEN week_log->'daily_feedbacks'
                                         WHEN jsonb_typeof(week_log->'daily_feedback') = 'object' AND week_log->'daily_feedback' ? 'items' THEN week_log->'daily_feedback'->'items'
                                         WHEN jsonb_typeof(week_log->'daily_feedback') = 'array' THEN week_log->'daily_feedback'
                                         ELSE '[]'::jsonb
                                     END
                                 ) df
-                                WHERE (df->>'feedback_day')::date = CURRENT_DATE
-                                  AND (df->'daily_progress'->>'is_complete')::boolean = true
+                                WHERE COALESCE(NULLIF(df->>'feedback_date', ''), NULLIF(df->>'scheduled_date', ''), NULLIF(df->>'feedback_day', ''), '') ~ '^\d{4}-\d{2}-\d{2}'
+                                  AND (SUBSTRING(COALESCE(NULLIF(df->>'feedback_date', ''), NULLIF(df->>'scheduled_date', ''), NULLIF(df->>'feedback_day', '')) FROM 1 FOR 10))::date = CURRENT_DATE
+                                  AND (
+                                      COALESCE((df->'metrics'->>'is_complete')::boolean, false) = true
+                                      OR COALESCE((df->'daily_progress'->>'is_complete')::boolean, false) = true
+                                  )
                             )
                          ),
-        'time_start',    timeline->'work_schedule'->'preferred_time_slot'->>'starting_time',
-        'time_end',      timeline->'work_schedule'->'preferred_time_slot'->>'ending_time'
+        'time_start',    COALESCE(
+                            timeline->'daily_time_slot'->>'start_time',
+                            timeline->'daily_time_slot'->>'startTime',
+                            timeline->'work_schedule'->'preferred_time_slot'->>'starting_time'
+                         ),
+        'time_end',      COALESCE(
+                            timeline->'daily_time_slot'->>'end_time',
+                            timeline->'daily_time_slot'->>'endTime',
+                            timeline->'work_schedule'->'preferred_time_slot'->>'ending_time'
+                         )
     )), '[]'::jsonb)
     INTO v_long_goals FROM public.long_goals
     WHERE user_id = p_user_id
-      AND COALESCE(indicators->>'status', '') NOT IN ('cancelled', 'onHold')
+      AND LOWER(COALESCE(indicators->>'status', '')) NOT IN ('cancelled', 'onhold', 'completed', 'missed', 'failed')
       AND (
-          -- stored as array: ["Saturday","Monday",...]
-          LOWER(timeline->'work_schedule'->>'work_days') LIKE '%' || v_today_name_short || '%'
-          OR
-          -- stored as string fallback
-          LOWER(COALESCE(timeline->'work_schedule'->>'days', '')) LIKE '%' || v_today_name_short || '%'
+          timeline->>'end_date' IS NULL
+          OR NOT (timeline->>'end_date' ~ '^\d{4}-\d{2}-\d{2}')
+          OR (SUBSTRING(timeline->>'end_date' FROM 1 FOR 10))::date >= CURRENT_DATE
+      )
+      AND (
+          LOWER(COALESCE(timeline->>'working_days', '')) LIKE '%' || v_today_name_short || '%'
+          OR LOWER(COALESCE(timeline->'work_schedule'->>'work_days', '')) LIKE '%' || v_today_name_short || '%'
+          OR LOWER(COALESCE(timeline->'work_schedule'->>'days', '')) LIKE '%' || v_today_name_short || '%'
       );
 
     -- ── summary ───────────────────────────────────────────────
@@ -1211,7 +1305,8 @@ BEGIN
             COALESCE((metadata->>'rating')::float, 0) AS rating_val
         FROM public.day_tasks
         WHERE user_id = p_user_id
-          AND (timeline->>'task_date')::date = CURRENT_DATE
+          AND COALESCE(timeline->>'task_date', '') ~ '^\d{4}-\d{2}-\d{2}'
+          AND (SUBSTRING(timeline->>'task_date' FROM 1 FOR 10))::date = CURRENT_DATE
 
         UNION ALL
 
@@ -1221,14 +1316,18 @@ BEGIN
                 WHEN (indicators->>'status') = 'completed' THEN 'completed'
                 WHEN EXISTS (
                     SELECT 1 FROM jsonb_array_elements(
-                        CASE 
-                            WHEN jsonb_typeof(feedback) = 'object' AND feedback ? 'daily_progress_list' THEN feedback->'daily_progress_list'->'items'
+                        CASE
+                            WHEN jsonb_typeof(feedback->'daily_progress_list'->'daily_feedbacks') = 'array' THEN feedback->'daily_progress_list'->'daily_feedbacks'
+                            WHEN jsonb_typeof(feedback->'daily_progress_list'->'items') = 'array' THEN feedback->'daily_progress_list'->'items'
                             WHEN jsonb_typeof(feedback) = 'array' THEN feedback
                             ELSE '[]'::jsonb
                         END
-                    ) f 
-                    WHERE f->>'day_name' = INITCAP(v_today_name) 
-                    AND (f->'daily_progress'->>'is_complete')::boolean = true
+                    ) f
+                    WHERE LOWER(COALESCE(f->>'day_of_week', f->>'day_name', '')) = LOWER(v_today_name)
+                    AND (
+                        COALESCE((f->'metrics'->>'is_complete')::boolean, false) = true
+                        OR COALESCE((f->'daily_progress'->>'is_complete')::boolean, false) = true
+                    )
                 ) THEN 'completed'
                 ELSE COALESCE(indicators->>'status', 'pending')
             END AS status_val,
@@ -1236,13 +1335,16 @@ BEGIN
             COALESCE((metadata->>'rating')::float, 0) AS rating_val
         FROM public.weekly_tasks
         WHERE user_id = p_user_id
-          AND LOWER(COALESCE(timeline->>'task_days', ''))
-              LIKE '%' || v_today_name_short || '%'
+          AND (
+              LOWER(COALESCE(timeline->>'working_days', '')) LIKE '%' || v_today_name_short || '%'
+              OR LOWER(COALESCE(timeline->>'task_days', '')) LIKE '%' || v_today_name_short || '%'
+          )
           AND COALESCE(indicators->>'status', '')
               NOT IN ('cancelled', 'onHold')
           AND (
-              (timeline->>'expected_ending_date') IS NULL
-              OR (timeline->>'expected_ending_date')::date >= CURRENT_DATE
+              COALESCE(NULLIF(timeline->>'end_date', ''), NULLIF(timeline->>'expected_ending_date', '')) IS NULL
+              OR NOT (COALESCE(NULLIF(timeline->>'end_date', ''), NULLIF(timeline->>'expected_ending_date', '')) ~ '^\d{4}-\d{2}-\d{2}')
+              OR (SUBSTRING(COALESCE(NULLIF(timeline->>'end_date', ''), NULLIF(timeline->>'expected_ending_date', '')) FROM 1 FOR 10))::date >= CURRENT_DATE
           )
 
         UNION ALL
@@ -1250,25 +1352,31 @@ BEGIN
         -- Long goals due today
         SELECT
             CASE 
-                WHEN (indicators->>'status') = 'completed' THEN 'completed'
+                WHEN LOWER(COALESCE(indicators->>'status', '')) = 'completed' THEN 'completed'
                 WHEN EXISTS (
                     SELECT 1
                     FROM jsonb_array_elements(
-                        CASE 
+                        CASE
+                            WHEN jsonb_typeof(feedback->'weekly_logs') = 'array' THEN feedback->'weekly_logs'
                             WHEN jsonb_typeof(weekly_info) = 'object' AND weekly_info ? 'weekly_logs' THEN weekly_info->'weekly_logs'->'items'
                             WHEN jsonb_typeof(weekly_info) = 'array' THEN weekly_info
                             ELSE '[]'::jsonb
                         END
                     ) week_log
                     CROSS JOIN jsonb_array_elements(
-                        CASE 
+                        CASE
+                            WHEN jsonb_typeof(week_log->'daily_feedbacks') = 'array' THEN week_log->'daily_feedbacks'
                             WHEN jsonb_typeof(week_log->'daily_feedback') = 'object' AND week_log->'daily_feedback' ? 'items' THEN week_log->'daily_feedback'->'items'
                             WHEN jsonb_typeof(week_log->'daily_feedback') = 'array' THEN week_log->'daily_feedback'
                             ELSE '[]'::jsonb
                         END
                     ) df
-                    WHERE (df->>'feedback_day')::date = CURRENT_DATE
-                      AND (df->'daily_progress'->>'is_complete')::boolean = true
+                    WHERE COALESCE(NULLIF(df->>'feedback_date', ''), NULLIF(df->>'scheduled_date', ''), NULLIF(df->>'feedback_day', ''), '') ~ '^\d{4}-\d{2}-\d{2}'
+                      AND (SUBSTRING(COALESCE(NULLIF(df->>'feedback_date', ''), NULLIF(df->>'scheduled_date', ''), NULLIF(df->>'feedback_day', '')) FROM 1 FOR 10))::date = CURRENT_DATE
+                      AND (
+                          COALESCE((df->'metrics'->>'is_complete')::boolean, false) = true
+                          OR COALESCE((df->'daily_progress'->>'is_complete')::boolean, false) = true
+                      )
                 ) THEN 'completed'
                 ELSE COALESCE(indicators->>'status', 'pending')
             END AS status_val,
@@ -1276,9 +1384,15 @@ BEGIN
             COALESCE((metadata->'overall_stats'->>'average_rating')::float, 0) AS rating_val
         FROM public.long_goals
         WHERE user_id = p_user_id
-          AND COALESCE(indicators->>'status', '') NOT IN ('cancelled', 'onHold')
+          AND LOWER(COALESCE(indicators->>'status', '')) NOT IN ('cancelled', 'onhold', 'completed', 'missed', 'failed')
           AND (
-              LOWER(timeline->'work_schedule'->>'work_days') LIKE '%' || v_today_name_short || '%'
+              timeline->>'end_date' IS NULL
+              OR NOT (timeline->>'end_date' ~ '^\d{4}-\d{2}-\d{2}')
+              OR (SUBSTRING(timeline->>'end_date' FROM 1 FOR 10))::date >= CURRENT_DATE
+          )
+          AND (
+              LOWER(COALESCE(timeline->>'working_days', '')) LIKE '%' || v_today_name_short || '%'
+              OR LOWER(COALESCE(timeline->'work_schedule'->>'work_days', '')) LIKE '%' || v_today_name_short || '%'
               OR LOWER(COALESCE(timeline->'work_schedule'->>'days', '')) LIKE '%' || v_today_name_short || '%'
           )
 
@@ -1299,7 +1413,11 @@ BEGIN
              ) AS cl_item
         WHERE bm.user_id = p_user_id
           AND (cl_item->>'done')::boolean = true
-          AND (cl_item->>'date')::date = CURRENT_DATE
+          AND CASE
+                WHEN COALESCE(cl_item->>'date', '') ~ '^\d{4}-\d{2}-\d{2}'
+                THEN (SUBSTRING(cl_item->>'date' FROM 1 FOR 10))::date
+                ELSE NULL
+              END = CURRENT_DATE
     ) today_all;
 
     v_not_completed := GREATEST(v_total_scheduled - v_completed, 0);
@@ -1331,7 +1449,7 @@ CREATE OR REPLACE FUNCTION internal.calc_active_items(p_user_id UUID)
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 AS $$
 DECLARE
     v_day_tasks  JSONB;
@@ -1368,7 +1486,7 @@ BEGIN
         'time_start',  timeline->>'starting_time',
         'time_end',    timeline->>'ending_time',
         'is_complete', false
-    ) ORDER BY NULLIF(timeline->>'task_date','')::date ASC,
+    ) ORDER BY CASE WHEN COALESCE(timeline->>'task_date', '') ~ '^\d{4}-\d{2}-\d{2}' THEN (SUBSTRING(timeline->>'task_date' FROM 1 FOR 10))::date ELSE NULL END ASC NULLS LAST,
                timeline->>'starting_time' ASC), '[]'::jsonb)
     INTO v_day_tasks FROM public.day_tasks
     WHERE user_id = p_user_id
@@ -1440,18 +1558,18 @@ BEGIN
         'statinge_date', timeline->>'start_date',
         'endinge_date',  timeline->>'end_date',
         'is_overdue',    CASE
-                            WHEN (timeline->>'end_date') IS NOT NULL
-                             AND LENGTH(timeline->>'end_date') > 0
-                             AND (timeline->>'end_date')::timestamptz < NOW()
-                             AND COALESCE(indicators->>'status','') != 'completed'
+                            WHEN COALESCE(timeline->>'end_date', '') ~ '^\d{4}-\d{2}-\d{2}'
+                             AND (SUBSTRING(timeline->>'end_date' FROM 1 FOR 10))::date < CURRENT_DATE
+                             AND LOWER(COALESCE(indicators->>'status','')) != 'completed'
                             THEN true ELSE false END
     )), '[]'::jsonb)
     INTO v_long_goals FROM public.long_goals
     WHERE user_id = p_user_id
-      AND COALESCE(indicators->>'status', '') IN ('inProgress', 'pending', 'upcoming')
+      AND LOWER(COALESCE(indicators->>'status', '')) IN ('inprogress', 'in_progress', 'pending', 'upcoming')
       AND (
           (timeline->>'end_date') IS NULL
-          OR (timeline->>'end_date')::timestamptz >= NOW() - INTERVAL '7 days'
+          OR NOT (timeline->>'end_date' ~ '^\d{4}-\d{2}-\d{2}')
+          OR (SUBSTRING(timeline->>'end_date' FROM 1 FOR 10))::timestamptz >= NOW() - INTERVAL '7 days'
       );
 
     -- ── active_week_tasks ─────────────────────────────────────
@@ -1465,11 +1583,15 @@ BEGIN
         'points',        COALESCE((metadata->>'points_earned')::int, 0),
         'progress',      COALESCE((metadata->>'progress')::int, 0),
         'penalty',       CASE
-                            WHEN jsonb_typeof(metadata->'penalty') = 'object' 
+                            WHEN jsonb_typeof(metadata->'penalty') = 'object'
                                  AND COALESCE((metadata->'penalty'->>'penalty_points')::numeric, 0) > 0
                             THEN jsonb_build_object(
                                 'penalty_points', (metadata->'penalty'->>'penalty_points')::int,
                                 'reason', COALESCE(metadata->'penalty'->>'reason', 'Weekly task penalty'))
+                            WHEN COALESCE((metadata->>'penalty_points')::numeric, 0) > 0
+                            THEN jsonb_build_object(
+                                'penalty_points', (metadata->>'penalty_points')::numeric::int,
+                                'reason', 'Weekly task penalty')
                             ELSE NULL END,
         'reward',        CASE
                             WHEN (metadata->'reward_package'->>'earned')::boolean = true
@@ -1477,16 +1599,17 @@ BEGIN
                                 metadata->'reward_package'->>'tagName',
                                 metadata->'reward_package'->>'tag_name')
                             ELSE NULL END,
-        'statinge_date', timeline->>'starting_time',
-        'endinge_date',  timeline->>'ending_time',
+        'statinge_date', COALESCE(timeline->'daily_time_slot'->>'start_time', timeline->'daily_time_slot'->>'startTime', timeline->>'starting_time'),
+        'endinge_date',  COALESCE(timeline->'daily_time_slot'->>'end_time', timeline->'daily_time_slot'->>'endTime', timeline->>'ending_time'),
         'is_overdue',    false  -- weekly tasks don't have overdue concept
     )), '[]'::jsonb)
     INTO v_week_tasks FROM public.weekly_tasks
     WHERE user_id = p_user_id
       AND COALESCE(indicators->>'status', '') NOT IN ('completed', 'cancelled', 'onHold')
       AND (
-          (timeline->>'expected_ending_date') IS NULL
-          OR (timeline->>'expected_ending_date')::date >= CURRENT_DATE
+          COALESCE(NULLIF(timeline->>'end_date', ''), NULLIF(timeline->>'expected_ending_date', '')) IS NULL
+          OR NOT (COALESCE(NULLIF(timeline->>'end_date', ''), NULLIF(timeline->>'expected_ending_date', '')) ~ '^\d{4}-\d{2}-\d{2}')
+          OR (SUBSTRING(COALESCE(NULLIF(timeline->>'end_date', ''), NULLIF(timeline->>'expected_ending_date', '')) FROM 1 FOR 10))::date >= CURRENT_DATE
       );
 
     RETURN jsonb_build_object(
@@ -1503,7 +1626,7 @@ CREATE OR REPLACE FUNCTION internal.calc_progress_history(p_user_id UUID)
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 AS $$
 DECLARE
     v_daily_stats   JSONB;
@@ -1533,7 +1656,8 @@ BEGIN
             SELECT SUM(COALESCE((dt.metadata->>'points_earned')::numeric::int, 0))
             FROM public.day_tasks dt
             WHERE dt.user_id = p_user_id
-              AND (dt.timeline->>'task_date')::date = gs.day_date::date
+              AND COALESCE(dt.timeline->>'task_date', '') ~ '^\d{4}-\d{2}-\d{2}'
+              AND (SUBSTRING(dt.timeline->>'task_date' FROM 1 FOR 10))::date = gs.day_date::date
           ), 0)
           +
           COALESCE((
@@ -1548,7 +1672,11 @@ BEGIN
                  ) AS cl_item
             WHERE bm.user_id = p_user_id
               AND (cl_item->>'done')::boolean = true
-              AND (cl_item->>'date')::date = gs.day_date::date
+              AND CASE
+                    WHEN COALESCE(cl_item->>'date', '') ~ '^\d{4}-\d{2}-\d{2}'
+                    THEN (SUBSTRING(cl_item->>'date' FROM 1 FOR 10))::date
+                    ELSE NULL
+                  END = gs.day_date::date
           ), 0)
         ) AS points,
         (
@@ -1556,7 +1684,8 @@ BEGIN
             SELECT COUNT(*)
             FROM public.day_tasks dt
             WHERE dt.user_id = p_user_id
-              AND (dt.timeline->>'task_date')::date = gs.day_date::date
+              AND COALESCE(dt.timeline->>'task_date', '') ~ '^\d{4}-\d{2}-\d{2}'
+              AND (SUBSTRING(dt.timeline->>'task_date' FROM 1 FOR 10))::date = gs.day_date::date
           ), 0)
           +
           COALESCE((
@@ -1570,7 +1699,11 @@ BEGIN
                     END
                  ) AS cl_item
             WHERE bm.user_id = p_user_id
-              AND (cl_item->>'date')::date = gs.day_date::date
+              AND CASE
+                    WHEN COALESCE(cl_item->>'date', '') ~ '^\d{4}-\d{2}-\d{2}'
+                    THEN (SUBSTRING(cl_item->>'date' FROM 1 FOR 10))::date
+                    ELSE NULL
+                  END = gs.day_date::date
           ), 0)
         ) AS total,
         (
@@ -1578,7 +1711,8 @@ BEGIN
             SELECT COUNT(*) FILTER (WHERE (dt.metadata->>'is_complete')::boolean = true)
             FROM public.day_tasks dt
             WHERE dt.user_id = p_user_id
-              AND (dt.timeline->>'task_date')::date = gs.day_date::date
+              AND COALESCE(dt.timeline->>'task_date', '') ~ '^\d{4}-\d{2}-\d{2}'
+              AND (SUBSTRING(dt.timeline->>'task_date' FROM 1 FOR 10))::date = gs.day_date::date
           ), 0)
           +
           COALESCE((
@@ -1593,7 +1727,11 @@ BEGIN
                  ) AS cl_item
             WHERE bm.user_id = p_user_id
               AND (cl_item->>'done')::boolean = true
-              AND (cl_item->>'date')::date = gs.day_date::date
+              AND CASE
+                    WHEN COALESCE(cl_item->>'date', '') ~ '^\d{4}-\d{2}-\d{2}'
+                    THEN (SUBSTRING(cl_item->>'date' FROM 1 FOR 10))::date
+                    ELSE NULL
+                  END = gs.day_date::date
           ), 0)
         ) AS completed
       FROM generate_series(
@@ -1671,7 +1809,7 @@ CREATE OR REPLACE FUNCTION internal.calc_weekly_history(p_user_id UUID)
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 AS $$
 DECLARE
     v_weekly_stats  JSONB;
@@ -1714,28 +1852,31 @@ BEGIN
           SELECT COALESCE(SUM(COALESCE((dt.metadata->>'points_earned')::numeric::int, 0)), 0)
           FROM public.day_tasks dt
           WHERE dt.user_id = p_user_id
-            AND (dt.timeline->>'task_date')::date BETWEEN w.week_start AND w.week_end
+            AND COALESCE(dt.timeline->>'task_date', '') ~ '^\d{4}-\d{2}-\d{2}'
+            AND (SUBSTRING(dt.timeline->>'task_date' FROM 1 FOR 10))::date BETWEEN w.week_start AND w.week_end
         ), 0) AS dt_points,
         COALESCE((
           SELECT COUNT(*)
           FROM public.day_tasks dt
           WHERE dt.user_id = p_user_id
-            AND (dt.timeline->>'task_date')::date BETWEEN w.week_start AND w.week_end
+            AND COALESCE(dt.timeline->>'task_date', '') ~ '^\d{4}-\d{2}-\d{2}'
+            AND (SUBSTRING(dt.timeline->>'task_date' FROM 1 FOR 10))::date BETWEEN w.week_start AND w.week_end
         ), 0) AS total,
         COALESCE((
           SELECT COUNT(*) FILTER (WHERE (dt.metadata->>'is_complete')::boolean = true)
           FROM public.day_tasks dt
           WHERE dt.user_id = p_user_id
-            AND (dt.timeline->>'task_date')::date BETWEEN w.week_start AND w.week_end
+            AND COALESCE(dt.timeline->>'task_date', '') ~ '^\d{4}-\d{2}-\d{2}'
+            AND (SUBSTRING(dt.timeline->>'task_date' FROM 1 FOR 10))::date BETWEEN w.week_start AND w.week_end
         ), 0) AS completed,
         COALESCE((
           SELECT COALESCE(SUM(COALESCE((wt.metadata->>'points_earned')::numeric::int, 0)), 0)
           FROM public.weekly_tasks wt
           WHERE wt.user_id = p_user_id
-            AND (wt.timeline->>'starting_time') IS NOT NULL
-            AND (wt.timeline->>'ending_time')   IS NOT NULL
-            AND (wt.timeline->>'starting_time')::date <= w.week_end
-            AND (wt.timeline->>'ending_time')::date   >= w.week_start
+            AND COALESCE(NULLIF(wt.timeline->>'start_date', ''), NULLIF(wt.timeline->>'starting_time', '')) ~ '^\d{4}-\d{2}-\d{2}'
+            AND COALESCE(NULLIF(wt.timeline->>'end_date', ''), NULLIF(wt.timeline->>'ending_time', '')) ~ '^\d{4}-\d{2}-\d{2}'
+            AND (SUBSTRING(COALESCE(NULLIF(wt.timeline->>'start_date', ''), NULLIF(wt.timeline->>'starting_time', '')) FROM 1 FOR 10))::date <= w.week_end
+            AND (SUBSTRING(COALESCE(NULLIF(wt.timeline->>'end_date', ''), NULLIF(wt.timeline->>'ending_time', '')) FROM 1 FOR 10))::date >= w.week_start
         ), 0) AS wt_points,
         COALESCE((
           SELECT COALESCE(SUM(COALESCE((cl_item->>'points')::numeric::int, 0)), 0)
@@ -1749,7 +1890,11 @@ BEGIN
                ) AS cl_item
           WHERE bm.user_id = p_user_id
             AND (cl_item->>'done')::boolean = true
-            AND (cl_item->>'date')::date BETWEEN w.week_start AND w.week_end
+            AND CASE
+                  WHEN COALESCE(cl_item->>'date', '') ~ '^\d{4}-\d{2}-\d{2}'
+                  THEN (SUBSTRING(cl_item->>'date' FROM 1 FOR 10))::date
+                  ELSE NULL
+                END BETWEEN w.week_start AND w.week_end
         ), 0) AS bk_points,
         COALESCE((
           SELECT COUNT(*)
@@ -1828,7 +1973,7 @@ CREATE OR REPLACE FUNCTION internal.calc_category_stats(p_user_id UUID)
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 AS $$
 DECLARE
     v_stats        JSONB := '[]'::jsonb;
@@ -1918,7 +2063,7 @@ CREATE OR REPLACE FUNCTION internal.calc_rewards(p_user_id UUID)
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 AS $$
 DECLARE
     v_total_rewards     INT   := 0;
@@ -2040,7 +2185,11 @@ BEGIN
                 metadata->'reward_package'->>'tagName',
                 metadata->'reward_package'->>'tag_name',
                 metadata->'reward_package'->>'tier'),
-            COALESCE((metadata->>'total_points_earned')::numeric::int, 0),
+            COALESCE(
+                (metadata->>'total_points_earned')::numeric::int,
+                (metadata->>'points_earned')::numeric::int,
+                (metadata->>'net_total_points')::numeric::int,
+                0),
             updated_at,
             'week_task',
             COALESCE(category_type, '')
@@ -2166,7 +2315,7 @@ CREATE OR REPLACE FUNCTION internal.calc_mood(p_user_id UUID)
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 AS $$
 DECLARE
     v_avg_7        FLOAT := 0;
@@ -2275,7 +2424,7 @@ CREATE OR REPLACE FUNCTION internal.calc_streaks(p_user_id UUID)
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 AS $$
 DECLARE
     -- Current streak
@@ -2337,7 +2486,8 @@ BEGIN
         SELECT EXISTS (
             SELECT 1 FROM public.day_tasks
             WHERE user_id = p_user_id
-              AND (timeline->>'task_date')::date = v_date
+              AND COALESCE(timeline->>'task_date', '') ~ '^\d{4}-\d{2}-\d{2}'
+              AND (SUBSTRING(timeline->>'task_date' FROM 1 FOR 10))::date = v_date
               AND (metadata->>'is_complete')::boolean = true
             UNION ALL
             SELECT 1 FROM public.diary_entries
@@ -2354,7 +2504,11 @@ BEGIN
                  ) AS cl_item
             WHERE bm.user_id = p_user_id
               AND (cl_item->>'done')::boolean = true
-              AND (cl_item->>'date')::date = v_date
+              AND CASE
+                    WHEN COALESCE(cl_item->>'date', '') ~ '^\d{4}-\d{2}-\d{2}'
+                    THEN (SUBSTRING(cl_item->>'date' FROM 1 FOR 10))::date
+                    ELSE NULL
+                  END = v_date
         ) INTO v_active;
 
         -- ── Current streak (consecutive days back from today) ──
@@ -2432,7 +2586,8 @@ BEGIN
         SELECT EXISTS (
             SELECT 1 FROM public.day_tasks
             WHERE user_id = p_user_id
-              AND (timeline->>'task_date')::date = CURRENT_DATE
+              AND COALESCE(timeline->>'task_date', '') ~ '^\d{4}-\d{2}-\d{2}'
+              AND (SUBSTRING(timeline->>'task_date' FROM 1 FOR 10))::date = CURRENT_DATE
               AND (metadata->>'is_complete')::boolean = true
             UNION ALL
             SELECT 1 FROM public.diary_entries
@@ -2449,7 +2604,11 @@ BEGIN
                  ) AS cl_item
             WHERE bm.user_id = p_user_id
               AND (cl_item->>'done')::boolean = true
-              AND (cl_item->>'date')::date = CURRENT_DATE
+              AND CASE
+                    WHEN COALESCE(cl_item->>'date', '') ~ '^\d{4}-\d{2}-\d{2}'
+                    THEN (SUBSTRING(cl_item->>'date' FROM 1 FOR 10))::date
+                    ELSE NULL
+                  END = CURRENT_DATE
         ) INTO v_today_active;
 
         IF v_cur_days > 0 AND NOT v_today_active AND
@@ -2514,7 +2673,7 @@ CREATE OR REPLACE FUNCTION internal.calc_recent_activity(p_user_id UUID)
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 AS $$
 DECLARE v_activities JSONB;
 BEGIN
@@ -2575,7 +2734,7 @@ BEGIN
             'sub_types',    sub_types,
             'message',      'Completed weekly task: ' ||
                             COALESCE(about_task->>'task_name', 'Task'),
-            'points',       COALESCE((metadata->>'total_points_earned')::int, 0),
+            'points',       COALESCE((metadata->>'total_points_earned')::int, (metadata->>'points_earned')::int, (metadata->>'net_total_points')::int, 0),
             'is_milestone', false,
             'created_at',   updated_at
         ) AS activity, updated_at AS created_at
@@ -2600,7 +2759,7 @@ BEGIN
                             COALESCE(
                                 metadata->'reward_package'->>'tagName',
                                 metadata->'reward_package'->>'tag_name', ''),
-            'points',       COALESCE((metadata->>'total_points_earned')::int, 0),
+            'points',       COALESCE((metadata->>'total_points_earned')::int, (metadata->>'points_earned')::int, (metadata->>'net_total_points')::int, 0),
             'is_milestone', true,
             'created_at',   updated_at
         ) AS activity, updated_at AS created_at
@@ -2680,11 +2839,11 @@ BEGIN
             'message',      'Completed bucket item: ' ||
                             COALESCE(cl_item->>'task', 'Item') ||
                             ' in "' || COALESCE(bm.title, 'Bucket') || '"',
-            'points',       COALESCE((cl_item->>'points')::int, 0),
+            'points',       CASE WHEN COALESCE(cl_item->>'points', '') ~ '^-?\d+$' THEN (cl_item->>'points')::int ELSE 0 END,
             'is_milestone', false,
-            'created_at',   (cl_item->>'date')::timestamptz
+            'created_at',   CASE WHEN COALESCE(cl_item->>'date', '') ~ '^\d{4}-\d{2}-\d{2}' THEN (cl_item->>'date')::timestamptz ELSE NOW() END
         ) AS activity,
-        (cl_item->>'date')::timestamptz AS created_at
+        CASE WHEN COALESCE(cl_item->>'date', '') ~ '^\d{4}-\d{2}-\d{2}' THEN (cl_item->>'date')::timestamptz ELSE NOW() END AS created_at
         FROM public.bucket_models bm,
              jsonb_array_elements(
                 CASE 
@@ -2695,7 +2854,11 @@ BEGIN
              ) AS cl_item
         WHERE bm.user_id = p_user_id
           AND (cl_item->>'done')::boolean = true
-          AND (cl_item->>'date')::date >= CURRENT_DATE - 15
+          AND CASE
+                WHEN COALESCE(cl_item->>'date', '') ~ '^\d{4}-\d{2}-\d{2}'
+                THEN (SUBSTRING(cl_item->>'date' FROM 1 FOR 10))::date
+                ELSE NULL
+              END >= CURRENT_DATE - 15
 
         UNION ALL
 
@@ -2762,17 +2925,22 @@ CREATE OR REPLACE FUNCTION internal.refresh_performance_analytics(p_user_id UUID
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, internal
+SET search_path = public, internal, pg_temp
 AS $$
 DECLARE v_result_id UUID;
 BEGIN
     -- [SECURITY] Ownership/Mentorship check (skip when called server-side: auth.uid() IS NULL)
     IF auth.uid() IS NOT NULL AND p_user_id != auth.uid() AND NOT EXISTS (
         SELECT 1 FROM public.mentorship_connections
-        WHERE mentor_id = auth.uid() AND owner_id = p_user_id AND access_status = 'active'
+        WHERE mentor_id = auth.uid()
+          AND owner_id = p_user_id
+          AND access_status = 'active'
+          AND (expires_at IS NULL OR expires_at > NOW())
     ) AND auth.role() != 'service_role' THEN
         RAISE EXCEPTION 'Unauthorized';
     END IF;
+
+    PERFORM set_config('app.pa_server_write', 'on', true);
     INSERT INTO public.performance_analytics (
         user_id,
         overview,
@@ -2834,39 +3002,92 @@ CREATE OR REPLACE FUNCTION internal.calc_live_rank(p_user_id UUID)
 RETURNS INT
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, internal
+SET search_path = public, internal, pg_temp
 AS $$
 DECLARE
+    v_pts INT;
+    v_rating NUMERIC;
+    v_tier_rank INT;
+    v_progress NUMERIC;
+    v_created TIMESTAMPTZ;
     v_live_rank INT := 1;
 BEGIN
-    SELECT COALESCE(MAX(rank), 1)
-    INTO v_live_rank
-    FROM (
-        SELECT 
-            user_id,
-            ROW_NUMBER() OVER (
-                ORDER BY 
-                    COALESCE((overview->'summary'->>'total_points')::numeric::int, 0) DESC,
-                    COALESCE((overview->'summary'->>'average_rating')::numeric, 0) DESC,
-                    CASE (overview->'summary'->>'best_tier_achieved')
-                        WHEN 'nova'    THEN 8 
-                        WHEN 'radiant' THEN 7
-                        WHEN 'prism'   THEN 6 
-                        WHEN 'crystal' THEN 5
-                        WHEN 'blaze'   THEN 4 
-                        WHEN 'ember'   THEN 3
-                        WHEN 'flame'   THEN 2 
-                        WHEN 'spark'   THEN 1
-                        ELSE 0 
-                    END DESC,
-                    COALESCE((overview->'summary'->>'average_progress')::numeric, 0) DESC,
-                    created_at ASC
-            ) as rank
-        FROM public.performance_analytics
-    ) sub
-    WHERE user_id = p_user_id;
+    SELECT
+        COALESCE((overview->'summary'->>'total_points')::numeric::int, 0),
+        COALESCE((overview->'summary'->>'average_rating')::numeric, 0),
+        CASE (overview->'summary'->>'best_tier_achieved')
+            WHEN 'nova'    THEN 8
+            WHEN 'radiant' THEN 7
+            WHEN 'prism'   THEN 6
+            WHEN 'crystal' THEN 5
+            WHEN 'blaze'   THEN 4
+            WHEN 'ember'   THEN 3
+            WHEN 'flame'   THEN 2
+            WHEN 'spark'   THEN 1
+            ELSE 0
+        END,
+        COALESCE((overview->'summary'->>'average_progress')::numeric, 0),
+        created_at
+    INTO v_pts, v_rating, v_tier_rank, v_progress, v_created
+    FROM public.performance_analytics
+    WHERE user_id = p_user_id
+    LIMIT 1;
 
-    RETURN v_live_rank;
+    IF NOT FOUND THEN
+        RETURN 1;
+    END IF;
+
+    SELECT 1 + COUNT(*)::INT
+    INTO v_live_rank
+    FROM public.performance_analytics pa
+    WHERE pa.user_id != p_user_id
+      AND (
+          COALESCE((pa.overview->'summary'->>'total_points')::numeric::int, 0) > v_pts
+          OR (
+              COALESCE((pa.overview->'summary'->>'total_points')::numeric::int, 0) = v_pts
+              AND (
+                  COALESCE((pa.overview->'summary'->>'average_rating')::numeric, 0) > v_rating
+                  OR (
+                      COALESCE((pa.overview->'summary'->>'average_rating')::numeric, 0) = v_rating
+                      AND (
+                          CASE (pa.overview->'summary'->>'best_tier_achieved')
+                              WHEN 'nova'    THEN 8
+                              WHEN 'radiant' THEN 7
+                              WHEN 'prism'   THEN 6
+                              WHEN 'crystal' THEN 5
+                              WHEN 'blaze'   THEN 4
+                              WHEN 'ember'   THEN 3
+                              WHEN 'flame'   THEN 2
+                              WHEN 'spark'   THEN 1
+                              ELSE 0
+                          END > v_tier_rank
+                          OR (
+                              CASE (pa.overview->'summary'->>'best_tier_achieved')
+                                  WHEN 'nova'    THEN 8
+                                  WHEN 'radiant' THEN 7
+                                  WHEN 'prism'   THEN 6
+                                  WHEN 'crystal' THEN 5
+                                  WHEN 'blaze'   THEN 4
+                                  WHEN 'ember'   THEN 3
+                                  WHEN 'flame'   THEN 2
+                                  WHEN 'spark'   THEN 1
+                                  ELSE 0
+                              END = v_tier_rank
+                              AND (
+                                  COALESCE((pa.overview->'summary'->>'average_progress')::numeric, 0) > v_progress
+                                  OR (
+                                      COALESCE((pa.overview->'summary'->>'average_progress')::numeric, 0) = v_progress
+                                      AND pa.created_at < v_created
+                                  )
+                              )
+                          )
+                      )
+                  )
+              )
+          )
+      );
+
+    RETURN COALESCE(v_live_rank, 1);
 EXCEPTION WHEN OTHERS THEN
     RETURN 1;
 END;
@@ -2876,7 +3097,7 @@ CREATE OR REPLACE FUNCTION public.refresh_performance_analytics(p_user_id UUID)
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY INVOKER
-SET search_path = public, internal
+SET search_path = public, internal, pg_temp
 AS $$
 BEGIN
     RETURN internal.refresh_performance_analytics(p_user_id);
@@ -2890,25 +3111,33 @@ CREATE OR REPLACE FUNCTION public.get_dashboard(
 )
 RETURNS JSONB
 LANGUAGE plpgsql
-SECURITY INVOKER
-SET search_path = public, internal
+SECURITY DEFINER
+SET search_path = public, internal, pg_temp
 AS $$
-DECLARE v_row RECORD;
+DECLARE
+    v_row RECORD;
+    v_live_rank INT;
+    v_live_total_users INT;
 BEGIN
     -- [SECURITY] Ownership/Mentorship check (skip when called server-side: auth.uid() IS NULL)
     IF auth.uid() IS NOT NULL AND p_user_id != auth.uid() AND NOT EXISTS (
         SELECT 1 FROM public.mentorship_connections
-        WHERE mentor_id = auth.uid() AND owner_id = p_user_id AND access_status = 'active'
+        WHERE mentor_id = auth.uid()
+          AND owner_id = p_user_id
+          AND access_status = 'active'
+          AND (expires_at IS NULL OR expires_at > NOW())
     ) AND auth.role() != 'service_role' THEN
         RAISE EXCEPTION 'Unauthorized';
     END IF;
+
+    PERFORM set_config('app.pa_server_write', 'on', true);
 
     -- Ensure a row exists for the user first
     IF NOT EXISTS (
         SELECT 1 FROM public.performance_analytics
         WHERE user_id = p_user_id
     ) THEN
-        PERFORM public.refresh_performance_analytics(p_user_id);
+        PERFORM internal.refresh_performance_analytics(p_user_id);
     END IF;
 
     -- ALWAYS recalculate the today column on every call to prevent stale date
@@ -2922,55 +3151,17 @@ BEGIN
 
     -- Refresh entire dashboard if force refresh requested or data is more than 5 minutes old
     IF p_refresh OR v_row.updated_at < NOW() - INTERVAL '5 minutes' THEN
-        PERFORM public.refresh_performance_analytics(p_user_id);
+        PERFORM internal.refresh_performance_analytics(p_user_id);
         SELECT * INTO v_row FROM public.performance_analytics
         WHERE user_id = p_user_id;
     END IF;
 
-    -- ============================================================
-    -- LIVE RANKING INJECTION
-    -- ============================================================
-    -- Calculate rank instantly across all users based on their pre-aggregated total_points.
-    -- This guarantees the rank is perfectly live and accurate, even if the user hasn't 
-    -- earned points recently, without the massive performance cost of summing raw task rows.
-    DECLARE
-        v_live_rank INT;
-        v_live_total_users INT;
-    BEGIN
-        SELECT 
-            COALESCE(MAX(rank), 1),
-            COALESCE(MAX(total), 1)
-        INTO v_live_rank, v_live_total_users
-        FROM (
-            SELECT 
-                user_id,
-                ROW_NUMBER() OVER (
-                    ORDER BY 
-                        COALESCE((overview->'summary'->>'total_points')::numeric::int, 0) DESC,
-                        COALESCE((overview->'summary'->>'average_rating')::numeric, 0) DESC,
-                        CASE (overview->'summary'->>'best_tier_achieved')
-                            WHEN 'nova'    THEN 8 
-                            WHEN 'radiant' THEN 7
-                            WHEN 'prism'   THEN 6 
-                            WHEN 'crystal' THEN 5
-                            WHEN 'blaze'   THEN 4 
-                            WHEN 'ember'   THEN 3
-                            WHEN 'flame'   THEN 2 
-                            WHEN 'spark'   THEN 1
-                            ELSE 0 
-                        END DESC,
-                        COALESCE((overview->'summary'->>'average_progress')::numeric, 0) DESC,
-                        created_at ASC
-                ) as rank,
-                COUNT(*) OVER() as total
-            FROM public.performance_analytics
-        ) sub
-        WHERE user_id = p_user_id;
+    v_live_rank := internal.calc_live_rank(p_user_id);
+    SELECT GREATEST(COUNT(*)::INT, 1) INTO v_live_total_users
+    FROM public.performance_analytics;
 
-        v_row.overview := jsonb_set(v_row.overview, '{summary,global_rank}', to_jsonb(v_live_rank));
-        v_row.overview := jsonb_set(v_row.overview, '{summary,total_users}', to_jsonb(v_live_total_users));
-    END;
-    -- ============================================================
+    v_row.overview := jsonb_set(v_row.overview, '{summary,global_rank}', to_jsonb(v_live_rank));
+    v_row.overview := jsonb_set(v_row.overview, '{summary,total_users}', to_jsonb(v_live_total_users));
 
     RETURN jsonb_build_object(
         'id',               v_row.id,
@@ -3028,7 +3219,7 @@ END;
 $$;
 
 CREATE OR REPLACE FUNCTION internal.trigger_refresh_analytics()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public LANGUAGE plpgsql AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp LANGUAGE plpgsql AS $$
 BEGIN
     BEGIN
         PERFORM public.refresh_performance_analytics(COALESCE(NEW.user_id, OLD.user_id));
@@ -3043,7 +3234,7 @@ CREATE OR REPLACE FUNCTION public.ensure_user_analytics(p_user_id UUID)
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY INVOKER
-SET search_path = public, internal
+SET search_path = public, internal, pg_temp
 AS $$
 BEGIN
     -- [SECURITY] Ownership check (skip when called server-side: auth.uid() IS NULL)
@@ -3077,7 +3268,7 @@ $$;
 
 
 CREATE OR REPLACE FUNCTION internal.refresh_all_analytics()
-RETURNS JSONB SECURITY DEFINER SET search_path = public LANGUAGE plpgsql AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp LANGUAGE plpgsql AS $$
 DECLARE
     v_user      RECORD;
     v_count     INT  := 0;
@@ -3181,7 +3372,7 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA internal TO authenticated, service_role
 CREATE OR REPLACE FUNCTION internal.on_user_profile_created_init_analytics()
 RETURNS TRIGGER
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
@@ -3197,7 +3388,7 @@ $$;
 CREATE OR REPLACE FUNCTION internal.on_auth_user_created_init_analytics()
 RETURNS TRIGGER
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
@@ -3232,7 +3423,7 @@ CREATE TRIGGER trigger_init_analytics_on_auth_user
 CREATE OR REPLACE FUNCTION internal.fn_sync_mentorship_snapshots()
 RETURNS TRIGGER
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE

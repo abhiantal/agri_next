@@ -54,18 +54,22 @@ class PostActions extends StatefulWidget {
   State<PostActions> createState() => _PostActionsState();
 }
 
-class _PostActionsState extends State<PostActions>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _animationController;
-
+class _PostActionsState extends State<PostActions> {
   @override
   void initState() {
     super.initState();
-    _animationController = AnimationController(
-      duration: const Duration(milliseconds: 200),
-      vsync: this,
-    );
+    _initProviders();
+  }
 
+  @override
+  void didUpdateWidget(covariant PostActions oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.post.post.id != oldWidget.post.post.id) {
+      _initProviders();
+    }
+  }
+
+  void _initProviders() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         final postId = widget.post.post.id;
@@ -94,12 +98,6 @@ class _PostActionsState extends State<PostActions>
         commentProvider.initializeCommentCount(postId, widget.commentsCount);
       }
     });
-  }
-
-  @override
-  void dispose() {
-    _animationController.dispose();
-    super.dispose();
   }
 
   String _getSourceLabel(String source) {
@@ -168,12 +166,24 @@ class _PostActionsState extends State<PostActions>
     try {
       currentUserId = Supabase.instance.client.auth.currentUser?.id;
     } catch (_) {}
+    // Check if current user is the original creator or the reposter
     final bool isMyPost =
-        currentUserId != null && currentPost.userId == currentUserId;
-    final hasReposted = currentPost.hasReposted;
+        currentUserId != null &&
+        (currentPost.userId == currentUserId ||
+            currentPost.repostedByUserId == currentUserId ||
+            currentPost.originalAuthorUserId == currentUserId);
+
+    // Check if current user has already reposted this post
+    final bool alreadyReposted =
+        currentPost.hasReposted ||
+        postProvider.hasUserReposted(postId) ||
+        (currentUserId != null &&
+            currentPost.repostedByUserId == currentUserId);
+
+    // Show repost option ONLY when user did not post and did not repost
     final bool canRepost =
         !isMyPost &&
-        !hasReposted &&
+        !alreadyReposted &&
         currentPost.allowReposts &&
         !currentPost.isStory &&
         currentPost.postType != PostType.story;

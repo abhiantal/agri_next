@@ -37,7 +37,7 @@ CREATE SCHEMA IF NOT EXISTS internal;
 -- Triggers on public.day_tasks AFTER INSERT
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.trg_notify_free_task_limit()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_tier TEXT;
     v_count INT := 0;
@@ -48,11 +48,11 @@ BEGIN
         RETURN NEW;
     END IF;
 
-    -- Count tasks created by this user in the current week
+    -- Count tasks created by this user in the current local week
     SELECT COUNT(*) INTO v_count
     FROM public.day_tasks
     WHERE user_id = NEW.user_id
-      AND created_at >= date_trunc('week', NOW());
+      AND created_at >= date_trunc('week', NOW() AT TIME ZONE internal.fn_get_user_tz(NEW.user_id)) AT TIME ZONE internal.fn_get_user_tz(NEW.user_id);
 
     -- Nudge at 8 or 9 tasks (80-90% of limit)
     IF v_count IN (8, 9) THEN
@@ -60,7 +60,7 @@ BEGIN
             SELECT 1 FROM public.notification_queue
             WHERE user_id = NEW.user_id
               AND type IN ('subscription_day_task_limit_approach', 'subscription_limit_approach')
-              AND created_at >= date_trunc('week', NOW())
+              AND created_at >= date_trunc('week', NOW() AT TIME ZONE internal.fn_get_user_tz(NEW.user_id)) AT TIME ZONE internal.fn_get_user_tz(NEW.user_id)
         ) THEN
             INSERT INTO public.notification_queue (
                 user_id,
@@ -76,18 +76,21 @@ BEGIN
                     'used_count', v_count,
                     'total_limit', 10
                 ),
-                date_trunc('week', NOW()) + INTERVAL '7 days'
+                (date_trunc('week', NOW() AT TIME ZONE internal.fn_get_user_tz(NEW.user_id)) + INTERVAL '7 days') AT TIME ZONE internal.fn_get_user_tz(NEW.user_id)
             );
         END IF;
 
     -- Nudge at 10 tasks (100% of weekly limit)
     ELSIF v_count >= 10 THEN
-        -- Check if user is eligible for first-time trial pass (₹9 Crunch or ₹19 Sprint)
+        -- Check if user is eligible for first-time paid trial pass (₹9 Crunch or ₹19 Sprint)
+        -- Free ₹0 gamified rewards (streak_7d / referral_reward) do NOT disqualify first-time buyer status.
         SELECT NOT EXISTS (
             SELECT 1 FROM public.payment_transactions
             WHERE user_id = NEW.user_id
               AND status = 'success'
               AND plan_type IN ('pass', 'subscription')
+              AND COALESCE(amount_inr, 0) > 0
+              AND plan_id NOT IN ('streak_7d', 'referral_reward')
         ) INTO v_is_first_time;
 
         IF v_is_first_time THEN
@@ -96,7 +99,7 @@ BEGIN
                 SELECT 1 FROM public.notification_queue
                 WHERE user_id = NEW.user_id
                   AND type IN ('subscription_first_time_sprint_pass_offer', 'subscription_first_time_sprint')
-                  AND created_at >= date_trunc('week', NOW())
+                  AND created_at >= date_trunc('week', NOW() AT TIME ZONE internal.fn_get_user_tz(NEW.user_id)) AT TIME ZONE internal.fn_get_user_tz(NEW.user_id)
             ) THEN
                 INSERT INTO public.notification_queue (
                     user_id,
@@ -112,7 +115,7 @@ BEGIN
                         'pass_type', 'pass_7d',
                         'price', '₹19'
                     ),
-                    date_trunc('week', NOW()) + INTERVAL '7 days'
+                    (date_trunc('week', NOW() AT TIME ZONE internal.fn_get_user_tz(NEW.user_id)) + INTERVAL '7 days') AT TIME ZONE internal.fn_get_user_tz(NEW.user_id)
                 );
             END IF;
         ELSE
@@ -121,7 +124,7 @@ BEGIN
                 SELECT 1 FROM public.notification_queue
                 WHERE user_id = NEW.user_id
                   AND type IN ('subscription_day_task_limit_reached', 'subscription_limit_reached')
-                  AND created_at >= date_trunc('week', NOW())
+                  AND created_at >= date_trunc('week', NOW() AT TIME ZONE internal.fn_get_user_tz(NEW.user_id)) AT TIME ZONE internal.fn_get_user_tz(NEW.user_id)
             ) THEN
                 INSERT INTO public.notification_queue (
                     user_id,
@@ -139,7 +142,7 @@ BEGIN
                         'plan_id', 'pro',
                         'price', '₹49/mo'
                     ),
-                    date_trunc('week', NOW()) + INTERVAL '7 days'
+                    (date_trunc('week', NOW() AT TIME ZONE internal.fn_get_user_tz(NEW.user_id)) + INTERVAL '7 days') AT TIME ZONE internal.fn_get_user_tz(NEW.user_id)
                 );
             END IF;
         END IF;
@@ -163,7 +166,7 @@ CREATE TRIGGER trg_notify_free_task_limit
 -- Triggers on public.performance_analytics AFTER UPDATE of streaks
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.trg_notify_streak_upgrade_nudge()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_tier TEXT;
     v_streak_days INT := 0;
@@ -221,7 +224,7 @@ CREATE TRIGGER trg_notify_streak_upgrade_nudge
 -- Scheduled Friday 7:00 PM cron sweep
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_notify_weekend_pass_offer()
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_user RECORD;
     v_first_time_count INT := 0;
@@ -252,12 +255,14 @@ BEGIN
             IF v_local_dow = 5 AND v_local_hour = 19 AND v_local_min BETWEEN 0 AND 14 THEN
                 v_expires_at := (v_local_now::DATE + INTERVAL '2 days')::TIMESTAMP AT TIME ZONE v_tz;
 
-                -- Check if user has ever made any successful payment
+                -- Check if user has ever made any paid pass or subscription purchase (₹0 rewards excluded)
                 SELECT EXISTS (
                     SELECT 1 FROM public.payment_transactions
                     WHERE user_id = v_user.user_id
                       AND status = 'success'
                       AND plan_type IN ('pass', 'subscription')
+                      AND COALESCE(amount_inr, 0) > 0
+                      AND plan_id NOT IN ('streak_7d', 'referral_reward')
                 ) INTO v_has_purchased;
 
                 IF NOT v_has_purchased THEN
@@ -329,7 +334,7 @@ $$ LANGUAGE plpgsql;
 -- Triggers on public.user_profiles AFTER UPDATE of subscription_tier
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.trg_notify_subscription_activated()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 BEGIN
     IF (OLD.subscription_tier = 'free' OR OLD.subscription_tier IS NULL)
        AND (NEW.subscription_tier IS NOT NULL AND NEW.subscription_tier != 'free')
@@ -368,26 +373,32 @@ CREATE TRIGGER trg_notify_subscription_activated
 
 -- ============================================================
 -- 6. subscription_expiry_warning & 7. subscription_pass_expiring_soon & 8. subscription_expired
--- Scheduled sweep (runs hourly/daily)
+-- Scheduled sweep (runs every minute via orchestrator)
+-- Deduplicated via notification_queue/notifications (public.user_profiles has no metadata column).
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_notify_subscription_expiries()
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_user RECORD;
     v_warn_count INT := 0;
     v_pass_soon_count INT := 0;
     v_expired_count INT := 0;
 BEGIN
-    -- A. 3-Day Expiry Warning for active subscriptions
+    -- A. 3-Day Expiry Warning for active subscriptions (non-pass / > 2h remaining)
     FOR v_user IN
-        SELECT user_id, subscription_tier, subscription_expires_at, metadata
-        FROM public.user_profiles
-        WHERE subscription_tier != 'free'
-          AND subscription_status = 'active'
-          AND subscription_expires_at IS NOT NULL
-          AND subscription_expires_at > NOW()
-          AND subscription_expires_at <= NOW() + INTERVAL '3 days'
-          AND NOT (COALESCE(metadata, '{}'::jsonb) ? 'expiry_warn_sent')
+        SELECT u.user_id, u.subscription_tier, u.subscription_expires_at
+        FROM public.user_profiles u
+        WHERE u.subscription_tier != 'free'
+          AND u.subscription_status = 'active'
+          AND u.subscription_expires_at IS NOT NULL
+          AND u.subscription_expires_at > NOW()
+          AND u.subscription_expires_at <= NOW() + INTERVAL '3 days'
+          AND NOT EXISTS (
+              SELECT 1 FROM public.notification_queue nq
+              WHERE nq.user_id = u.user_id
+                AND nq.type = 'subscription_expiry_warning'
+                AND (nq.data->>'expires_at') = u.subscription_expires_at::text
+          )
     LOOP
         INSERT INTO public.notification_queue (
             user_id,
@@ -406,23 +417,24 @@ BEGIN
             v_user.subscription_expires_at
         );
 
-        UPDATE public.user_profiles
-        SET metadata = COALESCE(metadata, '{}'::jsonb) || '{"expiry_warn_sent": true}'::jsonb
-        WHERE user_id = v_user.user_id;
-
         v_warn_count := v_warn_count + 1;
     END LOOP;
 
-    -- B. 2-Hour Pre-Expiry Warning for Micro-Passes (Crunch & Sprint)
+    -- B. 2-Hour Pre-Expiry Warning for Micro-Passes & short remaining windows
     FOR v_user IN
-        SELECT user_id, subscription_tier, subscription_expires_at, metadata
-        FROM public.user_profiles
-        WHERE subscription_tier != 'free'
-          AND subscription_status = 'active'
-          AND subscription_expires_at IS NOT NULL
-          AND subscription_expires_at > NOW()
-          AND subscription_expires_at <= NOW() + INTERVAL '2 hours'
-          AND NOT (COALESCE(metadata, '{}'::jsonb) ? 'pass_expiring_soon_sent')
+        SELECT u.user_id, u.subscription_tier, u.subscription_expires_at
+        FROM public.user_profiles u
+        WHERE u.subscription_tier != 'free'
+          AND u.subscription_status = 'active'
+          AND u.subscription_expires_at IS NOT NULL
+          AND u.subscription_expires_at > NOW()
+          AND u.subscription_expires_at <= NOW() + INTERVAL '2 hours'
+          AND NOT EXISTS (
+              SELECT 1 FROM public.notification_queue nq
+              WHERE nq.user_id = u.user_id
+                AND nq.type = 'subscription_pass_expiring_soon'
+                AND (nq.data->>'expires_at') = u.subscription_expires_at::text
+          )
     LOOP
         INSERT INTO public.notification_queue (
             user_id,
@@ -436,52 +448,55 @@ BEGIN
                 'screen', 'allPlansScreen',
                 'target_id', v_user.user_id,
                 'tier', v_user.subscription_tier,
-                'pass_name', CASE WHEN v_user.subscription_tier = 'pro' THEN 'Pro Pass' ELSE 'Micro-Pass' END,
+                'pass_name', CASE WHEN v_user.subscription_tier = 'pro' THEN 'Pro Pass' ELSE 'Plan' END,
                 'expires_at', v_user.subscription_expires_at
             ),
             v_user.subscription_expires_at
         );
-
-        UPDATE public.user_profiles
-        SET metadata = COALESCE(metadata, '{}'::jsonb) || '{"pass_expiring_soon_sent": true}'::jsonb
-        WHERE user_id = v_user.user_id;
 
         v_pass_soon_count := v_pass_soon_count + 1;
     END LOOP;
 
     -- C. Subscription Expired (Graceful fallback & Win-back notification)
     FOR v_user IN
-        SELECT user_id, subscription_tier, subscription_expires_at
-        FROM public.user_profiles
-        WHERE subscription_tier != 'free'
-          AND subscription_status = 'active'
-          AND subscription_expires_at IS NOT NULL
-          AND subscription_expires_at <= NOW()
+        SELECT u.user_id, u.subscription_tier, u.subscription_expires_at
+        FROM public.user_profiles u
+        WHERE u.subscription_tier != 'free'
+          AND u.subscription_status = 'active'
+          AND u.subscription_expires_at IS NOT NULL
+          AND u.subscription_expires_at <= NOW()
     LOOP
         -- Revert user profile to free tier
         UPDATE public.user_profiles
         SET subscription_tier = 'free',
             subscription_status = 'expired',
             badge_type = 'none',
-            metadata = (COALESCE(metadata, '{}'::jsonb) - 'expiry_warn_sent' - 'pass_expiring_soon_sent') || '{"expired_notified": true}'::jsonb,
             updated_at = NOW()
         WHERE user_id = v_user.user_id;
 
-        INSERT INTO public.notification_queue (
-            user_id,
-            type,
-            data,
-            expires_at
-        ) VALUES (
-            v_user.user_id,
-            'subscription_expired',
-            jsonb_build_object(
-                'screen', 'allPlansScreen',
-                'target_id', v_user.user_id,
-                'tier', v_user.subscription_tier
-            ),
-            NOW() + INTERVAL '7 days'
-        );
+        IF NOT EXISTS (
+            SELECT 1 FROM public.notification_queue nq
+            WHERE nq.user_id = v_user.user_id
+              AND nq.type = 'subscription_expired'
+              AND (nq.data->>'expires_at') = v_user.subscription_expires_at::text
+        ) THEN
+            INSERT INTO public.notification_queue (
+                user_id,
+                type,
+                data,
+                expires_at
+            ) VALUES (
+                v_user.user_id,
+                'subscription_expired',
+                jsonb_build_object(
+                    'screen', 'allPlansScreen',
+                    'target_id', v_user.user_id,
+                    'tier', v_user.subscription_tier,
+                    'expires_at', v_user.subscription_expires_at
+                ),
+                NOW() + INTERVAL '7 days'
+            );
+        END IF;
 
         v_expired_count := v_expired_count + 1;
     END LOOP;
@@ -494,12 +509,14 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+ALTER FUNCTION internal.fn_notify_subscription_expiries() OWNER TO postgres;
+
 -- ============================================================
 -- 9. subscription_payment_failed
 -- Triggers on public.payment_transactions AFTER UPDATE of status
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.trg_notify_payment_failed()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 BEGIN
     IF NEW.status = 'failed' AND (OLD.status IS DISTINCT FROM 'failed') THEN
         INSERT INTO public.notification_queue (
@@ -539,9 +556,14 @@ CREATE TRIGGER trg_notify_payment_failed
 -- Matches Subscription_And_Monetization.md Line 31 (Free tier: 15 entries / month)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.trg_notify_diary_limit()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_tier TEXT;
+    v_tz TEXT;
+    v_month_start TIMESTAMPTZ;
+    v_month_end TIMESTAMPTZ;
+    v_month_start_date DATE;
+    v_month_end_date DATE;
     v_count INT := 0;
 BEGIN
     v_tier := internal.fn_get_user_active_tier(NEW.user_id);
@@ -549,12 +571,18 @@ BEGIN
         RETURN NEW;
     END IF;
 
-    -- Count diary entries created by user in current calendar month
+    v_tz := internal.fn_get_user_tz(NEW.user_id);
+    v_month_start_date := date_trunc('month', (NOW() AT TIME ZONE v_tz)::DATE)::DATE;
+    v_month_end_date := (v_month_start_date + INTERVAL '1 month')::DATE;
+    v_month_start := v_month_start_date::TIMESTAMP AT TIME ZONE v_tz;
+    v_month_end := v_month_end_date::TIMESTAMP AT TIME ZONE v_tz;
+
+    -- Count diary entries created by user in current local calendar month
     SELECT COUNT(*) INTO v_count
     FROM public.diary_entries
     WHERE user_id = NEW.user_id
-      AND entry_date >= date_trunc('month', CURRENT_DATE)::DATE
-      AND entry_date < (date_trunc('month', CURRENT_DATE) + INTERVAL '1 month')::DATE;
+      AND entry_date >= v_month_start_date
+      AND entry_date < v_month_end_date;
 
     -- Nudge at 12, 13, 14 entries (approaching 15 limit)
     IF v_count IN (12, 13, 14) THEN
@@ -562,7 +590,7 @@ BEGIN
             SELECT 1 FROM public.notification_queue
             WHERE user_id = NEW.user_id
               AND type = 'subscription_diary_limit_approach'
-              AND created_at >= date_trunc('month', NOW())
+              AND created_at >= v_month_start
         ) THEN
             INSERT INTO public.notification_queue (
                 user_id,
@@ -578,7 +606,7 @@ BEGIN
                     'used_count', v_count,
                     'total_limit', 15
                 ),
-                (date_trunc('month', NOW()) + INTERVAL '1 month')
+                v_month_end
             );
         END IF;
 
@@ -588,7 +616,7 @@ BEGIN
             SELECT 1 FROM public.notification_queue
             WHERE user_id = NEW.user_id
               AND type = 'subscription_diary_limit_reached'
-              AND created_at >= date_trunc('month', NOW())
+              AND created_at >= v_month_start
         ) THEN
             INSERT INTO public.notification_queue (
                 user_id,
@@ -606,7 +634,7 @@ BEGIN
                     'plan_id', 'pro',
                     'price', '₹49/mo'
                 ),
-                (date_trunc('month', NOW()) + INTERVAL '1 month')
+                v_month_end
             );
         END IF;
     END IF;
@@ -629,7 +657,7 @@ CREATE TRIGGER trg_notify_diary_limit
 -- Triggers on public.chats AFTER INSERT
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.trg_notify_chat_limit()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_tier TEXT;
     v_count INT := 0;
@@ -759,7 +787,7 @@ CREATE TRIGGER trg_notify_chat_limit
 -- Triggers on public.battle_challenges AFTER INSERT
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.trg_notify_competition_limit()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_tier TEXT;
     v_count INT := 0;
@@ -834,7 +862,7 @@ CREATE TRIGGER trg_notify_competition_limit
 -- Triggers on public.mentorship_connections AFTER INSERT
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.trg_notify_mentorship_limit()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_user_id UUID := NEW.owner_id;
     v_tier TEXT;
@@ -908,7 +936,7 @@ CREATE TRIGGER trg_notify_mentorship_limit
 -- Free: 1 active task / week, Pro: 3 tasks / week, Ultimate+: unlimited
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.trg_notify_weekly_task_limit()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_tier TEXT;
     v_count INT := 0;
@@ -928,7 +956,7 @@ BEGIN
     SELECT COUNT(*) INTO v_count
     FROM public.weekly_tasks
     WHERE user_id = NEW.user_id
-      AND (indicators->>'status') IS DISTINCT FROM 'completed';
+      AND COALESCE(indicators->>'status', '') NOT IN ('completed', 'cancelled', 'missed', 'failed');
 
     IF v_count >= v_limit THEN
         IF NOT EXISTS (
@@ -977,7 +1005,7 @@ CREATE TRIGGER trg_notify_weekly_task_limit
 -- Free: 1 active goal, Pro: 2 active goals, Ultimate+: unlimited
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.trg_notify_long_goal_limit()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_tier TEXT;
     v_count INT := 0;
@@ -997,7 +1025,12 @@ BEGIN
     SELECT COUNT(*) INTO v_count
     FROM public.long_goals
     WHERE user_id = NEW.user_id
-      AND (indicators->>'status') IS DISTINCT FROM 'completed';
+      AND COALESCE(indicators->>'status', '') NOT IN ('completed', 'cancelled', 'missed', 'failed')
+      AND (
+          timeline->>'end_date' IS NULL
+          OR NOT (timeline->>'end_date' ~ '^\d{4}-\d{2}-\d{2}')
+          OR (SUBSTRING(timeline->>'end_date' FROM 1 FOR 10))::date >= CURRENT_DATE
+      );
 
     IF v_count >= v_limit THEN
         IF NOT EXISTS (
@@ -1040,12 +1073,161 @@ CREATE TRIGGER trg_notify_long_goal_limit
     EXECUTE FUNCTION internal.trg_notify_long_goal_limit();
 
 -- ============================================================
+-- 18. subscription_bucket_limit_reached
+-- Triggers on public.bucket_models AFTER INSERT
+-- Matches bucket_billing.sql (Free: 1 active, Pro: 3 active, Ultimate+: unlimited)
+-- ============================================================
+CREATE OR REPLACE FUNCTION internal.trg_notify_bucket_limit()
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
+DECLARE
+    v_tier TEXT;
+    v_count INT := 0;
+    v_limit INT := 1;
+BEGIN
+    v_tier := internal.fn_get_user_active_tier(NEW.user_id);
+    IF v_tier IN ('ultimate', 'creator_vip', 'vip') THEN
+        RETURN NEW;
+    END IF;
+
+    v_limit := CASE WHEN v_tier = 'pro' THEN 3 ELSE 1 END;
+
+    SELECT COUNT(*) INTO v_count
+    FROM public.bucket_models
+    WHERE user_id = NEW.user_id
+      AND (metadata->>'status' NOT IN ('completed', 'cancelled', 'missed') OR metadata->>'status' IS NULL);
+
+    IF v_count >= v_limit THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM public.notification_queue
+            WHERE user_id = NEW.user_id
+              AND type = 'subscription_bucket_limit_reached'
+              AND created_at >= NOW() - INTERVAL '7 days'
+        ) THEN
+            INSERT INTO public.notification_queue (
+                user_id,
+                type,
+                data,
+                expires_at
+            ) VALUES (
+                NEW.user_id,
+                'subscription_bucket_limit_reached',
+                jsonb_build_object(
+                    'screen', 'allPlansScreen',
+                    'target_id', NEW.user_id,
+                    'used_count', v_count,
+                    'total_limit', v_limit,
+                    'suggested_plan', CASE WHEN v_tier = 'pro' THEN 'ultimate' ELSE 'pro' END
+                ),
+                NOW() + INTERVAL '7 days'
+            );
+        END IF;
+    END IF;
+
+    RETURN NEW;
+EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'trg_notify_bucket_limit failed: %', SQLERRM;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+ALTER FUNCTION internal.trg_notify_bucket_limit() OWNER TO postgres;
+
+DROP TRIGGER IF EXISTS trg_notify_bucket_limit ON public.bucket_models;
+CREATE TRIGGER trg_notify_bucket_limit
+    AFTER INSERT ON public.bucket_models
+    FOR EACH ROW
+    EXECUTE FUNCTION internal.trg_notify_bucket_limit();
+
+-- ============================================================
+-- 19. subscription_social_post_limit_reached
+-- Triggers on public.posts AFTER INSERT
+-- Matches post_billing.sql (Free: 2/day, Pro: 5/day, Ultimate+: unlimited)
+-- ============================================================
+CREATE OR REPLACE FUNCTION internal.trg_notify_social_post_limit()
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
+DECLARE
+    v_tier TEXT;
+    v_tz TEXT;
+    v_count INT := 0;
+    v_limit INT := 2;
+BEGIN
+    IF NEW.post_type IN ('day_task', 'weekly_task', 'long_goal', 'bucket_model', 'diary_entry', 'story') THEN
+        RETURN NEW;
+    END IF;
+
+    v_tier := internal.fn_get_user_active_tier(NEW.user_id);
+    IF v_tier IN ('ultimate', 'creator_vip', 'vip', 'squad') THEN
+        RETURN NEW;
+    END IF;
+
+    v_limit := CASE WHEN v_tier = 'pro' THEN 5 ELSE 2 END;
+    v_tz := internal.fn_get_user_tz(NEW.user_id);
+
+    SELECT COUNT(*) INTO v_count
+    FROM public.posts
+    WHERE user_id = NEW.user_id
+      AND post_type NOT IN ('day_task', 'weekly_task', 'long_goal', 'bucket_model', 'diary_entry', 'story')
+      AND DATE(published_at AT TIME ZONE v_tz) = (NOW() AT TIME ZONE v_tz)::date;
+
+    IF v_count >= v_limit THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM public.notification_queue
+            WHERE user_id = NEW.user_id
+              AND type = 'subscription_social_post_limit_reached'
+              AND created_at >= date_trunc('day', NOW() AT TIME ZONE v_tz) AT TIME ZONE v_tz
+        ) THEN
+            INSERT INTO public.notification_queue (
+                user_id,
+                type,
+                data,
+                expires_at
+            ) VALUES (
+                NEW.user_id,
+                'subscription_social_post_limit_reached',
+                jsonb_build_object(
+                    'screen', 'allPlansScreen',
+                    'target_id', NEW.user_id,
+                    'used_count', v_count,
+                    'total_limit', v_limit,
+                    'suggested_plan', CASE WHEN v_tier = 'pro' THEN 'ultimate' ELSE 'pro' END
+                ),
+                (date_trunc('day', NOW() AT TIME ZONE v_tz) + INTERVAL '1 day') AT TIME ZONE v_tz
+            );
+        END IF;
+    END IF;
+
+    RETURN NEW;
+EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'trg_notify_social_post_limit failed: %', SQLERRM;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+ALTER FUNCTION internal.trg_notify_social_post_limit() OWNER TO postgres;
+
+DROP TRIGGER IF EXISTS trg_notify_social_post_limit ON public.posts;
+CREATE TRIGGER trg_notify_social_post_limit
+    AFTER INSERT ON public.posts
+    FOR EACH ROW
+    EXECUTE FUNCTION internal.trg_notify_social_post_limit();
+
+-- ============================================================
 -- HARDENING
 -- ============================================================
 REVOKE EXECUTE ON FUNCTION internal.fn_notify_weekend_pass_offer() FROM public, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION internal.fn_notify_subscription_expiries() FROM public, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION internal.trg_notify_bucket_limit() FROM public, anon;
+REVOKE EXECUTE ON FUNCTION internal.trg_notify_social_post_limit() FROM public, anon;
 
 DO $$
 BEGIN
     RAISE NOTICE '🛡️ Subscription Notifications: all 22 meaningful upgrade & lifecycle engines wired and active';
+END $$;
+
+-- ============================================================
+-- VERIFICATION
+-- ============================================================
+DO $$
+BEGIN
+    RAISE NOTICE '✅ subscription limits & tier notifications engine ready';
 END $$;

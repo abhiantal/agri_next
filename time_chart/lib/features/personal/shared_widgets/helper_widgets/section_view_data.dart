@@ -86,11 +86,15 @@ class FeedbackMediaViewData {
 
 class FeedbackEntryViewData {
   final DateTime? date;
+  final DateTime? submittedAt;
+  final String? feedbackNumber;
   final String? dayOfWeek;
+  final String? dailyTask;
   final String feedbackText;
   final List<String> keyLearnings;
   final List<String> challengesFaced;
   final List<FeedbackMediaViewData> media;
+  final List<String> checkInTimestamps;
 
   final int progress;
   final int pointsEarned;
@@ -99,14 +103,21 @@ class FeedbackEntryViewData {
   final String? penaltyReason;
   final double rating;
   final double timeSpentHours;
-  final String status; // completed | overdue | missed | pending
+  final String status; // completed | overdue | missed | pending | in_progress | failed
   final bool? isOnTime;
   final int? submissionDelayMinutes;
   final String? submissionQuality;
+  final int? qualityScore;
+  final String? detailLevel;
   final bool? aiVerified; // null = pending verification
   final String? aiFeedback;
   final String? specialRecognition;
+  final double? performanceScore;
+  final String? comparedToPlan;
   final int feedbackCount;
+
+  final Map<String, int> pointsBreakdown;
+  final Map<String, String> insightsMetadata;
 
   final List<String> strengths;
   final List<String> recommendations;
@@ -116,11 +127,15 @@ class FeedbackEntryViewData {
 
   const FeedbackEntryViewData({
     this.date,
+    this.submittedAt,
+    this.feedbackNumber,
     this.dayOfWeek,
+    this.dailyTask,
     this.feedbackText = '',
     this.keyLearnings = const [],
     this.challengesFaced = const [],
     this.media = const [],
+    this.checkInTimestamps = const [],
     this.progress = 0,
     this.pointsEarned = 0,
     this.netPoints = 0,
@@ -132,10 +147,16 @@ class FeedbackEntryViewData {
     this.isOnTime,
     this.submissionDelayMinutes,
     this.submissionQuality,
+    this.qualityScore,
+    this.detailLevel,
     this.aiVerified,
     this.aiFeedback,
     this.specialRecognition,
+    this.performanceScore,
+    this.comparedToPlan,
     this.feedbackCount = 1,
+    this.pointsBreakdown = const {},
+    this.insightsMetadata = const {},
     this.strengths = const [],
     this.recommendations = const [],
     this.areasForImprovement = const [],
@@ -228,20 +249,35 @@ class SectionVisibilitySettings {
     this.allowForking = true,
   });
 
+  static bool _parseVisibilityBool(dynamic value) {
+    if (value is bool) return value;
+    if (value is num) return value != 0;
+    if (value is String) {
+      final normalized = value.trim().toLowerCase();
+      if (normalized == 'true' || normalized == '1' || normalized == 'yes') {
+        return true;
+      }
+      if (normalized == 'false' || normalized == '0' || normalized == 'no') {
+        return false;
+      }
+    }
+    return true;
+  }
+
   factory SectionVisibilitySettings.fromJson(Map<String, dynamic> json) =>
       SectionVisibilitySettings(
-        showOverview: json['show_overview'] as bool? ?? true,
-        showWeeklyInfo: json['show_weekly_info'] as bool? ?? true,
-        showFeedback: json['show_feedback'] as bool? ?? true,
-        showMetadata: json['show_metadata'] as bool? ?? true,
-        showRewards: json['show_rewards'] as bool? ?? true,
-        showAiInsights: json['show_ai_insights'] as bool? ?? true,
-        showMediaProof: json['show_media_proof'] as bool? ?? true,
-        showSocialInfo: json['show_social_info'] as bool? ?? true,
-        allowReactions: json['allow_reactions'] as bool? ?? true,
-        allowComments: json['allow_comments'] as bool? ?? true,
-        allowSharing: json['allow_sharing'] as bool? ?? true,
-        allowForking: json['allow_forking'] as bool? ?? true,
+        showOverview: _parseVisibilityBool(json['show_overview']),
+        showWeeklyInfo: _parseVisibilityBool(json['show_weekly_info']),
+        showFeedback: _parseVisibilityBool(json['show_feedback']),
+        showMetadata: _parseVisibilityBool(json['show_metadata']),
+        showRewards: _parseVisibilityBool(json['show_rewards']),
+        showAiInsights: _parseVisibilityBool(json['show_ai_insights']),
+        showMediaProof: _parseVisibilityBool(json['show_media_proof']),
+        showSocialInfo: _parseVisibilityBool(json['show_social_info']),
+        allowReactions: _parseVisibilityBool(json['allow_reactions']),
+        allowComments: _parseVisibilityBool(json['allow_comments']),
+        allowSharing: _parseVisibilityBool(json['allow_sharing']),
+        allowForking: _parseVisibilityBool(json['allow_forking']),
       );
 
   Map<String, dynamic> toJson() => {

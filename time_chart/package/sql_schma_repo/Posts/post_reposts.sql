@@ -28,7 +28,7 @@ CREATE OR REPLACE FUNCTION public.fn_update_post_reposts_count()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
@@ -59,22 +59,26 @@ CREATE TRIGGER trg_update_post_reposts_count
 -- ROW LEVEL SECURITY (RLS)
 -- ============================================================
 ALTER TABLE public.post_reposts ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Anyone can view reposts" ON public.post_reposts;
 
 CREATE POLICY "Anyone can view reposts"
     ON public.post_reposts
     FOR SELECT
     USING (true);
+DROP POLICY IF EXISTS "Authenticated users can repost" ON public.post_reposts;
 
 CREATE POLICY "Authenticated users can repost"
     ON public.post_reposts
     FOR INSERT
     WITH CHECK (auth.uid() = user_id);
+DROP POLICY IF EXISTS "Users can update their own repost" ON public.post_reposts;
 
 CREATE POLICY "Users can update their own repost"
     ON public.post_reposts
     FOR UPDATE
     USING (auth.uid() = user_id)
     WITH CHECK (auth.uid() = user_id);
+DROP POLICY IF EXISTS "Users can remove their own repost" ON public.post_reposts;
 
 CREATE POLICY "Users can remove their own repost"
     ON public.post_reposts
@@ -84,7 +88,8 @@ CREATE POLICY "Users can remove their own repost"
 -- ============================================================
 -- GRANTS
 -- ============================================================
-GRANT ALL ON public.post_reposts TO authenticated;
+REVOKE ALL ON public.post_reposts FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.post_reposts TO authenticated;
 GRANT ALL ON public.post_reposts TO service_role;
 GRANT SELECT ON public.post_reposts TO anon;
 

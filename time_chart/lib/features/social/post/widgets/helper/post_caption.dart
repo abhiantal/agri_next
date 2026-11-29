@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:time_chart/widgets/app_snackbar.dart';
 
 class PostCaption extends StatefulWidget {
   final String text;
@@ -31,10 +33,21 @@ class PostCaption extends StatefulWidget {
 }
 
 class _PostCaptionState extends State<PostCaption> {
+  final List<TapGestureRecognizer> _recognizers = [];
+
   @override
   void initState() {
     super.initState();
     _checkIfNeedsMore();
+  }
+
+  @override
+  void dispose() {
+    for (final r in _recognizers) {
+      r.dispose();
+    }
+    _recognizers.clear();
+    super.dispose();
   }
 
   void _checkIfNeedsMore() {
@@ -109,24 +122,34 @@ class _PostCaptionState extends State<PostCaption> {
             },
           ),
 
-          if (widget.hashtags != null &&
-              widget.hashtags!.isNotEmpty &&
-              !_hasHashtagsInText())
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: widget.hashtags!.map((tag) {
-                  return GestureDetector(
-                    onTap: () => _navigateToHashtag(context, tag),
-                    child: Text(
-                      tag.startsWith('#') ? tag : '#$tag',
-                      style: defaultHashtagStyle,
-                    ),
-                  );
-                }).toList(),
-              ),
+          if (widget.hashtags != null && widget.hashtags!.isNotEmpty)
+            Builder(
+              builder: (context) {
+                final lowerText = widget.text.toLowerCase();
+                final extraTags = widget.hashtags!.where((tag) {
+                  final normalized = tag.startsWith('#')
+                      ? tag.toLowerCase()
+                      : '#${tag.toLowerCase()}';
+                  return !lowerText.contains(normalized);
+                }).toList();
+                if (extraTags.isEmpty) return const SizedBox.shrink();
+                return Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: extraTags.map((tag) {
+                      return GestureDetector(
+                        onTap: () => _navigateToHashtag(context, tag),
+                        child: Text(
+                          tag.startsWith('#') ? tag : '#$tag',
+                          style: defaultHashtagStyle,
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                );
+              },
             ),
         ],
       ),
@@ -166,6 +189,11 @@ class _PostCaptionState extends State<PostCaption> {
       ...hashtagRegex.allMatches(text),
     ]..sort((a, b) => a.start.compareTo(b.start));
 
+    for (final r in _recognizers) {
+      r.dispose();
+    }
+    _recognizers.clear();
+
     for (final match in matches) {
       // Add text before match
       if (match.start > currentIndex) {
@@ -179,18 +207,22 @@ class _PostCaptionState extends State<PostCaption> {
 
       // Add clickable mention/hashtag
       final isMention = match.group(0)!.startsWith('@');
+      final captured = match.group(1) ?? '';
+      final recognizer = TapGestureRecognizer()
+        ..onTap = () {
+          if (isMention) {
+            _navigateToProfile(context, captured);
+          } else {
+            _navigateToHashtag(context, captured);
+          }
+        };
+      _recognizers.add(recognizer);
+
       spans.add(
         TextSpan(
           text: match.group(0),
           style: isMention ? mentionStyle : hashtagStyle,
-          recognizer: TapGestureRecognizer()
-            ..onTap = () {
-              if (isMention) {
-                _navigateToProfile(context, match.group(1)!);
-              } else {
-                _navigateToHashtag(context, match.group(1)!);
-              }
-            },
+          recognizer: recognizer,
         ),
       );
 
@@ -200,28 +232,38 @@ class _PostCaptionState extends State<PostCaption> {
     // Add remaining text
     if (currentIndex < text.length) {
       spans.add(
-        TextSpan(
-          text: widget.isExpanded
-              ? text.substring(currentIndex)
-              : text.substring(currentIndex),
-          style: defaultTextStyle,
-        ),
+        TextSpan(text: text.substring(currentIndex), style: defaultTextStyle),
       );
     }
 
     return TextSpan(children: spans);
   }
 
-  bool _hasHashtagsInText() {
-    if (widget.hashtags == null) return false;
-    final hashtagRegex = RegExp(r'#(\w+)');
-    final matches = hashtagRegex.allMatches(widget.text);
-    return matches.isNotEmpty;
-  }
-
-  void _navigateToProfile(BuildContext context, String username) {
-    // Navigate to profile by username
-    // This would need a method to get user ID from username
+  Future<void> _navigateToProfile(BuildContext context, String username) async {
+    final clean = username.trim().replaceFirst('@', '');
+    if (clean.isEmpty) return;
+    try {
+      final row = await Supabase.instance.client
+          .from('user_profiles')
+          .select('user_id')
+          .ilike('username', clean)
+          .maybeSingle();
+      if (!context.mounted) return;
+      final uid = row?['user_id']?.toString();
+      if (uid != null && uid.isNotEmpty) {
+        context.pushNamed(
+          'otherUserProfileScreen',
+          pathParameters: {'userId': uid},
+        );
+        return;
+      }
+      context.pushNamed('profileSearchPage');
+    } catch (_) {
+      if (context.mounted) {
+        AppSnackbar.info(title: 'Search @$clean');
+        context.pushNamed('profileSearchPage');
+      }
+    }
   }
 
   void _navigateToHashtag(BuildContext context, String tag) {

@@ -43,11 +43,17 @@ class _CreateBroadcastChannelScreenState
     BroadcastCategoryItem(name: 'Announcements', icon: Icons.campaign_outlined),
     BroadcastCategoryItem(name: 'Study Squad', icon: Icons.school_outlined),
     BroadcastCategoryItem(name: 'Tech & AI', icon: Icons.smart_toy_outlined),
-    BroadcastCategoryItem(name: 'Creator Hub', icon: Icons.auto_awesome_outlined),
+    BroadcastCategoryItem(
+      name: 'Creator Hub',
+      icon: Icons.auto_awesome_outlined,
+    ),
     BroadcastCategoryItem(name: 'Podcasts', icon: Icons.mic_none_outlined),
     BroadcastCategoryItem(name: 'Productivity', icon: Icons.bolt_outlined),
     BroadcastCategoryItem(name: 'Fitness', icon: Icons.fitness_center_outlined),
-    BroadcastCategoryItem(name: 'Career & Biz', icon: Icons.work_outline_rounded),
+    BroadcastCategoryItem(
+      name: 'Career & Biz',
+      icon: Icons.work_outline_rounded,
+    ),
   ];
   late BroadcastCategoryItem _selectedCategory;
 
@@ -166,6 +172,11 @@ class _CreateBroadcastChannelScreenState
       if (result.success && result.data != null) {
         final chatId = result.data!;
 
+        await provider.updateChatMetadata(chatId, {
+          'allow_reactions': _allowReactions,
+          'allow_comments': _allowComments,
+        });
+
         // 2. Upload avatar if selected
         if (_avatarFile != null) {
           uploadedAvatarUrl = await UniversalMediaService().uploadAvatar(
@@ -233,7 +244,10 @@ class _CreateBroadcastChannelScreenState
               children: [
                 _buildHeader(context),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -262,7 +276,8 @@ class _CreateBroadcastChannelScreenState
                       _buildTextField(
                         controller: _descriptionController,
                         label: 'Description (Optional)',
-                        hint: 'What kind of updates and podcasts will subscribers get?',
+                        hint:
+                            'What kind of updates and podcasts will subscribers get?',
                         icon: Icons.description_outlined,
                         maxLines: 3,
                       ),
@@ -286,7 +301,9 @@ class _CreateBroadcastChannelScreenState
                             ),
                             label: Text(cat.name),
                             selected: isSelected,
-                            selectedColor: colorScheme.primary.withValues(alpha: 0.18),
+                            selectedColor: colorScheme.primary.withValues(
+                              alpha: 0.18,
+                            ),
                             backgroundColor: colorScheme.surfaceContainerLow,
                             side: BorderSide(
                               color: isSelected
@@ -342,7 +359,8 @@ class _CreateBroadcastChannelScreenState
                               ),
                               onTap: () {
                                 setState(() {
-                                  _visibility = _visibility == ChatVisibility.public
+                                  _visibility =
+                                      _visibility == ChatVisibility.public
                                       ? ChatVisibility.private
                                       : ChatVisibility.public;
                                 });
@@ -354,14 +372,16 @@ class _CreateBroadcastChannelScreenState
                             _buildTile(
                               icon: Icons.add_reaction_outlined,
                               title: 'Subscriber Reactions',
-                              subtitle: 'Allow audience to react to posts with emojis',
+                              subtitle:
+                                  'Allow audience to react to posts with emojis',
                               trailing: Switch.adaptive(
                                 value: _allowReactions,
                                 onChanged: (val) =>
                                     setState(() => _allowReactions = val),
                               ),
-                              onTap: () =>
-                                  setState(() => _allowReactions = !_allowReactions),
+                              onTap: () => setState(
+                                () => _allowReactions = !_allowReactions,
+                              ),
                             ),
                             const Divider(height: 1, indent: 56),
 
@@ -369,14 +389,16 @@ class _CreateBroadcastChannelScreenState
                             _buildTile(
                               icon: Icons.forum_outlined,
                               title: 'Discussion Comments',
-                              subtitle: 'Allow thread replies & questions from subscribers',
+                              subtitle:
+                                  'Allow thread replies & questions from subscribers',
                               trailing: Switch.adaptive(
                                 value: _allowComments,
                                 onChanged: (val) =>
                                     setState(() => _allowComments = val),
                               ),
-                              onTap: () =>
-                                  setState(() => _allowComments = !_allowComments),
+                              onTap: () => setState(
+                                () => _allowComments = !_allowComments,
+                              ),
                             ),
                           ],
                         ),
@@ -426,7 +448,9 @@ class _CreateBroadcastChannelScreenState
                                             onTap: () {
                                               HapticFeedback.lightImpact();
                                               setState(
-                                                () => _selectedMembers.removeAt(index),
+                                                () => _selectedMembers.removeAt(
+                                                  index,
+                                                ),
                                               );
                                             },
                                             child: Container(
@@ -454,10 +478,11 @@ class _CreateBroadcastChannelScreenState
                                       width: 58,
                                       child: Text(
                                         member.name.split(' ').first,
-                                        style: theme.textTheme.labelSmall?.copyWith(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                        ),
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                            ),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         textAlign: TextAlign.center,
@@ -514,10 +539,7 @@ class _CreateBroadcastChannelScreenState
                   )
                 : const Text(
                     'Launch Broadcast Channel',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
           ),
         ),
@@ -534,9 +556,7 @@ class _CreateBroadcastChannelScreenState
       decoration: BoxDecoration(
         color: colorScheme.primary.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: colorScheme.primary.withValues(alpha: 0.22),
-        ),
+        border: Border.all(color: colorScheme.primary.withValues(alpha: 0.22)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -589,8 +609,8 @@ class _CreateBroadcastChannelScreenState
         : 'Your Broadcast Channel';
     final handle = _handleController.text.trim().isNotEmpty
         ? (_handleController.text.trim().startsWith('@')
-            ? _handleController.text.trim()
-            : '@${_handleController.text.trim()}')
+              ? _handleController.text.trim()
+              : '@${_handleController.text.trim()}')
         : '@your_channel';
 
     return Container(
@@ -753,7 +773,10 @@ class _CreateBroadcastChannelScreenState
             color: Theme.of(context).colorScheme.primary,
           ),
         ),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+        title: Text(
+          title,
+          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+        ),
         subtitle: Text(
           subtitle,
           style: TextStyle(

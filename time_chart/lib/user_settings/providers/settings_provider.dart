@@ -58,6 +58,7 @@ class SettingsProvider extends ChangeNotifier {
   UserSettings? _settings;
   bool _isLoading = false;
   bool _isInitialized = false;
+  Completer<bool>? _initCompleter;
   String? _error;
   StreamSubscription<UserSettings?>? _settingsSubscription;
 
@@ -189,13 +190,13 @@ class SettingsProvider extends ChangeNotifier {
       return true;
     }
 
-    if (_isLoading) {
-      logD('Settings provider already loading, waiting...');
-      while (_isLoading) {
-        await Future.delayed(const Duration(milliseconds: 100));
-      }
-      return _isInitialized;
+    if (_initCompleter != null && !_initCompleter!.isCompleted && !force) {
+      logD('Settings provider already loading, awaiting completer...');
+      return _initCompleter!.future;
     }
+
+    final completer = Completer<bool>();
+    _initCompleter = completer;
 
     logI('Initializing settings provider (force=$force)...');
     _setLoading(true);
@@ -213,7 +214,7 @@ class SettingsProvider extends ChangeNotifier {
         );
         _isInitialized =
             true; // Mark as initialized (at least local settings are ready)
-        _setLoading(false);
+        if (!completer.isCompleted) completer.complete(true);
         return true;
       }
 
@@ -230,7 +231,7 @@ class SettingsProvider extends ChangeNotifier {
         // Initial storage metrics load
         refreshStorageMetrics();
 
-        _setLoading(false);
+        if (!completer.isCompleted) completer.complete(true);
         return true;
       } else {
         // If settings are null, create default settings
@@ -244,12 +245,13 @@ class SettingsProvider extends ChangeNotifier {
         _startListening();
         _startQuietHoursTimer();
         _isInitialized = true;
-        _setLoading(false);
+        if (!completer.isCompleted) completer.complete(true);
         return true;
       }
     } catch (e) {
       ErrorHandler.logError('SettingsProvider.initialize partial failure', e);
       _setError('Failed to initialize settings from DB');
+      if (!completer.isCompleted) completer.complete(false);
       return false;
     } finally {
       _setLoading(false);
@@ -349,36 +351,32 @@ class SettingsProvider extends ChangeNotifier {
     updateCache(newValue);
     notifyListeners();
 
-    unawaited(
-      (() async {
-        try {
-          final success = await execute();
+    try {
+      final success = await execute();
 
-          if (!success) {
-            // Rollback on failure
-            updateCache(oldValue);
-            notifyListeners();
-            if (showErrorSnackbar) {
-              ErrorHandler.showErrorSnackbar('Failed to update $operationName');
-            }
-          }
-        } catch (e, stackTrace) {
-          ErrorHandler.handleError(
-            e,
-            stackTrace,
-            'SettingsProvider.$operationName',
-          );
-          // Rollback
-          updateCache(oldValue);
-          notifyListeners();
-          if (showErrorSnackbar) {
-            ErrorHandler.showErrorSnackbar('Failed to update $operationName');
-          }
+      if (!success) {
+        // Rollback on failure
+        updateCache(oldValue);
+        notifyListeners();
+        if (showErrorSnackbar) {
+          ErrorHandler.showErrorSnackbar('Failed to update $operationName');
         }
-      })(),
-    );
-
-    return true;
+      }
+      return success;
+    } catch (e, stackTrace) {
+      ErrorHandler.handleError(
+        e,
+        stackTrace,
+        'SettingsProvider.$operationName',
+      );
+      // Rollback
+      updateCache(oldValue);
+      notifyListeners();
+      if (showErrorSnackbar) {
+        ErrorHandler.showErrorSnackbar('Failed to update $operationName');
+      }
+      return false;
+    }
   }
 
   // ============================================================
@@ -387,21 +385,27 @@ class SettingsProvider extends ChangeNotifier {
 
   /// Toggle dark mode
   Future<bool> toggleDarkMode() async {
+    final oldSettings = _settings;
     final oldTheme = _currentThemeMode;
     final oldIsDark = _isDarkMode;
     final newTheme = _isDarkMode ? ThemeMode.light : ThemeMode.dark;
+    final updatedAppearance = appearance.copyWith(theme: newTheme);
 
     return _executeWithOptimisticUpdate(
       operationName: 'theme',
-      oldValue: (oldTheme, oldIsDark),
-      newValue: (newTheme, newTheme == ThemeMode.dark),
+      oldValue: (oldSettings, oldTheme, oldIsDark),
+      newValue: (
+        oldSettings?.copyWith(appearance: updatedAppearance),
+        newTheme,
+        newTheme == ThemeMode.dark,
+      ),
       updateCache: (value) {
-        _currentThemeMode = value.$1;
-        _isDarkMode = value.$2;
+        _settings = value.$1;
+        _currentThemeMode = value.$2;
+        _isDarkMode = value.$3;
       },
       execute: () async {
-        final updated = appearance.copyWith(theme: newTheme);
-        return await _repository.updateAppearance(updated);
+        return await _repository.updateAppearance(updatedAppearance);
       },
     );
   }
@@ -536,21 +540,24 @@ class SettingsProvider extends ChangeNotifier {
   Future<bool> updateAppearance(AppearanceSettings newAppearance) async {
     if (!await _ensureInitialized()) return false;
 
-    unawaited(
-      (() async {
-        try {
-          await _repository.updateAppearance(newAppearance);
-        } catch (e, stackTrace) {
-          ErrorHandler.handleError(
-            e,
-            stackTrace,
-            'SettingsProvider.updateAppearance',
-          );
-        }
-      })(),
-    );
-
-    return true;
+    try {
+      final success = await _repository.updateAppearance(newAppearance);
+      if (success && _settings != null) {
+        _settings = _settings!.copyWith(appearance: newAppearance);
+        _currentThemeMode = newAppearance.theme;
+        _isDarkMode = newAppearance.theme == ThemeMode.dark;
+        _accentColor = newAppearance.accentColor;
+        notifyListeners();
+      }
+      return success;
+    } catch (e, stackTrace) {
+      ErrorHandler.handleError(
+        e,
+        stackTrace,
+        'SettingsProvider.updateAppearance',
+      );
+      return false;
+    }
   }
 
   // ============================================================
@@ -588,26 +595,23 @@ class SettingsProvider extends ChangeNotifier {
   }) async {
     if (!await _ensureInitialized()) return false;
 
-    unawaited(
-      (() async {
-        try {
-          final success = await _repository.updateNotificationChannel(
-            channel,
-            enabled,
-          );
-          if (success) {
-            logI('Notification channel $channel set to: $enabled');
-          }
-        } catch (e, stackTrace) {
-          ErrorHandler.handleError(
-            e,
-            stackTrace,
-            'SettingsProvider.setNotificationChannel',
-          );
-        }
-      })(),
-    );
-    return true;
+    try {
+      final success = await _repository.updateNotificationChannel(
+        channel,
+        enabled,
+      );
+      if (success) {
+        logI('Notification channel $channel set to: $enabled');
+      }
+      return success;
+    } catch (e, stackTrace) {
+      ErrorHandler.handleError(
+        e,
+        stackTrace,
+        'SettingsProvider.setNotificationChannel',
+      );
+      return false;
+    }
   }
 
   /// Set quiet hours
@@ -619,31 +623,27 @@ class SettingsProvider extends ChangeNotifier {
   }) async {
     if (!await _ensureInitialized()) return false;
 
-    unawaited(
-      (() async {
-        try {
-          final success = await _repository.setQuietHours(
-            enabled: enabled,
-            startTime: startTime,
-            endTime: endTime,
-            days: days,
-          );
+    try {
+      final success = await _repository.setQuietHours(
+        enabled: enabled,
+        startTime: startTime,
+        endTime: endTime,
+        days: days,
+      );
 
-          if (success) {
-            _checkQuietHours();
-            logI('Quiet hours updated');
-          }
-        } catch (e, stackTrace) {
-          ErrorHandler.handleError(
-            e,
-            stackTrace,
-            'SettingsProvider.setQuietHours',
-          );
-        }
-      })(),
-    );
-
-    return true;
+      if (success) {
+        _checkQuietHours();
+        logI('Quiet hours updated');
+      }
+      return success;
+    } catch (e, stackTrace) {
+      ErrorHandler.handleError(
+        e,
+        stackTrace,
+        'SettingsProvider.setQuietHours',
+      );
+      return false;
+    }
   }
 
   /// Set mutually exclusive alert delivery mode ('alarm', 'sound', 'vibration')
@@ -685,54 +685,44 @@ class SettingsProvider extends ChangeNotifier {
   Future<bool> toggleSound() async {
     if (!await _ensureInitialized()) return false;
 
-    unawaited(
-      (() async {
-        try {
-          final newSound = !notifications.sound;
-          final updated = notifications.copyWith(
-            sound: newSound,
-            useAlarm: newSound ? false : notifications.useAlarm,
-            vibration: newSound ? false : notifications.vibration,
-          );
-          await updateNotifications(updated);
-        } catch (e, stackTrace) {
-          ErrorHandler.handleError(
-            e,
-            stackTrace,
-            'SettingsProvider.toggleSound',
-          );
-        }
-      })(),
-    );
-
-    return true;
+    try {
+      final newSound = !notifications.sound;
+      final updated = notifications.copyWith(
+        sound: newSound,
+        useAlarm: newSound ? false : notifications.useAlarm,
+        vibration: newSound ? false : notifications.vibration,
+      );
+      return await updateNotifications(updated);
+    } catch (e, stackTrace) {
+      ErrorHandler.handleError(
+        e,
+        stackTrace,
+        'SettingsProvider.toggleSound',
+      );
+      return false;
+    }
   }
 
   /// Toggle vibration (mutually exclusive with alarm and sound)
   Future<bool> toggleVibration() async {
     if (!await _ensureInitialized()) return false;
 
-    unawaited(
-      (() async {
-        try {
-          final newVibration = !notifications.vibration;
-          final updated = notifications.copyWith(
-            vibration: newVibration,
-            useAlarm: newVibration ? false : notifications.useAlarm,
-            sound: newVibration ? false : notifications.sound,
-          );
-          await updateNotifications(updated);
-        } catch (e, stackTrace) {
-          ErrorHandler.handleError(
-            e,
-            stackTrace,
-            'SettingsProvider.toggleVibration',
-          );
-        }
-      })(),
-    );
-
-    return true;
+    try {
+      final newVibration = !notifications.vibration;
+      final updated = notifications.copyWith(
+        vibration: newVibration,
+        useAlarm: newVibration ? false : notifications.useAlarm,
+        sound: newVibration ? false : notifications.sound,
+      );
+      return await updateNotifications(updated);
+    } catch (e, stackTrace) {
+      ErrorHandler.handleError(
+        e,
+        stackTrace,
+        'SettingsProvider.toggleVibration',
+      );
+      return false;
+    }
   }
 
   /// Update full notification settings
@@ -784,62 +774,48 @@ class SettingsProvider extends ChangeNotifier {
   Future<bool> setProfileVisibility(ProfileVisibility visibility) async {
     if (!await _ensureInitialized()) return false;
 
-    unawaited(
-      (() async {
-        try {
-          final success = await _repository.setProfileVisibility(visibility);
-          if (success) {
-            logI('Profile visibility set to: ${visibility.name}');
-          }
-        } catch (e, stackTrace) {
-          ErrorHandler.handleError(
-            e,
-            stackTrace,
-            'SettingsProvider.setProfileVisibility',
-          );
-        }
-      })(),
-    );
-
-    return true;
+    try {
+      final success = await _repository.setProfileVisibility(visibility);
+      if (success) {
+        logI('Profile visibility set to: ${visibility.name}');
+      }
+      return success;
+    } catch (e, stackTrace) {
+      ErrorHandler.handleError(
+        e,
+        stackTrace,
+        'SettingsProvider.setProfileVisibility',
+      );
+      return false;
+    }
   }
 
   /// Block user
   Future<bool> blockUser(String userId) async {
     if (!await _ensureInitialized()) return false;
 
-    unawaited(
-      (() async {
-        try {
-          await _repository.blockUser(userId);
-        } catch (e, stackTrace) {
-          ErrorHandler.handleError(e, stackTrace, 'SettingsProvider.blockUser');
-        }
-      })(),
-    );
-
-    return true;
+    try {
+      return await _repository.blockUser(userId);
+    } catch (e, stackTrace) {
+      ErrorHandler.handleError(e, stackTrace, 'SettingsProvider.blockUser');
+      return false;
+    }
   }
 
   /// Unblock user
   Future<bool> unblockUser(String userId) async {
     if (!await _ensureInitialized()) return false;
 
-    unawaited(
-      (() async {
-        try {
-          await _repository.unblockUser(userId);
-        } catch (e, stackTrace) {
-          ErrorHandler.handleError(
-            e,
-            stackTrace,
-            'SettingsProvider.unblockUser',
-          );
-        }
-      })(),
-    );
-
-    return true;
+    try {
+      return await _repository.unblockUser(userId);
+    } catch (e, stackTrace) {
+      ErrorHandler.handleError(
+        e,
+        stackTrace,
+        'SettingsProvider.unblockUser',
+      );
+      return false;
+    }
   }
 
   /// Check if user is blocked
@@ -849,48 +825,38 @@ class SettingsProvider extends ChangeNotifier {
   Future<bool> toggleOnlineStatus() async {
     if (!await _ensureInitialized()) return false;
 
-    unawaited(
-      (() async {
-        try {
-          final updated = privacy.copyWith(
-            showOnlineStatus: !privacy.showOnlineStatus,
-          );
-          await _repository.updatePrivacy(updated);
-        } catch (e, stackTrace) {
-          ErrorHandler.handleError(
-            e,
-            stackTrace,
-            'SettingsProvider.toggleOnlineStatus',
-          );
-        }
-      })(),
-    );
-
-    return true;
+    try {
+      final updated = privacy.copyWith(
+        showOnlineStatus: !privacy.showOnlineStatus,
+      );
+      return await _repository.updatePrivacy(updated);
+    } catch (e, stackTrace) {
+      ErrorHandler.handleError(
+        e,
+        stackTrace,
+        'SettingsProvider.toggleOnlineStatus',
+      );
+      return false;
+    }
   }
 
   /// Toggle read receipts
   Future<bool> toggleReadReceipts() async {
     if (!await _ensureInitialized()) return false;
 
-    unawaited(
-      (() async {
-        try {
-          final updated = privacy.copyWith(
-            showReadReceipts: !privacy.showReadReceipts,
-          );
-          await _repository.updatePrivacy(updated);
-        } catch (e, stackTrace) {
-          ErrorHandler.handleError(
-            e,
-            stackTrace,
-            'SettingsProvider.toggleReadReceipts',
-          );
-        }
-      })(),
-    );
-
-    return true;
+    try {
+      final updated = privacy.copyWith(
+        showReadReceipts: !privacy.showReadReceipts,
+      );
+      return await _repository.updatePrivacy(updated);
+    } catch (e, stackTrace) {
+      ErrorHandler.handleError(
+        e,
+        stackTrace,
+        'SettingsProvider.toggleReadReceipts',
+      );
+      return false;
+    }
   }
 
   /// Update full privacy settings
@@ -1103,47 +1069,38 @@ class SettingsProvider extends ChangeNotifier {
   Future<bool> toggleAI() async {
     if (!await _ensureInitialized()) return false;
 
-    unawaited(
-      (() async {
-        try {
-          final updated = ai.copyWith(enabled: !ai.enabled);
-          final success = await _repository.updateAISettings(updated);
+    try {
+      final updated = ai.copyWith(enabled: !ai.enabled);
+      final success = await _repository.updateAISettings(updated);
 
-          if (success && !updated.enabled) {
-            ErrorHandler.showInfoSnackbar(
-              'AI features have been turned off',
-              title: 'AI Disabled',
-            );
-          }
-        } catch (e, stackTrace) {
-          ErrorHandler.handleError(e, stackTrace, 'SettingsProvider.toggleAI');
-        }
-      })(),
-    );
-
-    return true;
+      if (success && !updated.enabled) {
+        ErrorHandler.showInfoSnackbar(
+          'AI features have been turned off',
+          title: 'AI Disabled',
+        );
+      }
+      return success;
+    } catch (e, stackTrace) {
+      ErrorHandler.handleError(e, stackTrace, 'SettingsProvider.toggleAI');
+      return false;
+    }
   }
 
   /// Set AI response style
   Future<bool> setAIResponseStyle(ResponseStyle style) async {
     if (!await _ensureInitialized()) return false;
 
-    unawaited(
-      (() async {
-        try {
-          final updated = ai.copyWith(responseStyle: style);
-          await _repository.updateAISettings(updated);
-        } catch (e, stackTrace) {
-          ErrorHandler.handleError(
-            e,
-            stackTrace,
-            'SettingsProvider.setAIResponseStyle',
-          );
-        }
-      })(),
-    );
-
-    return true;
+    try {
+      final updated = ai.copyWith(responseStyle: style);
+      return await _repository.updateAISettings(updated);
+    } catch (e, stackTrace) {
+      ErrorHandler.handleError(
+        e,
+        stackTrace,
+        'SettingsProvider.setAIResponseStyle',
+      );
+      return false;
+    }
   }
 
   /// Update full AI settings
@@ -1211,46 +1168,36 @@ class SettingsProvider extends ChangeNotifier {
   Future<bool> toggleBiometricLock() async {
     if (!await _ensureInitialized()) return false;
 
-    unawaited(
-      (() async {
-        try {
-          final updated = security.copyWith(
-            biometricLock: !security.biometricLock,
-          );
-          await _repository.updateSecuritySettings(updated);
-        } catch (e, stackTrace) {
-          ErrorHandler.handleError(
-            e,
-            stackTrace,
-            'SettingsProvider.toggleBiometricLock',
-          );
-        }
-      })(),
-    );
-
-    return true;
+    try {
+      final updated = security.copyWith(
+        biometricLock: !security.biometricLock,
+      );
+      return await _repository.updateSecuritySettings(updated);
+    } catch (e, stackTrace) {
+      ErrorHandler.handleError(
+        e,
+        stackTrace,
+        'SettingsProvider.toggleBiometricLock',
+      );
+      return false;
+    }
   }
 
   /// Set app lock timeout
   Future<bool> setAppLockTimeout(int seconds) async {
     if (!await _ensureInitialized()) return false;
 
-    unawaited(
-      (() async {
-        try {
-          final updated = security.copyWith(appLockTimeout: seconds);
-          await _repository.updateSecuritySettings(updated);
-        } catch (e, stackTrace) {
-          ErrorHandler.handleError(
-            e,
-            stackTrace,
-            'SettingsProvider.setAppLockTimeout',
-          );
-        }
-      })(),
-    );
-
-    return true;
+    try {
+      final updated = security.copyWith(appLockTimeout: seconds);
+      return await _repository.updateSecuritySettings(updated);
+    } catch (e, stackTrace) {
+      ErrorHandler.handleError(
+        e,
+        stackTrace,
+        'SettingsProvider.setAppLockTimeout',
+      );
+      return false;
+    }
   }
 
   /// Update full security settings
@@ -1278,51 +1225,42 @@ class SettingsProvider extends ChangeNotifier {
   Future<bool> setLanguage(String language) async {
     if (!await _ensureInitialized()) return false;
 
-    unawaited(
-      (() async {
-        try {
-          final updated = localization.copyWith(language: language);
-          final success = await _repository.updateLocalizationSettings(updated);
+    try {
+      final updated = localization.copyWith(language: language);
+      final success = await _repository.updateLocalizationSettings(updated);
 
-          if (success) {
-            ErrorHandler.showInfoSnackbar(
-              'App will restart to apply changes',
-              title: 'Language Changed',
-            );
-          }
-        } catch (e, stackTrace) {
-          ErrorHandler.handleError(
-            e,
-            stackTrace,
-            'SettingsProvider.setLanguage',
-          );
-        }
-      })(),
-    );
-
-    return true;
+      if (success) {
+        ErrorHandler.showInfoSnackbar(
+          'App will restart to apply changes',
+          title: 'Language Changed',
+        );
+      }
+      return success;
+    } catch (e, stackTrace) {
+      ErrorHandler.handleError(
+        e,
+        stackTrace,
+        'SettingsProvider.setLanguage',
+      );
+      return false;
+    }
   }
 
   /// Set time format
   Future<bool> setTimeFormat(TimeFormat format) async {
     if (!await _ensureInitialized()) return false;
 
-    unawaited(
-      (() async {
-        try {
-          final updated = localization.copyWith(timeFormat: format);
-          await _repository.updateLocalizationSettings(updated);
-        } catch (e, stackTrace) {
-          ErrorHandler.handleError(
-            e,
-            stackTrace,
-            'SettingsProvider.setTimeFormat',
-          );
-        }
-      })(),
-    );
-
-    return true;
+    try {
+      final updated = localization.copyWith(timeFormat: format);
+      return await _repository.updateLocalizationSettings(updated);
+    } catch (e, stackTrace) {
+      ErrorHandler.handleError(
+        e,
+        stackTrace,
+        'SettingsProvider.setTimeFormat',
+      );
+      return false;
+    }
   }
 
   // ============================================================
@@ -1850,9 +1788,14 @@ class SettingsProvider extends ChangeNotifier {
 
   /// Clear all cached data (for logout)
   void clearCache() {
+    _settingsSubscription?.cancel();
+    _settingsSubscription = null;
+    _quietHoursTimer?.cancel();
+    _quietHoursTimer = null;
     _repository.clearCache();
     _settings = null;
     _isInitialized = false;
+    _initCompleter = null;
     _currentThemeMode = ThemeMode.system;
     _isDarkMode = false;
     _accentColor = '#6366f1';
@@ -1860,6 +1803,9 @@ class SettingsProvider extends ChangeNotifier {
     _isInQuietHours = false;
     _loadingStates.clear();
     _navigationBarType = NavigationBarType.personal;
+    SharedPreferences.getInstance()
+        .then((prefs) => prefs.remove('cached_user_settings'))
+        .ignore();
     _clearError();
     notifyListeners();
     logI('Settings provider cache cleared');

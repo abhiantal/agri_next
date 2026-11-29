@@ -117,11 +117,18 @@ class _NovaMediaSummarySheetState extends State<NovaMediaSummarySheet> {
       difficulty: 'medium',
     );
 
-    if (success && mounted) {
-      setState(() {
-        _addedActionItems.add(taskTitle);
-      });
-      AppSnackbar.success('Action Added to Day Tasks', description: taskTitle);
+    if (mounted) {
+      if (success) {
+        setState(() {
+          _addedActionItems.add(taskTitle);
+        });
+        AppSnackbar.success(
+          'Action Added to Day Tasks',
+          description: taskTitle,
+        );
+      } else {
+        AppSnackbar.error('Could not add action to Day Tasks');
+      }
     }
   }
 

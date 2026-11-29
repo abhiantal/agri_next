@@ -1,6 +1,13 @@
 -- ============================================================
 -- 📁 FILE 04: BUCKET MODELS TABLE
--- Complete table with all functions and triggers
+-- Purpose: Stores lifetime aspirational Bucket List goals, nested JSONB
+--   checklist/timeline/details/metadata/social/share payloads, and FTS vector.
+-- Columns: id, user_id (FK auth.users), category_id (FK categories),
+--   category_type, sub_types, title, details, checklist, timeline,
+--   metadata, social_info, share_info, created_at, updated_at, search_vector.
+-- Security: Row-Level Security enabled (owner CRUD + scoped post/chat read).
+-- Side effects: Synced via PowerSync publication; triggers update timestamps,
+--   billing quotas, media cleanup, analytics, and notifications.
 -- ============================================================
 
 -- ============================================================
@@ -43,32 +50,41 @@ ALTER TABLE public.bucket_models ENABLE ROW LEVEL SECURITY;
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'bucket_models' AND policyname = 'bucket_models_select_own') THEN
+DROP POLICY IF EXISTS "bucket_models_select_own" ON public.bucket_models;
         CREATE POLICY "bucket_models_select_own" ON public.bucket_models
             FOR SELECT USING (auth.uid() = user_id);
     END IF;
 
     IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'bucket_models' AND policyname = 'bucket_models_insert_own') THEN
+DROP POLICY IF EXISTS "bucket_models_insert_own" ON public.bucket_models;
         CREATE POLICY "bucket_models_insert_own" ON public.bucket_models
             FOR INSERT WITH CHECK (auth.uid() = user_id);
     END IF;
 
     IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'bucket_models' AND policyname = 'bucket_models_update_own') THEN
+DROP POLICY IF EXISTS "bucket_models_update_own" ON public.bucket_models;
         CREATE POLICY "bucket_models_update_own" ON public.bucket_models
             FOR UPDATE USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
     END IF;
 
     IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'bucket_models' AND policyname = 'bucket_models_delete_own') THEN
+DROP POLICY IF EXISTS "bucket_models_delete_own" ON public.bucket_models;
         CREATE POLICY "bucket_models_delete_own" ON public.bucket_models
             FOR DELETE USING (auth.uid() = user_id);
     END IF;
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'bucket_models' AND policyname = 'bucket_models_shared_read') THEN
-        CREATE POLICY "bucket_models_shared_read" ON public.bucket_models
-            FOR SELECT USING (
-                EXISTS (SELECT 1 FROM public.posts WHERE source_id = bucket_models.id)
-                OR internal.is_shared_in_my_chats(id, 'bucket_model')
-            );
-    END IF;
+    DROP POLICY IF EXISTS "bucket_models_shared_read" ON public.bucket_models;
+    CREATE POLICY "bucket_models_shared_read" ON public.bucket_models
+        FOR SELECT USING (
+            EXISTS (
+                SELECT 1
+                FROM public.posts p
+                WHERE p.source_id = bucket_models.id
+                  AND p.source_type = 'bucket_model'
+                  AND COALESCE(p.visibility, 'public') IN ('public', 'followers')
+            )
+            OR internal.is_shared_in_my_chats(id, 'bucket_model')
+        );
 END $$;
 
 -- ============================================================

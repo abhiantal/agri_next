@@ -33,12 +33,24 @@ class _DashboardCardSkeletonState extends State<DashboardCardSkeleton>
   late final AnimationController _c = AnimationController(
     duration: const Duration(milliseconds: 1300),
     vsync: this,
-  )..repeat();
+  );
 
   late final Animation<double> _a = Tween<double>(
     begin: -2,
     end: 2,
   ).animate(CurvedAnimation(parent: _c, curve: Curves.easeInOutSine));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      if (_c.isAnimating) _c.stop();
+    } else if (!_c.isAnimating) {
+      _c.repeat();
+    }
+  }
 
   @override
   void dispose() {
@@ -121,7 +133,7 @@ class _DashboardCardSkeletonState extends State<DashboardCardSkeleton>
                   },
                 ),
               ),
-              if (widget.showFooter) ...[
+              if (widget.showFooter && widget.height >= 120) ...[
                 const SizedBox(height: 10),
                 Row(
                   children: [
@@ -272,12 +284,24 @@ class _ChartLoadingSkeletonState extends State<ChartLoadingSkeleton>
   late final AnimationController _c = AnimationController(
     duration: const Duration(milliseconds: 1300),
     vsync: this,
-  )..repeat();
+  );
 
   late final Animation<double> _a = Tween<double>(
     begin: -2,
     end: 2,
   ).animate(CurvedAnimation(parent: _c, curve: Curves.easeInOutSine));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      if (_c.isAnimating) _c.stop();
+    } else if (!_c.isAnimating) {
+      _c.repeat();
+    }
+  }
 
   @override
   void dispose() {

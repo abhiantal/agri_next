@@ -224,6 +224,13 @@ class ChatAttachmentProvider extends ChangeNotifier {
   }
 
   @override
+  void notifyListeners() {
+    if (!_disposed) {
+      super.notifyListeners();
+    }
+  }
+
+  @override
   void dispose() {
     _disposed = true;
     for (final sub in _subscriptions) {

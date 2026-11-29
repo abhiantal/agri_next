@@ -9,7 +9,7 @@
 CREATE OR REPLACE FUNCTION internal.run_daily_maintenance()
 RETURNS VOID
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN

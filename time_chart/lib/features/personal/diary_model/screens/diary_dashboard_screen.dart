@@ -23,6 +23,7 @@ import 'package:flutter/foundation.dart'; // For compute
 import '../../../../../widgets/circular_progress_indicator.dart';
 import '../../../../../widgets/bar_progress_indicator.dart';
 import 'package:time_chart/subscription/services/entitlement_guard.dart';
+import 'package:time_chart/core/theme/app_layout.dart';
 
 class DiaryDashboardScreen extends StatefulWidget {
   const DiaryDashboardScreen({super.key});
@@ -58,6 +59,7 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
 
   bool _isDiaryLocked = false;
   bool _isCheckingAuth = true;
+  String? _lastStatsSignature;
 
   @override
   void initState() {
@@ -129,13 +131,34 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
       }
     }
 
-    _calculateStatistics(_allEntries);
+    final statsSignature = _allEntries
+        .map((e) => '${e.id}:${e.updatedAt.millisecondsSinceEpoch}')
+        .join('|');
+    if (statsSignature != _lastStatsSignature) {
+      _lastStatsSignature = statsSignature;
+      _calculateStatistics(_allEntries);
+    }
 
-    if (!_fadeController.isAnimating &&
-        !_fadeController.isCompleted &&
-        !_isLoading) {
-      _fadeController.forward();
-      _slideController.forward();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      _pulseController.stop();
+      _pulseController.value = 0.0;
+      _fadeController.value = 1.0;
+      _slideController.value = 1.0;
+    } else {
+      if (_hasTodayEntry) {
+        _pulseController.stop();
+        _pulseController.value = 0.0;
+      } else if (!_pulseController.isAnimating) {
+        _pulseController.repeat(reverse: true);
+      }
+      if (!_fadeController.isAnimating &&
+          !_fadeController.isCompleted &&
+          !_isLoading) {
+        _fadeController.forward();
+        _slideController.forward();
+      }
     }
   }
 
@@ -152,7 +175,7 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
     _pulseController = AnimationController(
       duration: const Duration(milliseconds: 1500),
       vsync: this,
-    )..repeat(reverse: true);
+    );
 
     _fadeController = AnimationController(
       duration: const Duration(milliseconds: 800),
@@ -427,22 +450,42 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
     );
   }
 
+  User? get _tryCurrentUser {
+    try {
+      return Supabase.instance.client.auth.currentUser;
+    } catch (_) {
+      return null;
+    }
+  }
+
   PreferredSizeWidget _buildAppBar(ThemeData theme) {
     return AppBar(
       title: const Text('Diary Dashboard'),
       centerTitle: false,
-      leading: IconButton(
-        icon: const Icon(
-          Icons.dashboard_outlined,
-          color: Colors.blueAccent,
-          size: 22,
-        ),
-        onPressed: () => TaskSidebarController.to.toggleSidebar(),
-      ),
+      leading:
+          (GoRouter.maybeOf(context)?.canPop() ?? Navigator.canPop(context))
+          ? IconButton(
+              icon: const Icon(Icons.arrow_back),
+              onPressed: () {
+                if (GoRouter.maybeOf(context) != null) {
+                  context.pop();
+                } else {
+                  Navigator.of(context).maybePop();
+                }
+              },
+            )
+          : IconButton(
+              icon: const Icon(
+                Icons.dashboard_outlined,
+                color: Colors.blueAccent,
+                size: 22,
+              ),
+              onPressed: () => TaskSidebarController.to.toggleSidebar(),
+            ),
       actions: [
         IconButton(
           onPressed: () {
-            final user = Supabase.instance.client.auth.currentUser;
+            final user = _tryCurrentUser;
             final signupDate = user?.createdAt != null
                 ? DateTime.tryParse(user!.createdAt)
                 : null;
@@ -529,7 +572,7 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
                 ? () => _navigateToEntry(currentEntry)
                 : _navigateToNewEntry,
             child: Padding(
-              padding: const EdgeInsets.all(24),
+              padding: EdgeInsets.all(context.isCompact ? 16 : 24),
               child: Row(
                 children: [
                   // Left Side - Date and Status
@@ -548,6 +591,8 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
                           ),
                           child: Text(
                             DateFormat('EEEE').format(now),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 12,
@@ -558,9 +603,11 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
                         const SizedBox(height: 12),
                         Text(
                           DateFormat('MMMM d').format(now),
-                          style: const TextStyle(
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
                             color: Colors.white,
-                            fontSize: 28,
+                            fontSize: context.isCompact ? 22 : 28,
                             fontWeight: FontWeight.bold,
                             letterSpacing: -0.5,
                           ),
@@ -575,8 +622,8 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
                         ),
                         const SizedBox(height: 16),
                         Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: context.isCompact ? 10 : 14,
                             vertical: 8,
                           ),
                           decoration: BoxDecoration(
@@ -594,14 +641,18 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
                                 size: 18,
                               ),
                               const SizedBox(width: 8),
-                              Text(
-                                isDone
-                                    ? 'Entry Complete! ✨'
-                                    : 'Waiting for your story',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13,
+                              Flexible(
+                                child: Text(
+                                  isDone
+                                      ? 'Entry Complete! ✨'
+                                      : 'Waiting for your story',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13,
+                                  ),
                                 ),
                               ),
                             ],
@@ -610,39 +661,47 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
                       ],
                     ),
                   ),
+                  SizedBox(width: context.isCompact ? 10 : 14),
                   // Right Side - Action Button
-                  Column(
-                    children: [
-                      Container(
-                        width: 80,
-                        height: 80,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.2),
-                              blurRadius: 15,
-                              offset: const Offset(0, 5),
-                            ),
-                          ],
+                  SizedBox(
+                    width: context.isCompact ? 76 : 92,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: context.isCompact ? 60 : 80,
+                          height: context.isCompact ? 60 : 80,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.2),
+                                blurRadius: 15,
+                                offset: const Offset(0, 5),
+                              ),
+                            ],
+                          ),
+                          child: Icon(
+                            isDone ? Icons.visibility : Icons.add,
+                            color: isDone ? Colors.green : colorScheme.primary,
+                            size: context.isCompact ? 28 : 36,
+                          ),
                         ),
-                        child: Icon(
-                          isDone ? Icons.visibility : Icons.add,
-                          color: isDone ? Colors.green : colorScheme.primary,
-                          size: 36,
+                        const SizedBox(height: 10),
+                        Text(
+                          isDone ? 'View Entry' : 'Write Now',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        isDone ? 'View Entry' : 'Write Now',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -729,39 +788,46 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Attendance Rate',
-                    style: theme.textTheme.titleMedium?.copyWith(
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Attendance Rate',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      'Your diary consistency score',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isGood
+                        ? Colors.green.withValues(alpha: 0.1)
+                        : Colors.orange.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    isGood ? 'Excellent' : 'Needs Improvement',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: isGood ? Colors.green : Colors.orange,
                       fontWeight: FontWeight.bold,
                     ),
-                  ),
-                  Text(
-                    'Your diary consistency score',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: isGood
-                      ? Colors.green.withValues(alpha: 0.1)
-                      : Colors.orange.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  isGood ? 'Excellent' : 'Needs Improvement',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: isGood ? Colors.green : Colors.orange,
-                    fontWeight: FontWeight.bold,
                   ),
                 ),
               ),
@@ -787,7 +853,8 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
               nameTextStyle: theme.textTheme.labelSmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,
               ),
-              animated: true,
+              animated:
+                  !(MediaQuery.maybeDisableAnimationsOf(context) ?? false),
               animationDuration: const Duration(milliseconds: 1000),
             ),
           ),
@@ -883,39 +950,28 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
           children: [
             // Streak Fire Icon
             Container(
-              width: 90,
-              height: 90,
+              width: context.isCompact ? 64 : 90,
+              height: context.isCompact ? 64 : 90,
               decoration: BoxDecoration(
                 color: Colors.white.withValues(alpha: 0.2),
                 shape: BoxShape.circle,
               ),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  const Text('🔥', style: TextStyle(fontSize: 40)),
-                  Positioned(
-                    bottom: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.deepOrange,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
-                ],
+              child: Center(
+                child: Text(
+                  '🔥',
+                  style: TextStyle(fontSize: context.isCompact ? 28 : 40),
+                ),
               ),
             ),
-            const SizedBox(width: 20),
+            SizedBox(width: context.isCompact ? 12 : 20),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
                     'Current Streak',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 20,
@@ -927,6 +983,8 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
                     _currentStreak == 1
                         ? '1 Day Strong!'
                         : '$_currentStreak Days Strong! 💪',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.9),
                       fontSize: 14,
@@ -939,19 +997,28 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'Next milestone: 7 days',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.8),
-                              fontSize: 11,
+                          Flexible(
+                            child: Text(
+                              'Next milestone: 7 days',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.8),
+                                fontSize: 11,
+                              ),
                             ),
                           ),
-                          Text(
-                            '${7 - (_currentStreak % 7)} days to go',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.8),
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              '${7 - (_currentStreak % 7)} days to go',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.8),
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
                         ],
@@ -979,12 +1046,16 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
                         size: 18,
                       ),
                       const SizedBox(width: 6),
-                      Text(
-                        'Best: $_longestStreak days',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.9),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
+                      Expanded(
+                        child: Text(
+                          'Best: $_longestStreak days',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.9),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ],
@@ -1033,22 +1104,24 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
                 ),
               ),
               const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Mood Analytics',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Mood Analytics',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                  ),
-                  Text(
-                    'Your emotional patterns',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                    Text(
+                      'Your emotional patterns',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),
@@ -1084,34 +1157,44 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
                       mood,
                     ) {
                       final color = _getMoodColor(mood);
-                      return Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(9),
-                            decoration: BoxDecoration(
-                              color: color.withValues(alpha: 0.12),
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: color.withValues(alpha: 0.25),
-                                width: 1.5,
+                      return Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              padding: EdgeInsets.all(
+                                context.isCompact ? 6 : 9,
+                              ),
+                              decoration: BoxDecoration(
+                                color: color.withValues(alpha: 0.12),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: color.withValues(alpha: 0.25),
+                                  width: 1.5,
+                                ),
+                              ),
+                              child: Text(
+                                _getMoodEmoji(mood),
+                                style: TextStyle(
+                                  fontSize: context.isCompact ? 16 : 20,
+                                ),
                               ),
                             ),
-                            child: Text(
-                              _getMoodEmoji(mood),
-                              style: const TextStyle(fontSize: 20),
+                            const SizedBox(height: 6),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                mood,
+                                maxLines: 1,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                  fontWeight: FontWeight.w500,
+                                  fontSize: 10,
+                                ),
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            mood,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                              fontWeight: FontWeight.w500,
-                              fontSize: 10,
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
                       );
                     }).toList(),
                   ),
@@ -1161,14 +1244,18 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
                               color: Colors.purple,
                             ),
                             const SizedBox(width: 8),
-                            Text(
-                              _hasTodayEntry
-                                  ? 'Add Mood to Today\'s Entry'
-                                  : 'Record Today\'s Mood',
-                              style: const TextStyle(
-                                color: Colors.purple,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12,
+                            Flexible(
+                              child: Text(
+                                _hasTodayEntry
+                                    ? 'Add Mood to Today\'s Entry'
+                                    : 'Record Today\'s Mood',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.purple,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12,
+                                ),
                               ),
                             ),
                           ],
@@ -1273,7 +1360,9 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
                           _getMoodColor(mood),
                         ],
                         animationDuration: const Duration(milliseconds: 600),
-                        animated: true,
+                        animated:
+                            !(MediaQuery.maybeDisableAnimationsOf(context) ??
+                                false),
                         progressLabelDisplay: ProgressLabelDisplay.none,
                         padding: EdgeInsets.zero,
                         margin: EdgeInsets.zero,
@@ -1340,22 +1429,24 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
                 ),
               ),
               const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Writing Stats',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Writing Stats',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                  ),
-                  Text(
-                    'Your writing journey',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                    Text(
+                      'Your writing journey',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),
@@ -1498,152 +1589,162 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
                 ),
               ),
               const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'This Week',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'This Week',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                  ),
-                  Text(
-                    '${DateFormat('MMM d').format(weekStart)} - ${DateFormat('MMM d').format(weekStart.add(const Duration(days: 6)))}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                    Text(
+                      '${DateFormat('MMM d').format(weekStart)} - ${DateFormat('MMM d').format(weekStart.add(const Duration(days: 6)))}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),
           const SizedBox(height: 24),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: weekDays.map((day) {
               final hasEntry = activeEntries.any(
                 (e) => _isSameDay(e.entryDate, day),
               );
               final isToday = _isSameDay(day, today);
               final isFuture = day.isAfter(today);
+              final double circleSize = context.isCompact ? 30 : 38;
 
-              return GestureDetector(
-                onTap: hasEntry
-                    ? () {
-                        final entry = activeEntries.firstWhere(
-                          (e) => _isSameDay(e.entryDate, day),
-                        );
-                        _navigateToEntry(entry);
-                      }
-                    : isToday || !isFuture
-                    ? _navigateToNewEntry
-                    : null,
-                child: Column(
-                  children: [
-                    Text(
-                      DateFormat('E').format(day).substring(0, 2),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: isToday
-                            ? theme.colorScheme.primary
-                            : theme.colorScheme.onSurfaceVariant,
-                        fontWeight: isToday
-                            ? FontWeight.bold
-                            : FontWeight.normal,
+              return Expanded(
+                child: GestureDetector(
+                  onTap: hasEntry
+                      ? () {
+                          final entry = activeEntries.firstWhere(
+                            (e) => _isSameDay(e.entryDate, day),
+                          );
+                          _navigateToEntry(entry);
+                        }
+                      : isToday || !isFuture
+                      ? _navigateToNewEntry
+                      : null,
+                  child: Column(
+                    children: [
+                      Text(
+                        DateFormat('E').format(day).substring(0, 2),
+                        maxLines: 1,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: isToday
+                              ? theme.colorScheme.primary
+                              : theme.colorScheme.onSurfaceVariant,
+                          fontWeight: isToday
+                              ? FontWeight.bold
+                              : FontWeight.normal,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        gradient: hasEntry
-                            ? const LinearGradient(
-                                colors: [Color(0xFF4CAF50), Color(0xFF2E7D32)],
-                              )
-                            : isToday
-                            ? LinearGradient(
-                                colors: [
-                                  theme.colorScheme.primary,
-                                  theme.colorScheme.primary.withValues(
-                                    alpha: 0.8,
+                      const SizedBox(height: 10),
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        width: circleSize,
+                        height: circleSize,
+                        decoration: BoxDecoration(
+                          gradient: hasEntry
+                              ? const LinearGradient(
+                                  colors: [
+                                    Color(0xFF4CAF50),
+                                    Color(0xFF2E7D32),
+                                  ],
+                                )
+                              : isToday
+                              ? LinearGradient(
+                                  colors: [
+                                    theme.colorScheme.primary,
+                                    theme.colorScheme.primary.withValues(
+                                      alpha: 0.8,
+                                    ),
+                                  ],
+                                )
+                              : null,
+                          color: isToday || hasEntry
+                              ? null
+                              : isFuture
+                              ? theme.colorScheme.surfaceContainerHighest
+                                    .withValues(alpha: 0.5)
+                              : theme.colorScheme.errorContainer.withValues(
+                                  alpha: 0.3,
+                                ),
+                          shape: BoxShape.circle,
+                          border: isToday && !hasEntry
+                              ? Border.all(
+                                  color: theme.colorScheme.primary,
+                                  width: 2,
+                                )
+                              : null,
+                          boxShadow: (isToday || hasEntry)
+                              ? [
+                                  BoxShadow(
+                                    color:
+                                        (hasEntry
+                                                ? Colors.green
+                                                : theme.colorScheme.primary)
+                                            .withValues(alpha: 0.3),
+                                    blurRadius: 8,
+                                    offset: const Offset(0, 2),
                                   ),
-                                ],
-                              )
-                            : null,
-                        color: isToday || hasEntry
-                            ? null
-                            : isFuture
-                            ? theme.colorScheme.surfaceContainerHighest
-                                  .withValues(alpha: 0.5)
-                            : theme.colorScheme.errorContainer.withValues(
-                                alpha: 0.3,
-                              ),
-                        shape: BoxShape.circle,
-                        border: isToday && !hasEntry
-                            ? Border.all(
-                                color: theme.colorScheme.primary,
-                                width: 2,
-                              )
-                            : null,
-                        boxShadow: (isToday || hasEntry)
-                            ? [
-                                BoxShadow(
-                                  color:
-                                      (hasEntry
-                                              ? Colors.green
-                                              : theme.colorScheme.primary)
-                                          .withValues(alpha: 0.3),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 2),
+                                ]
+                              : null,
+                        ),
+                        child: Center(
+                          child: hasEntry
+                              ? Icon(
+                                  Icons.check,
+                                  color: Colors.white,
+                                  size: context.isCompact ? 16 : 20,
+                                )
+                              : Text(
+                                  '${day.day}',
+                                  style: TextStyle(
+                                    color: isToday
+                                        ? Colors.white
+                                        : isFuture
+                                        ? theme.colorScheme.onSurfaceVariant
+                                              .withValues(alpha: 0.5)
+                                        : theme.colorScheme.error,
+                                    fontWeight: isToday
+                                        ? FontWeight.bold
+                                        : FontWeight.w500,
+                                    fontSize: context.isCompact ? 12 : 14,
+                                  ),
                                 ),
-                              ]
-                            : null,
+                        ),
                       ),
-                      child: Center(
-                        child: hasEntry
-                            ? const Icon(
-                                Icons.check,
-                                color: Colors.white,
-                                size: 20,
-                              )
-                            : Text(
-                                '${day.day}',
-                                style: TextStyle(
-                                  color: isToday
-                                      ? Colors.white
-                                      : isFuture
-                                      ? theme.colorScheme.onSurfaceVariant
-                                            .withValues(alpha: 0.5)
-                                      : theme.colorScheme.error,
-                                  fontWeight: isToday
-                                      ? FontWeight.bold
-                                      : FontWeight.w500,
-                                  fontSize: 14,
-                                ),
-                              ),
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               );
             }).toList(),
           ),
           const SizedBox(height: 16),
           // Legend
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _buildLegendItem(theme, Colors.green, 'Completed'),
-              const SizedBox(width: 20),
-              _buildLegendItem(theme, theme.colorScheme.primary, 'Today'),
-              const SizedBox(width: 20),
-              _buildLegendItem(
-                theme,
-                theme.colorScheme.error.withValues(alpha: 0.5),
-                'Missed',
-              ),
-            ],
+          Center(
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 16,
+              runSpacing: 6,
+              children: [
+                _buildLegendItem(theme, Colors.green, 'Completed'),
+                _buildLegendItem(theme, theme.colorScheme.primary, 'Today'),
+                _buildLegendItem(
+                  theme,
+                  theme.colorScheme.error.withValues(alpha: 0.5),
+                  'Missed',
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -1652,6 +1753,7 @@ class _DiaryDashboardScreenState extends State<DiaryDashboardScreen>
 
   Widget _buildLegendItem(ThemeData theme, Color color, String label) {
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Container(
           width: 10,

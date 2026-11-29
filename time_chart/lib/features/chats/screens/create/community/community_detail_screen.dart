@@ -4,12 +4,13 @@ import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:time_chart/media_utility/media_display.dart';
 import 'package:time_chart/media_utility/universal_media_service.dart';
 import '../../../../../widgets/app_snackbar.dart';
-import '../../../../../widgets/error_handler.dart';
+import '../../../../../widgets/logger.dart';
 import '../../../../../widgets/futuristic_loading_indicator.dart';
 import '../../../../../user_profile/create_edit_profile/profile_provider.dart';
 import '../../../../../user_profile/create_edit_profile/profile_models.dart';
@@ -23,9 +24,6 @@ import '../../../repositories/chat_member_repository.dart';
 import '../../moderation/blocked_users_screen.dart';
 import '../../moderation/moderation_queue_screen.dart';
 import '../../moderation/reported_content_screen.dart';
-import '../../info/chat_members_screen.dart';
-import '../../invites/qr_code_screen.dart';
-import 'community_permissions_screen.dart';
 import '../../../widgets/moderation/admin_chat_exit_handler.dart';
 
 class CommunityDetailScreen extends StatefulWidget {
@@ -55,9 +53,23 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
     _gradientAnimController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 5),
-    )..repeat(reverse: true);
+    );
     _loadData();
     _subscribeToMembers();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      if (_gradientAnimController.isAnimating) {
+        _gradientAnimController.stop();
+      }
+    } else if (!_gradientAnimController.isAnimating) {
+      _gradientAnimController.repeat(reverse: true);
+    }
   }
 
   void _subscribeToMembers() {
@@ -177,7 +189,10 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
         });
       }
     } catch (e, st) {
-      ErrorHandler.handleError(e, st, 'CommunityDetailScreen.loadData');
+      logE('CommunityDetailScreen.loadData error', error: e, stackTrace: st);
+      if (mounted) {
+        AppSnackbar.error('Could not load community details.');
+      }
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -207,22 +222,46 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
 
   Future<void> _blockCommunity() async {
     HapticFeedback.mediumImpact();
-    final confirmed = await ErrorHandler.showConfirmationDialog(
-      context,
-      title: 'Block Community',
-      message:
-          'Are you sure you want to block this community? You will be removed and will not see messages from this community.',
-      confirmText: 'Block',
-      isDangerous: true,
-    );
+    final colorScheme = Theme.of(context).colorScheme;
+    final confirmed =
+        await showDialog<bool>(
+          context: context,
+          builder: (dialogCtx) => AlertDialog(
+            title: const Text('Block Community'),
+            content: const Text(
+              'Are you sure you want to block this community? You will be removed and will not see messages from this community.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogCtx, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogCtx, true),
+                style: FilledButton.styleFrom(
+                  backgroundColor: colorScheme.error,
+                  foregroundColor: colorScheme.onError,
+                ),
+                child: const Text('Block'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
     if (confirmed) {
       if (!mounted) return;
       final chatProvider = context.read<ChatProvider>();
-      ErrorHandler.showLoading('Blocking...');
-      await chatProvider.blockChatById(widget.communityId);
-      ErrorHandler.hideLoading();
-      AppSnackbar.success('Community blocked');
-      if (mounted) Navigator.pop(context);
+      AppSnackbar.loading(title: 'Blocking...');
+      try {
+        await chatProvider.blockChatById(widget.communityId);
+        AppSnackbar.hideLoading();
+        AppSnackbar.success('Community blocked');
+        if (mounted) Navigator.pop(context);
+      } catch (e) {
+        AppSnackbar.hideLoading();
+        logE('Block community failed', error: e);
+        AppSnackbar.error('Failed to block community.');
+      }
     }
   }
 
@@ -247,12 +286,10 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
 
   void _openQrShare() {
     HapticFeedback.lightImpact();
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) =>
-            QrCodeScreen(chatId: widget.communityId, chat: _community),
-      ),
+    context.pushNamed(
+      'qrCodeScreen',
+      pathParameters: {'chatId': widget.communityId},
+      extra: _community,
     );
   }
 
@@ -944,7 +981,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
           _buildSettingsTile(
             Icons.policy_rounded,
             'Reported Content & Violations',
-            Colors.amberAccent,
+            colorScheme.tertiary,
             () => Navigator.push(
               context,
               MaterialPageRoute(
@@ -986,12 +1023,9 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
             Icons.settings_suggest_rounded,
             'Permissions',
             secondaryColor,
-            () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) =>
-                    CommunityPermissionsScreen(communityId: widget.communityId),
-              ),
+            () => context.pushNamed(
+              'communityRulesPage',
+              pathParameters: {'communityId': widget.communityId},
             ),
           ),
           _buildDivider(colorScheme),
@@ -1027,12 +1061,9 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
             Icons.settings_suggest_rounded,
             'Community Guidelines & Permissions',
             secondaryColor,
-            () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) =>
-                    CommunityPermissionsScreen(communityId: widget.communityId),
-              ),
+            () => context.pushNamed(
+              'communityRulesPage',
+              pathParameters: {'communityId': widget.communityId},
             ),
           ),
           _buildDivider(colorScheme),
@@ -1121,11 +1152,9 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen>
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
           onTap: () async {
-            await Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => ChatMembersScreen(chatId: widget.communityId),
-              ),
+            await context.pushNamed(
+              'chatMembersScreen',
+              pathParameters: {'chatId': widget.communityId},
             );
             if (mounted) {
               _loadData();

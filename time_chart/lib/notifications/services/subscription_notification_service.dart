@@ -8,6 +8,7 @@ import 'package:time_chart/widgets/logger.dart';
 import 'package:time_chart/notifications/core/notification_content_builder.dart';
 import 'package:time_chart/notifications/presentation/repository/notification_repository.dart';
 import 'package:time_chart/services/powersync_service.dart';
+import 'package:time_chart/user_settings/providers/settings_provider.dart';
 
 class SubscriptionNotificationService {
   static final SubscriptionNotificationService _instance =
@@ -50,18 +51,29 @@ class SubscriptionNotificationService {
   Future<void> checkDayTaskLimitsOffline(String userId) async {
     try {
       final tier = await _getUserTierOffline(userId);
-      if (tier == 'pro' || tier == 'ultimate' || tier == 'creator_vip' || tier == 'vip') return;
+      if (tier == 'pro' ||
+          tier == 'ultimate' ||
+          tier == 'creator_vip' ||
+          tier == 'vip') {
+        return;
+      }
 
       final now = DateTime.now();
-      final sevenDaysAgo = now.subtract(const Duration(days: 7)).toIso8601String();
+      final sevenDaysAgo = now
+          .subtract(const Duration(days: 7))
+          .toIso8601String();
 
       final countRow = await PowerSyncService().db.getOptional(
         'SELECT COUNT(*) as count FROM day_tasks WHERE user_id = ? AND created_at >= ?',
         [userId, sevenDaysAgo],
       );
 
-      final int taskCount = countRow != null ? (countRow['count'] as int? ?? 0) : 0;
-      logI('📊 Offline subscription day task check: $taskCount tasks in last 7 days');
+      final int taskCount = countRow != null
+          ? (countRow['count'] as int? ?? 0)
+          : 0;
+      logI(
+        '📊 Offline subscription day task check: $taskCount tasks in last 7 days',
+      );
 
       if (taskCount == 8 || taskCount == 9) {
         await _showNotification(
@@ -81,30 +93,45 @@ class SubscriptionNotificationService {
         );
       }
     } catch (e, stack) {
-      logE('❌ Error checking offline day task limits', error: e, stackTrace: stack);
+      logE(
+        '❌ Error checking offline day task limits',
+        error: e,
+        stackTrace: stack,
+      );
     }
   }
 
   /// Backward-compatible alias for day task limit check
-  Future<void> checkTaskLimitsOffline(String userId) => checkDayTaskLimitsOffline(userId);
+  Future<void> checkTaskLimitsOffline(String userId) =>
+      checkDayTaskLimitsOffline(userId);
 
   /// Checks monthly diary limits for Free users (12-14 warning, 15 limit reached)
   /// Matches Subscription_And_Monetization.md Line 31 (Free tier: 15 entries / month)
   Future<void> checkDiaryLimitsOffline(String userId) async {
     try {
       final tier = await _getUserTierOffline(userId);
-      if (tier == 'pro' || tier == 'ultimate' || tier == 'creator_vip' || tier == 'vip') return;
+      if (tier == 'pro' ||
+          tier == 'ultimate' ||
+          tier == 'creator_vip' ||
+          tier == 'vip') {
+        return;
+      }
 
       final now = DateTime.now();
-      final monthStart = '${now.year}-${now.month.toString().padLeft(2, '0')}-01';
+      final monthStart =
+          '${now.year}-${now.month.toString().padLeft(2, '0')}-01';
 
       final countRow = await PowerSyncService().db.getOptional(
         'SELECT COUNT(*) as count FROM diary_entries WHERE user_id = ? AND entry_date >= ?',
         [userId, monthStart],
       );
 
-      final int diaryCount = countRow != null ? (countRow['count'] as int? ?? 0) : 0;
-      logI('📔 Offline subscription diary check: $diaryCount entries this month (Limit: 15)');
+      final int diaryCount = countRow != null
+          ? (countRow['count'] as int? ?? 0)
+          : 0;
+      logI(
+        '📔 Offline subscription diary check: $diaryCount entries this month (Limit: 15)',
+      );
 
       if (diaryCount >= 12 && diaryCount < 15) {
         await _showNotification(
@@ -124,12 +151,19 @@ class SubscriptionNotificationService {
         );
       }
     } catch (e, stack) {
-      logE('❌ Error checking offline diary limits', error: e, stackTrace: stack);
+      logE(
+        '❌ Error checking offline diary limits',
+        error: e,
+        stackTrace: stack,
+      );
     }
   }
 
   /// Checks weekly task limits for Free users (Free: 1 active, Pro: 3 active)
-  Future<void> checkWeeklyTaskLimitsOffline(String userId, [int? activeCount]) async {
+  Future<void> checkWeeklyTaskLimitsOffline(
+    String userId, [
+    int? activeCount,
+  ]) async {
     try {
       final tier = await _getUserTierOffline(userId);
       if (tier == 'ultimate' || tier == 'creator_vip' || tier == 'vip') return;
@@ -137,7 +171,7 @@ class SubscriptionNotificationService {
       int count = activeCount ?? 0;
       if (activeCount == null) {
         final countRow = await PowerSyncService().db.getOptional(
-          "SELECT COUNT(*) as count FROM weekly_tasks WHERE user_id = ? AND json_extract(indicators, '\$.status') != 'completed'",
+          "SELECT COUNT(*) as count FROM weekly_tasks WHERE user_id = ? AND COALESCE(json_extract(indicators, '\$.status'), '') NOT IN ('completed', 'cancelled', 'missed', 'failed')",
           [userId],
         );
         count = countRow != null ? (countRow['count'] as int? ?? 0) : 0;
@@ -163,7 +197,10 @@ class SubscriptionNotificationService {
   }
 
   /// Checks long goal limits for Free users (Free: 1 active, Pro: 2 active)
-  Future<void> checkLongGoalLimitsOffline(String userId, [int? activeCount]) async {
+  Future<void> checkLongGoalLimitsOffline(
+    String userId, [
+    int? activeCount,
+  ]) async {
     try {
       final tier = await _getUserTierOffline(userId);
       if (tier == 'ultimate' || tier == 'creator_vip' || tier == 'vip') return;
@@ -197,7 +234,10 @@ class SubscriptionNotificationService {
   }
 
   /// Checks bucket list limits for Free users (Free: 1 active, Pro: 3 active)
-  Future<void> checkBucketLimitsOffline(String userId, [int? activeCount]) async {
+  Future<void> checkBucketLimitsOffline(
+    String userId, [
+    int? activeCount,
+  ]) async {
     try {
       final tier = await _getUserTierOffline(userId);
       if (tier == 'ultimate' || tier == 'creator_vip' || tier == 'vip') return;
@@ -226,12 +266,19 @@ class SubscriptionNotificationService {
         );
       }
     } catch (e, stack) {
-      logE('❌ Error checking offline bucket limits', error: e, stackTrace: stack);
+      logE(
+        '❌ Error checking offline bucket limits',
+        error: e,
+        stackTrace: stack,
+      );
     }
   }
 
   /// Checks social post limits (Free: 2/day, Pro: 5/day)
-  Future<void> checkSocialPostLimitsOffline(String userId, [int? countToday]) async {
+  Future<void> checkSocialPostLimitsOffline(
+    String userId, [
+    int? countToday,
+  ]) async {
     try {
       final tier = await _getUserTierOffline(userId);
       if (tier == 'ultimate' || tier == 'creator_vip' || tier == 'vip') return;
@@ -239,7 +286,11 @@ class SubscriptionNotificationService {
       int count = countToday ?? 0;
       if (countToday == null) {
         final now = DateTime.now();
-        final dayStart = DateTime(now.year, now.month, now.day).toIso8601String();
+        final dayStart = DateTime(
+          now.year,
+          now.month,
+          now.day,
+        ).toIso8601String();
         final countRow = await PowerSyncService().db.getOptional(
           "SELECT COUNT(*) as count FROM posts WHERE user_id = ? AND created_at >= ?",
           [userId, dayStart],
@@ -262,12 +313,19 @@ class SubscriptionNotificationService {
         );
       }
     } catch (e, stack) {
-      logE('❌ Error checking offline social post limits', error: e, stackTrace: stack);
+      logE(
+        '❌ Error checking offline social post limits',
+        error: e,
+        stackTrace: stack,
+      );
     }
   }
 
   /// Checks active competition limits (Free: 1, Pro: 3, Ultimate: 5)
-  Future<void> checkCompetitionLimitsOffline(String userId, [int? countActive]) async {
+  Future<void> checkCompetitionLimitsOffline(
+    String userId, [
+    int? countActive,
+  ]) async {
     try {
       final tier = await _getUserTierOffline(userId);
       if (tier == 'creator_vip' || tier == 'vip') return;
@@ -296,12 +354,19 @@ class SubscriptionNotificationService {
         );
       }
     } catch (e, stack) {
-      logE('❌ Error checking offline competition limits', error: e, stackTrace: stack);
+      logE(
+        '❌ Error checking offline competition limits',
+        error: e,
+        stackTrace: stack,
+      );
     }
   }
 
   /// Checks active mentorship connection limits (Free: 2, Pro: 5, Ultimate: 10)
-  Future<void> checkMentorshipLimitsOffline(String userId, [int? countActive]) async {
+  Future<void> checkMentorshipLimitsOffline(
+    String userId, [
+    int? countActive,
+  ]) async {
     try {
       final tier = await _getUserTierOffline(userId);
       if (tier == 'creator_vip' || tier == 'vip') return;
@@ -324,13 +389,19 @@ class SubscriptionNotificationService {
           extra: {
             'connection_count': count,
             'limit': maxLimit,
-            'suggested_plan': tier == 'ultimate' ? 'creator_vip' : (tier == 'pro' ? 'ultimate' : 'pro'),
+            'suggested_plan': tier == 'ultimate'
+                ? 'creator_vip'
+                : (tier == 'pro' ? 'ultimate' : 'pro'),
           },
           subId: 210,
         );
       }
     } catch (e, stack) {
-      logE('❌ Error checking offline mentorship limits', error: e, stackTrace: stack);
+      logE(
+        '❌ Error checking offline mentorship limits',
+        error: e,
+        stackTrace: stack,
+      );
     }
   }
 
@@ -356,7 +427,11 @@ class SubscriptionNotificationService {
         );
       }
     } catch (e, stack) {
-      logE('❌ Error checking group limits offline', error: e, stackTrace: stack);
+      logE(
+        '❌ Error checking group limits offline',
+        error: e,
+        stackTrace: stack,
+      );
     }
   }
 
@@ -382,7 +457,11 @@ class SubscriptionNotificationService {
         );
       }
     } catch (e, stack) {
-      logE('❌ Error checking community limits offline', error: e, stackTrace: stack);
+      logE(
+        '❌ Error checking community limits offline',
+        error: e,
+        stackTrace: stack,
+      );
     }
   }
 
@@ -427,7 +506,11 @@ class SubscriptionNotificationService {
         );
       }
     } catch (e, stack) {
-      logE('❌ Error triggering offline streak nudge', error: e, stackTrace: stack);
+      logE(
+        '❌ Error triggering offline streak nudge',
+        error: e,
+        stackTrace: stack,
+      );
     }
   }
 
@@ -442,7 +525,11 @@ class SubscriptionNotificationService {
         subId: 302,
       );
     } catch (e, stack) {
-      logE('❌ Error notifying streak reward unlock', error: e, stackTrace: stack);
+      logE(
+        '❌ Error notifying streak reward unlock',
+        error: e,
+        stackTrace: stack,
+      );
     }
   }
 
@@ -457,12 +544,20 @@ class SubscriptionNotificationService {
         subId: 303,
       );
     } catch (e, stack) {
-      logE('❌ Error notifying referral reward unlock', error: e, stackTrace: stack);
+      logE(
+        '❌ Error notifying referral reward unlock',
+        error: e,
+        stackTrace: stack,
+      );
     }
   }
 
   /// Checks subscription expiry date (warn 3 days before, 2h before pass, notify expired)
-  Future<void> checkSubscriptionExpiryOffline(String userId, [DateTime? expiryDate, String? tier]) async {
+  Future<void> checkSubscriptionExpiryOffline(
+    String userId, [
+    DateTime? expiryDate,
+    String? tier,
+  ]) async {
     try {
       DateTime? exp = expiryDate;
       String currentTier = tier ?? 'free';
@@ -499,7 +594,10 @@ class SubscriptionNotificationService {
           userId: userId,
           typeValue: 'subscription_pass_expiring_soon',
           itemName: 'Pro Pass',
-          extra: {'tier': currentTier, 'pass_name': currentTier == 'pro' ? 'Pro Pass' : 'Crunch Pass'},
+          extra: {
+            'tier': currentTier,
+            'pass_name': currentTier == 'pro' ? 'Pro Pass' : 'Crunch Pass',
+          },
           subId: 403,
         );
       } else if (now.isAfter(exp)) {
@@ -512,8 +610,39 @@ class SubscriptionNotificationService {
         );
       }
     } catch (e, stack) {
-      logE('❌ Error checking offline subscription expiry', error: e, stackTrace: stack);
+      logE(
+        '❌ Error checking offline subscription expiry',
+        error: e,
+        stackTrace: stack,
+      );
     }
+  }
+
+  Future<bool> _hasRecentNotification(
+    String userId,
+    String typeValue, {
+    Duration cooldown = const Duration(hours: 12),
+  }) async {
+    try {
+      final rows = await PowerSyncService().db.getAll(
+        'SELECT created_at FROM notifications WHERE user_id = ? AND (type = ? OR notification_info LIKE ?) ORDER BY created_at DESC LIMIT 1',
+        [userId, typeValue, '%"type":"$typeValue"%'],
+      );
+      if (rows.isNotEmpty) {
+        final rawDate = rows.first['created_at']?.toString();
+        if (rawDate != null) {
+          final dt = DateTime.tryParse(rawDate);
+          if (dt != null &&
+              DateTime.now().toUtc().difference(dt.toUtc()).abs() < cooldown) {
+            logI(
+              'ℹ️ Subscription notification $typeValue suppressed (sent recently at $dt)',
+            );
+            return true;
+          }
+        }
+      }
+    } catch (_) {}
+    return false;
   }
 
   Future<void> _showNotification({
@@ -523,6 +652,26 @@ class SubscriptionNotificationService {
     required Map<String, dynamic> extra,
     required int subId,
   }) async {
+    if (!SettingsProvider().isInitialized) {
+      try {
+        await SettingsProvider().initialize();
+      } catch (e) {
+        logW('⚠️ SettingsProvider init skipped: $e');
+      }
+    }
+    final allowed = await SettingsProvider().shouldSendNotification(
+      'system',
+      type: typeValue,
+    );
+    if (!allowed) {
+      return;
+    }
+
+    // Suppress if an alert of this type was already delivered in the cooldown window
+    if (await _hasRecentNotification(userId, typeValue)) {
+      return;
+    }
+
     final copy = NotificationContentBuilder.build(
       typeValue: typeValue,
       itemName: itemName,
@@ -547,13 +696,17 @@ class SubscriptionNotificationService {
     );
 
     // Save to local inbox
-    NotificationRepository().saveToInbox(
-      userId: userId,
-      type: typeValue,
-      title: copy.title,
-      body: copy.body,
-      data: payloadMap,
-    ).ignore();
+    NotificationRepository()
+        .saveToInbox(
+          userId: userId,
+          type: typeValue,
+          title: copy.title,
+          body: copy.body,
+          data: payloadMap,
+        )
+        .catchError((e) {
+          logW('⚠️ Failed to save subscription notification to inbox: $e');
+        });
 
     logI('✅ Offline subscription alert delivered: $typeValue');
   }

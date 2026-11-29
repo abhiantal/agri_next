@@ -40,42 +40,78 @@ class _CinematicOceanSceneState extends State<CinematicOceanScene>
     _waveController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 4),
-    )..repeat();
+    );
 
     _cloudController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 80),
-    )..repeat();
+    );
 
     _boatController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 3),
-    )..repeat(reverse: true);
+    );
 
     _celestialController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 20),
-    )..repeat();
+    );
 
     _starTwinkleController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 2),
-    )..repeat(reverse: true);
+    );
 
     _birdController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 12),
-    )..repeat();
+    );
 
     _sparkleController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 3),
-    )..repeat();
+    );
 
     _reflectionController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 5),
-    )..repeat();
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      _waveController.stop();
+      _waveController.value = 0.25;
+      _cloudController.stop();
+      _cloudController.value = 0.35;
+      _boatController.stop();
+      _boatController.value = 0.5;
+      _celestialController.stop();
+      _celestialController.value = 0.35;
+      _starTwinkleController.stop();
+      _starTwinkleController.value = 0.5;
+      _birdController.stop();
+      _birdController.value = 0.35;
+      _sparkleController.stop();
+      _sparkleController.value = 0.5;
+      _reflectionController.stop();
+      _reflectionController.value = 0.25;
+    } else {
+      if (!_waveController.isAnimating) _waveController.repeat();
+      if (!_cloudController.isAnimating) _cloudController.repeat();
+      if (!_boatController.isAnimating) _boatController.repeat(reverse: true);
+      if (!_celestialController.isAnimating) _celestialController.repeat();
+      if (!_starTwinkleController.isAnimating) {
+        _starTwinkleController.repeat(reverse: true);
+      }
+      if (!_birdController.isAnimating) _birdController.repeat();
+      if (!_sparkleController.isAnimating) _sparkleController.repeat();
+      if (!_reflectionController.isAnimating) _reflectionController.repeat();
+    }
   }
 
   @override
@@ -122,19 +158,21 @@ class _CinematicOceanSceneState extends State<CinematicOceanScene>
             _reflectionController,
           ]),
           builder: (context, child) {
-            return CustomPaint(
-              painter: _UltraRealisticOceanPainter(
-                wavePhase: _waveController.value * math.pi * 2,
-                cloudPhase: _cloudController.value,
-                boatPhase: _boatController.value,
-                celestialPhase: _celestialController.value,
-                starTwinkle: _starTwinkleController.value,
-                birdPhase: _birdController.value,
-                sparklePhase: _sparkleController.value,
-                reflectionPhase: _reflectionController.value,
-                isDark: isDark,
+            return RepaintBoundary(
+              child: CustomPaint(
+                painter: _UltraRealisticOceanPainter(
+                  wavePhase: _waveController.value * math.pi * 2,
+                  cloudPhase: _cloudController.value,
+                  boatPhase: _boatController.value,
+                  celestialPhase: _celestialController.value,
+                  starTwinkle: _starTwinkleController.value,
+                  birdPhase: _birdController.value,
+                  sparklePhase: _sparkleController.value,
+                  reflectionPhase: _reflectionController.value,
+                  isDark: isDark,
+                ),
+                size: Size(widget.width, widget.height),
               ),
-              size: Size(widget.width, widget.height),
             );
           },
         ),

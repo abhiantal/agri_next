@@ -66,6 +66,17 @@ class _AllPlansScreenState extends State<AllPlansScreen> {
   bool _isGeneratingPdf = false;
   String _statusMessage = '';
   bool _didAutoSelectCurrentCycle = false;
+  Future<Squad?>? _squadFuture;
+  String? _cachedSquadUserId;
+
+  Future<Squad?> _getSquadFuture(String userId) {
+    if (userId.isEmpty) return Future.value(null);
+    if (_squadFuture == null || _cachedSquadUserId != userId) {
+      _cachedSquadUserId = userId;
+      _squadFuture = SquadService().getSquadForUser(userId);
+    }
+    return _squadFuture!;
+  }
 
   /// Calculates contiguous 1-month cycles starting from the user's signup date up to today.
   List<MonthlyReportCycle> _calculateMonthlyCycles(DateTime signupDate) {
@@ -1099,7 +1110,7 @@ class _AllPlansScreenState extends State<AllPlansScreen> {
     final isExplicitSquadTier = tierStr == 'study_squad' || tierStr == 'squad';
 
     return FutureBuilder<Squad?>(
-      future: userId.isNotEmpty ? SquadService().getSquadForUser(userId) : Future.value(null),
+      future: _getSquadFuture(userId),
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           // Gracefully fall back to standard squad state if network fails

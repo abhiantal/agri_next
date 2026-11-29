@@ -11,8 +11,25 @@ import 'package:time_chart/core/theme/card_color_helper.dart';
 // PRIVATE PARSE HELPERS
 // ============================================================
 
-int _int(dynamic v) => (v as num?)?.toInt() ?? 0;
-double _dbl(dynamic v) => (v as num?)?.toDouble() ?? 0.0;
+int _int(dynamic v) {
+  if (v is int) return v;
+  if (v is num) return v.isFinite ? v.toInt() : 0;
+  if (v is String) {
+    final parsed = num.tryParse(v);
+    if (parsed != null && parsed.isFinite) return parsed.toInt();
+  }
+  return 0;
+}
+
+double _dbl(dynamic v) {
+  if (v is num) return v.isFinite ? v.toDouble() : 0.0;
+  if (v is String) {
+    final parsed = double.tryParse(v);
+    if (parsed != null && parsed.isFinite) return parsed;
+  }
+  return 0.0;
+}
+
 DateTime? _dt(dynamic v) {
   if (v == null || v.toString().isEmpty) return null;
   final str = v.toString();
@@ -457,20 +474,20 @@ class DashboardSummary {
   // Display helpers
   String get rankLabel {
     if (globalRank <= 0) return 'Unranked';
-    if (globalRank == 1) return '#1 ??';
-    if (globalRank == 2) return '#2 ??';
-    if (globalRank == 3) return '#3 ??';
-    if (globalRank <= 10) return '#$globalRank ??';
+    if (globalRank == 1) return '#1 🥇';
+    if (globalRank == 2) return '#2 🥈';
+    if (globalRank == 3) return '#3 🥉';
+    if (globalRank <= 10) return '#$globalRank 🏅';
     return '#$globalRank';
   }
 
   String get streakEmoji {
-    if (currentStreak >= 30) return '??????';
-    if (currentStreak >= 14) return '????';
-    if (currentStreak >= 7) return '??';
-    if (currentStreak >= 3) return '?';
-    if (currentStreak >= 1) return '?';
-    return '??';
+    if (currentStreak >= 30) return '🔥🔥🔥';
+    if (currentStreak >= 14) return '🔥🔥';
+    if (currentStreak >= 7) return '🔥';
+    if (currentStreak >= 3) return '⚡';
+    if (currentStreak >= 1) return '✨';
+    return '❄️';
   }
 
   Color get bestTierColor => CardColorHelper.getTierColor(bestTierAchieved);
@@ -1370,8 +1387,8 @@ class ActiveBucket {
         ? TodayPenalty.fromJson(_parseJsonb(j['penalty']))
         : null,
     reward: j['reward'] as String?,
-    startingDate: _dt(j['statinge_date']),
-    endingDate: _dt(j['endinge_date']),
+    startingDate: _dt(j['statinge_date'] ?? j['starting_date']),
+    endingDate: _dt(j['endinge_date'] ?? j['ending_date']),
     isOverdue: j['is_overdue'] == true,
   );
 
@@ -1434,8 +1451,8 @@ class ActiveLongGoal {
         ? TodayPenalty.fromJson(_parseJsonb(j['penalty']))
         : null,
     reward: j['reward'] as String?,
-    startingDate: _dt(j['statinge_date']),
-    endingDate: _dt(j['endinge_date']),
+    startingDate: _dt(j['statinge_date'] ?? j['starting_date']),
+    endingDate: _dt(j['endinge_date'] ?? j['ending_date']),
     isOverdue: j['is_overdue'] == true,
   );
 
@@ -1498,8 +1515,8 @@ class ActiveWeekTask {
         ? TodayPenalty.fromJson(_parseJsonb(j['penalty']))
         : null,
     reward: j['reward'] as String?,
-    startingDate: _dt(j['statinge_date']),
-    endingDate: _dt(j['endinge_date']),
+    startingDate: _dt(j['statinge_date'] ?? j['starting_date']),
+    endingDate: _dt(j['endinge_date'] ?? j['ending_date']),
     isOverdue: j['is_overdue'] == true,
   );
 
@@ -1893,7 +1910,7 @@ class CategoryStatItem {
     this.categoryId = '',
     required this.categoryName,
     this.categoryType = '',
-    this.icon = '??',
+    this.icon = '📁',
     this.color = '#94A3B8',
     this.points = 0,
     this.totalTasks = 0,
@@ -1905,7 +1922,7 @@ class CategoryStatItem {
     categoryId: j['category_id'] as String? ?? '',
     categoryName: j['category_name'] as String? ?? '',
     categoryType: j['category_type'] as String? ?? '',
-    icon: j['icon'] as String? ?? '??',
+    icon: j['icon'] as String? ?? '📁',
     color: j['color'] as String? ?? '#94A3B8',
     points: _int(j['points']),
     totalTasks: _int(j['total_tasks']),
@@ -2082,7 +2099,7 @@ class UnlockedReward {
 
   const UnlockedReward({
     required this.id,
-    this.icon = '??',
+    this.icon = '🏆',
     this.tagName = '',
     required this.tier,
     this.category,
@@ -2094,7 +2111,7 @@ class UnlockedReward {
 
   factory UnlockedReward.fromJson(Map<String, dynamic> j) => UnlockedReward(
     id: j['id'] as String? ?? '',
-    icon: j['icon'] as String? ?? '??',
+    icon: j['icon'] as String? ?? '🏆',
     tagName: j['tagName'] as String? ?? j['tag_name'] as String? ?? '',
     tier: j['tier'] as String? ?? '',
     category: j['category'] as String?,
@@ -2238,10 +2255,10 @@ class TodayMood {
   final String label;
   final int rating; // 1-10
 
-  const TodayMood({this.emoji = '??', this.label = '', this.rating = 0});
+  const TodayMood({this.emoji = '😐', this.label = '', this.rating = 0});
 
   factory TodayMood.fromJson(Map<String, dynamic> j) => TodayMood(
-    emoji: j['emoji'] as String? ?? '??',
+    emoji: j['emoji'] as String? ?? '😐',
     label: j['label'] as String? ?? '',
     rating: _int(j['rating']),
   );
@@ -2371,12 +2388,12 @@ class Streaks {
 
   String get streakEmoji {
     final d = current.days;
-    if (d >= 30) return '??????';
-    if (d >= 14) return '????';
-    if (d >= 7) return '??';
-    if (d >= 3) return '?';
-    if (d >= 1) return '?';
-    return '??';
+    if (d >= 30) return '🔥🔥🔥';
+    if (d >= 14) return '🔥🔥';
+    if (d >= 7) return '🔥';
+    if (d >= 3) return '⚡';
+    if (d >= 1) return '✨';
+    return '❄️';
   }
 }
 

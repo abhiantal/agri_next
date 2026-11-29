@@ -88,6 +88,10 @@ class ChatTextUtils {
     allMatches.sort((a, b) => a.start.compareTo(b.start));
 
     for (final match in allMatches) {
+      // Skip overlapping or trailing matches to avoid negative substring ranges
+      if (match.start < currentPos) {
+        continue;
+      }
       if (currentPos < match.start) {
         spans.add(
           TextSpan(
@@ -176,7 +180,8 @@ class ChatTextUtils {
   }) {
     if (text.isEmpty || cursorPosition <= 0) return text;
 
-    int startPos = cursorPosition - 1;
+    final safeCursor = cursorPosition.clamp(0, text.length);
+    int startPos = safeCursor - 1;
     while (startPos >= 0 && text[startPos] != '@') {
       startPos--;
     }
@@ -184,7 +189,7 @@ class ChatTextUtils {
     if (startPos < 0 || text[startPos] != '@') return text;
 
     final beforeMention = text.substring(0, startPos);
-    final afterMention = text.substring(cursorPosition);
+    final afterMention = text.substring(safeCursor);
     final mention = '@[$displayName]($userId) ';
 
     return beforeMention + mention + afterMention;
@@ -220,7 +225,9 @@ class ChatTextUtils {
     }
 
     final uri = Uri.tryParse(url);
-    if (uri != null && await canLaunchUrl(uri)) {
+    if (uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
   }

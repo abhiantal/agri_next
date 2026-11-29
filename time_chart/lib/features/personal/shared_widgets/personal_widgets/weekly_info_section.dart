@@ -280,44 +280,53 @@ class _WeekCardState extends State<_WeekCard> {
           ),
           title: Row(
             children: [
-              Text(
-                widget.week.weekLabel,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 15,
+              Flexible(
+                child: Text(
+                  widget.week.weekLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                  ),
                 ),
               ),
               if (widget.week.mood != null && widget.week.mood!.isNotEmpty) ...[
                 const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: widget.accent.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: widget.accent.withValues(alpha: 0.25),
+                Flexible(
+                  flex: 0,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
                     ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (emoji.isNotEmpty) ...[
-                        Text(emoji, style: const TextStyle(fontSize: 11)),
-                        const SizedBox(width: 3),
-                      ],
-                      Text(
-                        widget.week.mood![0].toUpperCase() +
-                            widget.week.mood!.substring(1),
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          color: widget.accent,
-                        ),
+                    decoration: BoxDecoration(
+                      color: widget.accent.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: widget.accent.withValues(alpha: 0.25),
                       ),
-                    ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (emoji.isNotEmpty) ...[
+                          Text(emoji, style: const TextStyle(fontSize: 11)),
+                          const SizedBox(width: 3),
+                        ],
+                        Text(
+                          widget.week.mood![0].toUpperCase() +
+                              widget.week.mood!.substring(1),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: widget.accent,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -333,7 +342,7 @@ class _WeekCardState extends State<_WeekCard> {
                     size: 16,
                     color: _isVisible
                         ? widget.accent
-                        : theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                        : theme.colorScheme.onSurfaceVariant,
                   ),
                   onPressed: () {
                     setState(() {
@@ -342,8 +351,9 @@ class _WeekCardState extends State<_WeekCard> {
                     if (widget.onVisibilityToggled != null) {
                       widget.onVisibilityToggled!(widget.week, _isVisible);
                     } else {
-                      snackbarService.showInfo(
-                        '${widget.week.weekLabel} visibility set to ${_isVisible ? "Public" : "Private"}',
+                      AppSnackbar.info(
+                        title:
+                            '${widget.week.weekLabel} visibility set to ${_isVisible ? "Public" : "Private"}',
                       );
                     }
                   },
@@ -352,18 +362,24 @@ class _WeekCardState extends State<_WeekCard> {
                       : 'Hidden from public',
                 ),
               ],
-              const Spacer(),
+              const SizedBox(width: 6),
               if (isDone)
-                const ChipTag(
-                  '✓ Done',
-                  color: Color(0xFF4CAF50),
-                  icon: Icons.check_circle_rounded,
+                const Flexible(
+                  flex: 0,
+                  child: ChipTag(
+                    '✓ Done',
+                    color: Color(0xFF4CAF50),
+                    icon: Icons.check_circle_rounded,
+                  ),
                 )
               else if (week.isLocked)
-                const ChipTag(
-                  'Locked',
-                  color: Colors.blueGrey,
-                  icon: Icons.lock_rounded,
+                const Flexible(
+                  flex: 0,
+                  child: ChipTag(
+                    'Locked',
+                    color: Colors.blueGrey,
+                    icon: Icons.lock_rounded,
+                  ),
                 ),
             ],
           ),
@@ -372,24 +388,23 @@ class _WeekCardState extends State<_WeekCard> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 2,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     if (week.startDate != null && week.endDate != null)
                       Text(
                         '${DateFormat('MMM dd').format(week.startDate!)} → ${DateFormat('MMM dd').format(week.endDate!)}',
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurface.withValues(
-                            alpha: 0.5,
-                          ),
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
                     if (week.totalScheduledDays > 0) ...[
                       Text(
-                        '  •  ',
+                        '•',
                         style: TextStyle(
-                          color: theme.colorScheme.onSurface.withValues(
-                            alpha: 0.3,
-                          ),
+                          color: theme.colorScheme.onSurfaceVariant,
                           fontSize: 11,
                         ),
                       ),
@@ -543,7 +558,7 @@ class _WeekCardState extends State<_WeekCard> {
               Text(
                 'Pending Dates',
                 style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.45),
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
               const SizedBox(height: 6),
@@ -563,11 +578,15 @@ class _WeekCardState extends State<_WeekCard> {
             if (week.bestDay != null && week.bestDay!.isNotEmpty) ...[
               const SizedBox(height: 10),
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
-                    Icons.star_rounded,
-                    size: 14,
-                    color: Color(0xFF4CAF50),
+                  const Padding(
+                    padding: EdgeInsets.only(top: 2),
+                    child: Icon(
+                      Icons.star_rounded,
+                      size: 14,
+                      color: Color(0xFF4CAF50),
+                    ),
                   ),
                   const SizedBox(width: 6),
                   Text(
@@ -578,11 +597,13 @@ class _WeekCardState extends State<_WeekCard> {
                       color: theme.colorScheme.onSurface,
                     ),
                   ),
-                  Text(
-                    week.bestDay!,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: theme.colorScheme.onSurface,
+                  Expanded(
+                    child: Text(
+                      week.bestDay!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: theme.colorScheme.onSurface,
+                      ),
                     ),
                   ),
                 ],
@@ -592,11 +613,15 @@ class _WeekCardState extends State<_WeekCard> {
                 week.challengingDay!.isNotEmpty) ...[
               const SizedBox(height: 4),
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
-                    Icons.warning_rounded,
-                    size: 14,
-                    color: Color(0xFFF44336),
+                  const Padding(
+                    padding: EdgeInsets.only(top: 2),
+                    child: Icon(
+                      Icons.warning_rounded,
+                      size: 14,
+                      color: Color(0xFFF44336),
+                    ),
                   ),
                   const SizedBox(width: 6),
                   Text(
@@ -607,11 +632,13 @@ class _WeekCardState extends State<_WeekCard> {
                       color: theme.colorScheme.onSurface,
                     ),
                   ),
-                  Text(
-                    week.challengingDay!,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: theme.colorScheme.onSurface,
+                  Expanded(
+                    child: Text(
+                      week.challengingDay!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: theme.colorScheme.onSurface,
+                      ),
                     ),
                   ),
                 ],
@@ -717,7 +744,9 @@ class _WeekCardState extends State<_WeekCard> {
                       'Milestone: ${week.milestone}',
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontWeight: FontWeight.w600,
-                        color: Colors.amber.shade200,
+                        color: theme.brightness == Brightness.dark
+                            ? Colors.amber.shade200
+                            : Colors.amber.shade900,
                       ),
                     ),
                   ),
@@ -955,16 +984,22 @@ class _WeekCardState extends State<_WeekCard> {
                   children: [
                     Text(
                       '$keyFormatted: ',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFFFFB74D),
+                        color: theme.brightness == Brightness.dark
+                            ? const Color(0xFFFFB74D)
+                            : const Color(0xFFB45309),
                       ),
                     ),
-                    Text(
-                      '${e.value}',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w800,
+                    Flexible(
+                      child: Text(
+                        '${e.value}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                   ],
@@ -1055,26 +1090,39 @@ class _WeekCardState extends State<_WeekCard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Icon(Icons.event_available_rounded, size: 14, color: color),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Scheduled Days',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w600,
+              Expanded(
+                child: Row(
+                  children: [
+                    Icon(Icons.event_available_rounded, size: 14, color: color),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'Scheduled Days',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                flex: 0,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '${week.completedDays} / ${week.totalScheduledDays} Completed',
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: color,
                     ),
                   ),
-                ],
-              ),
-              Text(
-                '${week.completedDays} / ${week.totalScheduledDays} Completed',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: color,
                 ),
               ),
             ],
@@ -1165,7 +1213,7 @@ class _Empty extends StatelessWidget {
               'Weekly stats will appear once this starts.',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
           ],

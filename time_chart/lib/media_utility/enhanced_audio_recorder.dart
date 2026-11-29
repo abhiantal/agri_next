@@ -6,6 +6,8 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 import 'package:camera/camera.dart';
+import 'package:time_chart/widgets/app_snackbar.dart';
+import 'package:time_chart/widgets/logger.dart';
 import 'package:time_chart/widgets/standard_bottom_sheet_header.dart';
 
 class EnhancedAudioRecorder extends StatefulWidget {
@@ -59,6 +61,7 @@ class _EnhancedAudioRecorderState extends State<EnhancedAudioRecorder>
   // Real-time waveform data
   final List<double> _amplitudes = List.filled(40, 0.05, growable: true);
   StreamSubscription<Amplitude>? _amplitudeSubscription;
+  StreamSubscription<PlayerState>? _playerStateSubscription;
 
   @override
   void initState() {
@@ -66,7 +69,7 @@ class _EnhancedAudioRecorderState extends State<EnhancedAudioRecorder>
     _waveController = AnimationController(
       duration: const Duration(milliseconds: 1500),
       vsync: this,
-    )..repeat();
+    );
 
     _pulseController = AnimationController(
       duration: const Duration(milliseconds: 1000),
@@ -77,15 +80,29 @@ class _EnhancedAudioRecorderState extends State<EnhancedAudioRecorder>
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
 
-    _player.onPlayerStateChanged.listen((state) {
+    _playerStateSubscription = _player.onPlayerStateChanged.listen((state) {
       if (mounted) setState(() => _isPlaying = state == PlayerState.playing);
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      if (_waveController.isAnimating) _waveController.stop();
+      if (_pulseController.isAnimating) _pulseController.stop();
+    } else if (!_waveController.isAnimating) {
+      _waveController.repeat();
+    }
   }
 
   @override
   void dispose() {
     _timer?.cancel();
     _amplitudeSubscription?.cancel();
+    _playerStateSubscription?.cancel();
     _recorder.dispose();
     _player.dispose();
     _waveController.dispose();
@@ -94,28 +111,53 @@ class _EnhancedAudioRecorderState extends State<EnhancedAudioRecorder>
   }
 
   Future<void> _startRecording() async {
-    if (await _recorder.hasPermission()) {
-      HapticFeedback.mediumImpact();
-      final dir = await getTemporaryDirectory();
-      final path = p.join(
-        dir.path,
-        'audio_${DateTime.now().millisecondsSinceEpoch}.m4a',
-      );
+    try {
+      if (await _recorder.hasPermission()) {
+        HapticFeedback.mediumImpact();
+        final dir = await getTemporaryDirectory();
+        final path = p.join(
+          dir.path,
+          'audio_${DateTime.now().millisecondsSinceEpoch}.m4a',
+        );
 
-      await _recorder.start(const RecordConfig(), path: path);
+        await _recorder.start(const RecordConfig(), path: path);
+        if (!mounted) return;
 
-      setState(() {
-        _isRecording = true;
-        _isPaused = false;
-        _hasRecording = false;
-        _recordedPath = path;
-        _duration = Duration.zero;
-        _amplitudes.fillRange(0, _amplitudes.length, 0.05);
-      });
+        setState(() {
+          _isRecording = true;
+          _isPaused = false;
+          _hasRecording = false;
+          _recordedPath = path;
+          _duration = Duration.zero;
+          _amplitudes.fillRange(0, _amplitudes.length, 0.05);
+        });
 
-      _pulseController.repeat(reverse: true);
-      _startTimer();
-      _startAmplitudeTracking();
+        final disableAnimations =
+            context
+                .getInheritedWidgetOfExactType<MediaQuery>()
+                ?.data
+                .disableAnimations ??
+            WidgetsBinding
+                .instance
+                .platformDispatcher
+                .accessibilityFeatures
+                .disableAnimations;
+        if (!disableAnimations) {
+          _pulseController.repeat(reverse: true);
+        }
+        _startTimer();
+        _startAmplitudeTracking();
+      } else if (mounted) {
+        AppSnackbar.warning(
+          'Microphone Permission Required',
+          description: 'Please allow microphone access to record audio.',
+        );
+      }
+    } catch (e, s) {
+      logE('Failed to start audio recording', error: e, stackTrace: s);
+      if (mounted) {
+        AppSnackbar.error('Unable to start audio recording');
+      }
     }
   }
 
@@ -146,13 +188,26 @@ class _EnhancedAudioRecorderState extends State<EnhancedAudioRecorder>
     await _recorder.pause();
     _timer?.cancel();
     _pulseController.stop();
-    setState(() => _isPaused = true);
+    if (mounted) setState(() => _isPaused = true);
   }
 
   Future<void> _resumeRecording() async {
     await _recorder.resume();
+    if (!mounted) return;
     _startTimer();
-    _pulseController.repeat(reverse: true);
+    final disableAnimations =
+        context
+            .getInheritedWidgetOfExactType<MediaQuery>()
+            ?.data
+            .disableAnimations ??
+        WidgetsBinding
+            .instance
+            .platformDispatcher
+            .accessibilityFeatures
+            .disableAnimations;
+    if (!disableAnimations) {
+      _pulseController.repeat(reverse: true);
+    }
     setState(() => _isPaused = false);
   }
 
@@ -163,7 +218,7 @@ class _EnhancedAudioRecorderState extends State<EnhancedAudioRecorder>
     _pulseController.stop();
     _pulseController.reset();
 
-    if (path != null) {
+    if (path != null && mounted) {
       setState(() {
         _isRecording = false;
         _hasRecording = true;
@@ -204,8 +259,8 @@ class _EnhancedAudioRecorderState extends State<EnhancedAudioRecorder>
               subtitle: _hasRecording
                   ? 'Recording complete • Ready to attach'
                   : (_isRecording
-                      ? 'Speak into your microphone'
-                      : 'Tap mic button to start recording'),
+                        ? 'Speak into your microphone'
+                        : 'Tap mic button to start recording'),
               icon: Icons.mic_rounded,
               showDragHandle: true,
               onClose: () {
@@ -331,10 +386,19 @@ class _EnhancedAudioRecorderState extends State<EnhancedAudioRecorder>
         ),
         GestureDetector(
           onTap: () async {
-            if (_isPlaying) {
-              await _player.stop();
-            } else {
-              await _player.play(DeviceFileSource(_recordedPath!));
+            final recordedPath = _recordedPath;
+            if (recordedPath == null) return;
+            try {
+              if (_isPlaying) {
+                await _player.stop();
+              } else {
+                await _player.play(DeviceFileSource(recordedPath));
+              }
+            } catch (e, s) {
+              logE('Audio preview playback failed', error: e, stackTrace: s);
+              if (mounted) {
+                AppSnackbar.error('Unable to play recorded audio');
+              }
             }
           },
           child: Container(

@@ -105,7 +105,7 @@ class _PostBGDWScreenState extends State<PostBGDWScreen> {
     } else {
       // Automatically generate a high-impact AI caption & tags for this task
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        _generateAICaption(isInitial: true);
+        if (mounted) _generateAICaption(isInitial: true);
       });
     }
   }
@@ -256,9 +256,10 @@ class _PostBGDWScreenState extends State<PostBGDWScreen> {
       maxFiles: 10 - _selectedMedia.length,
     );
 
-    if (pickedFiles.isNotEmpty) {
+    if (pickedFiles.isNotEmpty && mounted) {
       setState(() {
-        for (final x in pickedFiles) {
+        final remaining = (10 - _selectedMedia.length).clamp(0, 10);
+        for (final x in pickedFiles.take(remaining)) {
           _selectedMedia.add(
             EnhancedMediaFile.fromFile(
               file: File(x.path),
@@ -300,15 +301,17 @@ class _PostBGDWScreenState extends State<PostBGDWScreen> {
     );
     if (result != null && mounted) {
       setState(() {
-        _selectedMedia = List.from(result.mediaFiles);
-        if (result.voiceoverFile != null && result.voiceoverFile!.existsSync()) {
-          _selectedMedia.add(
+        final updated = List<EnhancedMediaFile>.from(result.mediaFiles);
+        if (result.voiceoverFile != null &&
+            result.voiceoverFile!.existsSync()) {
+          updated.add(
             EnhancedMediaFile.fromFile(
               file: result.voiceoverFile!,
               type: MediaFileType.audio,
             ),
           );
         }
+        _selectedMedia = updated.take(10).toList();
       });
       AppSnackbar.success(
         'Studio Updates Applied',
@@ -339,7 +342,7 @@ class _PostBGDWScreenState extends State<PostBGDWScreen> {
   }
 
   Future<void> _handlePost() async {
-    if (_captionController.text.isEmpty) {
+    if (_captionController.text.trim().isEmpty) {
       AppSnackbar.warning('Please enter a caption');
       return;
     }
@@ -435,17 +438,40 @@ class _PostBGDWScreenState extends State<PostBGDWScreen> {
         );
       } catch (_) {}
 
+      if (uploadPairs.isNotEmpty) {
+        try {
+          await Future.wait(
+            uploadPairs.map(
+              (pair) => UniversalMediaService().uploadSingle(
+                file: pair.key,
+                bucket: MediaBucket.socialMedia,
+                exactStoragePath: pair.value,
+              ),
+            ),
+          );
+        } catch (uploadErr) {
+          logE('BGDW media upload failure: $uploadErr');
+          if (mounted) {
+            AppSnackbar.error(
+              'Failed to upload media. Please check your internet connection.',
+            );
+          }
+          return;
+        }
+      }
+
+      if (!mounted) return;
       final post = widget.editPost != null
           ? (await postProvider.updatePost(
                   postId: widget.editPost!.id,
-                  caption: _captionController.text,
+                  caption: _captionController.text.trim(),
                   media: postMediaList,
                   postType: parsedType,
                   includeCalendar: _includeCalendar,
                   includeGallery: _includeGallery,
                 )
                 ? widget.editPost!.copyWith(
-                    caption: _captionController.text,
+                    caption: _captionController.text.trim(),
                     media: PostMediaList(items: postMediaList),
                     postType: parsedType,
                     includeCalendar: _includeCalendar,
@@ -455,7 +481,7 @@ class _PostBGDWScreenState extends State<PostBGDWScreen> {
           : await postProvider.createPostFromSource(
               postType: widget.postType,
               sourceId: sourceId,
-              caption: _captionController.text,
+              caption: _captionController.text.trim(),
               visibility: _visibility.name,
               includeCalendar: _includeCalendar,
               includeGallery: _includeGallery,
@@ -463,21 +489,20 @@ class _PostBGDWScreenState extends State<PostBGDWScreen> {
             );
 
       if (post != null && mounted) {
-        if (uploadPairs.isNotEmpty) {
-          for (final pair in uploadPairs) {
-            unawaited(
-              UniversalMediaService().uploadSingle(
-                file: pair.key,
-                bucket: MediaBucket.socialMedia,
-                exactStoragePath: pair.value,
-              ),
-            );
-          }
+        AppSnackbar.success(
+          widget.editPost != null
+              ? 'Post updated successfully!'
+              : 'Post created successfully!',
+        );
+        if (Navigator.canPop(context)) {
+          context.pop(post);
         }
-        AppSnackbar.success('Post created successfully!');
-        context.pop(post);
       } else if (mounted) {
-        AppSnackbar.error('Failed to create post');
+        AppSnackbar.error(
+          widget.editPost != null
+              ? 'Failed to update post'
+              : 'Failed to create post',
+        );
       }
     } catch (e, stack) {
       logE('Post creation error: $e\n$stack', error: e, stackTrace: stack);
@@ -704,12 +729,16 @@ class _PostBGDWScreenState extends State<PostBGDWScreen> {
                   color: theme.colorScheme.primary,
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  'Post Attachment (Select at most 1)',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.primary,
+                Flexible(
+                  child: Text(
+                    'Post Attachment (Select at most 1)',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.primary,
+                    ),
                   ),
                 ),
               ],
@@ -822,17 +851,25 @@ class _PostBGDWScreenState extends State<PostBGDWScreen> {
               child: InkWell(
                 onTap: _handleGallery,
                 borderRadius: BorderRadius.circular(14),
-                child: const Row(
+                child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.perm_media, color: Colors.blue, size: 20),
-                    SizedBox(width: 8),
-                    Text(
-                      'Select Post Media',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: Colors.blue,
-                        fontSize: 14,
+                    Icon(
+                      Icons.perm_media,
+                      color: theme.colorScheme.primary,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'Select Post Media',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: theme.colorScheme.primary,
+                          fontSize: 14,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ],

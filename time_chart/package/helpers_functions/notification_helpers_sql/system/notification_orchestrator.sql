@@ -51,7 +51,7 @@ CREATE SCHEMA IF NOT EXISTS internal;
 -- SAFE-CALL WRAPPER
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_safe_call(p_function_name TEXT)
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_result JSONB;
 BEGIN
@@ -67,7 +67,7 @@ $$ LANGUAGE plpgsql;
 -- MASTER ORCHESTRATOR
 -- ============================================================
 CREATE OR REPLACE FUNCTION public.fn_run_notification_engines()
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_results JSONB := '{}'::jsonb;
 BEGIN
@@ -156,6 +156,9 @@ SELECT cron.schedule(
 -- ============================================================
 -- HARDENING
 -- ============================================================
+ALTER FUNCTION public.fn_run_notification_engines() OWNER TO postgres;
+ALTER FUNCTION internal.fn_safe_call(TEXT) OWNER TO postgres;
+
 REVOKE EXECUTE ON FUNCTION public.fn_run_notification_engines() FROM public, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_run_notification_engines() TO service_role;
 
@@ -163,12 +166,7 @@ REVOKE EXECUTE ON FUNCTION internal.fn_safe_call(TEXT) FROM public, anon, authen
 GRANT EXECUTE ON FUNCTION internal.fn_safe_call(TEXT) TO service_role, postgres;
 
 -- ============================================================
--- VERIFICATION — run this after deploying all 14 files to confirm
--- every engine is reachable and error-free:
---   SELECT public.fn_run_notification_engines();
--- A clean result has no "error" key anywhere in the JSON. Any "error"
--- key names exactly which engine/table assumption doesn't match your
--- schema.
+-- VERIFICATION
 -- ============================================================
 DO $$
 BEGIN

@@ -363,6 +363,10 @@ class ExecutiveReportService {
       items.add('💎 Rewards: ${summary.totalRewards} earned');
     }
 
+    if (items.isEmpty) {
+      return pw.SizedBox.shrink();
+    }
+
     return pw.Container(
       padding: const pw.EdgeInsets.symmetric(vertical: 6, horizontal: 12),
       decoration: pw.BoxDecoration(
@@ -1217,6 +1221,7 @@ class ExecutiveReportService {
     String nextMilestone = summary.completionRateWeek > 80
         ? 'within reach'
         : 'weekly consistency';
+
     return pw.Container(
       padding: const pw.EdgeInsets.all(10),
       decoration: pw.BoxDecoration(
@@ -1291,6 +1296,7 @@ class ExecutiveReportService {
   }
 
   static String _fmt(num v) {
+    if (!v.isFinite) return '0';
     final i = v.toInt();
     if (i >= 1000000) return '${(i / 1000000).toStringAsFixed(1)}M';
     if (i >= 1000) return '${(i / 1000).toStringAsFixed(1)}K';

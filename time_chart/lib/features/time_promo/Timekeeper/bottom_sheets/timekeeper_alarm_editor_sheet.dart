@@ -104,7 +104,7 @@ class _TimekeeperAlarmEditorSheetState
     return TimekeeperAlarmModel(
       id:
           widget.initialAlarm?.id ??
-          (DateTime.now().millisecondsSinceEpoch % 1000000),
+          ((DateTime.now().microsecondsSinceEpoch % 399998) + 1),
       hour: _hour,
       minute: _minute,
       label: _labelController.text.trim(),
@@ -136,6 +136,7 @@ class _TimekeeperAlarmEditorSheetState
       },
     );
 
+    if (!mounted) return;
     if (picked != null) {
       HapticFeedback.selectionClick();
       setState(() {
@@ -262,35 +263,46 @@ class _TimekeeperAlarmEditorSheetState
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Text(
-                              '${displayHour.toString().padLeft(2, '0')}:$displayMinute',
-                              style: TextStyle(
-                                fontSize: 48,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 1.5,
-                                color: colorScheme.onSurface,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: colorScheme.primary,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                period,
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
-                                  color: colorScheme.onPrimary,
+                            Expanded(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      '${displayHour.toString().padLeft(2, '0')}:$displayMinute',
+                                      style: TextStyle(
+                                        fontSize: 48,
+                                        fontWeight: FontWeight.bold,
+                                        letterSpacing: 1.5,
+                                        color: colorScheme.onSurface,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 6,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: colorScheme.primary,
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Text(
+                                        period,
+                                        style: TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w800,
+                                          color: colorScheme.onPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
-                            const Spacer(),
+                            const SizedBox(width: 12),
                             Icon(
                               Icons.edit_calendar_rounded,
                               color: colorScheme.primary,
@@ -477,7 +489,10 @@ class _TimekeeperAlarmEditorSheetState
                       const SizedBox(height: 8),
                       Padding(
                         padding: const EdgeInsets.only(left: 12),
-                        child: Row(
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             const Text(
                               'Difficulty:',
@@ -486,14 +501,12 @@ class _TimekeeperAlarmEditorSheetState
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            const SizedBox(width: 12),
                             ChoiceChip(
                               label: const Text('Easy'),
                               selected: _challengeDifficulty == 'easy',
                               onSelected: (_) =>
                                   setState(() => _challengeDifficulty = 'easy'),
                             ),
-                            const SizedBox(width: 8),
                             ChoiceChip(
                               label: const Text('Medium'),
                               selected: _challengeDifficulty == 'medium',
@@ -501,7 +514,6 @@ class _TimekeeperAlarmEditorSheetState
                                 () => _challengeDifficulty = 'medium',
                               ),
                             ),
-                            const SizedBox(width: 8),
                             ChoiceChip(
                               label: const Text('Hard'),
                               selected: _challengeDifficulty == 'hard',

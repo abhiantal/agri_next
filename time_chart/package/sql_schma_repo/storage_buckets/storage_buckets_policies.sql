@@ -8,25 +8,8 @@
 CREATE SCHEMA IF NOT EXISTS internal;
 
 -- ============================================================
--- 🔧 HELPER FUNCTION: Check if user is an active chat member
+-- Note: internal.is_chat_member() is centrally defined in Chats/chat_shared_functions.sql
 -- ============================================================
-CREATE OR REPLACE FUNCTION internal.is_chat_member(p_chat_id UUID, p_user_id UUID DEFAULT auth.uid())
-RETURNS BOOLEAN
-SECURITY DEFINER
-SET search_path = public
-LANGUAGE plpgsql
-STABLE
-AS $$
-BEGIN
-    RETURN EXISTS (
-        SELECT 1 FROM public.chat_members
-        WHERE chat_id  = p_chat_id
-          AND user_id  = p_user_id
-          AND (is_active IS NOT FALSE) -- Handles BOTH NULL and true as "active"
-    );
-END;
-$$;
-ALTER FUNCTION internal.is_chat_member(UUID, UUID) OWNER TO postgres;
 
 
 -- ============================================================
@@ -39,7 +22,7 @@ RETURNS TABLE (
     file_count  BIGINT
 )
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, storage, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
@@ -75,7 +58,7 @@ $$;
 CREATE OR REPLACE FUNCTION internal.cleanup_orphaned_files()
 RETURNS INTEGER
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -212,6 +195,7 @@ END $$;
 --   own files  → {userId}/{bucketName}/{filename}
 --   chat files → {chatId}/{filename}  (chat-media bucket only)
 -- ============================================================
+DROP POLICY IF EXISTS "storage_insert_own_folder" ON storage.objects;
 CREATE POLICY "storage_insert_own_folder"
 ON storage.objects
 FOR INSERT
@@ -231,6 +215,7 @@ WITH CHECK (
         -- New chat format: chatId/filename  (path[1] is chatId, user is member)
         (
             bucket_id = 'chat-media'
+            AND (string_to_array(name, '/'))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
             AND internal.is_chat_member(
                     ((string_to_array(name, '/'))[1])::uuid,
                     auth.uid()
@@ -252,6 +237,7 @@ WITH CHECK (
 -- ============================================================
 -- 📝  UPDATE — own files or chat files
 -- ============================================================
+DROP POLICY IF EXISTS "storage_update_own_files" ON storage.objects;
 CREATE POLICY "storage_update_own_files"
 ON storage.objects
 FOR UPDATE
@@ -266,6 +252,7 @@ USING (
         (string_to_array(name, '/'))[1] = auth.uid()::text
         OR (
             bucket_id = 'chat-media'
+            AND (string_to_array(name, '/'))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
             AND internal.is_chat_member(
                     ((string_to_array(name, '/'))[1])::uuid, auth.uid()
                 )
@@ -283,6 +270,7 @@ WITH CHECK (
         (string_to_array(name, '/'))[1] = auth.uid()::text
         OR (
             bucket_id = 'chat-media'
+            AND (string_to_array(name, '/'))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
             AND internal.is_chat_member(
                     ((string_to_array(name, '/'))[1])::uuid, auth.uid()
                 )
@@ -295,6 +283,7 @@ WITH CHECK (
 -- ============================================================
 -- 🗑️  DELETE — own files or chat files
 -- ============================================================
+DROP POLICY IF EXISTS "storage_delete_own_files" ON storage.objects;
 CREATE POLICY "storage_delete_own_files"
 ON storage.objects
 FOR DELETE
@@ -309,6 +298,7 @@ USING (
         (string_to_array(name, '/'))[1] = auth.uid()::text
         OR (
             bucket_id = 'chat-media'
+            AND (string_to_array(name, '/'))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
             AND internal.is_chat_member(
                     ((string_to_array(name, '/'))[1])::uuid, auth.uid()
                 )
@@ -343,6 +333,7 @@ USING (
 -- ============================================================
 -- 👁️  SELECT — bucket-media (owner only)
 -- ============================================================
+DROP POLICY IF EXISTS "storage_bucket_media_read" ON storage.objects;
 CREATE POLICY "storage_bucket_media_read"
 ON storage.objects
 FOR SELECT
@@ -352,9 +343,12 @@ USING (
     AND (
         (string_to_array(name, '/'))[1] = auth.uid()::text
         OR owner = auth.uid()
-        OR EXISTS (
-            SELECT 1 FROM public.bucket_models
-            WHERE id::text = (string_to_array(name, '/'))[2]
+        OR (
+            array_length(string_to_array(name, '/'), 1) >= 2
+            AND EXISTS (
+                SELECT 1 FROM public.bucket_models
+                WHERE id::text = (string_to_array(name, '/'))[2]
+            )
         )
     )
 );
@@ -364,6 +358,7 @@ USING (
 -- 👁️  SELECT — daily-task-media (owner + shared recipient)
 -- share_info: { "is_share": true, "posted": { "with_id": "<uuid>" } }
 -- ============================================================
+DROP POLICY IF EXISTS "storage_daily_task_media_read" ON storage.objects;
 CREATE POLICY "storage_daily_task_media_read"
 ON storage.objects
 FOR SELECT
@@ -373,9 +368,12 @@ USING (
     AND (
         (string_to_array(name, '/'))[1] = auth.uid()::text
         OR owner = auth.uid()
-        OR EXISTS (
-            SELECT 1 FROM public.day_tasks
-            WHERE id::text = (string_to_array(name, '/'))[2]
+        OR (
+            array_length(string_to_array(name, '/'), 1) >= 2
+            AND EXISTS (
+                SELECT 1 FROM public.day_tasks
+                WHERE id::text = (string_to_array(name, '/'))[2]
+            )
         )
     )
 );
@@ -384,6 +382,7 @@ USING (
 -- ============================================================
 -- 👁️  SELECT — weekly-task-media (owner + shared recipient)
 -- ============================================================
+DROP POLICY IF EXISTS "storage_weekly_task_media_read" ON storage.objects;
 CREATE POLICY "storage_weekly_task_media_read"
 ON storage.objects
 FOR SELECT
@@ -393,9 +392,12 @@ USING (
     AND (
         (string_to_array(name, '/'))[1] = auth.uid()::text
         OR owner = auth.uid()
-        OR EXISTS (
-            SELECT 1 FROM public.weekly_tasks
-            WHERE id::text = (string_to_array(name, '/'))[2]
+        OR (
+            array_length(string_to_array(name, '/'), 1) >= 2
+            AND EXISTS (
+                SELECT 1 FROM public.weekly_tasks
+                WHERE id::text = (string_to_array(name, '/'))[2]
+            )
         )
     )
 );
@@ -404,6 +406,7 @@ USING (
 -- ============================================================
 -- 👁️  SELECT — long-goals-media (owner + shared recipient)
 -- ============================================================
+DROP POLICY IF EXISTS "storage_long_goals_media_read" ON storage.objects;
 CREATE POLICY "storage_long_goals_media_read"
 ON storage.objects
 FOR SELECT
@@ -413,9 +416,12 @@ USING (
     AND (
         (string_to_array(name, '/'))[1] = auth.uid()::text
         OR owner = auth.uid()
-        OR EXISTS (
-            SELECT 1 FROM public.long_goals
-            WHERE id::text = (string_to_array(name, '/'))[2]
+        OR (
+            array_length(string_to_array(name, '/'), 1) >= 2
+            AND EXISTS (
+                SELECT 1 FROM public.long_goals
+                WHERE id::text = (string_to_array(name, '/'))[2]
+            )
         )
     )
 );
@@ -425,6 +431,7 @@ USING (
 -- 👁️  SELECT — social-media (all authenticated users)
 -- Fine-grained visibility enforced at app/DB layer, not storage.
 -- ============================================================
+DROP POLICY IF EXISTS "storage_social_media_read" ON storage.objects;
 CREATE POLICY "storage_social_media_read"
 ON storage.objects
 FOR SELECT
@@ -448,9 +455,12 @@ USING (
     bucket_id = 'chat-media'
     AND (
         -- NEW FORMAT: chatId/filename — user is a member of that chat
-        internal.is_chat_member(
-            ((string_to_array(name, '/'))[1])::uuid,
-            auth.uid()
+        (
+            (string_to_array(name, '/'))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+            AND internal.is_chat_member(
+                ((string_to_array(name, '/'))[1])::uuid,
+                auth.uid()
+            )
         )
 
         OR
@@ -460,10 +470,12 @@ USING (
             array_length(string_to_array(name, '/'), 1) >= 3
             AND (
                 (string_to_array(name, '/'))[1] = auth.uid()::text
-                OR
-                internal.is_chat_member(
-                    ((string_to_array(name, '/'))[2])::uuid,
-                    auth.uid()
+                OR (
+                    (string_to_array(name, '/'))[2] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                    AND internal.is_chat_member(
+                        ((string_to_array(name, '/'))[2])::uuid,
+                        auth.uid()
+                    )
                 )
             )
         )
@@ -475,6 +487,7 @@ USING (
 -- 👁️  SELECT — diary-media (owner + shared_with array)
 -- share_info: { "is_shared": true, "shared_with": ["<uuid>", ...] }
 -- ============================================================
+DROP POLICY IF EXISTS "storage_diary_media_read" ON storage.objects;
 CREATE POLICY "storage_diary_media_read"
 ON storage.objects
 FOR SELECT
@@ -484,9 +497,12 @@ USING (
     AND (
         (string_to_array(name, '/'))[1] = auth.uid()::text
         OR owner = auth.uid()
-        OR EXISTS (
-            SELECT 1 FROM public.diary_entries
-            WHERE id::text = (string_to_array(name, '/'))[2]
+        OR (
+            array_length(string_to_array(name, '/'), 1) >= 2
+            AND EXISTS (
+                SELECT 1 FROM public.diary_entries
+                WHERE id::text = (string_to_array(name, '/'))[2]
+            )
         )
     )
 );
@@ -495,6 +511,7 @@ USING (
 -- ============================================================
 -- 👁️  SELECT — notes-media (owner only)
 -- ============================================================
+DROP POLICY IF EXISTS "storage_notes_media_read" ON storage.objects;
 CREATE POLICY "storage_notes_media_read"
 ON storage.objects
 FOR SELECT
@@ -536,7 +553,7 @@ GRANT EXECUTE ON FUNCTION internal.cleanup_orphaned_files()     TO service_role;
 
 
 -- ============================================================
--- 📊  VERIFICATION OUTPUT
+-- VERIFICATION
 -- ============================================================
 DO $$
 BEGIN

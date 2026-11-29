@@ -112,7 +112,17 @@ class _AnimatedAudioPlayerState extends State<AnimatedAudioPlayer>
       ) {
         if (mounted) {
           setState(() => _playerState = state);
-          if (state == PlayerState.playing) {
+          final disableAnimations =
+              context
+                  .getInheritedWidgetOfExactType<MediaQuery>()
+                  ?.data
+                  .disableAnimations ??
+              WidgetsBinding
+                  .instance
+                  .platformDispatcher
+                  .accessibilityFeatures
+                  .disableAnimations;
+          if (state == PlayerState.playing && !disableAnimations) {
             _pulseController.repeat(reverse: true);
           } else {
             _pulseController.stop();
@@ -163,9 +173,29 @@ class _AnimatedAudioPlayerState extends State<AnimatedAudioPlayer>
       await _audioPlayer.pause();
     } else {
       if (!_isLoaded) {
-        final source = widget.isLocal
-            ? DeviceFileSource(widget.url)
-            : UrlSource(widget.url);
+        String resolvedUrl = widget.url;
+        if (!widget.isLocal &&
+            !resolvedUrl.startsWith('http') &&
+            !resolvedUrl.startsWith('/') &&
+            !resolvedUrl.startsWith('file://')) {
+          final signed = await UniversalMediaService().getValidSignedUrl(
+            resolvedUrl,
+          );
+          if (signed != null && signed.isNotEmpty) {
+            resolvedUrl = signed;
+          }
+        }
+        if (!mounted) return;
+        final isLocalFile =
+            widget.isLocal ||
+            resolvedUrl.startsWith('/') ||
+            resolvedUrl.startsWith('file://');
+        final cleanPath = resolvedUrl.startsWith('file://')
+            ? Uri.parse(resolvedUrl).toFilePath()
+            : resolvedUrl;
+        final source = isLocalFile
+            ? DeviceFileSource(cleanPath)
+            : UrlSource(cleanPath);
         await _audioPlayer.play(source);
       } else {
         await _audioPlayer.resume();
@@ -219,6 +249,11 @@ class _AnimatedAudioPlayerState extends State<AnimatedAudioPlayer>
   }
 
   Widget _buildProgressBar(Color primaryColor) {
+    final maxMs = _duration.inMilliseconds > 0
+        ? _duration.inMilliseconds.toDouble()
+        : 1.0;
+    final posMs = _position.inMilliseconds.toDouble().clamp(0.0, maxMs);
+
     return SliderTheme(
       data: SliderThemeData(
         trackHeight: 4,
@@ -229,11 +264,9 @@ class _AnimatedAudioPlayerState extends State<AnimatedAudioPlayer>
         thumbColor: primaryColor,
       ),
       child: Slider(
-        value: _position.inMilliseconds.toDouble(),
+        value: posMs,
         min: 0.0,
-        max: _duration.inMilliseconds > 0
-            ? _duration.inMilliseconds.toDouble()
-            : 1.0,
+        max: maxMs,
         onChanged: (val) {
           _audioPlayer.seek(Duration(milliseconds: val.toInt()));
         },

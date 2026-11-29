@@ -81,21 +81,30 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
   }
 
   void _showPermissionExplanationDialog(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final warningColor = theme.brightness == Brightness.dark
+        ? Colors.amber[300]!
+        : Colors.amber[800]!;
+
     showDialog(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        backgroundColor: const Color(0xFF1E293B),
+        backgroundColor: colorScheme.surfaceContainerHigh,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
-          children: const [
-            Icon(Icons.security_update_good, color: Colors.amber, size: 24),
-            SizedBox(width: 8),
-            Text(
-              'Alarm Permissions',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
+          children: [
+            Icon(Icons.security_update_good, color: warningColor, size: 24),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Alarm Permissions',
+                style: TextStyle(
+                  color: colorScheme.onSurface,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+                overflow: TextOverflow.ellipsis,
               ),
             ),
           ],
@@ -104,10 +113,10 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'On Android 14+, full-screen alarms will appear as a notification drawer banner unless these special permissions are enabled:',
               style: TextStyle(
-                color: Colors.white70,
+                color: colorScheme.onSurfaceVariant,
                 fontSize: 13,
                 height: 1.4,
               ),
@@ -117,55 +126,61 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 dense: true,
-                leading: const Icon(Icons.fullscreen, color: Colors.amber),
-                title: const Text(
+                leading: Icon(Icons.fullscreen, color: warningColor),
+                title: Text(
                   'Full-Screen Intent',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: colorScheme.onSurface,
                     fontWeight: FontWeight.bold,
                     fontSize: 14,
                   ),
                 ),
-                subtitle: const Text(
+                subtitle: Text(
                   'Allows alarm to pop up over the lock screen',
-                  style: TextStyle(color: Colors.white60, fontSize: 12),
+                  style: TextStyle(
+                    color: colorScheme.onSurfaceVariant,
+                    fontSize: 12,
+                  ),
                 ),
                 trailing: TextButton(
                   onPressed: () {
                     AlarmManagerService.openFullScreenIntentSettings();
                   },
-                  child: const Text(
+                  child: Text(
                     'Enable',
-                    style: TextStyle(color: Colors.amber),
+                    style: TextStyle(color: warningColor),
                   ),
                 ),
               ),
-              const Divider(color: Colors.white12),
+              Divider(color: colorScheme.outlineVariant),
             ],
             if (!_canOverlay) ...[
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 dense: true,
-                leading: const Icon(Icons.layers_outlined, color: Colors.amber),
-                title: const Text(
+                leading: Icon(Icons.layers_outlined, color: warningColor),
+                title: Text(
                   'Display Over Other Apps',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: colorScheme.onSurface,
                     fontWeight: FontWeight.bold,
                     fontSize: 14,
                   ),
                 ),
-                subtitle: const Text(
+                subtitle: Text(
                   'Allows alarm to pop up when using other apps',
-                  style: TextStyle(color: Colors.white60, fontSize: 12),
+                  style: TextStyle(
+                    color: colorScheme.onSurfaceVariant,
+                    fontSize: 12,
+                  ),
                 ),
                 trailing: TextButton(
                   onPressed: () {
                     AlarmManagerService.openOverlaySettings();
                   },
-                  child: const Text(
+                  child: Text(
                     'Enable',
-                    style: TextStyle(color: Colors.amber),
+                    style: TextStyle(color: warningColor),
                   ),
                 ),
               ),
@@ -174,11 +189,12 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(dialogCtx).pop(),
-            child: const Text(
-              'Got It',
-              style: TextStyle(color: Colors.white70),
-            ),
+            onPressed: () {
+              if (Navigator.canPop(dialogCtx)) {
+                Navigator.of(dialogCtx).pop();
+              }
+            },
+            child: const Text('Got It'),
           ),
         ],
       ),
@@ -479,9 +495,13 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                                   children: [
                                     Row(
                                       children: [
-                                        const Icon(
+                                        Icon(
                                           Icons.warning_amber_rounded,
-                                          color: Colors.amber,
+                                          color:
+                                              Theme.of(context).brightness ==
+                                                  Brightness.dark
+                                              ? Colors.amber[300]
+                                              : Colors.amber[800],
                                           size: 20,
                                         ),
                                         const SizedBox(width: 8),
@@ -489,7 +509,11 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                                           child: Text(
                                             'Permission Needed to Pop Up Full-Screen',
                                             style: TextStyle(
-                                              color: Colors.amber[300],
+                                              color:
+                                                  Theme.of(context).brightness ==
+                                                      Brightness.dark
+                                                  ? Colors.amber[300]
+                                                  : Colors.amber[900],
                                               fontWeight: FontWeight.bold,
                                               fontSize: 13,
                                             ),
@@ -501,9 +525,9 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                                     Text(
                                       'On Android 14+, alarms are demoted to notification shade items unless granted permission to display over lockscreen and other apps.',
                                       style: TextStyle(
-                                        color: Colors.white.withValues(
-                                          alpha: 0.8,
-                                        ),
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.onSurfaceVariant,
                                         fontSize: 12,
                                         height: 1.3,
                                       ),
@@ -1026,12 +1050,12 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                             color: theme.colorScheme.primary,
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          child: const Text(
+                          child: Text(
                             'Active',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
-                              color: Colors.white,
+                              color: theme.colorScheme.onPrimary,
                             ),
                           ),
                         ),
@@ -1192,10 +1216,10 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
               backgroundColor: isPlayingDemo
-                  ? Colors.red[700]
+                  ? theme.colorScheme.error
                   : theme.colorScheme.primaryContainer,
               foregroundColor: isPlayingDemo
-                  ? Colors.white
+                  ? theme.colorScheme.onError
                   : theme.colorScheme.onPrimaryContainer,
             ),
             onPressed: () => _toggleTtsVoicePreview(

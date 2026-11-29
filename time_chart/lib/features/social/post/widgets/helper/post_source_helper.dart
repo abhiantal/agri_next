@@ -94,6 +94,14 @@ class PostSourceHelper {
     String source,
     String sourceId,
   ) async {
+    bool isDialogOpen = false;
+    void closeLoading() {
+      if (isDialogOpen && context.mounted) {
+        isDialogOpen = false;
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+    }
+
     try {
       if (isWeekTask(source)) {
         showDialog(
@@ -101,18 +109,17 @@ class PostSourceHelper {
           barrierDismissible: false,
           builder: (_) => const Center(child: FuturisticLoadingIndicator()),
         );
+        isDialogOpen = true;
 
         final task = await context.read<WeekTaskProvider>().getTaskByIdAsync(
           sourceId,
         );
-
-        if (context.mounted) {
-          Navigator.pop(context);
-          if (task != null) {
-            WeekTaskCalendarWidget.show(context, task: task);
-          } else {
-            AppSnackbar.error('Could not load weekly task data.');
-          }
+        closeLoading();
+        if (!context.mounted) return;
+        if (task != null) {
+          WeekTaskCalendarWidget.show(context, task: task);
+        } else {
+          AppSnackbar.error('Could not load weekly task data.');
         }
         return;
       }
@@ -123,18 +130,17 @@ class PostSourceHelper {
           barrierDismissible: false,
           builder: (_) => const Center(child: FuturisticLoadingIndicator()),
         );
+        isDialogOpen = true;
 
         final goal = await context.read<LongGoalsProvider>().getLongGoal(
           sourceId,
         );
-
-        if (context.mounted) {
-          Navigator.pop(context);
-          if (goal != null) {
-            LongGoalCalendarWidget.show(context, goal: goal);
-          } else {
-            AppSnackbar.error('Could not load long goal data.');
-          }
+        closeLoading();
+        if (!context.mounted) return;
+        if (goal != null) {
+          LongGoalCalendarWidget.show(context, goal: goal);
+        } else {
+          AppSnackbar.error('Could not load long goal data.');
         }
         return;
       }
@@ -145,26 +151,28 @@ class PostSourceHelper {
           barrierDismissible: false,
           builder: (_) => const Center(child: FuturisticLoadingIndicator()),
         );
+        isDialogOpen = true;
 
         // Uses refreshBucket to fetch from database if missing locally
         final bucket = await context.read<BucketProvider>().refreshBucket(
           sourceId,
         );
-
-        if (context.mounted) {
-          Navigator.pop(context);
-          if (bucket != null) {
-            BucketCalendarWidget.show(context, bucket: bucket);
-          } else {
-            AppSnackbar.error('Could not load bucket list data.');
-          }
+        closeLoading();
+        if (!context.mounted) return;
+        if (bucket != null) {
+          BucketCalendarWidget.show(context, bucket: bucket);
+        } else {
+          AppSnackbar.error('Could not load bucket list data.');
         }
         return;
       }
 
       AppSnackbar.info(title: 'No calendar available for this post type');
     } catch (e) {
-      AppSnackbar.error('Error opening calendar');
+      closeLoading();
+      if (context.mounted) {
+        AppSnackbar.error('Error opening calendar');
+      }
     }
   }
 
@@ -173,6 +181,14 @@ class PostSourceHelper {
     String source,
     String sourceId,
   ) async {
+    bool isDialogOpen = false;
+    void closeLoading() {
+      if (isDialogOpen && context.mounted) {
+        isDialogOpen = false;
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+    }
+
     try {
       if (isWeekTask(source)) {
         showDialog(
@@ -180,18 +196,17 @@ class PostSourceHelper {
           barrierDismissible: false,
           builder: (_) => const Center(child: FuturisticLoadingIndicator()),
         );
+        isDialogOpen = true;
 
         final task = await context.read<WeekTaskProvider>().getTaskByIdAsync(
           sourceId,
         );
-
-        if (context.mounted) {
-          Navigator.pop(context);
-          if (task != null) {
-            ItemMediaGallerySheet.show(context, weekTask: task);
-          } else {
-            AppSnackbar.error('Could not load weekly task media.');
-          }
+        closeLoading();
+        if (!context.mounted) return;
+        if (task != null) {
+          ItemMediaGallerySheet.show(context, weekTask: task);
+        } else {
+          AppSnackbar.error('Could not load weekly task media.');
         }
         return;
       }
@@ -202,18 +217,17 @@ class PostSourceHelper {
           barrierDismissible: false,
           builder: (_) => const Center(child: FuturisticLoadingIndicator()),
         );
+        isDialogOpen = true;
 
         final goal = await context.read<LongGoalsProvider>().getLongGoal(
           sourceId,
         );
-
-        if (context.mounted) {
-          Navigator.pop(context);
-          if (goal != null) {
-            ItemMediaGallerySheet.show(context, longGoal: goal);
-          } else {
-            AppSnackbar.error('Could not load long goal media.');
-          }
+        closeLoading();
+        if (!context.mounted) return;
+        if (goal != null) {
+          ItemMediaGallerySheet.show(context, longGoal: goal);
+        } else {
+          AppSnackbar.error('Could not load long goal media.');
         }
         return;
       }
@@ -224,25 +238,27 @@ class PostSourceHelper {
           barrierDismissible: false,
           builder: (_) => const Center(child: FuturisticLoadingIndicator()),
         );
+        isDialogOpen = true;
 
         final bucket = await context.read<BucketProvider>().refreshBucket(
           sourceId,
         );
-
-        if (context.mounted) {
-          Navigator.pop(context);
-          if (bucket != null) {
-            ItemMediaGallerySheet.show(context, bucket: bucket);
-          } else {
-            AppSnackbar.error('Could not load bucket list media.');
-          }
+        closeLoading();
+        if (!context.mounted) return;
+        if (bucket != null) {
+          ItemMediaGallerySheet.show(context, bucket: bucket);
+        } else {
+          AppSnackbar.error('Could not load bucket list media.');
         }
         return;
       }
 
       AppSnackbar.info(title: 'No media gallery available for this post type');
     } catch (e) {
-      AppSnackbar.error('Error opening media gallery');
+      closeLoading();
+      if (context.mounted) {
+        AppSnackbar.error('Error opening media gallery');
+      }
     }
   }
 }

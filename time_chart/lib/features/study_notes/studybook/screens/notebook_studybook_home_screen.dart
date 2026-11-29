@@ -110,13 +110,18 @@ class _NotebookStudybookHomeScreenState
                       : colorScheme.secondary,
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  _currentIndex == 0 ? 'Everyday Notes' : 'Academic StudyBook',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 18,
-                    letterSpacing: -0.3,
-                    color: colorScheme.onSurface,
+                Flexible(
+                  child: Text(
+                    _currentIndex == 0
+                        ? 'Everyday Notes'
+                        : 'Academic StudyBook',
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 18,
+                      letterSpacing: -0.3,
+                      color: colorScheme.onSurface,
+                    ),
                   ),
                 ),
               ],
@@ -160,6 +165,12 @@ class _NotebookStudybookHomeScreenState
                         foregroundColor: colorScheme.primary,
                       ),
                       onPressed: () {
+                        if (!EntitlementGuard.canCreateEverydayNote(
+                          context: context,
+                          currentNoteCount: noteProvider.allNotes.length,
+                        )) {
+                          return;
+                        }
                         Navigator.push(
                           context,
                           MaterialPageRoute(
@@ -180,8 +191,9 @@ class _NotebookStudybookHomeScreenState
                         foregroundColor: colorScheme.secondary,
                       ),
                       onPressed: () {
-                        final subjects =
-                            context.read<StudyLibraryProvider>().subjects;
+                        final subjects = context
+                            .read<StudyLibraryProvider>()
+                            .subjects;
                         if (EntitlementGuard.canCreateSubject(
                           context: context,
                           currentSubjectCount: subjects.length,

@@ -7,6 +7,7 @@
 // NO chart_widgets.dart / fl_chart dependency
 // ============================================================
 
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 // -- Shared history widgets ----------------------------------------
@@ -38,6 +39,8 @@ class _ProgressHistoryDetailScreenState
   late Animation<double> _heroFade;
   late Animation<Offset> _heroSlide;
   late Animation<double> _bodyFade;
+  Timer? _heroTimer;
+  Timer? _bodyTimer;
 
   @override
   void initState() {
@@ -57,9 +60,9 @@ class _ProgressHistoryDetailScreenState
     ).animate(CurvedAnimation(parent: _heroCtrl, curve: Curves.easeOut));
     _bodyFade = CurvedAnimation(parent: _bodyCtrl, curve: Curves.easeOut);
 
-    Future.delayed(const Duration(milliseconds: 80), () {
+    _heroTimer = Timer(const Duration(milliseconds: 80), () {
       if (mounted) _heroCtrl.forward();
-      Future.delayed(const Duration(milliseconds: 260), () {
+      _bodyTimer = Timer(const Duration(milliseconds: 260), () {
         if (mounted) _bodyCtrl.forward();
       });
     });
@@ -67,6 +70,8 @@ class _ProgressHistoryDetailScreenState
 
   @override
   void dispose() {
+    _heroTimer?.cancel();
+    _bodyTimer?.cancel();
     _heroCtrl.dispose();
     _bodyCtrl.dispose();
     super.dispose();
@@ -236,7 +241,10 @@ class _ProgressHistoryDetailScreenState
                             title: 'Average Daily Progress',
                             value: history.averageProgress.toStringAsFixed(1),
                             unit: '%',
-                            progress: history.averageProgress / 100,
+                            progress: (history.averageProgress / 100).clamp(
+                              0.0,
+                              1.0,
+                            ),
                             color: const Color(0xFF8B5CF6),
                             emoji: '📈',
                           ),

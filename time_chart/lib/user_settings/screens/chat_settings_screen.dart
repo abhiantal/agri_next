@@ -7,6 +7,7 @@ import '../providers/settings_provider.dart';
 import '../widgets/settings_widgets.dart';
 import '../bottom_sheets/community_picker_bottom_sheet.dart';
 import 'package:go_router/go_router.dart';
+import 'package:time_chart/features/chats/providers/chat_provider.dart';
 import 'package:time_chart/widgets/app_snackbar.dart';
 
 class ChatSettingsScreen extends StatelessWidget {
@@ -80,10 +81,17 @@ class ChatSettingsScreen extends StatelessWidget {
                       title: 'Open to Chat',
                       subtitle: 'Allow others to start new chats with you',
                       value: (provider.chat.openToChat),
-                      onChanged: (value) {
-                        provider.updateChat(
+                      onChanged: (value) async {
+                        final success = await provider.updateChat(
                           provider.chat.copyWith(openToChat: value),
                         );
+                        if (success) {
+                          AppSnackbar.success(
+                            value
+                                ? 'Direct chats enabled: Users can message you'
+                                : 'Direct chats disabled: Users cannot message you',
+                          );
+                        }
                       },
                     ),
                   ],
@@ -101,7 +109,7 @@ class ChatSettingsScreen extends StatelessWidget {
                       title: 'Promoted Community',
                       subtitle: provider.social.promotedCommunityId != null
                           ? 'Community ID: ${provider.social.promotedCommunityId}'
-                          : 'Select a widgets to feature on your profile',
+                          : 'Select a community to feature on your profile',
                       onTap: () {
                         CommunityPicker.show(
                           context,
@@ -120,7 +128,7 @@ class ChatSettingsScreen extends StatelessWidget {
                       SettingsTile(
                         icon: Icons.create_new_folder_outlined,
                         title: 'Your Community',
-                        subtitle: 'Manage the widgets you created',
+                        subtitle: 'Manage the community you created',
                         onTap: () {
                           context.pushNamed(
                             'communityPreviewScreen',
@@ -274,7 +282,7 @@ class ChatSettingsScreen extends StatelessWidget {
                       icon: Icons.delete_outline,
                       title: 'Delete all chats',
                       subtitle: 'Permanently delete all messages',
-                      iconColor: Colors.red,
+                      iconColor: Theme.of(context).colorScheme.error,
                       isDestructive: true,
                       showChevron: false,
                       onTap: () => _showDeleteAllChatsDialog(context),
@@ -292,7 +300,7 @@ class ChatSettingsScreen extends StatelessWidget {
   void _showClearCacheDialog(BuildContext context) {
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogCtx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text('Clear Cache?'),
         content: const Text(
@@ -300,12 +308,14 @@ class ChatSettingsScreen extends StatelessWidget {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () {
+              if (Navigator.canPop(dialogCtx)) Navigator.pop(dialogCtx);
+            },
             child: const Text('Cancel'),
           ),
           ElevatedButton(
             onPressed: () {
-              Navigator.pop(context);
+              if (Navigator.canPop(dialogCtx)) Navigator.pop(dialogCtx);
               PaintingBinding.instance.imageCache.clear();
               PaintingBinding.instance.imageCache.clearLiveImages();
               AppSnackbar.success('Cache cleared');
@@ -318,15 +328,17 @@ class ChatSettingsScreen extends StatelessWidget {
   }
 
   void _showDeleteAllChatsDialog(BuildContext context) {
+    final parentContext = context;
+    final colorScheme = Theme.of(context).colorScheme;
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogCtx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.warning, color: Colors.red),
-            SizedBox(width: 12),
-            Expanded(
+            Icon(Icons.warning, color: colorScheme.error),
+            const SizedBox(width: 12),
+            const Expanded(
               child: Text(
                 'Delete All Chats?',
                 maxLines: 1,
@@ -340,19 +352,65 @@ class ChatSettingsScreen extends StatelessWidget {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () {
+              if (Navigator.canPop(dialogCtx)) Navigator.pop(dialogCtx);
+            },
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              AppSnackbar.info(title: 'Chat Deletion', message: 'All conversations scheduled for deletion.');
+            onPressed: () async {
+              if (Navigator.canPop(dialogCtx)) Navigator.pop(dialogCtx);
+              await _executeDeleteAllChats(parentContext);
             },
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: colorScheme.error,
+              foregroundColor: colorScheme.onError,
+            ),
             child: const Text('Delete All'),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _executeDeleteAllChats(BuildContext context) async {
+    final chatProvider = context.read<ChatProvider>();
+    final chatsToDelete = {
+      for (final chat in [...chatProvider.chats, ...chatProvider.archivedChats])
+        chat.id: chat,
+    }.values.toList();
+
+    if (chatsToDelete.isEmpty) {
+      AppSnackbar.info(
+        title: 'No Conversations',
+        message: 'There are no active or archived chats to delete.',
+      );
+      return;
+    }
+
+    AppSnackbar.loading(title: 'Deleting conversations...');
+    int deleted = 0;
+    int failed = 0;
+
+    for (final chat in chatsToDelete) {
+      try {
+        await chatProvider.dissolveOrDeleteChat(chat.id);
+        deleted++;
+      } catch (_) {
+        failed++;
+      }
+    }
+
+    AppSnackbar.hideLoading();
+    if (failed == 0) {
+      AppSnackbar.success(
+        'All conversations deleted ($deleted removed)',
+      );
+    } else {
+      AppSnackbar.warning(
+        'Deleted $deleted conversation(s)',
+        description: '$failed conversation(s) could not be removed.',
+      );
+    }
   }
 }

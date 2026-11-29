@@ -8,6 +8,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../notifications/core/notification_types.dart';
 import '../../widgets/futuristic_loading_indicator.dart';
@@ -28,8 +29,7 @@ import '../../features/personal/task_model/long_goal/models/long_goal_model.dart
 import '../../features/personal/task_model/long_goal/providers/long_goals_provider.dart';
 import '../../features/personal/task_model/long_goal/widgets/long_goals_options_menu.dart';
 import '../../notifications/presentation/repository/notification_repository.dart';
-import '../../features/calling/models/call_model.dart';
-import '../../features/calling/providers/call_provider.dart';
+import '../../features/personal/diary_model/repositories/diary_repository.dart';
 
 class NotificationNavigationHandler {
   static final NotificationNavigationHandler _instance =
@@ -49,7 +49,8 @@ class NotificationNavigationHandler {
     logI('🚀 Navigating for notification: ${type.value} (Target: $targetId)');
 
     // Proactively auto-delete this notification so it is cleared from UI and backend
-    final notifId = payload['notification_id'] ??
+    final notifId =
+        payload['notification_id'] ??
         payload['id'] ??
         payload['notificationId'] ??
         data.data['notification_id'] ??
@@ -59,15 +60,20 @@ class NotificationNavigationHandler {
     }
 
     try {
-      final explicitScreen = (payload['screen'] ?? payload['route'])?.toString();
+      final explicitScreen = (payload['screen'] ?? payload['route'])
+          ?.toString();
       if (explicitScreen != null && explicitScreen.isNotEmpty) {
-        if (explicitScreen == '/dashboard' || explicitScreen == 'dashboard' || explicitScreen == 'dashboardScreen') {
+        if (explicitScreen == '/dashboard' ||
+            explicitScreen == 'dashboard' ||
+            explicitScreen == 'dashboardScreen') {
           context.pushNamed('dashboardScreen');
           return;
-        } else if (explicitScreen == 'settings' || explicitScreen == 'settingsScreen') {
+        } else if (explicitScreen == 'settings' ||
+            explicitScreen == 'settingsScreen') {
           context.pushNamed('settingsScreen');
           return;
-        } else if (explicitScreen == '/modulesSettingsScreen' || explicitScreen == 'modulesSettingsScreen') {
+        } else if (explicitScreen == '/modulesSettingsScreen' ||
+            explicitScreen == 'modulesSettingsScreen') {
           // dashboard_monthly_report and analytics summaries route to the dashboard screen
           if (type == NotificationType.dashboardMonthlyReport) {
             context.pushNamed('dashboardScreen');
@@ -75,11 +81,26 @@ class NotificationNavigationHandler {
             context.pushNamed('settingsScreen');
           }
           return;
-        } else if (explicitScreen == 'allPlans' || explicitScreen == 'allPlansScreen') {
+        } else if (explicitScreen == 'allPlans' ||
+            explicitScreen == 'allPlansScreen') {
           context.pushNamed('allPlansScreen');
           return;
-        } else if (explicitScreen == 'diary' || explicitScreen == 'diaryDashboardScreen') {
+        } else if (explicitScreen == 'diary' ||
+            explicitScreen == 'diaryDashboard' ||
+            explicitScreen == 'diaryDashboardScreen' ||
+            explicitScreen == 'diary_dashboard') {
           context.pushNamed('diaryDashboardScreen');
+          return;
+        } else if (explicitScreen == 'diaryCreate' ||
+            explicitScreen == 'diaryEntry' ||
+            explicitScreen == 'diaryEntryScreen' ||
+            explicitScreen == 'diary_entry') {
+          context.pushNamed('diaryEntryScreen');
+          return;
+        } else if (explicitScreen == 'diaryList' ||
+            explicitScreen == 'diaryListScreen' ||
+            explicitScreen == 'diary_list') {
+          context.pushNamed('diaryListScreen');
           return;
         }
       }
@@ -93,7 +114,11 @@ class NotificationNavigationHandler {
         case NotificationType.dayTaskVerificationFailed:
         case NotificationType.dayTaskOverdue:
         case NotificationType.dayTaskStatus:
-          final taskId = targetId ?? payload['task_id'] ?? payload['taskId'] ?? payload['id'];
+          final taskId =
+              targetId ??
+              payload['task_id'] ??
+              payload['taskId'] ??
+              payload['id'];
           if (taskId != null && taskId.toString().isNotEmpty) {
             context.pushNamed(
               'dayTaskDetailScreen',
@@ -105,7 +130,11 @@ class NotificationNavigationHandler {
           break;
 
         case NotificationType.dayTaskFeedbackWindow:
-          final taskId = targetId ?? payload['task_id'] ?? payload['taskId'] ?? payload['id'];
+          final taskId =
+              targetId ??
+              payload['task_id'] ??
+              payload['taskId'] ??
+              payload['id'];
           if (taskId != null && taskId.toString().isNotEmpty) {
             _openDayTaskFeedbackDirectly(context, taskId.toString());
           } else {
@@ -118,7 +147,11 @@ class NotificationNavigationHandler {
         // ─────────────────────────────────────────────────────────────────────
         case NotificationType.weeklyTaskReminder:
         case NotificationType.weeklyTaskStarted:
-          final taskId = targetId ?? payload['task_id'] ?? payload['taskId'] ?? payload['id'];
+          final taskId =
+              targetId ??
+              payload['task_id'] ??
+              payload['taskId'] ??
+              payload['id'];
           if (taskId != null && taskId.toString().isNotEmpty) {
             context.pushNamed(
               'weekTaskDetailScreen',
@@ -130,7 +163,11 @@ class NotificationNavigationHandler {
           break;
 
         case NotificationType.weeklyTaskFeedback:
-          final taskId = targetId ?? payload['task_id'] ?? payload['taskId'] ?? payload['id'];
+          final taskId =
+              targetId ??
+              payload['task_id'] ??
+              payload['taskId'] ??
+              payload['id'];
           if (taskId != null && taskId.toString().isNotEmpty) {
             _openWeeklyTaskFeedbackDirectly(context, taskId.toString());
           } else {
@@ -141,7 +178,11 @@ class NotificationNavigationHandler {
         case NotificationType.weeklyTaskDeadline:
         case NotificationType.weeklyTaskStatus:
         case NotificationType.weeklyTaskWeekComplete:
-          final taskId = targetId ?? payload['task_id'] ?? payload['taskId'] ?? payload['id'];
+          final taskId =
+              targetId ??
+              payload['task_id'] ??
+              payload['taskId'] ??
+              payload['id'];
           if (taskId != null && taskId.toString().isNotEmpty) {
             context.pushNamed(
               'weekTaskDetailScreen',
@@ -162,7 +203,11 @@ class NotificationNavigationHandler {
         case NotificationType.longGoalOverdue:
         case NotificationType.longGoalStatus:
         case NotificationType.longGoalWeekComplete:
-          final goalId = targetId ?? payload['goal_id'] ?? payload['goalId'] ?? payload['id'];
+          final goalId =
+              targetId ??
+              payload['goal_id'] ??
+              payload['goalId'] ??
+              payload['id'];
           if (goalId != null && goalId.toString().isNotEmpty) {
             context.pushNamed(
               'longGoalDetailScreen',
@@ -174,7 +219,11 @@ class NotificationNavigationHandler {
           break;
 
         case NotificationType.longGoalFeedback:
-          final goalId = targetId ?? payload['goal_id'] ?? payload['goalId'] ?? payload['id'];
+          final goalId =
+              targetId ??
+              payload['goal_id'] ??
+              payload['goalId'] ??
+              payload['id'];
           if (goalId != null && goalId.toString().isNotEmpty) {
             _openLongGoalFeedbackDirectly(context, goalId.toString());
           } else {
@@ -214,17 +263,31 @@ class NotificationNavigationHandler {
         // ─────────────────────────────────────────────────────────────────────
         // PERSONAL: DIARY
         // ─────────────────────────────────────────────────────────────────────
-        case NotificationType.diaryEveningReminder:
         case NotificationType.diaryStreakMilestone:
+          // Milestones are dashboard-level chronicle events
+          context.pushNamed('diaryDashboardScreen');
+          break;
+
+        case NotificationType.diaryEveningReminder:
         case NotificationType.diaryLockedSoon:
-          final entryId = targetId ?? payload['entry_id'] ?? payload['id'];
+          final entryId = payload['entry_id'] ?? payload['diary_id'];
           if (entryId != null && entryId.toString().isNotEmpty) {
-            context.pushNamed(
-              'diaryEntryDetailScreen',
-              pathParameters: {'entryId': entryId.toString()},
-            );
-          } else {
-            context.pushNamed('diaryDashboardScreen');
+            try {
+              final entry = await DiaryRepository().getEntryById(
+                entryId.toString(),
+              );
+              if (entry != null && context.mounted) {
+                context.pushNamed(
+                  'diaryEntryDetailScreen',
+                  pathParameters: {'entryId': entryId.toString()},
+                  extra: entry,
+                );
+                break;
+              }
+            } catch (_) {}
+          }
+          if (context.mounted) {
+            context.pushNamed('diaryEntryScreen');
           }
           break;
 
@@ -250,7 +313,8 @@ class NotificationNavigationHandler {
         case NotificationType.competitionGoingToLose:
         case NotificationType.competitionLost:
         case NotificationType.competitionWon:
-          final battleId = targetId ??
+          final battleId =
+              targetId ??
               payload['battle_id'] ??
               payload['competitor_id'] ??
               payload['id'];
@@ -319,10 +383,7 @@ class NotificationNavigationHandler {
         case NotificationType.chatMention:
         case NotificationType.chatInviteReceived:
         case NotificationType.chatMemberPromoted:
-          final chatId = targetId ??
-              payload['chat_id'] ??
-              payload['target_id'] ??
-              payload['id'];
+          final chatId = targetId ?? payload['chat_id'] ?? payload['target_id'];
           if (chatId != null && chatId.toString().isNotEmpty) {
             context.pushNamed(
               'chatRoomScreen',
@@ -344,7 +405,8 @@ class NotificationNavigationHandler {
         case NotificationType.socialPostMilestone:
         case NotificationType.socialFollowerNewPost:
         case NotificationType.mention:
-          final postId = targetId ??
+          final postId =
+              targetId ??
               payload['post_id'] ??
               payload['target_id'] ??
               payload['id'];
@@ -357,13 +419,14 @@ class NotificationNavigationHandler {
               },
             );
           } else {
-            context.pushNamed('allSocialFeed');
+            context.pushNamed('socialNav');
           }
           break;
 
         case NotificationType.socialNewFollower:
         case NotificationType.socialNewUnfollower:
-          final followerId = targetId ??
+          final followerId =
+              targetId ??
               payload['follower_id'] ??
               payload['user_id'] ??
               payload['id'];
@@ -373,12 +436,28 @@ class NotificationNavigationHandler {
               pathParameters: {'userId': followerId.toString()},
             );
           } else {
-            context.pushNamed('followingScreen');
+            final currentUid = Supabase.instance.client.auth.currentUser?.id;
+            if (currentUid != null && currentUid.isNotEmpty) {
+              context.pushNamed(
+                'followingScreen',
+                pathParameters: {'userId': currentUid},
+              );
+            } else {
+              context.pushNamed('socialNav');
+            }
           }
           break;
 
         case NotificationType.socialFollowSuggestion:
-          context.pushNamed('followingScreen');
+          final currentUid = Supabase.instance.client.auth.currentUser?.id;
+          if (currentUid != null && currentUid.isNotEmpty) {
+            context.pushNamed(
+              'followingScreen',
+              pathParameters: {'userId': currentUid},
+            );
+          } else {
+            context.pushNamed('socialNav');
+          }
           break;
 
         // ─────────────────────────────────────────────────────────────────────
@@ -387,7 +466,7 @@ class NotificationNavigationHandler {
         case NotificationType.storyNewFromFollowing:
         case NotificationType.storyReaction:
         case NotificationType.storyViewMilestone:
-          context.pushNamed('allSocialFeed');
+          context.pushNamed('socialNav');
           break;
 
         // ─────────────────────────────────────────────────────────────────────
@@ -439,26 +518,7 @@ class NotificationNavigationHandler {
 
         case NotificationType.subscriptionPostBoostActivated:
         case NotificationType.subscriptionPostBoostExpired:
-          context.pushNamed('allSocialFeed');
-          break;
-
-        case NotificationType.incomingCall:
-          try {
-            final cp = context.read<CallProvider>();
-            final call = CallModel.fromJson(payload);
-            cp.handleIncomingCallFromNotification(call);
-            context.pushNamed('callScreen');
-          } catch (e) {
-            logE('Error navigating to callScreen for incoming_call: $e');
-            context.pushNamed('callScreen');
-          }
-          break;
-
-        case NotificationType.missedCall:
-          final chatId = payload['chat_id'] ?? payload['chatId'];
-          if (chatId != null && chatId.toString().isNotEmpty) {
-            context.pushNamed('chatDetail', pathParameters: {'chatId': chatId.toString()});
-          }
+          context.pushNamed('socialNav');
           break;
 
         default:
@@ -491,19 +551,24 @@ class NotificationNavigationHandler {
   ) async {
     try {
       final provider = context.read<DayTaskProvider>();
-      DayTaskModel? task = provider.tasks
-          .cast<DayTaskModel?>()
-          .firstWhere((t) => t?.id == taskId, orElse: () => null);
+      DayTaskModel? task = provider.tasks.cast<DayTaskModel?>().firstWhere(
+        (t) => t?.id == taskId,
+        orElse: () => null,
+      );
 
       if (task == null) {
+        final navigator = Navigator.of(context, rootNavigator: false);
         showDialog(
           context: context,
           barrierDismissible: false,
           builder: (_) => const Center(child: FuturisticLoadingIndicator()),
         );
-        task = await provider.getDayTask(taskId);
-        if (context.mounted) {
-          Navigator.pop(context);
+        try {
+          task = await provider.getDayTask(taskId);
+        } finally {
+          if (context.mounted && navigator.canPop()) {
+            navigator.pop();
+          }
         }
       }
 
@@ -539,19 +604,24 @@ class NotificationNavigationHandler {
   ) async {
     try {
       final provider = context.read<WeekTaskProvider>();
-      WeekTaskModel? task = provider.tasks
-          .cast<WeekTaskModel?>()
-          .firstWhere((t) => t?.id == taskId, orElse: () => null);
+      WeekTaskModel? task = provider.tasks.cast<WeekTaskModel?>().firstWhere(
+        (t) => t?.id == taskId,
+        orElse: () => null,
+      );
 
       if (task == null) {
+        final navigator = Navigator.of(context, rootNavigator: false);
         showDialog(
           context: context,
           barrierDismissible: false,
           builder: (_) => const Center(child: FuturisticLoadingIndicator()),
         );
-        task = await provider.getTaskByIdAsync(taskId);
-        if (context.mounted) {
-          Navigator.pop(context);
+        try {
+          task = await provider.getTaskByIdAsync(taskId);
+        } finally {
+          if (context.mounted && navigator.canPop()) {
+            navigator.pop();
+          }
         }
       }
 
@@ -587,19 +657,24 @@ class NotificationNavigationHandler {
   ) async {
     try {
       final provider = context.read<LongGoalsProvider>();
-      LongGoalModel? goal = provider.goals
-          .cast<LongGoalModel?>()
-          .firstWhere((g) => g?.id == goalId || g?.goalId == goalId, orElse: () => null);
+      LongGoalModel? goal = provider.goals.cast<LongGoalModel?>().firstWhere(
+        (g) => g?.id == goalId || g?.goalId == goalId,
+        orElse: () => null,
+      );
 
       if (goal == null) {
+        final navigator = Navigator.of(context, rootNavigator: false);
         showDialog(
           context: context,
           barrierDismissible: false,
           builder: (_) => const Center(child: FuturisticLoadingIndicator()),
         );
-        goal = await provider.getLongGoal(goalId);
-        if (context.mounted) {
-          Navigator.pop(context);
+        try {
+          goal = await provider.getLongGoal(goalId);
+        } finally {
+          if (context.mounted && navigator.canPop()) {
+            navigator.pop();
+          }
         }
       }
 

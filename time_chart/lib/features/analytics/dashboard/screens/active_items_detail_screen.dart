@@ -7,6 +7,7 @@
 //         shared_widgets.dart
 // ============================================================
 
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -62,6 +63,8 @@ class _ActiveItemsDetailScreenState extends State<ActiveItemsDetailScreen>
   late Animation<double> _heroFade;
   late Animation<Offset> _heroSlide;
   late Animation<double> _bodyFade;
+  Timer? _heroTimer;
+  Timer? _bodyTimer;
 
   @override
   void initState() {
@@ -82,9 +85,9 @@ class _ActiveItemsDetailScreenState extends State<ActiveItemsDetailScreen>
     ).animate(CurvedAnimation(parent: _heroCtrl, curve: Curves.easeOut));
     _bodyFade = CurvedAnimation(parent: _bodyCtrl, curve: Curves.easeOut);
 
-    Future.delayed(const Duration(milliseconds: 80), () {
+    _heroTimer = Timer(const Duration(milliseconds: 80), () {
       if (mounted) _heroCtrl.forward();
-      Future.delayed(const Duration(milliseconds: 260), () {
+      _bodyTimer = Timer(const Duration(milliseconds: 260), () {
         if (mounted) _bodyCtrl.forward();
       });
     });
@@ -92,6 +95,8 @@ class _ActiveItemsDetailScreenState extends State<ActiveItemsDetailScreen>
 
   @override
   void dispose() {
+    _heroTimer?.cancel();
+    _bodyTimer?.cancel();
     _heroCtrl.dispose();
     _bodyCtrl.dispose();
     super.dispose();
@@ -244,7 +249,10 @@ class _AIHero extends StatelessWidget {
                   Color.lerp(activeColor, const Color(0xFF0A0A14), 0.72)!,
                   const Color(0xFF0D0D1A),
                 ]
-              : [activeColor, Color.lerp(activeColor, Colors.white, 0.35)!],
+              : [
+                  activeColor,
+                  Color.lerp(activeColor, const Color(0xFF0F172A), 0.3)!,
+                ],
         ),
       ),
       child: SafeArea(

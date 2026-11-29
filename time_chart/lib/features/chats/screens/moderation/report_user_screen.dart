@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../../widgets/app_snackbar.dart';
-import '../../../../widgets/error_handler.dart';
+import '../../../../widgets/logger.dart';
 import '../../../../widgets/futuristic_loading_indicator.dart';
 import '../../providers/chat_provider.dart';
 import '../../widgets/common/user_avatar_cached.dart';
@@ -176,8 +176,11 @@ class _ReportUserScreenState extends State<ReportUserScreen> {
         Navigator.pop(context);
       }
     } catch (e, st) {
-      ErrorHandler.handleError(e, st, 'ReportUserScreen.submitReport');
-      if (mounted) setState(() => _isSubmitting = false);
+      logE('ReportUserScreen.submitReport error', error: e, stackTrace: st);
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+        AppSnackbar.error('Failed to submit report. Please try again.');
+      }
     }
   }
 

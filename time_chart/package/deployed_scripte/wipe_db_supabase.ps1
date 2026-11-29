@@ -1,4 +1,4 @@
-# =============================================================
+﻿# =============================================================
 # 🚨 SUPABASE DATABASE WIPE (DIRECT SQL — NO MIGRATIONS FOLDER)
 # =============================================================
 # Runs wipe SQL directly against the linked database.
@@ -20,7 +20,7 @@ try {
     Write-Host "all pg_cron jobs, all publications, and all tables in 'public'." -ForegroundColor Yellow
     Write-Host "This script does NOT deploy or rebuild anything afterward." -ForegroundColor Cyan
 
-    $confirm = 'YES'
+    $confirm = Read-Host "Type YES to permanently wipe Supabase project $PROJECT_REF"
     if ($confirm -cne 'YES') {
         Write-Host "`n❌ Wipe aborted by user." -ForegroundColor Green
         exit

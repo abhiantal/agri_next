@@ -192,8 +192,9 @@ class _FeedScreenState extends State<FeedScreen>
               // Feed content — reels/vlogs are excluded here (they live on ReelsScreen)
               _buildFeedContent(postProvider, uiProvider),
 
-              // Bottom loader
-              if (postProvider.hasMoreFeed)
+              // Bottom loader (only for paginated feed tabs, not static trending)
+              if (_tabs[_tabController.index].type != FeedType.trending &&
+                  postProvider.hasMoreFeed)
                 SliverToBoxAdapter(
                   child: FeedBottomLoader(
                     isLoading: postProvider.isLoadingFeed,
@@ -307,6 +308,7 @@ class _FeedScreenState extends State<FeedScreen>
   Widget _buildPostCard(FeedPost post, int index) {
     // Record view when post becomes visible
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       if (!_postViewRecorded.containsKey(post.post.id)) {
         _postViewRecorded[post.post.id] = true;
         context.read<PostViewProvider>().recordViewWithDebounce(

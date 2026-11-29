@@ -11,6 +11,15 @@ import '../../../../features/social/post/repositories/post_repository.dart';
 import '../models/diary_entry_model.dart';
 import '../../../../features/chats/bottom_sheets/chat_picker_bottom_sheet.dart';
 import 'package:time_chart/widgets/feature_info_widgets.dart';
+import '../../shared_widgets/media_gallery/item_media_gallery_sheet.dart';
+
+String? _safeCurrentUserId() {
+  try {
+    return Supabase.instance.client.auth.currentUser?.id;
+  } catch (_) {
+    return null;
+  }
+}
 
 /// Show popup menu for a diary entry (matches task menu style)
 void showDiaryOptionsMenu(
@@ -19,7 +28,7 @@ void showDiaryOptionsMenu(
   Offset? position,
   VoidCallback? onStateChanged,
 }) async {
-  final currentUserId = Supabase.instance.client.auth.currentUser?.id;
+  final currentUserId = _safeCurrentUserId();
   if (currentUserId == null || entry.userId != currentUserId) {
     return; // Only owner can access diary options menu
   }
@@ -152,6 +161,13 @@ void showDiaryOptionsMenu(
         label: 'Share',
         iconColor: Colors.teal,
       ),
+      if (entry.hasAttachments && (entry.attachments?.isNotEmpty ?? false))
+        _buildMenuItem(
+          value: 'gallery',
+          icon: Icons.photo_library_outlined,
+          label: 'Media & Notes Gallery',
+          iconColor: Colors.purpleAccent,
+        ),
 
       const PopupMenuDivider(height: 8),
 
@@ -198,21 +214,21 @@ void showDiaryOptionsMenu(
       {
         final diaryProvider = context.read<DiaryProvider>();
         await diaryProvider.toggleFavorite(entry.id);
-        if (onStateChanged != null) onStateChanged();
+        if (context.mounted && onStateChanged != null) onStateChanged();
         break;
       }
     case 'pin':
       {
         final diaryProvider = context.read<DiaryProvider>();
         await diaryProvider.togglePinned(entry.id);
-        if (onStateChanged != null) onStateChanged();
+        if (context.mounted && onStateChanged != null) onStateChanged();
         break;
       }
     case 'private':
       {
         final diaryProvider = context.read<DiaryProvider>();
         await diaryProvider.togglePrivate(entry.id);
-        if (onStateChanged != null) onStateChanged();
+        if (context.mounted && onStateChanged != null) onStateChanged();
         break;
       }
     case 'delete':
@@ -226,35 +242,39 @@ void showDiaryOptionsMenu(
         );
         if (confirmed == true && context.mounted) {
           ErrorHandler.showLoading('Deleting...');
-          final success = await diaryProvider.deleteEntry(entry.id);
-          ErrorHandler.hideLoading();
+          var success = false;
+          try {
+            success = await diaryProvider.deleteEntry(entry.id);
+          } finally {
+            ErrorHandler.hideLoading();
+          }
+          if (!context.mounted) return;
           if (success) {
-            AppSnackbar.success('Entry deleted');
             if (onStateChanged != null) onStateChanged();
-            if (context.mounted &&
-                (ModalRoute.of(context)?.settings.name != null ||
-                    Navigator.canPop(context))) {
+            if (ModalRoute.of(context)?.settings.name != null ||
+                Navigator.canPop(context)) {
               Navigator.popUntil(context, (route) => route.isFirst);
             }
-          } else if (context.mounted) {
-            AppSnackbar.error('Failed to delete entry');
           }
         }
         break;
       }
     case 'post':
       await _handlePost(context, entry);
-      if (onStateChanged != null) onStateChanged();
+      if (context.mounted && onStateChanged != null) onStateChanged();
       break;
     case 'view_post':
-      _handleViewPost(context, entry);
+      await _handleViewPost(context, entry);
       break;
     case 'delete_post':
       await _handleDeletePost(context, entry);
-      if (onStateChanged != null) onStateChanged();
+      if (context.mounted && onStateChanged != null) onStateChanged();
       break;
     case 'share':
       _openShareScreen(context, entry);
+      break;
+    case 'gallery':
+      await ItemMediaGallerySheet.show(context, diaryEntry: entry);
       break;
     case 'how_it_works':
       FeatureInfoCard.showEliteDialog(context, EliteFeatures.diary);
@@ -309,7 +329,7 @@ PopupMenuItem<String> _buildMenuItem({
 // HANDLE POST (With AI Caption)
 // ============================================================
 Future<void> _handlePost(BuildContext context, DiaryEntryModel entry) async {
-  final currentUserId = Supabase.instance.client.auth.currentUser?.id;
+  final currentUserId = _safeCurrentUserId();
   if (currentUserId == null) {
     AppSnackbar.error('Login required to post');
     return;
@@ -338,9 +358,10 @@ Future<void> _handleViewPost(
       postType: 'diary_entry',
       sourceId: entry.id,
     );
+    if (!context.mounted) return;
     if (post != null) {
-      final currentUserId = Supabase.instance.client.auth.currentUser?.id;
-      if (context.mounted && currentUserId != null) {
+      final currentUserId = _safeCurrentUserId();
+      if (currentUserId != null) {
         context.pushNamed(
           'userPostFeed',
           extra: {'userId': currentUserId, 'initialPostId': post.id},
@@ -349,8 +370,8 @@ Future<void> _handleViewPost(
     } else {
       AppSnackbar.error('Post not found', description: 'Error');
     }
-  } catch (e) {
-    // ignore
+  } catch (e, s) {
+    logW('Error opening diary post', error: e, stackTrace: s);
   }
 }
 
@@ -371,25 +392,18 @@ Future<void> _handleDeletePost(
 
   try {
     ErrorHandler.showLoading('Removing post...');
-
     final provider = context.read<DiaryProvider>();
     final success = await provider.deletePost(entry.id);
-
-    ErrorHandler.hideLoading();
-
-    if (context.mounted) {
-      if (success) {
-        AppSnackbar.success('Post removed', description: 'Deleted');
-      } else {
-        AppSnackbar.error('Failed to remove post', description: 'Error');
-      }
+    if (context.mounted && !success) {
+      AppSnackbar.error('Failed to remove post', description: 'Error');
     }
   } catch (e, s) {
-    ErrorHandler.hideLoading();
     ErrorHandler.handleError(e, s, 'Delete diary post');
     if (context.mounted) {
       AppSnackbar.error('Failed to remove post', description: 'Error');
     }
+  } finally {
+    ErrorHandler.hideLoading();
   }
 }
 

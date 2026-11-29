@@ -55,22 +55,7 @@ CREATE TABLE IF NOT EXISTS public.follows (
     CHECK(follower_id != following_id)
 );
 
--- ============================================================
--- MIGRATIONS (Ensure foreign keys point to user_profiles.user_id)
--- ============================================================
-DO $$
-BEGIN
-    IF EXISTS (
-        SELECT 1 FROM information_schema.table_constraints tc
-        JOIN information_schema.constraint_column_usage ccu ON ccu.constraint_name = tc.constraint_name
-        WHERE tc.table_name = 'follows' AND tc.constraint_type = 'FOREIGN KEY' AND ccu.table_name = 'user_profiles' AND ccu.column_name = 'id'
-    ) THEN
-        ALTER TABLE public.follows DROP CONSTRAINT IF EXISTS follows_follower_id_fkey;
-        ALTER TABLE public.follows ADD CONSTRAINT follows_follower_id_fkey FOREIGN KEY (follower_id) REFERENCES public.user_profiles(user_id) ON DELETE CASCADE;
-        ALTER TABLE public.follows DROP CONSTRAINT IF EXISTS follows_following_id_fkey;
-        ALTER TABLE public.follows ADD CONSTRAINT follows_following_id_fkey FOREIGN KEY (following_id) REFERENCES public.user_profiles(user_id) ON DELETE CASCADE;
-    END IF;
-END $$;
+
 
 -- ============================================================
 -- INDEXES
@@ -90,31 +75,26 @@ ALTER TABLE public.follows ENABLE ROW LEVEL SECURITY;
 
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'follows' AND policyname = 'follows_select_own') THEN
-        CREATE POLICY "follows_select_own" ON public.follows
-            FOR SELECT USING (auth.uid() = follower_id OR auth.uid() = following_id);
-    END IF;
+    DROP POLICY IF EXISTS "follows_select_own" ON public.follows;
+    CREATE POLICY "follows_select_own" ON public.follows
+        FOR SELECT USING (auth.uid() = follower_id OR auth.uid() = following_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'follows' AND policyname = 'follows_select_public_active') THEN
-        CREATE POLICY "follows_select_public_active" ON public.follows
-            FOR SELECT USING (status = 'active');
-    END IF;
+    DROP POLICY IF EXISTS "follows_select_public_active" ON public.follows;
+    CREATE POLICY "follows_select_public_active" ON public.follows
+        FOR SELECT USING (status = 'active');
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'follows' AND policyname = 'follows_insert_own') THEN
-        CREATE POLICY "follows_insert_own" ON public.follows
-            FOR INSERT WITH CHECK (auth.uid() = follower_id);
-    END IF;
+    DROP POLICY IF EXISTS "follows_insert_own" ON public.follows;
+    CREATE POLICY "follows_insert_own" ON public.follows
+        FOR INSERT WITH CHECK (auth.uid() = follower_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'follows' AND policyname = 'follows_update_own') THEN
-        CREATE POLICY "follows_update_own" ON public.follows
-            FOR UPDATE USING (auth.uid() = follower_id OR auth.uid() = following_id)
-            WITH CHECK (auth.uid() = follower_id OR auth.uid() = following_id);
-    END IF;
+    DROP POLICY IF EXISTS "follows_update_own" ON public.follows;
+    CREATE POLICY "follows_update_own" ON public.follows
+        FOR UPDATE USING (auth.uid() = follower_id OR auth.uid() = following_id)
+        WITH CHECK (auth.uid() = follower_id OR auth.uid() = following_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'follows' AND policyname = 'follows_delete_own') THEN
-        CREATE POLICY "follows_delete_own" ON public.follows
-            FOR DELETE USING (auth.uid() = follower_id);
-    END IF;
+    DROP POLICY IF EXISTS "follows_delete_own" ON public.follows;
+    CREATE POLICY "follows_delete_own" ON public.follows
+        FOR DELETE USING (auth.uid() = follower_id OR auth.uid() = following_id);
 END $$;
 
 -- ============================================================
@@ -173,17 +153,7 @@ $$;
 -- ============================================================
 -- CREATE TRIGGERS
 -- ============================================================
-CREATE OR REPLACE FUNCTION public.update_updated_at_column()
-RETURNS TRIGGER
-SECURITY INVOKER
-SET search_path = ''
-LANGUAGE plpgsql
-AS $$
-BEGIN
-    NEW.updated_at = NOW();
-    RETURN NEW;
-END;
-$$;
+-- Note: update_updated_at_column() trigger function is centrally defined in Data/global_shared_functions.sql
 
 DO $$
 BEGIN
@@ -219,6 +189,10 @@ DECLARE
     v_status TEXT;
     v_is_private BOOLEAN;
 BEGIN
+    IF auth.role() != 'service_role' AND (auth.uid() IS NULL OR p_follower_id != auth.uid()) THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+
     -- Can't follow yourself
     IF p_follower_id = p_following_id THEN
         RAISE EXCEPTION 'Cannot follow yourself';
@@ -334,6 +308,10 @@ AS $$
 DECLARE
     v_feed_priority INTEGER;
 BEGIN
+    IF auth.role() != 'service_role' AND (auth.uid() IS NULL OR p_follower_id != auth.uid()) THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+
     -- Calculate feed priority based on relationship
     v_feed_priority := CASE p_relationship
         WHEN 'favorite' THEN 10
@@ -379,11 +357,15 @@ CREATE OR REPLACE FUNCTION public.block_user(
     p_blocked_user_id UUID
 )
 RETURNS JSONB
-SECURITY INVOKER
-SET search_path = ''
+SECURITY DEFINER
+SET search_path = public, pg_catalog, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
+    IF auth.role() != 'service_role' AND (auth.uid() IS NULL OR p_user_id != auth.uid()) THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+
     IF p_user_id = p_blocked_user_id THEN
         RAISE EXCEPTION 'Cannot block yourself';
     END IF;
@@ -420,6 +402,10 @@ SET search_path = ''
 LANGUAGE plpgsql
 AS $$
 BEGIN
+    IF auth.role() != 'service_role' AND (auth.uid() IS NULL OR p_user_id != auth.uid()) THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+
     DELETE FROM public.follows
     WHERE follower_id = p_user_id
     AND following_id = p_blocked_user_id
@@ -625,6 +611,10 @@ SET search_path = ''
 LANGUAGE plpgsql
 AS $$
 BEGIN
+    IF auth.role() != 'service_role' AND (auth.uid() IS NULL OR p_user_id != auth.uid()) THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+
     RETURN QUERY
     WITH my_following AS (
         SELECT following_id
@@ -712,16 +702,27 @@ $$;
 -- REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, anon;
 
 -- 2. Public API Grants
-GRANT ALL ON TABLE public.follows TO authenticated;
-GRANT EXECUTE ON FUNCTION public.toggle_follow(UUID, UUID) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.respond_follow_request(UUID, UUID, BOOLEAN) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.update_follow_relationship(UUID, UUID, TEXT, BOOLEAN, JSONB) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.block_user(UUID, UUID) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.unblock_user(UUID, UUID) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.get_followers(UUID, UUID, INTEGER, INTEGER, TEXT) TO authenticated, anon;
-GRANT EXECUTE ON FUNCTION public.get_following(UUID, UUID, TEXT, INTEGER, INTEGER, TEXT) TO authenticated, anon;
-GRANT EXECUTE ON FUNCTION public.check_follow_status(UUID, UUID) TO authenticated, anon;
-GRANT EXECUTE ON FUNCTION public.get_follow_suggestions(UUID, INTEGER) TO authenticated;
+REVOKE ALL ON TABLE public.follows FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.follows TO authenticated;
+GRANT ALL ON TABLE public.follows TO service_role;
+
+REVOKE EXECUTE ON FUNCTION public.toggle_follow(UUID, UUID) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.respond_follow_request(UUID, UUID, BOOLEAN) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.update_follow_relationship(UUID, UUID, TEXT, BOOLEAN, JSONB) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.block_user(UUID, UUID) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.unblock_user(UUID, UUID) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.check_follow_status(UUID, UUID) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.get_follow_suggestions(UUID, INTEGER) FROM PUBLIC, anon;
+
+GRANT EXECUTE ON FUNCTION public.toggle_follow(UUID, UUID) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.respond_follow_request(UUID, UUID, BOOLEAN) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.update_follow_relationship(UUID, UUID, TEXT, BOOLEAN, JSONB) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.block_user(UUID, UUID) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.unblock_user(UUID, UUID) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.get_followers(UUID, UUID, INTEGER, INTEGER, TEXT) TO authenticated, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.get_following(UUID, UUID, TEXT, INTEGER, INTEGER, TEXT) TO authenticated, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.check_follow_status(UUID, UUID) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.get_follow_suggestions(UUID, INTEGER) TO authenticated, service_role;
 
 -- 3. Administrative/Internal
 -- (Commented out because internal schema or functions might not exist in your DB, causing the script to abort)

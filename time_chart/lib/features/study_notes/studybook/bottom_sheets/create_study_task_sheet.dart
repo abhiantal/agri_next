@@ -220,6 +220,7 @@ class _CreateStudyTaskSheetState extends State<CreateStudyTaskSheet> {
                                       const Duration(days: 365),
                                     ),
                                   );
+                                  if (!mounted) return;
                                   if (picked != null) {
                                     setState(() => _selectedDate = picked);
                                   }
@@ -260,12 +261,15 @@ class _CreateStudyTaskSheetState extends State<CreateStudyTaskSheet> {
                                             size: 16,
                                           ),
                                           const SizedBox(width: 6),
-                                          Text(
-                                            DateFormat(
-                                              'MMM dd, yyyy',
-                                            ).format(_selectedDate),
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.bold,
+                                          Flexible(
+                                            child: Text(
+                                              DateFormat(
+                                                'MMM dd, yyyy',
+                                              ).format(_selectedDate),
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                              ),
                                             ),
                                           ),
                                         ],
@@ -284,6 +288,7 @@ class _CreateStudyTaskSheetState extends State<CreateStudyTaskSheet> {
                                         context: context,
                                         initialTime: _selectedTime,
                                       );
+                                  if (!mounted) return;
                                   if (picked != null) {
                                     setState(() => _selectedTime = picked);
                                   }

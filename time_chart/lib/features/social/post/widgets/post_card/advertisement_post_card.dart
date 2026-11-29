@@ -1,9 +1,12 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:time_chart/features/social/post/models/post_model.dart';
+import 'package:time_chart/features/social/views/providers/post_view_provider.dart';
 import 'package:time_chart/media_utility/universal_media_service.dart';
+import 'package:time_chart/widgets/app_snackbar.dart';
 import 'package:time_chart/widgets/logger.dart';
 import '../base_post_card.dart';
 import '../../../../../media_utility/media_display.dart';
@@ -193,15 +196,34 @@ class _AdvertisementPostCardState extends State<AdvertisementPostCard> {
                 child: ElevatedButton(
                   onPressed: () async {
                     HapticFeedback.mediumImpact();
-                    if (adData.ctaUrl != null && adData.ctaUrl!.isNotEmpty) {
-                      final url = Uri.parse(adData.ctaUrl!);
-                      try {
-                        await launchUrl(
-                          url,
-                          mode: LaunchMode.externalApplication,
-                        );
-                      } catch (e) {
-                        logE('Failed to launch URL', error: e);
+                    context.read<PostViewProvider>().recordAdClick(
+                      widget.post.post.id,
+                    );
+                    final rawUrl = adData.ctaUrl?.trim();
+                    if (rawUrl == null || rawUrl.isEmpty) {
+                      AppSnackbar.info(
+                        title: 'No link provided for this promotion.',
+                      );
+                      return;
+                    }
+                    final url = Uri.tryParse(rawUrl);
+                    if (url == null ||
+                        !(url.scheme == 'http' || url.scheme == 'https')) {
+                      AppSnackbar.error('Invalid promotion URL');
+                      return;
+                    }
+                    try {
+                      final launched = await launchUrl(
+                        url,
+                        mode: LaunchMode.externalApplication,
+                      );
+                      if (!launched && context.mounted) {
+                        AppSnackbar.error('Could not open link');
+                      }
+                    } catch (e) {
+                      logE('Failed to launch URL', error: e);
+                      if (context.mounted) {
+                        AppSnackbar.error('Could not open link');
                       }
                     }
                   },
@@ -218,6 +240,8 @@ class _AdvertisementPostCardState extends State<AdvertisementPostCard> {
                   ),
                   child: Text(
                     adData.ctaText ?? 'Learn More',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 14,

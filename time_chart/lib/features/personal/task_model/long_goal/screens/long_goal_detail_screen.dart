@@ -1,9 +1,11 @@
 import 'package:time_chart/features/personal/shared_widgets/personal_widgets/share_info_section.dart';
+import '../../../shared_widgets/helper_widgets/futuristic_detail_card.dart';
 // FILE: lib/features/personal/task_model/long_goal/create_post_screens/long_goal_detail_screen.dart
 // v3.0 — Full redesign: 5 tabs, real data only, custom widgets, charts
 
 import 'package:provider/provider.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:time_chart/core/utils/time_picker_helper.dart';
 import 'dart:math' as math;
@@ -12,10 +14,10 @@ import '../../../../../widgets/metric_indicators.dart';
 import '../models/long_goal_model.dart';
 import 'package:time_chart/reward_tags/reward_scratch_card.dart';
 import 'package:time_chart/reward_tags/reward_manager.dart';
-import '../../../../../widgets/custom_text_field.dart';
 import '../../../../../media_utility/media_display.dart';
 import '../../../../../media_utility/universal_media_service.dart';
 
+import '../../../shared_widgets/personal_widgets/feedback_note_document_card.dart';
 import '../../../shared_widgets/personal_widgets/feedback_section.dart';
 import '../../../shared_widgets/personal_widgets/social_info_section.dart';
 import '../../../shared_widgets/personal_widgets/weekly_info_section.dart';
@@ -98,11 +100,15 @@ class _SectionTitle extends StatelessWidget {
           child: Icon(icon, size: 17, color: color),
         ),
         const SizedBox(width: 10),
-        Text(
-          title,
-          style: Theme.of(
-            context,
-          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+          ),
         ),
       ],
     ),
@@ -271,22 +277,9 @@ class _ExpandCard extends StatefulWidget {
   State<_ExpandCard> createState() => _ExpandCardState();
 }
 
-class _ExpandCardState extends State<_ExpandCard>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 320),
-  );
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
+class _ExpandCardState extends State<_ExpandCard> {
   @override
   Widget build(BuildContext context) {
-    context.watch<LongGoalsProvider>();
     final theme = Theme.of(context);
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -426,19 +419,42 @@ class _LongGoalDetailScreenState extends State<LongGoalDetailScreen>
     super.dispose();
   }
 
+  String? _safeCurrentUserId() {
+    try {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     context.watch<LongGoalsProvider>();
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final grad = g.getCardGradient(isDarkMode: isDark);
-    final authUserId = Supabase.instance.client.auth.currentUser?.id;
-    final isOwner = g.userId == authUserId;
-    final v = g.socialInfo?.visibilitySettings ?? const SectionVisibilitySettings();
+    final authUserId = _safeCurrentUserId();
+    final isOwner = authUserId != null && g.userId == authUserId;
+    final statusLower = (g.indicators?.status ?? '').toLowerCase();
+    final canShowFab =
+        isOwner &&
+        g.isWithinActivePeriod &&
+        !const {
+          'completed',
+          'cancelled',
+          'missed',
+          'failed',
+          'hold',
+          'on_hold',
+          'onhold',
+          'paused',
+        }.contains(statusLower);
+    final v =
+        g.socialInfo?.visibilitySettings ?? const SectionVisibilitySettings();
 
     return SafeArea(
       top: false,
       child: Scaffold(
-        floatingActionButton: isOwner && g.indicators?.status != 'completed'
+        floatingActionButton: canShowFab
             ? FloatingActionButton.extended(
                 onPressed: () => LongGoalsOptionsMenu.navigateToAddFeedback(
                   context,
@@ -568,7 +584,14 @@ class _AppBar extends StatelessWidget {
                     color: Colors.white,
                     size: 20,
                   ),
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () {
+                    final router = GoRouter.maybeOf(context);
+                    if (router != null && router.canPop()) {
+                      router.pop();
+                    } else {
+                      Navigator.of(context).maybePop();
+                    }
+                  },
                 ),
                 Expanded(
                   child: Column(
@@ -599,12 +622,16 @@ class _AppBar extends StatelessWidget {
                                 color: Colors.white.withValues(alpha: 0.85),
                               ),
                               const SizedBox(width: 4),
-                              Text(
-                                '${_DF.short(startDate)} – ${_DF.short(endDate)}',
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.85),
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w500,
+                              Flexible(
+                                child: Text(
+                                  '${_DF.short(startDate)} – ${_DF.short(endDate)}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.85),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
                               ),
                             ],
@@ -618,19 +645,23 @@ class _AppBar extends StatelessWidget {
                                 color: Colors.white.withValues(alpha: 0.85),
                               ),
                               const SizedBox(width: 4),
-                              Text(
-                                (startTimeStr != '—' && endTimeStr != '—')
-                                    ? '$startTimeStr – $endTimeStr'
-                                    : (startTimeStr != '—'
-                                          ? startTimeStr
-                                          : (tl?.hoursPerDay != null &&
-                                                    tl!.hoursPerDay! > 0
-                                                ? '${tl.hoursPerDay}h/day'
-                                                : 'Daily Goal')),
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.85),
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w500,
+                              Flexible(
+                                child: Text(
+                                  (startTimeStr != '—' && endTimeStr != '—')
+                                      ? '$startTimeStr – $endTimeStr'
+                                      : (startTimeStr != '—'
+                                            ? startTimeStr
+                                            : (tl?.hoursPerDay != null &&
+                                                      tl!.hoursPerDay! > 0
+                                                  ? '${tl.hoursPerDay}h/day'
+                                                  : 'Daily Goal')),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.85),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
                               ),
                             ],
@@ -651,6 +682,7 @@ class _AppBar extends StatelessWidget {
                     onPressed: () => LongGoalsOptionsMenu.showFromContext(
                       context: context,
                       goal: goal,
+                      popScreenOnDelete: true,
                     ),
                   ),
               ],
@@ -744,91 +776,54 @@ class _OverviewTab extends StatelessWidget {
               ),
               _Card(
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if ((desc?.need ?? '').isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: CustomTextField(
-                          controller: TextEditingController(text: desc!.need!),
-                          label: 'Need',
-                          labelIcon: Icons.help_outline_rounded,
-                          readOnly: true,
-                          maxLines: null,
-                          fillColor: _C.blue.withAlpha(15),
-                          borderColor: _C.blue.withAlpha(80),
-                        ),
+                      FuturisticDetailCard(
+                        label: 'Need & Purpose',
+                        content: desc!.need!,
+                        icon: Icons.help_outline_rounded,
+                        accent: _C.blue,
                       ),
                     if ((desc?.motivation ?? '').isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: CustomTextField(
-                          controller: TextEditingController(
-                            text: desc!.motivation!,
-                          ),
-                          label: 'Motivation',
-                          labelIcon: Icons.favorite_border_rounded,
-                          readOnly: true,
-                          maxLines: null,
-                          fillColor: _C.pink.withAlpha(15),
-                          borderColor: _C.pink.withAlpha(80),
-                        ),
+                      FuturisticDetailCard(
+                        label: 'Motivation & Driving Force',
+                        content: desc!.motivation!,
+                        icon: Icons.favorite_border_rounded,
+                        accent: _C.pink,
                       ),
                     if ((desc?.outcome ?? '').isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: CustomTextField(
-                          controller: TextEditingController(
-                            text: desc!.outcome!,
-                          ),
-                          label: 'Outcome',
-                          labelIcon: Icons.emoji_events_rounded,
-                          readOnly: true,
-                          maxLines: null,
-                          fillColor: _C.amber.withAlpha(15),
-                          borderColor: _C.amber.withAlpha(80),
-                        ),
+                      FuturisticDetailCard(
+                        label: 'Target Outcome & Success Metrics',
+                        content: desc!.outcome!,
+                        icon: Icons.emoji_events_rounded,
+                        accent: _C.amber,
                       ),
-                    if ((g.categoryType ?? '').isNotEmpty) ...[
-                      Divider(height: 1),
-                      _InfoRow(
+                    const SizedBox(height: 6),
+                    if ((g.categoryType ?? '').isNotEmpty)
+                      FuturisticMetaChip(
                         icon: Icons.category_rounded,
                         label: 'Category · SubType',
                         value:
                             '${g.categoryType ?? '—'}  ·  ${g.subTypes ?? '—'}',
                         color: _C.teal,
                       ),
-                    ],
                     if (g.location != null && g.location!.isNotEmpty) ...[
-                      const Divider(height: 1),
-                      _InfoRow(
+                      FuturisticMetaChip(
                         icon: Icons.location_on_rounded,
                         label: 'Venue / Geofence',
                         value:
-                            '${g.location!.name} (±${g.location!.radiusMeters.toInt()}m)',
+                            '${g.location!.name} (±${g.location!.radiusMeters.toInt()}m)${g.location!.address?.isNotEmpty == true ? ' • ${g.location!.address!}' : ''}',
                         color: _C.blue,
                       ),
-                      if (g.location!.address?.isNotEmpty == true)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 36, bottom: 8),
-                          child: Text(
-                            g.location!.address!,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
-                                ),
-                          ),
-                        ),
                     ],
-                    Divider(height: 1),
-                    _InfoRow(
+                    FuturisticMetaChip(
                       icon: Icons.calendar_today_rounded,
                       label: 'Created At',
                       value: _DF.full(DateTime.tryParse(g.createdAt ?? '')),
                       color: _C.purple,
                     ),
-                    _InfoRow(
+                    FuturisticMetaChip(
                       icon: Icons.update_rounded,
                       label: 'Updated At',
                       value: _DF.full(DateTime.tryParse(g.updatedAt ?? '')),
@@ -836,22 +831,33 @@ class _OverviewTab extends StatelessWidget {
                     ),
                     if (desc?.mediaUrl != null &&
                         desc!.mediaUrl!.isNotEmpty) ...[
-                      Divider(height: 1),
-                      Padding(
-                        padding: const EdgeInsets.all(16.0),
-                        child: EnhancedMediaDisplay(
-                          mediaFiles: [
-                            EnhancedMediaFile.fromUrl(
-                              id: 'desc_media',
-                              url: desc.mediaUrl!,
+                      const SizedBox(height: 12),
+                      if (FeedbackNoteDocumentCard.isStudyNotePdf(
+                        desc.mediaUrl!,
+                      ))
+                        FeedbackNoteDocumentCard(
+                          documentUrl: desc.mediaUrl!,
+                          isReadOnly: true,
+                        )
+                      else
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: EnhancedMediaDisplay(
+                            mediaFiles: [
+                              EnhancedMediaFile.fromUrl(
+                                id: 'desc_media',
+                                url: desc.mediaUrl!,
+                              ),
+                            ],
+                            config: const MediaDisplayConfig(
+                              layoutMode: MediaLayoutMode.single,
+                              mediaBucket: MediaBucket.longGoalsMedia,
+                              allowDelete: false,
+                              allowFullScreen: true,
+                              borderRadius: 16,
                             ),
-                          ],
-                          config: const MediaDisplayConfig(
-                            layoutMode: MediaLayoutMode.single,
-                            mediaBucket: MediaBucket.longGoalsMedia,
                           ),
                         ),
-                      ),
                     ],
                   ],
                 ),
@@ -940,8 +946,10 @@ class _OverviewTab extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    Wrap(
+                      alignment: WrapAlignment.spaceEvenly,
+                      spacing: 12,
+                      runSpacing: 10,
                       children: [
                         _StatPill(
                           icon: Icons.local_fire_department_rounded,
@@ -1010,101 +1018,141 @@ class _OverviewTab extends StatelessWidget {
                       ],
                     ),
                     const Divider(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _InfoRow(
-                            icon: Icons.timelapse_rounded,
-                            label: 'Remaining',
-                            value: _DF.daysLeft(endDate),
-                            color: _C.teal,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _InfoRow(
-                            icon: Icons.hourglass_empty_rounded,
-                            label: 'Total Days',
-                            value: '${tl?.totalDays ?? 0}',
-                            color: _C.blue,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _InfoRow(
-                            icon: Icons.calendar_view_week,
-                            label: 'Total Weeks',
-                            value: '${tl?.totalWeeks ?? 0}',
-                            color: _C.purple,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _InfoRow(
-                            icon: Icons.access_time_rounded,
-                            label: 'Hrs/Day',
-                            value: '${tl?.hoursPerDay ?? 0}h',
-                            color: _C.orange,
-                          ),
-                        ),
-                      ],
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final rem = _InfoRow(
+                          icon: Icons.timelapse_rounded,
+                          label: 'Remaining',
+                          value: _DF.daysLeft(endDate),
+                          color: _C.teal,
+                        );
+                        final totD = _InfoRow(
+                          icon: Icons.hourglass_empty_rounded,
+                          label: 'Total Days',
+                          value: '${tl?.totalDays ?? 0}',
+                          color: _C.blue,
+                        );
+                        final totW = _InfoRow(
+                          icon: Icons.calendar_view_week,
+                          label: 'Total Weeks',
+                          value: '${tl?.totalWeeks ?? 0}',
+                          color: _C.purple,
+                        );
+                        final hrsD = _InfoRow(
+                          icon: Icons.access_time_rounded,
+                          label: 'Hrs/Day',
+                          value: '${tl?.hoursPerDay ?? 0}h',
+                          color: _C.orange,
+                        );
+                        if (constraints.maxWidth >= 380) {
+                          return Row(
+                            children: [
+                              Expanded(child: rem),
+                              const SizedBox(width: 8),
+                              Expanded(child: totD),
+                              const SizedBox(width: 8),
+                              Expanded(child: totW),
+                              const SizedBox(width: 8),
+                              Expanded(child: hrsD),
+                            ],
+                          );
+                        }
+                        return Column(
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(child: rem),
+                                const SizedBox(width: 8),
+                                Expanded(child: totD),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(child: totW),
+                                const SizedBox(width: 8),
+                                Expanded(child: hrsD),
+                              ],
+                            ),
+                          ],
+                        );
+                      },
                     ),
                     if ((tl?.workingDays ?? []).isNotEmpty) ...[
                       const Divider(height: 12),
                       _WorkDaysDots(workDays: tl?.workingDays ?? []),
                     ],
                     const Divider(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _InfoRow(
-                            icon: Icons.access_time_rounded,
-                            label: 'Start Time',
-                            value:
-                                _DF.formatTime(
-                                      tl?.dailyTimeSlot?.startTime,
-                                      startDate,
-                                    ) !=
-                                    '—'
-                                ? _DF.formatTime(
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final sTime = _InfoRow(
+                          icon: Icons.access_time_rounded,
+                          label: 'Start Time',
+                          value:
+                              _DF.formatTime(
                                     tl?.dailyTimeSlot?.startTime,
                                     startDate,
-                                  )
-                                : 'Flexible',
-                            color: _C.amber,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _InfoRow(
-                            icon: Icons.timelapse_rounded,
-                            label: 'End Time',
-                            value:
-                                _DF.formatTime(
-                                      tl?.dailyTimeSlot?.endTime,
-                                      endDate,
-                                    ) !=
-                                    '—'
-                                ? _DF.formatTime(
+                                  ) !=
+                                  '—'
+                              ? _DF.formatTime(
+                                  tl?.dailyTimeSlot?.startTime,
+                                  startDate,
+                                )
+                              : 'Flexible',
+                          color: _C.amber,
+                        );
+                        final eTime = _InfoRow(
+                          icon: Icons.timelapse_rounded,
+                          label: 'End Time',
+                          value:
+                              _DF.formatTime(
                                     tl?.dailyTimeSlot?.endTime,
                                     endDate,
-                                  )
-                                : 'Flexible',
-                            color: _C.indigo,
-                          ),
-                        ),
-                        if ((tl?.timezone ?? '').isNotEmpty) ...[
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _InfoRow(
-                              icon: Icons.public_rounded,
-                              label: 'Timezone',
-                              value: tl!.timezone!,
-                              color: _C.teal,
+                                  ) !=
+                                  '—'
+                              ? _DF.formatTime(
+                                  tl?.dailyTimeSlot?.endTime,
+                                  endDate,
+                                )
+                              : 'Flexible',
+                          color: _C.indigo,
+                        );
+                        final tzWidget = (tl?.timezone ?? '').isNotEmpty
+                            ? _InfoRow(
+                                icon: Icons.public_rounded,
+                                label: 'Timezone',
+                                value: tl!.timezone!,
+                                color: _C.teal,
+                              )
+                            : null;
+                        if (constraints.maxWidth >= 360 || tzWidget == null) {
+                          return Row(
+                            children: [
+                              Expanded(child: sTime),
+                              const SizedBox(width: 8),
+                              Expanded(child: eTime),
+                              if (tzWidget != null) ...[
+                                const SizedBox(width: 8),
+                                Expanded(child: tzWidget),
+                              ],
+                            ],
+                          );
+                        }
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(child: sTime),
+                                const SizedBox(width: 8),
+                                Expanded(child: eTime),
+                              ],
                             ),
-                          ),
-                        ],
-                      ],
+                            const SizedBox(height: 8),
+                            tzWidget,
+                          ],
+                        );
+                      },
                     ),
                   ],
                 ),
@@ -1279,53 +1327,61 @@ class _WorkDaysDots extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 8),
-      Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: _s.map((d) {
-          final on = _on(d);
-          final color = _C.blue;
-          return Column(
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 250),
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: on
-                      ? color
-                      : Theme.of(context).colorScheme.surfaceContainerHighest,
-                  shape: BoxShape.circle,
-                ),
-                child: Center(
-                  child: Text(
-                    d[0],
-                    style: TextStyle(
-                      color: on
-                          ? Colors.white
-                          : Theme.of(
-                              context,
-                            ).colorScheme.onSurface.withValues(alpha: 0.3),
-                      fontWeight: FontWeight.w800,
-                      fontSize: 11,
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final circleSize = constraints.maxWidth < 300 ? 26.0 : 32.0;
+          return Row(
+            children: _s.map((d) {
+              final on = _on(d);
+              final color = _C.blue;
+              return Expanded(
+                child: Column(
+                  children: [
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 250),
+                      width: circleSize,
+                      height: circleSize,
+                      decoration: BoxDecoration(
+                        color: on
+                            ? color
+                            : Theme.of(
+                                context,
+                              ).colorScheme.surfaceContainerHighest,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Center(
+                        child: Text(
+                          d[0],
+                          style: TextStyle(
+                            color: on
+                                ? Colors.white
+                                : Theme.of(context).colorScheme.onSurface
+                                      .withValues(alpha: 0.3),
+                            fontWeight: FontWeight.w800,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
+                    const SizedBox(height: 2),
+                    Text(
+                      d,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 7,
+                        color: on
+                            ? color
+                            : Theme.of(
+                                context,
+                              ).colorScheme.onSurface.withValues(alpha: 0.3),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                d,
-                style: TextStyle(
-                  fontSize: 7,
-                  color: on
-                      ? color
-                      : Theme.of(
-                          context,
-                        ).colorScheme.onSurface.withValues(alpha: 0.3),
-                ),
-              ),
-            ],
+              );
+            }).toList(),
           );
-        }).toList(),
+        },
       ),
     ],
   );
@@ -1501,25 +1557,7 @@ class _FeedbackTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final weeklyLogs = g.feedback?.weeklyLogs ?? [];
-
-    if (weeklyLogs.isEmpty) {
-      return CustomScrollView(
-        slivers: [
-          SliverOverlapInjector(
-            handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
-          ),
-          SliverToBoxAdapter(
-            child: FeedbackSection(
-              entries: const [],
-              accent: _C.orange,
-              isOwner: isOwner,
-              mediaBucket: MediaBucket.longGoalsMedia,
-            ),
-          ),
-        ],
-      );
-    }
+    final entries = g.buildFeedbackEntries();
 
     return CustomScrollView(
       slivers: [
@@ -1527,84 +1565,21 @@ class _FeedbackTab extends StatelessWidget {
           handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
         ),
         SliverPadding(
-          padding: const EdgeInsets.only(bottom: 100),
-          sliver: SliverList(
-            delegate: SliverChildBuilderDelegate((context, index) {
-              final wl = weeklyLogs[index];
-              final dailyFeedbacks = wl.dailyFeedbacks ?? [];
-
-              final entries = dailyFeedbacks.map((f) {
-                return FeedbackEntryViewData(
-                  date: f.feedbackDate != null
-                      ? DateTime.tryParse(f.feedbackDate!)
-                      : null,
-                  dayOfWeek: f.dayOfWeek,
-                  feedbackText: f.content?.feedbackText ?? '',
-                  keyLearnings: f.content?.keyLearnings ?? [],
-                  challengesFaced: f.content?.challengesFaced ?? [],
-                  media:
-                      f.content?.mediaUrls
-                          ?.map(
-                            (m) => FeedbackMediaViewData(
-                              type: 'image',
-                              url: m.url ?? '',
-                            ),
-                          )
-                          .toList() ??
-                      [],
-                  progress: f.metrics?.progress ?? 0,
-                  pointsEarned: f.metrics?.pointsEarned ?? 0,
-                  netPoints: f.metrics?.netPoints ?? 0,
-                  penaltyPoints: f.metrics?.penaltyPoints ?? 0,
-                  penaltyReason: f.metrics?.penaltyReason,
-                  rating: f.metrics?.rating ?? 0.0,
-                  timeSpentHours: f.metrics?.timeSpentHours ?? 0.0,
-                  status: f.metrics?.status ?? 'pending',
-                  isOnTime: f.isOnTime,
-                  submissionDelayMinutes: f.submissionDelayMinutes,
-                  submissionQuality: f.metrics?.submissionQuality,
-                  aiVerified: () {
-                    final q = f.metrics?.submissionQuality;
-                    if (q != null && q.isNotEmpty) {
-                      return q != 'verified:fail' && q != 'insufficient';
-                    }
-                    return f.dayInsights != null;
-                  }(),
-                  aiFeedback: f.dayInsights?.recommendations?.isNotEmpty == true
-                      ? f.dayInsights!.recommendations!.join(', ')
-                      : f.dayInsights?.tomorrowFocus,
-                  specialRecognition: f.dayInsights?.milestoneAlert,
-                  feedbackCount: f.content?.feedbackCount ?? 1,
-                  strengths: f.dayInsights?.strengths ?? [],
-                  recommendations: f.dayInsights?.recommendations ?? [],
-                  areasForImprovement: f.dayInsights?.areasForImprovement ?? [],
-                  tomorrowFocus: f.dayInsights?.tomorrowFocus,
-                  isVisibleToPublic: f.metrics?.isVisibleToPublic ?? true,
-                );
-              }).toList();
-
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-                    child: Text(
-                      'Week ${wl.weekNumber ?? (index + 1)}',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: _C.purple,
-                      ),
-                    ),
-                  ),
-                  FeedbackSection(
-                    entries: entries,
-                    accent: _C.orange,
-                    isOwner: isOwner,
-                    mediaBucket: MediaBucket.longGoalsMedia,
-                  ),
-                ],
-              );
-            }, childCount: weeklyLogs.length),
+          padding: const EdgeInsets.only(top: 12, bottom: 100),
+          sliver: SliverToBoxAdapter(
+            child: FeedbackSection(
+              entries: entries,
+              accent: _C.orange,
+              isOwner: isOwner,
+              mediaBucket: MediaBucket.longGoalsMedia,
+              onAddFeedback: (isOwner && g.isWithinActivePeriod)
+                  ? (entry) => LongGoalsOptionsMenu.navigateToAddFeedback(
+                      context,
+                      g,
+                      date: entry.date ?? DateTime.now(),
+                    )
+                  : null,
+            ),
           ),
         ),
       ],
@@ -1651,8 +1626,10 @@ class _MetadataTab extends StatelessWidget {
               ),
               if (stats != null) ...[
                 _Card(
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceEvenly,
+                    spacing: 12,
+                    runSpacing: 12,
                     children: [
                       _RadialStat(
                         label: 'Progress',
@@ -1677,77 +1654,86 @@ class _MetadataTab extends StatelessWidget {
                 ),
                 // Days donut
                 _Card(
-                  child: Row(
-                    children: [
-                      _DonutChart(
-                        size: 120,
-                        segments: [
-                          _DonutSegment(
-                            (stats.totalCompletedDays ?? 0).toDouble(),
-                            _C.green,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final donutSize = constraints.maxWidth < 300
+                          ? 92.0
+                          : 120.0;
+                      return Row(
+                        children: [
+                          _DonutChart(
+                            size: donutSize,
+                            segments: [
+                              _DonutSegment(
+                                (stats.totalCompletedDays ?? 0).toDouble(),
+                                _C.green,
+                              ),
+                              _DonutSegment(
+                                (stats.totalMissedDays ?? 0).toDouble(),
+                                _C.red,
+                              ),
+                              _DonutSegment(
+                                ((stats.totalScheduledDays ?? 0) -
+                                        (stats.totalCompletedDays ?? 0) -
+                                        (stats.totalMissedDays ?? 0))
+                                    .clamp(0, 9999)
+                                    .toDouble(),
+                                _C.orange,
+                              ),
+                            ],
+                            center: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '${stats.totalScheduledDays ?? 0}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 18,
+                                  ),
+                                ),
+                                Text(
+                                  'days',
+                                  style: Theme.of(context).textTheme.labelSmall,
+                                ),
+                              ],
+                            ),
                           ),
-                          _DonutSegment(
-                            (stats.totalMissedDays ?? 0).toDouble(),
-                            _C.red,
-                          ),
-                          _DonutSegment(
-                            ((stats.totalScheduledDays ?? 0) -
-                                    (stats.totalCompletedDays ?? 0) -
-                                    (stats.totalMissedDays ?? 0))
-                                .clamp(0, 9999)
-                                .toDouble(),
-                            _C.orange,
+                          SizedBox(width: constraints.maxWidth < 300 ? 12 : 20),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _LegendItem(
+                                  'Completed',
+                                  '${stats.totalCompletedDays ?? 0}',
+                                  _C.green,
+                                ),
+                                const SizedBox(height: 6),
+                                _LegendItem(
+                                  'Missed',
+                                  '${stats.totalMissedDays ?? 0}',
+                                  _C.red,
+                                ),
+                                const SizedBox(height: 6),
+                                _LegendItem(
+                                  'Pending',
+                                  '${(stats.totalScheduledDays ?? 0) - (stats.totalCompletedDays ?? 0) - (stats.totalMissedDays ?? 0)}',
+                                  _C.orange,
+                                ),
+                              ],
+                            ),
                           ),
                         ],
-                        center: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              '${stats.totalScheduledDays ?? 0}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w900,
-                                fontSize: 18,
-                              ),
-                            ),
-                            Text(
-                              'days',
-                              style: Theme.of(context).textTheme.labelSmall,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 20),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _LegendItem(
-                              'Completed',
-                              '${stats.totalCompletedDays ?? 0}',
-                              _C.green,
-                            ),
-                            const SizedBox(height: 6),
-                            _LegendItem(
-                              'Missed',
-                              '${stats.totalMissedDays ?? 0}',
-                              _C.red,
-                            ),
-                            const SizedBox(height: 6),
-                            _LegendItem(
-                              'Pending',
-                              '${(stats.totalScheduledDays ?? 0) - (stats.totalCompletedDays ?? 0) - (stats.totalMissedDays ?? 0)}',
-                              _C.orange,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                      );
+                    },
                   ),
                 ),
                 // Points card
                 _Card(
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceEvenly,
+                    spacing: 14,
+                    runSpacing: 10,
                     children: [
                       _PointStat(
                         'Earned',
@@ -1771,8 +1757,10 @@ class _MetadataTab extends StatelessWidget {
                 ),
                 // Streak
                 _Card(
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceEvenly,
+                    spacing: 12,
+                    runSpacing: 10,
                     children: [
                       _StatPill(
                         icon: Icons.local_fire_department_rounded,
@@ -1845,23 +1833,11 @@ class _MetadataTab extends StatelessWidget {
                             }
 
                             if (lines.isEmpty) return const SizedBox.shrink();
-                            return Padding(
-                              padding: const EdgeInsets.only(bottom: 12),
-                              child: CustomTextField(
-                                readOnly: true,
-                                maxLines: null,
-                                label: 'Patterns',
-                                controller: TextEditingController(
-                                  text: '• ${lines.join('\n• ')}',
-                                ),
-                                labelIcon: Icons.trending_up_rounded,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: _C.teal,
-                                ),
-                                borderColor: _C.teal.withAlpha(80),
-                                fillColor: _C.teal.withAlpha(15),
-                              ),
+                            return FuturisticDetailCard(
+                              label: 'Patterns & Trajectory',
+                              items: lines,
+                              icon: Icons.trending_up_rounded,
+                              accent: _C.teal,
                             );
                           },
                         ),
@@ -1890,108 +1866,42 @@ class _MetadataTab extends StatelessWidget {
                             }
 
                             if (lines.isEmpty) return const SizedBox.shrink();
-                            return Padding(
-                              padding: const EdgeInsets.only(bottom: 12),
-                              child: CustomTextField(
-                                readOnly: true,
-                                maxLines: null,
-                                label: 'Predictions',
-                                controller: TextEditingController(
-                                  text: '• ${lines.join('\n• ')}',
-                                ),
-                                labelIcon: Icons.batch_prediction_rounded,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: _C.purple,
-                                ),
-                                borderColor: _C.purple.withAlpha(80),
-                                fillColor: _C.purple.withAlpha(15),
-                              ),
+                            return FuturisticDetailCard(
+                              label: 'AI Predictions',
+                              items: lines,
+                              icon: Icons.batch_prediction_rounded,
+                              accent: _C.purple,
                             );
                           },
                         ),
                       if ((meta.goalInsights!.strengths ?? []).isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: CustomTextField(
-                            readOnly: true,
-                            maxLines: null,
-                            label: 'Strengths',
-                            controller: TextEditingController(
-                              text:
-                                  '• ${meta.goalInsights!.strengths!.join('\n• ')}',
-                            ),
-                            labelIcon: Icons.fitness_center_rounded,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: _C.green,
-                            ),
-                            borderColor: _C.green.withAlpha(80),
-                            fillColor: _C.green.withAlpha(15),
-                          ),
+                        FuturisticDetailCard(
+                          label: 'Key Strengths',
+                          items: meta.goalInsights!.strengths,
+                          icon: Icons.fitness_center_rounded,
+                          accent: _C.green,
                         ),
                       if ((meta.goalInsights!.areasForImprovement ?? [])
                           .isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: CustomTextField(
-                            readOnly: true,
-                            maxLines: null,
-                            label: 'Areas for Improvement',
-                            labelIcon: Icons.trending_up_rounded,
-                            controller: TextEditingController(
-                              text:
-                                  '• ${meta.goalInsights!.areasForImprovement!.join('\n• ')}',
-                            ),
-
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: _C.orange,
-                            ),
-                            borderColor: _C.orange.withAlpha(80),
-                            fillColor: _C.orange.withAlpha(15),
-                          ),
+                        FuturisticDetailCard(
+                          label: 'Areas for Improvement',
+                          items: meta.goalInsights!.areasForImprovement,
+                          icon: Icons.trending_up_rounded,
+                          accent: _C.orange,
                         ),
                       if ((meta.goalInsights!.recommendations ?? []).isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: CustomTextField(
-                            readOnly: true,
-                            maxLines: null,
-                            label: 'Recommendations',
-                            labelIcon: Icons.lightbulb_rounded,
-                            controller: TextEditingController(
-                              text:
-                                  '• ${meta.goalInsights!.recommendations!.join('\n• ')}',
-                            ),
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: _C.indigo,
-                            ),
-                            borderColor: _C.indigo.withAlpha(80),
-                            fillColor: _C.indigo.withAlpha(15),
-                          ),
+                        FuturisticDetailCard(
+                          label: 'Strategic Recommendations',
+                          items: meta.goalInsights!.recommendations,
+                          icon: Icons.lightbulb_rounded,
+                          accent: _C.indigo,
                         ),
                       if ((meta.goalInsights!.achievements ?? []).isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: CustomTextField(
-                            readOnly: true,
-                            maxLines: null,
-                            label: 'Achievements',
-                            labelIcon: Icons.star_rounded,
-                            controller: TextEditingController(
-                              text:
-                                  '• ${meta.goalInsights!.achievements!.join('\n• ')}',
-                            ),
-
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: _C.amber,
-                            ),
-                            borderColor: _C.amber.withAlpha(80),
-                            fillColor: _C.amber.withAlpha(15),
-                          ),
+                        FuturisticDetailCard(
+                          label: 'Milestone Achievements',
+                          items: meta.goalInsights!.achievements,
+                          icon: Icons.star_rounded,
+                          accent: _C.amber,
                         ),
                     ],
                   ),
@@ -2010,8 +1920,10 @@ class _MetadataTab extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       // Quick stats row
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceAround,
+                      Wrap(
+                        alignment: WrapAlignment.spaceEvenly,
+                        spacing: 14,
+                        runSpacing: 10,
                         children: [
                           _PointStat(
                             'Earned',
@@ -2084,17 +1996,25 @@ class _MetadataTab extends StatelessWidget {
                             RewardTier.radiant,
                             RewardTier.nova,
                           ].map((tier) {
-                            // Check if this tier name (capitalized) is in the unlocked list
+                            const tierAliases = <RewardTier, String>{
+                              RewardTier.ember: 'Flare',
+                              RewardTier.crystal: 'Inferno',
+                              RewardTier.prism: 'Supernova',
+                              RewardTier.radiant: 'Hypernova',
+                              RewardTier.nova: 'Nova Legend',
+                            };
                             final capitalizedTier =
                                 tier.name[0].toUpperCase() +
                                 tier.name.substring(1);
+                            final alias = tierAliases[tier];
+                            final unlocked = rewards?.rewardTiersUnlocked ?? [];
+                            final highestLevel = rewards?.highestTierLevel ?? 0;
                             final isEarned =
-                                rewards?.rewardTiersUnlocked?.contains(
-                                  capitalizedTier,
-                                ) ??
-                                false;
+                                highestLevel >= tier.level ||
+                                unlocked.contains(capitalizedTier) ||
+                                (alias != null && unlocked.contains(alias));
 
-                            final dummyRp =
+                            final previewRp =
                                 RewardManager.packageForCollectionTile(
                                   tier: tier,
                                   isEarned: isEarned,
@@ -2104,7 +2024,7 @@ class _MetadataTab extends StatelessWidget {
                               taskId: '${g.id}_$tier',
                               taskType: 'longGoal',
                               taskTitle: g.title ?? 'Long Goal',
-                              rewardPackage: dummyRp,
+                              rewardPackage: previewRp,
                               width: 80,
                               height: 80,
                               borderRadius: BorderRadius.circular(6),
@@ -2255,15 +2175,18 @@ class _SocialTabState extends State<_SocialTab> {
                         : '@creator',
                     sourceItem: widget.g,
                     postType: 'long_goal',
-                    visibilitySettings: si?.visibilitySettings ??
+                    visibilitySettings:
+                        si?.visibilitySettings ??
                         const SectionVisibilitySettings(),
                     onVisibilityChanged: (newSettings) async {
                       final updated = widget.g.copyWith(
-                        socialInfo: (widget.g.socialInfo ??
-                                const LongGoalSocialInfo())
-                            .copyWith(visibilitySettings: newSettings),
+                        socialInfo:
+                            (widget.g.socialInfo ?? const LongGoalSocialInfo())
+                                .copyWith(visibilitySettings: newSettings),
                       );
-                      await context.read<LongGoalsProvider>().updateGoal(updated);
+                      await context.read<LongGoalsProvider>().updateGoal(
+                        updated,
+                      );
                     },
                     socialInfo: SharedSocialInfo(
                       isPosted: si?.isPosted ?? false,
@@ -2298,7 +2221,8 @@ class _SocialTabState extends State<_SocialTab> {
                                   .toList(),
                             )
                           : null,
-                      visibilitySettings: si?.visibilitySettings ??
+                      visibilitySettings:
+                          si?.visibilitySettings ??
                           const SectionVisibilitySettings(),
                     ),
                   ),
@@ -2310,18 +2234,17 @@ class _SocialTabState extends State<_SocialTab> {
                     postType: 'long_goal',
                     chatShareCount: _chatShareCount,
                     onShareVisibilityChanged: (isVisible) async {
-                      final sh = widget.g.shareInfo;
-                      if (sh != null) {
-                        final updatedShareInfo = sh.copyWith(
-                          isVisibleToPublic: isVisible,
-                        );
-                        final updatedTask = widget.g.copyWith(
-                          shareInfo: updatedShareInfo,
-                        );
-                        await context.read<LongGoalsProvider>().updateGoal(
-                          updatedTask,
-                        );
-                      }
+                      final existingSh =
+                          widget.g.shareInfo ?? const LongGoalShareInfo();
+                      final updatedShareInfo = existingSh.copyWith(
+                        isVisibleToPublic: isVisible,
+                      );
+                      final updatedTask = widget.g.copyWith(
+                        shareInfo: updatedShareInfo,
+                      );
+                      await context.read<LongGoalsProvider>().updateGoal(
+                        updatedTask,
+                      );
                     },
                     shareInfo: SharedShareInfo(
                       isShared: sh?.isShared ?? false,
@@ -2372,5 +2295,38 @@ class _EmptyState extends StatelessWidget {
     required this.icon,
   });
   @override
-  Widget build(BuildContext context) => Center(child: Text(sub));
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 44,
+              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              sub,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

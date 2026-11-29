@@ -282,8 +282,20 @@ class DashboardNotificationService {
     }
   }
 
+  Future<bool> _canNotify(String type) async {
+    if (!SettingsProvider().isInitialized) {
+      try {
+        await SettingsProvider().initialize();
+      } catch (e) {
+        logW('⚠️ SettingsProvider init skipped: $e');
+      }
+    }
+    return SettingsProvider().shouldSendNotification('analytics', type: type);
+  }
+
   Future<void> triggerStreakLostNotification(String userId) async {
     try {
+      if (!await _canNotify('dashboard_streak_lost')) return;
       logI('⚠️ Triggering Streak Lost notification');
       final baseHash = 'dashboard_streak_lost_$userId'.hashCode;
 
@@ -319,6 +331,7 @@ class DashboardNotificationService {
     String rewardName,
   ) async {
     try {
+      if (!await _canNotify('dashboard_new_reward')) return;
       logI('🎁 Triggering New Reward notification: $rewardName');
       final baseHash = 'dashboard_new_reward_$userId'.hashCode;
 

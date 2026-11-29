@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:time_chart/features/chats/model/chat_member_model.dart';
 import 'package:time_chart/features/chats/repositories/chat_member_repository.dart';
@@ -9,6 +9,7 @@ class ChatMemberProvider extends ChangeNotifier {
 
   List<ChatMemberModel> _members = [];
   bool _isLoading = false;
+  bool _isDisposed = false;
   String? _error;
   StreamSubscription? _memberSub;
 
@@ -18,6 +19,12 @@ class ChatMemberProvider extends ChangeNotifier {
   List<ChatMemberModel> get members => _members;
   bool get isLoading => _isLoading;
   String? get error => _error;
+
+  @override
+  void notifyListeners() {
+    if (_isDisposed) return;
+    super.notifyListeners();
+  }
 
   void watchMembers(String chatId) {
     _memberSub?.cancel();
@@ -72,6 +79,7 @@ class ChatMemberProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _isDisposed = true;
     _memberSub?.cancel();
     super.dispose();
   }

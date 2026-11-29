@@ -19,20 +19,7 @@ CREATE TABLE IF NOT EXISTS public.reactions (
     UNIQUE(user_id, target_type, target_id)
 );
 
--- ============================================================
--- MIGRATIONS (Ensure foreign key points to user_profiles.user_id)
--- ============================================================
-DO $$
-BEGIN
-    IF EXISTS (
-        SELECT 1 FROM information_schema.table_constraints tc
-        JOIN information_schema.constraint_column_usage ccu ON ccu.constraint_name = tc.constraint_name
-        WHERE tc.table_name = 'reactions' AND tc.constraint_type = 'FOREIGN KEY' AND ccu.table_name = 'user_profiles' AND ccu.column_name = 'id'
-    ) THEN
-        ALTER TABLE public.reactions DROP CONSTRAINT IF EXISTS reactions_user_id_fkey;
-        ALTER TABLE public.reactions ADD CONSTRAINT reactions_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.user_profiles(user_id) ON DELETE CASCADE;
-    END IF;
-END $$;
+
 
 -- ============================================================
 -- INDEXES
@@ -51,26 +38,22 @@ ALTER TABLE public.reactions ENABLE ROW LEVEL SECURITY;
 
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'reactions' AND policyname = 'reactions_select_all') THEN
-        CREATE POLICY "reactions_select_all" ON public.reactions
-            FOR SELECT USING (true);
-    END IF;
+    DROP POLICY IF EXISTS "reactions_select_all" ON public.reactions;
+    CREATE POLICY "reactions_select_all" ON public.reactions
+        FOR SELECT USING (true);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'reactions' AND policyname = 'reactions_insert_own') THEN
-        CREATE POLICY "reactions_insert_own" ON public.reactions
-            FOR INSERT WITH CHECK (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "reactions_insert_own" ON public.reactions;
+    CREATE POLICY "reactions_insert_own" ON public.reactions
+        FOR INSERT WITH CHECK (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'reactions' AND policyname = 'reactions_update_own') THEN
-        CREATE POLICY "reactions_update_own" ON public.reactions
-            FOR UPDATE USING (auth.uid() = user_id)
-            WITH CHECK (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "reactions_update_own" ON public.reactions;
+    CREATE POLICY "reactions_update_own" ON public.reactions
+        FOR UPDATE USING (auth.uid() = user_id)
+        WITH CHECK (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'reactions' AND policyname = 'reactions_delete_own') THEN
-        CREATE POLICY "reactions_delete_own" ON public.reactions
-            FOR DELETE USING (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "reactions_delete_own" ON public.reactions;
+    CREATE POLICY "reactions_delete_own" ON public.reactions
+        FOR DELETE USING (auth.uid() = user_id);
 END $$;
 
 -- ============================================================
@@ -84,7 +67,7 @@ CREATE OR REPLACE FUNCTION public.toggle_reaction(
 )
 RETURNS JSONB
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -146,7 +129,7 @@ $$;
 -- INTERNAL COUNTER FUNCTIONS (Relocated to internal schema)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.update_post_reaction_counts(p_post_id UUID)
-RETURNS VOID SECURITY DEFINER SET search_path = public LANGUAGE plpgsql AS $$
+RETURNS VOID SECURITY DEFINER SET search_path = public, internal, pg_temp LANGUAGE plpgsql AS $$
 DECLARE v_counts JSONB;
 BEGIN
     SELECT jsonb_build_object(
@@ -167,7 +150,7 @@ BEGIN
 END; $$;
 
 CREATE OR REPLACE FUNCTION internal.update_comment_reaction_counts(p_comment_id UUID)
-RETURNS VOID SECURITY DEFINER SET search_path = public LANGUAGE plpgsql AS $$
+RETURNS VOID SECURITY DEFINER SET search_path = public, internal, pg_temp LANGUAGE plpgsql AS $$
 DECLARE v_counts JSONB;
 BEGIN
     SELECT jsonb_build_object(
@@ -202,7 +185,7 @@ RETURNS TABLE (
     reacted_at TIMESTAMPTZ
 )
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
@@ -230,7 +213,7 @@ $$;
 CREATE OR REPLACE FUNCTION internal.fn_on_reaction_change()
 RETURNS TRIGGER
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
@@ -255,17 +238,7 @@ $$;
 -- ============================================================
 -- CREATE TRIGGERS
 -- ============================================================
-CREATE OR REPLACE FUNCTION public.update_updated_at_column()
-RETURNS TRIGGER
-SECURITY INVOKER
-SET search_path = ''
-LANGUAGE plpgsql
-AS $$
-BEGIN
-    NEW.updated_at = NOW();
-    RETURN NEW;
-END;
-$$;
+-- Note: update_updated_at_column() trigger function is centrally defined in Data/global_shared_functions.sql
 
 DO $$
 BEGIN
@@ -289,7 +262,9 @@ END $$;
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, anon;
 
 -- 2. Public API Grants
-GRANT ALL ON TABLE public.reactions TO authenticated;
+REVOKE ALL ON TABLE public.reactions FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.reactions TO authenticated;
+GRANT ALL ON TABLE public.reactions TO service_role;
 GRANT EXECUTE ON FUNCTION public.toggle_reaction(UUID, TEXT, UUID, TEXT) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_reaction_users(TEXT, UUID, TEXT, INTEGER, INTEGER) TO authenticated;
 

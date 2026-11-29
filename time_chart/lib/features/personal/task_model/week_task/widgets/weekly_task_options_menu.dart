@@ -19,13 +19,22 @@ import 'package:time_chart/features/personal/shared_widgets/media_gallery/item_m
 class WeeklyTaskOptionsMenu {
   WeeklyTaskOptionsMenu._();
 
+  static String? _safeCurrentUserId() {
+    try {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<void> show({
     required BuildContext context,
     required WeekTaskModel task,
     Offset? position,
     DateTime? selectedDate,
+    bool popScreenOnDelete = false,
   }) async {
-    final currentUserId = Supabase.instance.client.auth.currentUser?.id;
+    final currentUserId = _safeCurrentUserId();
     if (currentUserId == null || task.userId != currentUserId) {
       return; // Only owner can access weekly task options menu
     }
@@ -76,7 +85,13 @@ class WeeklyTaskOptionsMenu {
       items: _buildMenuItems(context, updatedTask, theme, selectedDate),
     );
     if (value != null && context.mounted) {
-      await _handleMenuAction(context, value, updatedTask, selectedDate);
+      await _handleMenuAction(
+        context,
+        value,
+        updatedTask,
+        selectedDate,
+        popScreenOnDelete: popScreenOnDelete,
+      );
     }
   }
 
@@ -84,19 +99,24 @@ class WeeklyTaskOptionsMenu {
     required BuildContext context,
     required WeekTaskModel task,
     DateTime? selectedDate,
+    bool popScreenOnDelete = false,
   }) {
-    final renderBox = context.findRenderObject() as RenderBox;
-    final offset = renderBox.localToGlobal(Offset.zero);
-    final size = renderBox.size;
-    final position = Offset(
-      offset.dx + size.width / 2,
-      offset.dy + size.height / 2,
-    );
+    final ro = context.findRenderObject();
+    Offset? position;
+    if (ro is RenderBox) {
+      final offset = ro.localToGlobal(Offset.zero);
+      final size = ro.size;
+      position = Offset(
+        offset.dx + size.width / 2,
+        offset.dy + size.height / 2,
+      );
+    }
     show(
       context: context,
       task: task,
       position: position,
       selectedDate: selectedDate,
+      popScreenOnDelete: popScreenOnDelete,
     );
   }
 
@@ -106,9 +126,8 @@ class WeeklyTaskOptionsMenu {
     ThemeData theme,
     DateTime? selectedDate,
   ) {
-    final authUserId = Supabase.instance.client.auth.currentUser?.id;
-    final isOwner =
-        task.userId == null || task.userId!.isEmpty || task.userId == authUserId;
+    final authUserId = _safeCurrentUserId();
+    final isOwner = authUserId != null && task.userId == authUserId;
 
     return [
       PopupMenuItem<String>(
@@ -163,7 +182,8 @@ class WeeklyTaskOptionsMenu {
         label: 'View Calendar',
         iconColor: theme.colorScheme.primary,
       ),
-      if (isOwner && _canAddFeedbackToday(task, selectedDate: selectedDate)) ...[
+      if (isOwner &&
+          _canAddFeedbackToday(task, selectedDate: selectedDate)) ...[
         _buildMenuItem(
           value: 'feedback',
           icon: Icons.comment_outlined,
@@ -281,8 +301,9 @@ class WeeklyTaskOptionsMenu {
     BuildContext context,
     String action,
     WeekTaskModel task,
-    DateTime? selectedDate,
-  ) async {
+    DateTime? selectedDate, {
+    bool popScreenOnDelete = false,
+  }) async {
     switch (action) {
       case 'detail':
         await _handleViewDetail(context, task);
@@ -319,7 +340,11 @@ class WeeklyTaskOptionsMenu {
         await _handleEdit(context, task);
         break;
       case 'delete':
-        await _handleDeleteTask(context, task);
+        await _handleDeleteTask(
+          context,
+          task,
+          popScreenOnDelete: popScreenOnDelete,
+        );
         break;
       case 'how_it_works':
         FeatureInfoCard.showEliteDialog(context, EliteFeatures.weekTasks);
@@ -331,7 +356,12 @@ class WeeklyTaskOptionsMenu {
     BuildContext context,
     WeekTaskModel task,
   ) async {
-    await context.push('/personalNav/week-task/${task.id}', extra: task);
+    if (task.id == null || task.id!.isEmpty) return;
+    await context.pushNamed(
+      'weekTaskDetailScreen',
+      pathParameters: {'taskId': task.id!},
+      extra: task,
+    );
     if (context.mounted) {
       Provider.of<WeekTaskProvider>(context, listen: false).loadTasks();
     }
@@ -342,7 +372,7 @@ class WeeklyTaskOptionsMenu {
     WeekTaskModel task,
     DateTime? selectedDate,
   ) async {
-    final currentUid = Supabase.instance.client.auth.currentUser?.id;
+    final currentUid = _safeCurrentUserId();
     if (currentUid == null || task.userId != currentUid) {
       AppSnackbar.error('Only the owner can add feedback to this task');
       return;
@@ -359,7 +389,7 @@ class WeeklyTaskOptionsMenu {
     WeekTaskModel task,
     DateTime? selectedDate,
   ) async {
-    final currentUid = Supabase.instance.client.auth.currentUser?.id;
+    final currentUid = _safeCurrentUserId();
     if (currentUid == null || task.userId != currentUid) {
       AppSnackbar.error('Only the owner can complete day sessions');
       return;
@@ -374,7 +404,7 @@ class WeeklyTaskOptionsMenu {
           children: [
             Icon(Icons.check_circle_rounded, color: Colors.teal),
             SizedBox(width: 8),
-            Text('Complete Day Session'),
+            Flexible(child: Text('Complete Day Session')),
           ],
         ),
         content: const Text(
@@ -402,14 +432,14 @@ class WeeklyTaskOptionsMenu {
 
       if (context.mounted) {
         if (success) {
-          snackbarService.showSuccess(
+          AppSnackbar.success(
             'Day session completed! 🎉',
             description:
                 'AI verification & Day Insights initiated strictly once.',
           );
           await provider.loadTasks();
         } else {
-          snackbarService.showError('Could not complete day session');
+          AppSnackbar.error('Could not complete day session');
         }
       }
     }
@@ -429,11 +459,22 @@ class WeeklyTaskOptionsMenu {
     // Only allow for today
     if (formatter.format(targetDate) != formatter.format(now)) return false;
 
-    // Check if task is locked/ended
+    // Check if task is locked/ended (allow feedback through 23:59:59 of endDate)
     final endStr = task.timeline?.endDate;
     if (endStr != null) {
       final end = DateTime.tryParse(endStr);
-      if (end != null && now.isAfter(end)) return false;
+      if (end != null) {
+        final deadline = DateTime(
+          end.year,
+          end.month,
+          end.day,
+          23,
+          59,
+          59,
+          999,
+        );
+        if (now.isAfter(deadline)) return false;
+      }
     }
 
     // Check if today is a scheduled working day
@@ -465,12 +506,14 @@ class WeeklyTaskOptionsMenu {
   }
 
   static void _handleViewCalendar(BuildContext context, WeekTaskModel task) {
-    final currentUid = Supabase.instance.client.auth.currentUser?.id;
+    final currentUid = _safeCurrentUserId();
     final isOwner = currentUid != null && task.userId == currentUid;
     WeekTaskCalendarWidget.show(
       context,
       task: task,
-      onAddFeedback: isOwner ? (date) => _handleAddFeedback(context, task, date) : null,
+      onAddFeedback: isOwner
+          ? (date) => _handleAddFeedback(context, task, date)
+          : null,
     );
   }
 
@@ -479,7 +522,7 @@ class WeeklyTaskOptionsMenu {
     WeekTaskModel task,
     DateTime? selectedDate,
   ) async {
-    final currentUid = Supabase.instance.client.auth.currentUser?.id;
+    final currentUid = _safeCurrentUserId();
     if (currentUid == null || task.userId != currentUid) {
       AppSnackbar.error('Only the owner can skip tasks');
       return;
@@ -502,7 +545,7 @@ class WeeklyTaskOptionsMenu {
               ),
             ),
             const SizedBox(width: 12),
-            const Text('Skip Day'),
+            const Flexible(child: Text('Skip Day')),
           ],
         ),
         content: const Text(
@@ -544,7 +587,7 @@ class WeeklyTaskOptionsMenu {
     BuildContext context,
     WeekTaskModel task,
   ) async {
-    final currentUserId = Supabase.instance.client.auth.currentUser?.id;
+    final currentUserId = _safeCurrentUserId();
     if (currentUserId == null) {
       AppSnackbar.error('Login required to post');
       return;
@@ -568,7 +611,7 @@ class WeeklyTaskOptionsMenu {
     WeekTaskModel task,
   ) async {
     String? postId = task.socialInfo?.postId;
-    final currentUserId = Supabase.instance.client.auth.currentUser?.id;
+    final currentUserId = _safeCurrentUserId();
     if (currentUserId == null) {
       AppSnackbar.error('User not authenticated');
       return;
@@ -705,8 +748,9 @@ class WeeklyTaskOptionsMenu {
 
   static Future<void> _handleDeleteTask(
     BuildContext context,
-    WeekTaskModel task,
-  ) async {
+    WeekTaskModel task, {
+    bool popScreenOnDelete = false,
+  }) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -722,7 +766,7 @@ class WeeklyTaskOptionsMenu {
               child: const Icon(Icons.delete_outline, color: Colors.red),
             ),
             const SizedBox(width: 12),
-            const Text('Delete Task'),
+            const Flexible(child: Text('Delete Task')),
           ],
         ),
         content: const Text(
@@ -755,9 +799,13 @@ class WeeklyTaskOptionsMenu {
       if (context.mounted) {
         if (success) {
           AppSnackbar.success('Weekly task deleted successfully');
-          if (ModalRoute.of(context)?.settings.name != null ||
-              Navigator.canPop(context)) {
-            Navigator.popUntil(context, (route) => route.isFirst);
+          if (popScreenOnDelete) {
+            final router = GoRouter.maybeOf(context);
+            if (router != null && router.canPop()) {
+              router.pop();
+            } else if (Navigator.canPop(context)) {
+              Navigator.of(context).pop();
+            }
           }
         } else {
           AppSnackbar.error('Failed to delete weekly task');

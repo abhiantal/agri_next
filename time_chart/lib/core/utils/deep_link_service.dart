@@ -45,8 +45,9 @@ class DeepLinkService {
     }
 
     // Handle links while app is already running (warm start)
+    await _sub?.cancel();
     _sub = _appLinks.uriLinkStream.listen((uri) async {
-      logI('Deep link received: $uri');
+      logI('Deep link received: ${uri.scheme}://${uri.host}${uri.path}');
       await _handleLink(uri);
     }, onError: (e) => logE('Deep link stream error', error: e));
   }
@@ -56,14 +57,14 @@ class DeepLinkService {
     if (_lastHandledUri == uri &&
         _lastHandledTime != null &&
         now.difference(_lastHandledTime!).inMilliseconds < 1500) {
-      logI('Ignoring duplicate deep link within 1.5s: $uri');
+      logI('Ignoring duplicate deep link within 1.5s');
       return;
     }
     _lastHandledUri = uri;
     _lastHandledTime = now;
 
     logI(
-      'Handling URI: $uri  scheme=${uri.scheme}  host=${uri.host}  path=${uri.path}  query=${uri.query}',
+      'Handling URI: scheme=${uri.scheme} host=${uri.host} path=${uri.path} hasQuery=${uri.hasQuery} hasFragment=${uri.hasFragment}',
     );
 
     // Supabase sends the reset link as:
@@ -78,7 +79,11 @@ class DeepLinkService {
     // Parse fragment as query params if present
     Map<String, String> params = {};
     if (fragment.isNotEmpty) {
-      params = Uri.splitQueryString(fragment);
+      try {
+        params = Uri.splitQueryString(fragment);
+      } catch (e) {
+        logW('Malformed deep link fragment ignored: $e');
+      }
     }
     params.addAll(queryParams);
 
@@ -139,9 +144,13 @@ class DeepLinkService {
         try {
           final refreshToken = params['refresh_token'];
           if (refreshToken != null) {
-            await Supabase.instance.client.auth.setSession(refreshToken);
+            await Supabase.instance.client.auth
+                .setSession(refreshToken)
+                .timeout(const Duration(seconds: 10));
           } else {
-            await Supabase.instance.client.auth.setSession(accessToken);
+            await Supabase.instance.client.auth
+                .setSession(accessToken)
+                .timeout(const Duration(seconds: 10));
           }
           logI('Recovery session set successfully via deep link');
         } catch (e) {

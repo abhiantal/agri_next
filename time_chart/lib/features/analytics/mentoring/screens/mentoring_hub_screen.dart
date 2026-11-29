@@ -4,11 +4,15 @@
 // Shows overview of mentors, mentees, and pending requests
 // ============================================================
 
+import 'dart:math' as math;
+
 import 'package:time_chart/features/analytics/mentoring/bottom_sheet/request_access_bottom_sheet.dart';
 import 'package:time_chart/features/analytics/mentoring/bottom_sheet/share_access_bottom_sheet.dart';
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:get/get.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../user_profile/create_edit_profile/profile_repository.dart';
@@ -226,7 +230,13 @@ class _MentoringHubScreenState extends State<MentoringHubScreen>
         children: [
           IconButton(
             icon: const Icon(Icons.menu_rounded),
-            onPressed: () => DashboardSidebarController.to.toggleSidebar(),
+            onPressed: () {
+              if (Get.isRegistered<DashboardSidebarController>()) {
+                DashboardSidebarController.to.toggleSidebar();
+              } else {
+                Navigator.maybePop(context);
+              }
+            },
           ),
           const SizedBox(width: 10),
           const Text('Mentoring'),
@@ -577,10 +587,12 @@ class _MentoringHubScreenState extends State<MentoringHubScreen>
                     ? profile!.displayName
                     : profile?.username) ??
                 connection.relationshipLabel ??
-                'Mentee ${connection.ownerId.substring(0, 6)}';
+                'Mentee ${connection.ownerId.substring(0, math.min(6, connection.ownerId.length))}';
             final avatar = profile?.profileUrl;
-            final streak = connection.cachedSnapshot['streak'] as int?;
-            final points = connection.cachedSnapshot['points'] as int?;
+            final streak = (connection.cachedSnapshot['streak'] as num?)
+                ?.toInt();
+            final points = (connection.cachedSnapshot['points'] as num?)
+                ?.toInt();
 
             return Padding(
               key: ValueKey('hub_mentee_${connection.id}'),
@@ -606,10 +618,12 @@ class _MentoringHubScreenState extends State<MentoringHubScreen>
                     ? profile!.displayName
                     : profile?.username) ??
                 connection.relationshipLabel ??
-                'Mentee ${connection.ownerId.substring(0, 6)}';
+                'Mentee ${connection.ownerId.substring(0, math.min(6, connection.ownerId.length))}';
             final avatar = profile?.profileUrl;
-            final streak = connection.cachedSnapshot['streak'] as int?;
-            final points = connection.cachedSnapshot['points'] as int?;
+            final streak = (connection.cachedSnapshot['streak'] as num?)
+                ?.toInt();
+            final points = (connection.cachedSnapshot['points'] as num?)
+                ?.toInt();
 
             return Padding(
               key: ValueKey('hub_active_mentee_${connection.id}'),
@@ -665,7 +679,7 @@ class _MentoringHubScreenState extends State<MentoringHubScreen>
                   ? profile!.displayName
                   : profile?.username) ??
               connection.relationshipLabel ??
-              'Mentor ${connection.mentorId.substring(0, 6)}';
+              'Mentor ${connection.mentorId.substring(0, math.min(6, connection.mentorId.length))}';
           final avatar = profile?.profileUrl;
 
           return Padding(
@@ -690,11 +704,13 @@ class _MentoringHubScreenState extends State<MentoringHubScreen>
   // ============================================================
 
   void _navigateToMyMentors(BuildContext context) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const MyMentorsScreen()),
-    ).then((_) {
-      // Refresh when returning to keep data in sync
+    final future = GoRouter.maybeOf(context) != null
+        ? context.pushNamed('myMentorsScreen')
+        : Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const MyMentorsScreen()),
+          );
+    future.then((_) {
       if (mounted) {
         this.context.read<MentorshipProvider>().refreshAll();
       }
@@ -702,11 +718,13 @@ class _MentoringHubScreenState extends State<MentoringHubScreen>
   }
 
   void _navigateToMyMentees(BuildContext context) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const MyMenteesScreen()),
-    ).then((_) {
-      // Refresh when returning to keep data in sync
+    final future = GoRouter.maybeOf(context) != null
+        ? context.pushNamed('myMenteesScreen')
+        : Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const MyMenteesScreen()),
+          );
+    future.then((_) {
       if (mounted) {
         this.context.read<MentorshipProvider>().refreshAll();
       }
@@ -714,6 +732,10 @@ class _MentoringHubScreenState extends State<MentoringHubScreen>
   }
 
   void _navigateToIncomingRequests(BuildContext context) {
+    if (GoRouter.maybeOf(context) != null) {
+      context.pushNamed('incomingMentorshipRequestsScreen');
+      return;
+    }
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const IncomingRequestsScreen()),
@@ -721,6 +743,10 @@ class _MentoringHubScreenState extends State<MentoringHubScreen>
   }
 
   void _navigateToOutgoingRequests(BuildContext context) {
+    if (GoRouter.maybeOf(context) != null) {
+      context.pushNamed('outgoingMentorshipRequestsScreen');
+      return;
+    }
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const OutgoingRequestsScreen()),
@@ -738,7 +764,15 @@ class _MentoringHubScreenState extends State<MentoringHubScreen>
     if (!isOnline) return;
 
     if (!context.mounted) return;
-    Navigator.push(
+    if (GoRouter.maybeOf(context) != null) {
+      await context.pushNamed(
+        'viewMenteeScreen',
+        pathParameters: {'connectionId': connection.id},
+        extra: connection,
+      );
+      return;
+    }
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => ViewMenteeScreen(connection: connection),
@@ -750,6 +784,10 @@ class _MentoringHubScreenState extends State<MentoringHubScreen>
     BuildContext context,
     MentorshipConnection connection,
   ) {
+    if (GoRouter.maybeOf(context) != null) {
+      context.pushNamed('menteeAccessSettingsScreen', extra: connection);
+      return;
+    }
     Navigator.push(
       context,
       MaterialPageRoute(

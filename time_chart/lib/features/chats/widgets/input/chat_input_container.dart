@@ -53,7 +53,7 @@ class ChatInputContainer extends StatefulWidget {
 }
 
 class _ChatInputContainerState extends State<ChatInputContainer>
-    with TickerProviderStateMixin, WidgetsBindingObserver {
+    with WidgetsBindingObserver {
   bool _isRecording = false;
   bool _recordingInitiallyLocked = false;
   bool _isComposing = false;
@@ -64,9 +64,6 @@ class _ChatInputContainerState extends State<ChatInputContainer>
   final GlobalKey _inputFieldKey = GlobalKey();
   final GlobalKey<ChatVoiceRecorderState> _recorderKey = GlobalKey();
 
-  late AnimationController _inputAnimationController;
-  late Animation<double> _inputAnimation;
-
   Timer? _typingDebounceTimer;
 
   @override
@@ -75,16 +72,6 @@ class _ChatInputContainerState extends State<ChatInputContainer>
     widget.textController.addListener(_onTextChanged);
     widget.focusNode.addListener(_onFocusChanged);
     WidgetsBinding.instance.addObserver(this);
-
-    _inputAnimationController = AnimationController(
-      duration: const Duration(milliseconds: 300),
-      vsync: this,
-    );
-    _inputAnimation = CurvedAnimation(
-      parent: _inputAnimationController,
-      curve: Curves.easeOutCubic,
-    );
-    _inputAnimationController.forward();
 
     // Load draft
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -106,8 +93,8 @@ class _ChatInputContainerState extends State<ChatInputContainer>
     widget.focusNode.removeListener(_onFocusChanged);
     WidgetsBinding.instance.removeObserver(this);
     _typingDebounceTimer?.cancel();
+    _draftTimer?.cancel();
     _removeMentionOverlay();
-    _inputAnimationController.dispose();
     super.dispose();
   }
 
@@ -140,7 +127,6 @@ class _ChatInputContainerState extends State<ChatInputContainer>
   void _onFocusChanged() {
     setState(() {}); // Trigger rebuild for focus styling
     if (widget.focusNode.hasFocus) {
-      _inputAnimationController.forward();
       if (_showEmojiPicker) {
         _showEmojiPicker = false; // handled by setState above
       }
@@ -217,9 +203,14 @@ class _ChatInputContainerState extends State<ChatInputContainer>
   }
 
   void _insertMention(String userId, String displayName) {
+    final text = widget.textController.text;
+    final rawOffset = widget.textController.selection.baseOffset;
+    final safeCursor = rawOffset < 0
+        ? text.length
+        : rawOffset.clamp(0, text.length);
     final newText = ChatTextUtils.insertMention(
-      text: widget.textController.text,
-      cursorPosition: widget.textController.selection.baseOffset,
+      text: text,
+      cursorPosition: safeCursor,
       userId: userId,
       displayName: displayName,
     );
@@ -244,8 +235,10 @@ class _ChatInputContainerState extends State<ChatInputContainer>
 
       // Stop recording via GlobalKey
       await _recorderKey.currentState?.stopRecording();
+      if (!mounted) return;
 
       final voiceResult = await attachmentProvider.sendVoiceNote();
+      if (!mounted) return;
       if (voiceResult.success) {
         setState(() => _isRecording = false);
       }
@@ -258,6 +251,7 @@ class _ChatInputContainerState extends State<ChatInputContainer>
       } else {
         await provider.sendMessage(text);
       }
+      if (!mounted) return;
       try {
         chatProvider.updateDraft(widget.chatId, '');
       } catch (_) {}
@@ -313,7 +307,7 @@ class _ChatInputContainerState extends State<ChatInputContainer>
       MaterialPageRoute(builder: (context) => const CameraCaptureScreen()),
     );
 
-    if (result == null) return;
+    if (!mounted || result == null) return;
 
     attachmentProvider.setActiveChatId(widget.chatId);
 
@@ -371,6 +365,7 @@ class _ChatInputContainerState extends State<ChatInputContainer>
       ),
     );
 
+    if (!mounted) return;
     if (result != null && result.isNotEmpty) {
       attachmentProvider.setActiveChatId(widget.chatId);
       for (var asset in result) {
@@ -398,6 +393,7 @@ class _ChatInputContainerState extends State<ChatInputContainer>
     try {
       final attachmentProvider = context.read<ChatAttachmentProvider>();
       final files = await FilePicker.pickFiles(type: FileType.any);
+      if (!mounted) return;
 
       if (files.isNotEmpty) {
         attachmentProvider.setActiveChatId(widget.chatId);
@@ -474,244 +470,238 @@ class _ChatInputContainerState extends State<ChatInputContainer>
           _lastEditMessageId = null;
         }
 
-        return SizeTransition(
-          sizeFactor: _inputAnimation,
-          child: Container(
-            color: Theme.of(context).colorScheme.surface,
-            child: CompositedTransformTarget(
-              link: _layerLink,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Reply/Edit bar
-                  if ((provider.isReplyMode || provider.isEditing) &&
-                      provider.actionMessage != null)
-                    ChatReplyBar(
-                      actionMessage: provider.actionMessage!,
-                      isEditing: provider.isEditing,
-                      onCancel: () {
-                        if (provider.isEditing) {
-                          widget.textController.clear();
-                        }
-                        provider.clearAction();
-                      },
-                    ),
-
-                  // Main input row
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      4,
-                      8,
-                      8,
-                      (MediaQuery.of(context).viewInsets.bottom > 0 ||
-                              _showEmojiPicker)
-                          ? 8
-                          : MediaQuery.of(context).padding.bottom + 12,
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        // Attachment button (Outside text field container)
-                        if (!_isRecording)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 2),
-                            child: IconButton(
-                              icon: Icon(
-                                Icons.add,
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
-                                size: 26,
-                              ),
-                              onPressed: _handleAttachmentPressed,
-                            ),
-                          ),
-
-                        // Text field container
-                        Expanded(
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
-                            padding: const EdgeInsets.only(left: 4),
-                            decoration: BoxDecoration(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .surfaceContainerHighest
-                                  .withValues(alpha: 0.6),
-                              borderRadius: BorderRadius.circular(24),
-                              border: Border.all(
-                                color: widget.focusNode.hasFocus
-                                    ? Theme.of(context).colorScheme.primary
-                                          .withValues(alpha: 0.7)
-                                    : Theme.of(context)
-                                          .colorScheme
-                                          .outlineVariant
-                                          .withValues(alpha: 0.4),
-                                width: widget.focusNode.hasFocus ? 1.4 : 1,
-                              ),
-                              boxShadow: widget.focusNode.hasFocus
-                                  ? [
-                                      BoxShadow(
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .primary
-                                            .withValues(alpha: 0.18),
-                                        blurRadius: 10,
-                                        spreadRadius: 0.5,
-                                      ),
-                                    ]
-                                  : [],
-                            ),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              children: [
-                                // Emoji button
-                                if (!_isRecording)
-                                  IconButton(
-                                    icon: Icon(
-                                      _showEmojiPicker
-                                          ? Icons.keyboard_rounded
-                                          : Icons.emoji_emotions_outlined,
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onSurfaceVariant,
-                                      size: 22,
-                                    ),
-                                    onPressed: _handleEmojiPressed,
-                                  ),
-
-                                // Text input or voice recorder
-                                Expanded(
-                                  child: _isRecording
-                                      ? ChatVoiceRecorder(
-                                          key: _recorderKey,
-                                          onSend: _handleSend,
-                                          onCancel: () => setState(() {
-                                            _isRecording = false;
-                                            _recordingInitiallyLocked = false;
-                                          }),
-                                          startLocked:
-                                              _recordingInitiallyLocked,
-                                        )
-                                      : TextField(
-                                          key: _inputFieldKey,
-                                          controller: widget.textController,
-                                          focusNode: widget.focusNode,
-                                          maxLines: 6,
-                                          minLines: 1,
-                                          textCapitalization:
-                                              TextCapitalization.sentences,
-                                          style: Theme.of(
-                                            context,
-                                          ).textTheme.bodyLarge,
-                                          decoration: InputDecoration(
-                                            hintText: provider.isReplyMode
-                                                ? 'Reply to message'
-                                                : 'Type a message',
-                                            hintStyle: Theme.of(context)
-                                                .textTheme
-                                                .bodyLarge
-                                                ?.copyWith(
-                                                  color: Theme.of(context)
-                                                      .colorScheme
-                                                      .onSurfaceVariant
-                                                      .withValues(alpha: 0.6),
-                                                ),
-                                            border: InputBorder.none,
-                                            enabledBorder: InputBorder.none,
-                                            focusedBorder: InputBorder.none,
-                                            isDense: true,
-                                            filled: false,
-                                            fillColor: Colors.transparent,
-                                            contentPadding:
-                                                const EdgeInsets.symmetric(
-                                                  vertical: 14,
-                                                ),
-                                          ),
-                                          onChanged: (_) => widget.onTyping(),
-                                          onSubmitted: (_) => _handleSend(),
-                                        ),
-                                ),
-
-                                // Send/Voice button
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 4),
-                                  child: ChatSendButton(
-                                    onPressed: _handleSend,
-                                    isRecording: _isRecording,
-                                    canSend: _isComposing,
-                                    showMic: !_isComposing,
-                                    onLongPress: () => setState(() {
-                                      _isRecording = true;
-                                      _recordingInitiallyLocked = false;
-                                    }),
-                                    onLongPressMoveUpdate: (details) {
-                                      _recorderKey.currentState
-                                          ?.updateDragPosition(
-                                            details.offsetFromOrigin.dx,
-                                            details.offsetFromOrigin.dy,
-                                          );
-                                    },
-                                    onLongPressEnd: (details) {
-                                      _recorderKey.currentState?.endDrag(0, 0);
-                                    },
-                                    size: 40,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+        return Container(
+          color: Theme.of(context).colorScheme.surface,
+          child: CompositedTransformTarget(
+            link: _layerLink,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Reply/Edit bar
+                if ((provider.isReplyMode || provider.isEditing) &&
+                    provider.actionMessage != null)
+                  ChatReplyBar(
+                    actionMessage: provider.actionMessage!,
+                    isEditing: provider.isEditing,
+                    onCancel: () {
+                      if (provider.isEditing) {
+                        widget.textController.clear();
+                      }
+                      provider.clearAction();
+                    },
                   ),
 
-                  // Emoji picker
-                  if (_showEmojiPicker)
-                    SafeArea(
-                      top: false,
-                      bottom: true,
-                      child: SizedBox(
-                        height: 250,
-                        child: EmojiPicker(
-                          onEmojiSelected: _onEmojiSelected,
-                          config: Config(
-                            height: 256,
-                            checkPlatformCompatibility: true,
-                            emojiViewConfig: EmojiViewConfig(
-                              backgroundColor: Theme.of(
+                // Main input row
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    4,
+                    8,
+                    8,
+                    (MediaQuery.of(context).viewInsets.bottom > 0 ||
+                            _showEmojiPicker)
+                        ? 8
+                        : MediaQuery.of(context).padding.bottom + 12,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      // Attachment button (Outside text field container)
+                      if (!_isRecording)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 2),
+                          child: IconButton(
+                            icon: Icon(
+                              Icons.add,
+                              color: Theme.of(
                                 context,
-                              ).colorScheme.surface,
-                              columns: 7,
-                              emojiSizeMax:
-                                  32 *
-                                  (foundation.defaultTargetPlatform ==
-                                          TargetPlatform.iOS
-                                      ? 1.30
-                                      : 1.0),
-                              noRecents: Text(
-                                'No recent emojis',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurfaceVariant
-                                      .withValues(alpha: 0.6),
+                              ).colorScheme.onSurfaceVariant,
+                              size: 26,
+                            ),
+                            onPressed: _handleAttachmentPressed,
+                          ),
+                        ),
+
+                      // Text field container
+                      Expanded(
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          padding: const EdgeInsets.only(left: 4),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerHighest
+                                .withValues(alpha: 0.6),
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(
+                              color: widget.focusNode.hasFocus
+                                  ? Theme.of(
+                                      context,
+                                    ).colorScheme.primary.withValues(alpha: 0.7)
+                                  : Theme.of(context).colorScheme.outlineVariant
+                                        .withValues(alpha: 0.4),
+                              width: widget.focusNode.hasFocus ? 1.4 : 1,
+                            ),
+                            boxShadow: widget.focusNode.hasFocus
+                                ? [
+                                    BoxShadow(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .primary
+                                          .withValues(alpha: 0.18),
+                                      blurRadius: 10,
+                                      spreadRadius: 0.5,
+                                    ),
+                                  ]
+                                : [],
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              // Emoji button
+                              if (!_isRecording)
+                                IconButton(
+                                  icon: Icon(
+                                    _showEmojiPicker
+                                        ? Icons.keyboard_rounded
+                                        : Icons.emoji_emotions_outlined,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                                    size: 22,
+                                  ),
+                                  onPressed: _handleEmojiPressed,
+                                ),
+
+                              // Text input or voice recorder
+                              Expanded(
+                                child: _isRecording
+                                    ? ChatVoiceRecorder(
+                                        key: _recorderKey,
+                                        onSend: _handleSend,
+                                        onCancel: () => setState(() {
+                                          _isRecording = false;
+                                          _recordingInitiallyLocked = false;
+                                        }),
+                                        startLocked: _recordingInitiallyLocked,
+                                      )
+                                    : TextField(
+                                        key: _inputFieldKey,
+                                        controller: widget.textController,
+                                        focusNode: widget.focusNode,
+                                        maxLines: 6,
+                                        minLines: 1,
+                                        textCapitalization:
+                                            TextCapitalization.sentences,
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.bodyLarge,
+                                        decoration: InputDecoration(
+                                          hintText: provider.isReplyMode
+                                              ? 'Reply to message'
+                                              : 'Type a message',
+                                          hintStyle: Theme.of(context)
+                                              .textTheme
+                                              .bodyLarge
+                                              ?.copyWith(
+                                                color: Theme.of(context)
+                                                    .colorScheme
+                                                    .onSurfaceVariant
+                                                    .withValues(alpha: 0.6),
+                                              ),
+                                          border: InputBorder.none,
+                                          enabledBorder: InputBorder.none,
+                                          focusedBorder: InputBorder.none,
+                                          isDense: true,
+                                          filled: false,
+                                          fillColor: Colors.transparent,
+                                          contentPadding:
+                                              const EdgeInsets.symmetric(
+                                                vertical: 14,
+                                              ),
+                                        ),
+                                        onSubmitted: (_) => _handleSend(),
+                                      ),
+                              ),
+
+                              // Send/Voice button
+                              Padding(
+                                padding: const EdgeInsets.only(right: 4),
+                                child: ChatSendButton(
+                                  onPressed: _handleSend,
+                                  isRecording: _isRecording,
+                                  canSend: _isComposing,
+                                  showMic: !_isComposing,
+                                  onLongPress: () => setState(() {
+                                    _isRecording = true;
+                                    _recordingInitiallyLocked = false;
+                                  }),
+                                  onLongPressMoveUpdate: (details) {
+                                    _recorderKey.currentState
+                                        ?.updateDragPosition(
+                                          details.offsetFromOrigin.dx,
+                                          details.offsetFromOrigin.dy,
+                                        );
+                                  },
+                                  onLongPressEnd: (details) {
+                                    _recorderKey.currentState?.endDrag(0, 0);
+                                  },
+                                  size: 40,
                                 ),
                               ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Emoji picker
+                if (_showEmojiPicker)
+                  SafeArea(
+                    top: false,
+                    bottom: true,
+                    child: SizedBox(
+                      height: 250,
+                      child: EmojiPicker(
+                        onEmojiSelected: _onEmojiSelected,
+                        config: Config(
+                          height: 256,
+                          checkPlatformCompatibility: true,
+                          emojiViewConfig: EmojiViewConfig(
+                            backgroundColor: Theme.of(
+                              context,
+                            ).colorScheme.surface,
+                            columns: 7,
+                            emojiSizeMax:
+                                32 *
+                                (foundation.defaultTargetPlatform ==
+                                        TargetPlatform.iOS
+                                    ? 1.30
+                                    : 1.0),
+                            noRecents: Text(
+                              'No recent emojis',
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant
+                                    .withValues(alpha: 0.6),
+                              ),
                             ),
-                            categoryViewConfig: const CategoryViewConfig(
-                              initCategory: Category.SMILEYS,
-                              backgroundColor: Colors.transparent,
-                            ),
-                            bottomActionBarConfig: const BottomActionBarConfig(
-                              enabled: false,
-                            ),
+                          ),
+                          categoryViewConfig: const CategoryViewConfig(
+                            initCategory: Category.SMILEYS,
+                            backgroundColor: Colors.transparent,
+                          ),
+                          bottomActionBarConfig: const BottomActionBarConfig(
+                            enabled: false,
                           ),
                         ),
                       ),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
           ),
         );

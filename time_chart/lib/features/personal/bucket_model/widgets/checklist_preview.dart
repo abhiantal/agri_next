@@ -138,27 +138,6 @@ Widget _buildHeader(ThemeData theme, BucketModel bucket, Color cardColor) {
           ),
         ],
       ),
-
-      // Show view all button if more than 3 items
-      // if (bucket.checklist.length > 3)
-      //   TextButton(
-      //     onPressed: () {
-      //       // You can add navigation to full checklist view here
-      //     },
-      //     style: TextButton.styleFrom(
-      //       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      //       minimumSize: Size.zero,
-      //       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      //     ),
-      //     child: Text(
-      //       'View All',
-      //       style: theme.textTheme.bodySmall?.copyWith(
-      //         color: cardColor,
-      //         fontWeight: FontWeight.bold,
-      //         fontSize: 11,
-      //       ),
-      //     ),
-      //   ),
     ],
   );
 }

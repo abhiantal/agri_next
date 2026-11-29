@@ -171,7 +171,8 @@ class LeaderboardEntry {
       avatarUrl: avatarUrl,
       organization: organization,
       location: location,
-      subscriptionTier: subscriptionTier ?? (row['subscription_tier'] as String?),
+      subscriptionTier:
+          subscriptionTier ?? (row['subscription_tier'] as String?),
       globalRank: rank,
       pointsToday: _int(summary['points_today']),
       totalPoints: _int(summary['total_points']),

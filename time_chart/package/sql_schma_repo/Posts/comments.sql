@@ -58,22 +58,7 @@ CREATE TABLE IF NOT EXISTS public.comments (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- ============================================================
--- MIGRATIONS (Ensure foreign keys point to user_profiles.user_id)
--- ============================================================
-DO $$
-BEGIN
-    IF EXISTS (
-        SELECT 1 FROM information_schema.table_constraints tc
-        JOIN information_schema.constraint_column_usage ccu ON ccu.constraint_name = tc.constraint_name
-        WHERE tc.table_name = 'comments' AND tc.constraint_type = 'FOREIGN KEY' AND ccu.table_name = 'user_profiles' AND ccu.column_name = 'id'
-    ) THEN
-        ALTER TABLE public.comments DROP CONSTRAINT IF EXISTS comments_user_id_fkey;
-        ALTER TABLE public.comments ADD CONSTRAINT comments_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.user_profiles(user_id) ON DELETE CASCADE;
-        ALTER TABLE public.comments DROP CONSTRAINT IF EXISTS comments_reply_to_user_id_fkey;
-        ALTER TABLE public.comments ADD CONSTRAINT comments_reply_to_user_id_fkey FOREIGN KEY (reply_to_user_id) REFERENCES public.user_profiles(user_id) ON DELETE SET NULL;
-    END IF;
-END $$;
+
 
 -- ============================================================
 -- INDEXES
@@ -93,67 +78,56 @@ ALTER TABLE public.comments ENABLE ROW LEVEL SECURITY;
 
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'comments' AND policyname = 'comments_select_post_visible') THEN
-        CREATE POLICY "comments_select_post_visible" ON public.comments
-            FOR SELECT USING (
-                EXISTS (
-                    SELECT 1 FROM public.posts p
-                    WHERE p.id = comments.post_id
-                    AND p.published_at IS NOT NULL
-                    AND (
-                        p.visibility = 'public'
-                        OR p.user_id = auth.uid()
-                        OR (
-                            p.visibility = 'followers'
-                            AND EXISTS (
-                                SELECT 1 FROM public.follows f
-                                WHERE f.follower_id = auth.uid()
-                                AND f.following_id = p.user_id
-                                AND f.status = 'active'
-                            )
+    DROP POLICY IF EXISTS "comments_select_post_visible" ON public.comments;
+    CREATE POLICY "comments_select_post_visible" ON public.comments
+        FOR SELECT USING (
+            EXISTS (
+                SELECT 1 FROM public.posts p
+                WHERE p.id = comments.post_id
+                AND p.published_at IS NOT NULL
+                AND (
+                    p.visibility = 'public'
+                    OR p.user_id = auth.uid()
+                    OR (
+                        p.visibility = 'followers'
+                        AND EXISTS (
+                            SELECT 1 FROM public.follows f
+                            WHERE f.follower_id = auth.uid()
+                            AND f.following_id = p.user_id
+                            AND f.status = 'active'
                         )
-                        OR (
-                            p.visibility = 'following'
-                            AND EXISTS (
-                                SELECT 1 FROM public.follows f
-                                WHERE f.follower_id = p.user_id
-                                AND f.following_id = auth.uid()
-                                AND f.status = 'active'
-                            )
+                    )
+                    OR (
+                        p.visibility = 'following'
+                        AND EXISTS (
+                            SELECT 1 FROM public.follows f
+                            WHERE f.follower_id = p.user_id
+                            AND f.following_id = auth.uid()
+                            AND f.status = 'active'
                         )
                     )
                 )
-            );
-    END IF;
+            )
+        );
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'comments' AND policyname = 'comments_select_own') THEN
-        CREATE POLICY "comments_select_own" ON public.comments
-            FOR SELECT USING (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "comments_select_own" ON public.comments;
+    CREATE POLICY "comments_select_own" ON public.comments
+        FOR SELECT USING (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'comments' AND policyname = 'comments_insert_own') THEN
-        CREATE POLICY "comments_insert_own" ON public.comments
-            FOR INSERT WITH CHECK (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "comments_insert_own" ON public.comments;
+    CREATE POLICY "comments_insert_own" ON public.comments
+        FOR INSERT WITH CHECK (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'comments' AND policyname = 'comments_update_own') THEN
-        CREATE POLICY "comments_update_own" ON public.comments
-            FOR UPDATE USING (auth.uid() = user_id)
-            WITH CHECK (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "comments_update_own" ON public.comments;
+    CREATE POLICY "comments_update_own" ON public.comments
+        FOR UPDATE USING (auth.uid() = user_id)
+        WITH CHECK (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'comments' AND policyname = 'comments_delete_own') THEN
-        CREATE POLICY "comments_delete_own" ON public.comments
-            FOR DELETE USING (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "comments_delete_own" ON public.comments;
+    CREATE POLICY "comments_delete_own" ON public.comments
+        FOR DELETE USING (auth.uid() = user_id);
 
-    -- Allow anyone to update counters (Hardened: only authenticated users can update their own data or trigger-based updates)
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'comments' AND policyname = 'comments_update_counters') THEN
-        CREATE POLICY "comments_update_counters" ON public.comments 
-            FOR UPDATE TO authenticated 
-            USING (auth.uid() IS NOT NULL)
-            WITH CHECK (auth.uid() IS NOT NULL);
-    END IF;
+    DROP POLICY IF EXISTS "comments_update_counters" ON public.comments;
 END $$;
 
 -- ============================================================
@@ -214,17 +188,7 @@ END; $$;
 -- ============================================================
 -- CREATE TRIGGERS
 -- ============================================================
-CREATE OR REPLACE FUNCTION public.update_updated_at_column()
-RETURNS TRIGGER
-SECURITY INVOKER
-SET search_path = ''
-LANGUAGE plpgsql
-AS $$
-BEGIN
-    NEW.updated_at = NOW();
-    RETURN NEW;
-END;
-$$;
+-- Note: update_updated_at_column() trigger function is centrally defined in Data/global_shared_functions.sql
 
 DO $$
 BEGIN
@@ -407,6 +371,12 @@ SET search_path = ''
 LANGUAGE plpgsql
 AS $$
 BEGIN
+    IF p_requesting_user_id IS NOT NULL
+       AND auth.role() != 'service_role'
+       AND p_requesting_user_id != auth.uid() THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+
     RETURN QUERY
     SELECT
         c.id as comment_id,
@@ -416,7 +386,7 @@ BEGIN
         up.profile_url,
         CASE
             WHEN c.is_deleted THEN '[Comment deleted]'
-            WHEN c.is_hidden AND c.user_id != p_requesting_user_id THEN '[Comment hidden]'
+            WHEN c.is_hidden AND c.user_id IS DISTINCT FROM p_requesting_user_id THEN '[Comment hidden]'
             ELSE c.content
         END as content,
         CASE WHEN c.is_deleted OR c.is_hidden THEN NULL ELSE c.media END as media,
@@ -431,8 +401,8 @@ BEGIN
         c.is_edited,
         c.is_by_author,
         c.is_pinned,
-        p_requesting_user_id = ANY(c.liked_by_users) as is_liked,
-        p_requesting_user_id = ANY(c.disliked_by_users) as is_disliked,
+        COALESCE(p_requesting_user_id = ANY(c.liked_by_users), false) as is_liked,
+        COALESCE(p_requesting_user_id = ANY(c.disliked_by_users), false) as is_disliked,
         c.created_at
     FROM public.comments c
     JOIN public.user_profiles up ON up.user_id = c.user_id
@@ -474,6 +444,10 @@ AS $$
 DECLARE
     v_old_content TEXT;
 BEGIN
+    IF auth.role() != 'service_role' AND (auth.uid() IS NULL OR p_user_id != auth.uid()) THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+
     SELECT content INTO v_old_content
     FROM public.comments
     WHERE id = p_comment_id AND user_id = p_user_id AND is_deleted = false;
@@ -492,7 +466,7 @@ BEGIN
         is_edited = true,
         edited_at = NOW(),
         updated_at = NOW()
-    WHERE id = p_comment_id;
+    WHERE id = p_comment_id AND user_id = p_user_id;
 
     RETURN true;
 END;
@@ -506,14 +480,18 @@ CREATE OR REPLACE FUNCTION public.delete_comment(
     p_user_id UUID
 )
 RETURNS BOOLEAN
-SECURITY INVOKER
-SET search_path = ''
+SECURITY DEFINER
+SET search_path = public, pg_catalog, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
     v_comment RECORD;
     v_is_post_author BOOLEAN;
 BEGIN
+    IF auth.role() != 'service_role' AND (auth.uid() IS NULL OR p_user_id != auth.uid()) THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+
     SELECT c.*, p.user_id as post_author_id
     INTO v_comment
     FROM public.comments c
@@ -543,11 +521,7 @@ BEGIN
     )
     WHERE id = v_comment.post_id;
 
-    RETURN jsonb_build_object(
-        'success', true,
-        'comment_id', p_comment_id,
-        'deleted_by', CASE WHEN v_is_post_author AND v_comment.user_id != p_user_id THEN 'post_author' ELSE 'comment_author' END
-    );
+    RETURN true;
 END;
 $$;
 
@@ -559,14 +533,18 @@ CREATE OR REPLACE FUNCTION public.toggle_pin_comment(
     p_user_id UUID
 )
 RETURNS JSONB
-SECURITY INVOKER
-SET search_path = ''
+SECURITY DEFINER
+SET search_path = public, pg_catalog, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
     v_comment RECORD;
     v_is_pinned BOOLEAN;
 BEGIN
+    IF auth.role() != 'service_role' AND (auth.uid() IS NULL OR p_user_id != auth.uid()) THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+
     SELECT c.*, p.user_id as post_author_id
     INTO v_comment
     FROM public.comments c
@@ -612,13 +590,17 @@ CREATE OR REPLACE FUNCTION public.hide_comment(
     p_hide BOOLEAN DEFAULT TRUE
 )
 RETURNS JSONB
-SECURITY INVOKER
-SET search_path = ''
+SECURITY DEFINER
+SET search_path = public, pg_catalog, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
     v_post_author_id UUID;
 BEGIN
+    IF auth.role() != 'service_role' AND (auth.uid() IS NULL OR p_user_id != auth.uid()) THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+
     SELECT p.user_id INTO v_post_author_id
     FROM public.comments c
     JOIN public.posts p ON p.id = c.post_id
@@ -644,14 +626,7 @@ BEGIN
 END;
 $$;
 
--- ============================================================
--- RLS POLICY FOR COMMENT REACTIONS & COUNTERS
--- ============================================================
 DROP POLICY IF EXISTS "comments_update_counters" ON public.comments;
-CREATE POLICY "comments_update_counters" ON public.comments 
-    FOR UPDATE TO authenticated 
-    USING (auth.uid() IS NOT NULL)
-    WITH CHECK (auth.uid() IS NOT NULL);
 
 -- ============================================================
 -- FUNCTION: Like comment (Allowed for all authenticated users)
@@ -661,7 +636,7 @@ CREATE OR REPLACE FUNCTION public.like_comment(
     p_user_id UUID
 )
 RETURNS JSONB
-SECURITY INVOKER
+SECURITY DEFINER
 SET search_path = public, pg_catalog, pg_temp
 LANGUAGE plpgsql
 AS $$
@@ -673,7 +648,7 @@ DECLARE
     v_dislikes INT;
 BEGIN
     -- [SECURITY] Ownership check: user can only act on their own behalf
-    IF p_user_id != auth.uid() AND auth.role() != 'service_role' THEN
+    IF auth.role() != 'service_role' AND (auth.uid() IS NULL OR p_user_id != auth.uid()) THEN
         RAISE EXCEPTION 'Unauthorized';
     END IF;
 
@@ -730,7 +705,7 @@ CREATE OR REPLACE FUNCTION public.dislike_comment(
     p_user_id UUID
 )
 RETURNS JSONB
-SECURITY INVOKER
+SECURITY DEFINER
 SET search_path = public, pg_catalog, pg_temp
 LANGUAGE plpgsql
 AS $$
@@ -742,7 +717,7 @@ DECLARE
     v_dislikes INT;
 BEGIN
     -- [SECURITY] Ownership check: user can only act on their own behalf
-    IF p_user_id != auth.uid() AND auth.role() != 'service_role' THEN
+    IF auth.role() != 'service_role' AND (auth.uid() IS NULL OR p_user_id != auth.uid()) THEN
         RAISE EXCEPTION 'Unauthorized';
     END IF;
 
@@ -797,10 +772,17 @@ $$;
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
 
 -- Public API Grants
-GRANT ALL ON TABLE public.comments TO authenticated, service_role;
+REVOKE ALL ON TABLE public.comments FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.comments TO authenticated;
+GRANT ALL ON TABLE public.comments TO service_role;
 GRANT SELECT ON TABLE public.comments TO anon;
 
 -- Revoke anon/public execution on mutable comment operations
+REVOKE EXECUTE ON FUNCTION public.add_comment(UUID, UUID, TEXT, UUID, UUID[], TEXT[], JSONB) FROM anon, PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.edit_comment(UUID, UUID, TEXT) FROM anon, PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.delete_comment(UUID, UUID) FROM anon, PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.toggle_pin_comment(UUID, UUID) FROM anon, PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.hide_comment(UUID, UUID, BOOLEAN) FROM anon, PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.like_comment(UUID, UUID) FROM anon, PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.dislike_comment(UUID, UUID) FROM anon, PUBLIC;
 

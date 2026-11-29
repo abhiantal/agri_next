@@ -223,6 +223,42 @@ class _SocialInfoSectionState extends State<SocialInfoSection> {
     }
   }
 
+  @override
+  void didUpdateWidget(covariant SocialInfoSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.socialInfo != widget.socialInfo) {
+      _isSaved = widget.socialInfo.isSavedByMe;
+      _likesCount = widget.socialInfo.likesCount;
+      _commentsCount = widget.socialInfo.commentsCount;
+      _sharesCount = widget.socialInfo.sharesCount;
+      _savesCount = widget.socialInfo.savesCount;
+      _localComments.clear();
+      if (widget.socialInfo.comments.isNotEmpty) {
+        _localComments.addAll(widget.socialInfo.comments);
+      } else if (widget.socialInfo.postInsights?.topComments.isNotEmpty ??
+          false) {
+        for (final tc in widget.socialInfo.postInsights!.topComments) {
+          _localComments.add(
+            SharedCommentItem(
+              id: UniqueKey().toString(),
+              authorName: tc.user,
+              text: tc.text,
+              createdAt: tc.timestamp,
+              isPinned: true,
+            ),
+          );
+        }
+      }
+    }
+    if (oldWidget.authorName != widget.authorName ||
+        oldWidget.authorAvatar != widget.authorAvatar ||
+        oldWidget.authorHandle != widget.authorHandle) {
+      _authorName = widget.authorName;
+      _authorAvatar = widget.authorAvatar;
+      _authorHandle = widget.authorHandle;
+    }
+  }
+
   Future<void> _fetchOwnerProfile() async {
     String? authorId;
     try {
@@ -241,6 +277,22 @@ class _SocialInfoSectionState extends State<SocialInfoSection> {
     } catch (_) {}
   }
 
+  String _resolveCurrentUserId() {
+    try {
+      final uid = Supabase.instance.client.auth.currentUser?.id;
+      if (uid != null && uid.isNotEmpty) return uid;
+    } catch (_) {}
+    return _maybeRead<ProfileProvider>()?.currentProfile?.userId ?? '';
+  }
+
+  T? _maybeRead<T>() {
+    try {
+      return context.read<T>();
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _handlePostToSocial() async {
     HapticFeedback.mediumImpact();
     if (widget.onPostToSocial != null) {
@@ -248,10 +300,7 @@ class _SocialInfoSectionState extends State<SocialInfoSection> {
       return;
     }
     if (widget.sourceItem != null && widget.postType != null) {
-      final currentUserId =
-          Supabase.instance.client.auth.currentUser?.id ??
-          context.read<ProfileProvider>().currentProfile?.userId ??
-          '';
+      final currentUserId = _resolveCurrentUserId();
       await context.pushNamed(
         'postBGDW',
         extra: {
@@ -261,10 +310,7 @@ class _SocialInfoSectionState extends State<SocialInfoSection> {
         },
       );
     } else {
-      final currentUserId =
-          Supabase.instance.client.auth.currentUser?.id ??
-          context.read<ProfileProvider>().currentProfile?.userId ??
-          '';
+      final currentUserId = _resolveCurrentUserId();
       await context.pushNamed(
         'createPost',
         extra: {'currentUserId': currentUserId},
@@ -275,10 +321,7 @@ class _SocialInfoSectionState extends State<SocialInfoSection> {
   void _openAnalyticsScreen() {
     HapticFeedback.lightImpact();
     if (widget.socialInfo.postId.isNotEmpty) {
-      final currentUserId =
-          Supabase.instance.client.auth.currentUser?.id ??
-          context.read<ProfileProvider>().currentProfile?.userId ??
-          '';
+      final currentUserId = _resolveCurrentUserId();
 
       PostAnalyticsBottomSheet.show(
         context: context,
@@ -321,13 +364,10 @@ class _SocialInfoSectionState extends State<SocialInfoSection> {
       widget.onOpenComments!();
       return;
     }
-    final profileProvider = context.read<ProfileProvider>();
     final effectivePostId = await _resolvePostId();
-    if (effectivePostId != null && effectivePostId.isNotEmpty && mounted) {
-      final currentUserId =
-          Supabase.instance.client.auth.currentUser?.id ??
-          profileProvider.currentProfile?.userId ??
-          '';
+    if (!mounted) return;
+    if (effectivePostId != null && effectivePostId.isNotEmpty) {
+      final currentUserId = _resolveCurrentUserId();
 
       CommentsBottomSheet.show(
         context: context,
@@ -335,7 +375,7 @@ class _SocialInfoSectionState extends State<SocialInfoSection> {
         targetId: effectivePostId,
         currentUserId: currentUserId,
       );
-    } else if (mounted) {
+    } else {
       AppSnackbar.info(title: 'Publish this post to view comments thread');
     }
   }
@@ -345,7 +385,7 @@ class _SocialInfoSectionState extends State<SocialInfoSection> {
     if (text.isEmpty) return;
 
     HapticFeedback.lightImpact();
-    final profile = context.read<ProfileProvider>().currentProfile;
+    final profile = _maybeRead<ProfileProvider>()?.currentProfile;
     final newComment = SharedCommentItem(
       id: UniqueKey().toString(),
       authorName: _authorName ?? profile?.displayName ?? 'You',
@@ -365,9 +405,12 @@ class _SocialInfoSectionState extends State<SocialInfoSection> {
 
     widget.onCommentAdded?.call(text);
 
-    final commentProvider = context.read<CommentProvider>();
+    final commentProvider = _maybeRead<CommentProvider>();
     final effectivePostId = await _resolvePostId();
-    if (effectivePostId != null && effectivePostId.isNotEmpty) {
+    if (!mounted) return;
+    if (commentProvider != null &&
+        effectivePostId != null &&
+        effectivePostId.isNotEmpty) {
       try {
         await commentProvider.addComment(
           postId: effectivePostId,
@@ -389,7 +432,7 @@ class _SocialInfoSectionState extends State<SocialInfoSection> {
       authorId = widget.sourceItem?.userId;
     } catch (_) {}
 
-    authorId ??= context.read<ProfileProvider>().currentProfile?.userId;
+    authorId ??= _maybeRead<ProfileProvider>()?.currentProfile?.userId;
 
     if (authorId != null && authorId.isNotEmpty) {
       context.pushNamed(
@@ -874,9 +917,16 @@ class _SocialInfoSectionState extends State<SocialInfoSection> {
                     color: Colors.grey.shade500,
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    'Reactions are disabled by author',
-                    style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+                  Expanded(
+                    child: Text(
+                      'Reactions are disabled by author',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.grey.shade500,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -1027,9 +1077,16 @@ class _SocialInfoSectionState extends State<SocialInfoSection> {
                     color: Colors.grey.shade500,
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    'Comments are closed on this post.',
-                    style: TextStyle(fontSize: 13, color: Colors.grey.shade500),
+                  Expanded(
+                    child: Text(
+                      'Comments are closed on this post.',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.grey.shade500,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -1213,14 +1270,18 @@ class _SocialInfoSectionState extends State<SocialInfoSection> {
             children: [
               Icon(Icons.insights_rounded, size: 18, color: widget.accentColor),
               const SizedBox(width: 8),
-              Text(
-                'Post Reach & Community Impact',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                  color: isDark
-                      ? const Color(0xFFF1F5F9)
-                      : const Color(0xFF1E293B),
+              Expanded(
+                child: Text(
+                  'Post Reach & Community Impact',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: isDark
+                        ? const Color(0xFFF1F5F9)
+                        : const Color(0xFF1E293B),
+                  ),
                 ),
               ),
             ],
@@ -1255,7 +1316,7 @@ class _SocialInfoSectionState extends State<SocialInfoSection> {
               ),
             )
           else ...[
-            // Stat row - showing real metrics if available, omitting dummy ones
+            // Stat row - showing real metrics if available, omitting placeholder ones
             Row(
               children: [
                 if (insights?.reach != null) ...[

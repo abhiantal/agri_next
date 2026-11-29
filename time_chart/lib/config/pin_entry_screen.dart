@@ -7,6 +7,7 @@ class PinEntryScreen extends StatefulWidget {
   final bool isSettingPin;
   final String? moduleKey;
   final VoidCallback? onSuccess;
+  final int pinLength;
 
   const PinEntryScreen({
     super.key,
@@ -15,6 +16,7 @@ class PinEntryScreen extends StatefulWidget {
     this.isSettingPin = false,
     this.moduleKey,
     this.onSuccess,
+    this.pinLength = 6,
   });
 
   @override
@@ -27,8 +29,9 @@ class _PinEntryScreenState extends State<PinEntryScreen> {
   bool _isConfirming = false;
   bool _hasError = false;
   bool _canUseBiometrics = false;
+  bool _isProcessing = false;
 
-  static const int _pinLength = 4;
+  int get _pinLength => widget.pinLength;
 
   @override
   void initState() {
@@ -50,33 +53,43 @@ class _PinEntryScreenState extends State<PinEntryScreen> {
       if (_canUseBiometrics) {
         // Automatically prompt fingerprint after screen mounts
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          _authenticateWithFingerprint();
+          if (mounted && !_isProcessing) {
+            _authenticateWithFingerprint();
+          }
         });
       }
     }
   }
 
   Future<void> _authenticateWithFingerprint() async {
-    final success = await SecurityService().authenticateWithBiometrics(
-      reason: 'Scan fingerprint to unlock ${widget.title}',
-    );
+    if (_isProcessing) return;
+    _isProcessing = true;
+    try {
+      final success = await SecurityService().authenticateWithBiometrics(
+        reason: 'Scan fingerprint to unlock ${widget.title}',
+      );
 
-    if (success && mounted) {
-      if (widget.moduleKey != null) {
-        SecurityService().unlockModule(widget.moduleKey!);
-      } else {
-        SecurityService().unlockSession();
-      }
+      if (success && mounted) {
+        if (widget.moduleKey != null) {
+          SecurityService().unlockModule(widget.moduleKey!);
+        } else {
+          SecurityService().unlockSession();
+        }
 
-      if (widget.onSuccess != null) {
-        widget.onSuccess!();
-      } else {
-        Navigator.pop(context, true);
+        if (widget.onSuccess != null) {
+          widget.onSuccess!();
+        } else if (Navigator.canPop(context)) {
+          Navigator.pop(context, true);
+        }
       }
+    } finally {
+      _isProcessing = false;
     }
   }
 
   void _onKeyPressed(String value) {
+    if (_isProcessing) return;
+
     if (_hasError) {
       setState(() => _hasError = false);
     }
@@ -93,6 +106,8 @@ class _PinEntryScreenState extends State<PinEntryScreen> {
   }
 
   void _onDeletePressed() {
+    if (_isProcessing) return;
+
     if (_hasError) {
       setState(() => _hasError = false);
     }
@@ -105,59 +120,68 @@ class _PinEntryScreenState extends State<PinEntryScreen> {
   }
 
   Future<void> _processPin() async {
-    // Adding a tiny delay so the user sees the last dot filled
-    await Future.delayed(const Duration(milliseconds: 150));
+    if (_isProcessing) return;
+    _isProcessing = true;
+    try {
+      // Adding a tiny delay so the user sees the last dot filled
+      await Future.delayed(const Duration(milliseconds: 150));
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    if (widget.isSettingPin) {
-      if (!_isConfirming) {
-        // Switch to confirm mode
-        setState(() {
-          _isConfirming = true;
-          _confirmPin = _enteredPin;
-          _enteredPin = '';
-        });
-      } else {
-        // Confirming the new PIN
-        if (_enteredPin == _confirmPin) {
-          if (widget.moduleKey != null && widget.moduleKey!.isNotEmpty) {
-            await SecurityService().setModulePin(widget.moduleKey!, _enteredPin);
+      if (widget.isSettingPin) {
+        if (!_isConfirming) {
+          // Switch to confirm mode
+          setState(() {
+            _isConfirming = true;
+            _confirmPin = _enteredPin;
+            _enteredPin = '';
+          });
+        } else {
+          // Confirming the new PIN
+          if (_enteredPin == _confirmPin) {
+            if (widget.moduleKey != null && widget.moduleKey!.isNotEmpty) {
+              await SecurityService().setModulePin(
+                widget.moduleKey!,
+                _enteredPin,
+              );
+            } else {
+              await SecurityService().setPin(_enteredPin);
+            }
+            if (mounted) {
+              if (widget.onSuccess != null) {
+                widget.onSuccess!();
+              } else if (Navigator.canPop(context)) {
+                Navigator.pop(context, true);
+              }
+            }
           } else {
-            await SecurityService().setPin(_enteredPin);
+            // Mismatch
+            _showErrorAndReset();
           }
+        }
+      } else {
+        // Verifying existing PIN (checks module PIN if moduleKey is supplied, otherwise master PIN)
+        final isValid = await SecurityService().validatePinRaw(
+          _enteredPin,
+          moduleKey: widget.moduleKey,
+        );
+        if (isValid) {
           if (mounted) {
+            if (widget.moduleKey != null) {
+              SecurityService().unlockModule(widget.moduleKey!);
+            }
             if (widget.onSuccess != null) {
               widget.onSuccess!();
-            } else {
+            } else if (Navigator.canPop(context)) {
               Navigator.pop(context, true);
             }
           }
         } else {
-          // Mismatch
           _showErrorAndReset();
         }
       }
-    } else {
-      // Verifying existing PIN (checks module PIN if moduleKey is supplied, otherwise master PIN)
-      final isValid = await SecurityService().validatePinRaw(
-        _enteredPin,
-        moduleKey: widget.moduleKey,
-      );
-      if (isValid) {
-        if (mounted) {
-          if (widget.moduleKey != null) {
-            SecurityService().unlockModule(widget.moduleKey!);
-          }
-          if (widget.onSuccess != null) {
-            widget.onSuccess!();
-          } else {
-            Navigator.pop(context, true);
-          }
-        }
-      } else {
-        _showErrorAndReset();
-      }
+    } finally {
+      _isProcessing = false;
     }
   }
 
@@ -184,8 +208,8 @@ class _PinEntryScreenState extends State<PinEntryScreen> {
     if (widget.isSettingPin) {
       displayTitle = _isConfirming ? 'Confirm PIN' : 'Set New PIN';
       displayMessage = _isConfirming
-          ? 'Re-enter your 4-digit PIN'
-          : 'Enter a 4-digit PIN';
+          ? 'Re-enter your $_pinLength-digit PIN'
+          : 'Enter a $_pinLength-digit PIN';
     }
 
     if (_hasError) {
@@ -202,7 +226,12 @@ class _PinEntryScreenState extends State<PinEntryScreen> {
         leading: widget.isSettingPin || Navigator.canPop(context)
             ? IconButton(
                 icon: const Icon(Icons.close),
-                onPressed: () => Navigator.pop(context, false),
+                tooltip: 'Close',
+                onPressed: () {
+                  if (Navigator.canPop(context)) {
+                    Navigator.pop(context, false);
+                  }
+                },
               )
             : null, // If it's the app lock screen and can't go back, hide close button
       ),
@@ -267,14 +296,16 @@ class _PinEntryScreenState extends State<PinEntryScreen> {
   }
 
   Widget _buildPinDots(ColorScheme colorScheme) {
+    final double dotMargin = _pinLength > 4 ? 8.0 : 12.0;
+    final double dotSize = _pinLength > 4 ? 16.0 : 20.0;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: List.generate(_pinLength, (index) {
         final isFilled = index < _enteredPin.length;
         return Container(
-          margin: const EdgeInsets.symmetric(horizontal: 12),
-          width: 20,
-          height: 20,
+          margin: EdgeInsets.symmetric(horizontal: dotMargin),
+          width: dotSize,
+          height: dotSize,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: isFilled

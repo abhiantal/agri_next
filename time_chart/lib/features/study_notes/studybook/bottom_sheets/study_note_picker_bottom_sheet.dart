@@ -33,6 +33,7 @@ class StudyNotePickerBottomSheet extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      useSafeArea: true,
       builder: (ctx) => StudyNotePickerBottomSheet(
         alreadySelectedNoteIds: alreadySelectedNoteIds,
       ),
@@ -70,6 +71,15 @@ class _StudyNotePickerBottomSheetState
   Future<void> _loadNotes() async {
     try {
       final userId = _repo.currentUserId;
+      if (userId.isEmpty) {
+        if (mounted) {
+          setState(() {
+            _allNotes = [];
+            _isLoading = false;
+          });
+        }
+        return;
+      }
       final notes = await _repo.getNotes(userId);
       if (mounted) {
         setState(() {
@@ -109,6 +119,7 @@ class _StudyNotePickerBottomSheetState
   }
 
   Future<void> _selectNote(NoteModel note) async {
+    if (_processingNoteId != null) return;
     HapticFeedback.mediumImpact();
     setState(() => _processingNoteId = note.id);
 
@@ -148,104 +159,151 @@ class _StudyNotePickerBottomSheetState
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    const accentColor = Color(0xFF6366F1); // Executive Academic Indigo
 
-    return Container(
-      height: MediaQuery.sizeOf(context).height * 0.82,
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF0F172A) : Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        border: Border.all(
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.08)
-              : Colors.black.withValues(alpha: 0.06),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.25),
-            blurRadius: 30,
-            offset: const Offset(0, -6),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          StandardBottomSheetHeader(
-            title: 'Attach Study Note',
-            subtitle: 'Link A4 PDF notes as proof of learning',
-            icon: Icons.menu_book_rounded,
-            iconColor: accentColor,
-            iconBackgroundColor: accentColor.withValues(alpha: 0.12),
-            showCloseButton: true,
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-            child: CustomTextField(
-              controller: _searchController,
-              label: 'Search Notes',
-              hint: 'Search by title, subject, or content...',
-              prefixIcon: Icons.search_rounded,
-              onChanged: (val) => setState(() => _searchQuery = val.trim()),
-            ),
-          ),
-          // Category Selector Pills
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
-            child: Row(
-              children: ['All', 'Academic', 'Canvas', 'General'].map((cat) {
-                final isSelected = _selectedCategory == cat;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: FilterChip(
-                    label: Text(cat),
-                    selected: isSelected,
-                    onSelected: (_) => setState(() => _selectedCategory = cat),
-                    selectedColor: accentColor.withValues(alpha: 0.18),
-                    checkmarkColor: accentColor,
-                    labelStyle: TextStyle(
-                      color: isSelected
-                          ? accentColor
-                          : colorScheme.onSurface.withValues(alpha: 0.7),
-                      fontWeight: isSelected
-                          ? FontWeight.bold
-                          : FontWeight.normal,
-                      fontSize: 12,
-                    ),
-                    side: BorderSide(
-                      color: isSelected
-                          ? accentColor
-                          : colorScheme.outline.withValues(alpha: 0.2),
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
+    return DraggableScrollableSheet(
+      initialChildSize: 0.82,
+      minChildSize: 0.45,
+      maxChildSize: 0.95,
+      expand: false,
+      builder: (context, scrollController) {
+        return ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          child: Material(
+            color: colorScheme.surface,
+            child: SafeArea(
+              top: false,
+              child: Column(
+                children: [
+                  StandardBottomSheetHeader(
+                    title: 'Attach Study Note',
+                    subtitle: 'Link A4 PDF notes as proof of learning',
+                    icon: Icons.menu_book_rounded,
+                    iconColor: colorScheme.primary,
+                    iconBackgroundColor: colorScheme.primaryContainer,
+                    showDragHandle: true,
+                    showCloseButton: true,
+                    showDivider: true,
+                    onClose: () => Navigator.pop(context),
+                  ),
+
+                  // Search Field
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                    child: CustomTextField(
+                      controller: _searchController,
+                      hint: 'Search notes by title, subject, or content...',
+                      prefixIcon: Icons.search_rounded,
+                      suffixIcon: _searchController.text.isNotEmpty
+                          ? Icons.clear
+                          : null,
+                      onSuffixIconTap: _searchController.text.isNotEmpty
+                          ? () {
+                              _searchController.clear();
+                              setState(() => _searchQuery = '');
+                            }
+                          : null,
+                      onChanged: (val) =>
+                          setState(() => _searchQuery = val.trim()),
                     ),
                   ),
-                );
-              }).toList(),
+
+                  // Category Selector Pills
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 6,
+                    ),
+                    child: Row(
+                      children: ['All', 'Academic', 'Canvas', 'General'].map((
+                        cat,
+                      ) {
+                        final isSelected = _selectedCategory == cat;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: InkWell(
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setState(() => _selectedCategory = cat);
+                            },
+                            borderRadius: BorderRadius.circular(20),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? colorScheme.primary.withValues(
+                                        alpha: 0.15,
+                                      )
+                                    : colorScheme.surfaceContainerHighest
+                                          .withValues(alpha: 0.4),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: isSelected
+                                      ? colorScheme.primary
+                                      : colorScheme.outlineVariant.withValues(
+                                          alpha: 0.4,
+                                        ),
+                                  width: isSelected ? 1.4 : 1.0,
+                                ),
+                              ),
+                              child: Text(
+                                cat,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: isSelected
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                  color: isSelected
+                                      ? colorScheme.primary
+                                      : colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                  const Divider(height: 16),
+
+                  Expanded(
+                    child: _isLoading
+                        ? Center(
+                            child: FuturisticLoadingIndicator(
+                              color: colorScheme.primary,
+                            ),
+                          )
+                        : _filteredNotes.isEmpty
+                        ? _buildEmptyState(theme, colorScheme)
+                        : ListView.separated(
+                            controller: scrollController,
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                            itemCount: _filteredNotes.length,
+                            separatorBuilder: (_, index) =>
+                                const SizedBox(height: 10),
+                            itemBuilder: (ctx, index) {
+                              final note = _filteredNotes[index];
+                              final isProcessing = _processingNoteId == note.id;
+                              return _buildNoteCard(
+                                note,
+                                isProcessing,
+                                theme,
+                                colorScheme,
+                                isDark,
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
             ),
           ),
-          const Divider(height: 16),
-          Expanded(
-            child: _isLoading
-                ? const Center(
-                    child: FuturisticLoadingIndicator(color: accentColor),
-                  )
-                : _filteredNotes.isEmpty
-                ? _buildEmptyState(theme, colorScheme)
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
-                    itemCount: _filteredNotes.length,
-                    separatorBuilder: (_, index) => const SizedBox(height: 10),
-                    itemBuilder: (ctx, index) {
-                      final note = _filteredNotes[index];
-                      final isProcessing = _processingNoteId == note.id;
-                      return _buildNoteCard(note, isProcessing, theme, isDark);
-                    },
-                  ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -259,13 +317,13 @@ class _StudyNotePickerBottomSheetState
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: const Color(0xFF6366F1).withValues(alpha: 0.08),
+                color: colorScheme.primaryContainer.withValues(alpha: 0.4),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.note_alt_outlined,
-                size: 40,
-                color: Color(0xFF6366F1),
+                size: 38,
+                color: colorScheme.primary,
               ),
             ),
             const SizedBox(height: 16),
@@ -280,7 +338,7 @@ class _StudyNotePickerBottomSheetState
               'Create notes in Notebook or StudyBook to attach them here as learning proof.',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurface.withValues(alpha: 0.6),
+                color: colorScheme.onSurfaceVariant,
               ),
             ),
           ],
@@ -293,12 +351,19 @@ class _StudyNotePickerBottomSheetState
     NoteModel note,
     bool isProcessing,
     ThemeData theme,
+    ColorScheme colorScheme,
     bool isDark,
   ) {
     final hasSubject =
         note.chapterTitle.isNotEmpty || note.topicTitle.isNotEmpty;
     final dateStr = DateFormat('MMM d, yyyy').format(note.updatedAt);
-    const accentIndigo = Color(0xFF6366F1);
+
+    final cardBg = isDark
+        ? colorScheme.surfaceContainer
+        : colorScheme.surfaceContainerLow;
+    final borderColor = colorScheme.outlineVariant.withValues(
+      alpha: isDark ? 0.35 : 0.45,
+    );
 
     return InkWell(
       onTap: isProcessing ? null : () => _selectNote(note),
@@ -306,13 +371,9 @@ class _StudyNotePickerBottomSheetState
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
+          color: cardBg,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.08)
-                : Colors.black.withValues(alpha: 0.06),
-          ),
+          border: Border.all(color: borderColor),
         ),
         child: Row(
           children: [
@@ -321,24 +382,19 @@ class _StudyNotePickerBottomSheetState
               width: 44,
               height: 48,
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    accentIndigo.withValues(alpha: 0.18),
-                    const Color(0xFF0284C7).withValues(alpha: 0.12),
-                  ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
+                color: colorScheme.primaryContainer.withValues(alpha: 0.5),
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: accentIndigo.withValues(alpha: 0.3)),
+                border: Border.all(
+                  color: colorScheme.primary.withValues(alpha: 0.3),
+                ),
               ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.picture_as_pdf_rounded,
                     size: 20,
-                    color: accentIndigo,
+                    color: colorScheme.primary,
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -346,7 +402,7 @@ class _StudyNotePickerBottomSheetState
                     style: TextStyle(
                       fontSize: 8,
                       fontWeight: FontWeight.w900,
-                      color: accentIndigo.withValues(alpha: 0.9),
+                      color: colorScheme.primary,
                     ),
                   ),
                 ],
@@ -377,7 +433,7 @@ class _StudyNotePickerBottomSheetState
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 11,
-                        color: theme.colorScheme.primary,
+                        color: colorScheme.primary,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -394,9 +450,9 @@ class _StudyNotePickerBottomSheetState
                               (note.noteType == 'canvas'
                                       ? const Color(0xFF10B981)
                                       : note.noteType == 'academic'
-                                      ? accentIndigo
-                                      : const Color(0xFF64748B))
-                                  .withValues(alpha: 0.12),
+                                      ? colorScheme.primary
+                                      : colorScheme.outline)
+                                  .withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
@@ -407,8 +463,8 @@ class _StudyNotePickerBottomSheetState
                             color: note.noteType == 'canvas'
                                 ? const Color(0xFF10B981)
                                 : note.noteType == 'academic'
-                                ? accentIndigo
-                                : const Color(0xFF64748B),
+                                ? colorScheme.primary
+                                : colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ),
@@ -417,8 +473,8 @@ class _StudyNotePickerBottomSheetState
                         dateStr,
                         style: TextStyle(
                           fontSize: 11,
-                          color: theme.colorScheme.onSurface.withValues(
-                            alpha: 0.45,
+                          color: colorScheme.onSurfaceVariant.withValues(
+                            alpha: 0.7,
                           ),
                         ),
                       ),
@@ -428,25 +484,25 @@ class _StudyNotePickerBottomSheetState
               ),
             ),
             if (isProcessing)
-              const SizedBox(
+              SizedBox(
                 width: 24,
                 height: 24,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: accentIndigo,
+                  color: colorScheme.primary,
                 ),
               )
             else
               Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: accentIndigo.withValues(alpha: 0.1),
+                  color: colorScheme.primary.withValues(alpha: 0.12),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.add_rounded,
                   size: 18,
-                  color: accentIndigo,
+                  color: colorScheme.primary,
                 ),
               ),
           ],

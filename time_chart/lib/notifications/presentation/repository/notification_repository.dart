@@ -207,6 +207,13 @@ class NotificationRepository {
     String? id,
   }) async {
     try {
+      // 🛡️ Do NOT save any call notifications into inbox
+      final t = type.toLowerCase();
+      if (t == 'incoming_call' || t == 'call_cancelled' || t == 'call_ended' || t == 'missed_call') {
+        logI('ℹ️ Suppressed call notification from inbox: type=$type');
+        return;
+      }
+
       final notificationId = _ensureUuid(id);
 
       // Deduplication check 1: already exists by ID in local inbox
@@ -219,30 +226,38 @@ class NotificationRepository {
         return;
       }
 
-      // Deduplication check 2: identical notification (user_id, type) inserted within 2 minutes
-      final recentDuplicate = await _powerSync.querySingle(
-        'SELECT id FROM $_tableInbox WHERE user_id = ? AND created_at > ? AND (type = ? OR notification_info LIKE ?) LIMIT 1',
-        parameters: [
-          userId,
-          DateTime.now().subtract(const Duration(minutes: 2)).toUtc().toIso8601String(),
-          type,
-          '%"type":"$type"%',
-        ],
+      final resolvedTargetId = (data['target_id'] ??
+              data['targetId'] ??
+              data['task_id'] ??
+              data['taskId'] ??
+              data['bucket_id'] ??
+              data['goal_id'] ??
+              data['diary_id'] ??
+              '')
+          .toString();
+
+      // Deduplication check 2: identical notification (user_id, type, target) inserted within recent window
+      final recentRows = await _powerSync.executeQuery(
+        'SELECT id, created_at, notification_info FROM $_tableInbox WHERE user_id = ? AND (type = ? OR notification_info LIKE ?) ORDER BY created_at DESC LIMIT 5',
+        parameters: [userId, type, '%"type":"$type"%'],
       );
-      if (recentDuplicate != null) {
-        logI('ℹ️ Recent duplicate notification found in inbox: type=$type (suppressed duplicate)');
-        return;
+      for (final row in recentRows) {
+        final rawCreatedAt = row['created_at']?.toString();
+        if (rawCreatedAt != null) {
+          final parsed = DateTime.tryParse(rawCreatedAt);
+          if (parsed != null && DateTime.now().toUtc().difference(parsed.toUtc()).abs().inMinutes < 10) {
+            final rowInfo = row['notification_info']?.toString() ?? '';
+            final isTargetMatch = resolvedTargetId.isNotEmpty && rowInfo.contains(resolvedTargetId);
+            final isContentMatch = resolvedTargetId.isEmpty && (rowInfo.contains(title) || rowInfo.contains(body));
+            if (isTargetMatch || isContentMatch) {
+              logI('ℹ️ Recent duplicate notification found in inbox: type=$type target=$resolvedTargetId (suppressed duplicate)');
+              return;
+            }
+          }
+        }
       }
 
       final createdTime = (createdAt ?? DateTime.now()).toUtc().toIso8601String();
-      final resolvedTargetId = data['target_id'] ??
-          data['targetId'] ??
-          data['task_id'] ??
-          data['taskId'] ??
-          data['bucket_id'] ??
-          data['goal_id'] ??
-          data['diary_id'] ??
-          '';
 
       final enrichedData = Map<String, dynamic>.from(data);
       enrichedData['id'] = notificationId;
@@ -310,9 +325,16 @@ class NotificationRepository {
     }
   }
 
-  // ============================================================
-  // INBOX — READ
-  // ============================================================
+  /// Purges transient VoIP calling signals (incoming_call, call_cancelled) from local database
+  Future<void> purgeTransientCallNotifications() async {
+    try {
+      if (_powerSync.isInitialized) {
+        await _powerSync.execute(
+          "DELETE FROM $_tableInbox WHERE type IN ('incoming_call', 'call_cancelled', 'call_ended', 'missed_call')",
+        );
+      }
+    } catch (_) {}
+  }
 
   // ============================================================
   // INBOX — READ
@@ -323,7 +345,8 @@ class NotificationRepository {
     DateTime? before,
   }) {
     try {
-      String query = 'SELECT * FROM $_tableInbox WHERE user_id = ?';
+      String query =
+          "SELECT * FROM $_tableInbox WHERE user_id = ? AND type NOT IN ('incoming_call', 'call_cancelled', 'call_ended', 'missed_call')";
       final List<dynamic> params = [userId];
 
       if (before != null) {
@@ -360,6 +383,7 @@ class NotificationRepository {
               .from(_tableInbox)
               .select('*')
               .eq('user_id', userId)
+              .not('type', 'in', '("incoming_call","call_cancelled","call_ended","missed_call")')
               .order('created_at', ascending: false)
               .limit(50);
           if (remoteData.isNotEmpty) {
@@ -381,7 +405,8 @@ class NotificationRepository {
         }
       }
 
-      String query = 'SELECT * FROM $_tableInbox WHERE user_id = ?';
+      String query =
+          "SELECT * FROM $_tableInbox WHERE user_id = ? AND type NOT IN ('incoming_call', 'call_cancelled', 'call_ended', 'missed_call')";
       final List<dynamic> params = [userId];
 
       if (before != null) {
@@ -409,6 +434,7 @@ class NotificationRepository {
             .from(_tableInbox)
             .select('*')
             .eq('user_id', userId)
+            .not('type', 'in', '("incoming_call","call_cancelled","call_ended","missed_call")')
             .order('created_at', ascending: false)
             .limit(50);
         if (remoteData.isNotEmpty) {
@@ -437,7 +463,7 @@ class NotificationRepository {
   Future<int> getUnreadCount(String userId) async {
     try {
       final result = await _powerSync.querySingle(
-        "SELECT COUNT(*) as count FROM $_tableInbox WHERE user_id = ? AND (is_read = 0 OR is_read = false OR is_read IS NULL)",
+        "SELECT COUNT(*) as count FROM $_tableInbox WHERE user_id = ? AND type NOT IN ('incoming_call', 'call_cancelled', 'call_ended', 'missed_call') AND (is_read = 0 OR is_read = false OR is_read IS NULL)",
         parameters: [userId],
       );
       return (result?['count'] as int?) ?? 0;
@@ -561,6 +587,29 @@ class NotificationRepository {
     } catch (e, st) {
       logE('❌ deleteNotification error', error: e, stackTrace: st);
     }
+  }
+
+  /// Cleans up any duplicate notifications with identical type within 15 minutes
+  Future<void> deleteDuplicateNotifications(String userId, String type, DateTime createdAt) async {
+    try {
+      final rows = await _powerSync.executeQuery(
+        'SELECT id, created_at FROM $_tableInbox WHERE user_id = ? AND (type = ? OR notification_info LIKE ?)',
+        parameters: [userId, type, '%"type":"$type"%'],
+      );
+      final List<String> toDelete = [];
+      for (final r in rows) {
+        final raw = r['created_at']?.toString();
+        if (raw != null) {
+          final dt = DateTime.tryParse(raw);
+          if (dt != null && (dt.difference(createdAt).inMinutes.abs() <= 15)) {
+            toDelete.add(r['id'].toString());
+          }
+        }
+      }
+      if (toDelete.isNotEmpty) {
+        await deleteNotifications(userId, toDelete);
+      }
+    } catch (_) {}
   }
 
   /// Permanently deletes all notifications for the given user from both local and cloud stores.

@@ -40,7 +40,20 @@ class ChatUIProvider extends ChangeNotifier {
 
   SharedPreferences? _prefs;
   bool _initialized = false;
+  bool _isDisposed = false;
   String? _activeChatId;
+
+  @override
+  void notifyListeners() {
+    if (_isDisposed) return;
+    super.notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
+  }
 
   bool get initialized => _initialized;
   String? get wallpaperId => getWallpaperId(chatId: _activeChatId);

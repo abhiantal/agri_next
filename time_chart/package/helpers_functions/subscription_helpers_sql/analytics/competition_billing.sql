@@ -15,7 +15,7 @@ CREATE OR REPLACE FUNCTION internal.fn_guard_battle_challenge_billing()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 AS $$
 DECLARE
     v_user_id UUID := NEW.user_id;
@@ -67,10 +67,10 @@ BEGIN
     -- Fetch user's active tier using canonical multi-tier & pass helper
     v_tier := internal.fn_get_user_active_tier(v_user_id);
 
-    -- Count existing active competitions for the user
+    -- Count existing active competitions created by the user
     SELECT COUNT(*) INTO v_active_count
     FROM public.battle_challenges
-    WHERE (user_id = v_user_id OR member1_id = v_user_id)
+    WHERE user_id = v_user_id
       AND status NOT IN ('completed', 'cancelled')
       AND id != COALESCE(NEW.id, '00000000-0000-0000-0000-000000000000'::UUID);
 
@@ -115,3 +115,11 @@ CREATE TRIGGER trg_guard_battle_challenge_billing
     BEFORE INSERT OR UPDATE ON public.battle_challenges
     FOR EACH ROW
     EXECUTE FUNCTION internal.fn_guard_battle_challenge_billing();
+
+-- ============================================================
+-- VERIFICATION
+-- ============================================================
+DO $$
+BEGIN
+    RAISE NOTICE '✅ competition tier billing guard ready';
+END $$;

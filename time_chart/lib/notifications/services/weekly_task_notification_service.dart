@@ -61,12 +61,18 @@ class WeeklyTaskNotificationService {
 
   Future<void> scheduleNotificationsForTask(WeekTaskModel task) async {
     try {
+      final taskId = task.id;
+      final timeline = task.timeline;
+      if (taskId == null || taskId.isEmpty || timeline == null) {
+        logW(
+          '⚠️ Skipping notification scheduling: missing task id or timeline',
+        );
+        return;
+      }
       final taskName = task.aboutTask?.taskName ?? 'Weekly Task';
-      logI(
-        '🔔 Scheduling notifications for weekly task: $taskName (${task.id})',
-      );
+      logI('🔔 Scheduling notifications for weekly task: $taskName ($taskId)');
 
-      await cancelNotificationsForTask(task.id!);
+      await cancelNotificationsForTask(taskId);
 
       if (task.isCompleted) {
         logI('🔔 Task is complete, skipping scheduling: $taskName');
@@ -76,7 +82,7 @@ class WeeklyTaskNotificationService {
       final now = DateTime.now();
       final today = DateTime(now.year, now.month, now.day);
       final details = _getNotificationDetails();
-      final baseHash = task.id.hashCode;
+      final baseHash = taskId.hashCode;
       if (!SettingsProvider().isInitialized) {
         await SettingsProvider().initialize();
       }
@@ -84,19 +90,19 @@ class WeeklyTaskNotificationService {
 
       tz.Location location;
       try {
-        final tzStr = task.timeline?.timezone;
+        final tzStr = timeline.timezone;
         location = (tzStr != null && tzStr != 'auto')
             ? tz.getLocation(tzStr)
             : tz.local;
       } catch (e) {
-        logW('Timezone ${task.timeline?.timezone} not found, using local');
+        logW('Timezone ${timeline.timezone} not found, using local');
         location = tz.local;
       }
 
       final taskStart = DateTime(
-        task.timeline!.startingDate.year,
-        task.timeline!.startingDate.month,
-        task.timeline!.startingDate.day,
+        timeline.startingDate.year,
+        timeline.startingDate.month,
+        timeline.startingDate.day,
       );
       final windowStart = today.isAfter(taskStart) ? today : taskStart;
 
@@ -104,7 +110,7 @@ class WeeklyTaskNotificationService {
         final dayDate = windowStart.add(Duration(days: dayIndex));
 
         if (task.isDateScheduled(dayDate)) {
-          final startParts = task.timeline!.startingTime.split(':');
+          final startParts = timeline.startingTime.split(':');
           final startHour = int.tryParse(startParts[0]) ?? 9;
           final startMin = startParts.length > 1
               ? int.tryParse(startParts[1]) ?? 0
@@ -118,7 +124,7 @@ class WeeklyTaskNotificationService {
             0,
           );
 
-          final endParts = task.timeline!.endingTime.split(':');
+          final endParts = timeline.endingTime.split(':');
           final endHour = int.tryParse(endParts[0]) ?? 17;
           final endMin = endParts.length > 1
               ? int.tryParse(endParts[1]) ?? 0
@@ -457,6 +463,19 @@ class WeeklyTaskNotificationService {
 
   Future<void> triggerWeekCompleteNotification(WeekTaskModel task) async {
     try {
+      if (!SettingsProvider().isInitialized) {
+        try {
+          await SettingsProvider().initialize();
+        } catch (e) {
+          logW('⚠️ SettingsProvider init skipped: $e');
+        }
+      }
+      if (!await SettingsProvider().shouldSendNotification(
+        'tasks',
+        type: 'weekly_task_week_complete',
+      )) {
+        return;
+      }
       final taskName = task.aboutTask?.taskName ?? 'Weekly Task';
       final baseHash = (task.id ?? '').hashCode;
       final copy = NotificationContentBuilder.build(
@@ -487,7 +506,7 @@ class WeeklyTaskNotificationService {
   }
 
   Future<void> rescheduleNotificationsForTask(WeekTaskModel task) async {
-    await cancelNotificationsForTask(task.id!);
+    if (task.id == null || task.id!.isEmpty) return;
     await scheduleNotificationsForTask(task);
   }
 }

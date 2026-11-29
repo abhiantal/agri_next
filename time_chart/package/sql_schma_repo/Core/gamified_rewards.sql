@@ -23,17 +23,7 @@ DROP FUNCTION IF EXISTS public.fn_get_gamified_rewards_info() CASCADE;
 DROP TABLE IF EXISTS public.user_referral_invites CASCADE;
 DROP TABLE IF EXISTS public.user_gamified_rewards CASCADE;
 
-CREATE OR REPLACE FUNCTION public.update_updated_at_column()
-RETURNS TRIGGER
-SECURITY INVOKER
-SET search_path = ''
-LANGUAGE plpgsql
-AS $$
-BEGIN
-    NEW.updated_at = NOW();
-    RETURN NEW;
-END;
-$$;
+-- Note: update_updated_at_column() trigger function is centrally defined in Data/global_shared_functions.sql
 
 -- ============================================================
 -- 1. UNIFIED USER GAMIFIED REWARDS TABLE
@@ -86,38 +76,18 @@ CREATE POLICY "Service role has full access to gamified rewards"
     USING (TRUE)
     WITH CHECK (TRUE);
 
+-- Hardened: Remove cross-user referral lookup & direct profile update RLS policies.
+-- All cross-user referral lookups & tier promotions run strictly inside SECURITY DEFINER RPCs.
 DROP POLICY IF EXISTS "Authenticated users can lookup referral rewards" ON public.user_gamified_rewards;
-CREATE POLICY "Authenticated users can lookup referral rewards"
-    ON public.user_gamified_rewards
-    FOR SELECT
-    TO authenticated
-    USING (pro_type = 'Referral Reward');
-
--- Policy on user_profiles allowing referrer profile upgrade to Pro
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'user_profiles') THEN
         DROP POLICY IF EXISTS "Referral reward can upgrade referrer profile" ON public.user_profiles;
-        CREATE POLICY "Referral reward can upgrade referrer profile"
-            ON public.user_profiles
-            FOR UPDATE
-            TO authenticated
-            USING (
-                EXISTS (
-                    SELECT 1 FROM public.user_gamified_rewards ugr
-                    WHERE ugr.user_id = user_profiles.user_id
-                      AND ugr.pro_type = 'Referral Reward'
-                      AND ugr.metadata->'referred_users' @> jsonb_build_array(jsonb_build_object('user_id', auth.uid()::text))
-                )
-            )
-            WITH CHECK (
-                subscription_tier = 'pro'
-            );
     END IF;
 END $$;
 
 -- ============================================================
--- 2. RPC: GET REFERRAL INFO (SECURITY INVOKER - User's Own Data)
+-- 2. RPC: GET REFERRAL INFO (SECURITY DEFINER - User's Own Data)
 -- Metadata structure:
 -- {
 --   "success": true,
@@ -136,7 +106,7 @@ END $$;
 CREATE OR REPLACE FUNCTION public.fn_get_referral_info()
 RETURNS JSONB
 LANGUAGE plpgsql
-SECURITY INVOKER
+SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 DECLARE
@@ -159,22 +129,45 @@ BEGIN
     WHERE user_id = v_user_id
     LIMIT 1;
 
-    v_referral_code := COALESCE(NULLIF(TRIM(v_username), ''), v_user_id::text);
-    v_referral_link := 'https://timechart.app/join?ref=' || LOWER(v_referral_code);
-
     -- Check if record already exists in user_gamified_rewards
     SELECT * INTO v_row
     FROM public.user_gamified_rewards
     WHERE user_id = v_user_id AND pro_type = 'Referral Reward'
     LIMIT 1;
 
+    -- Extract existing 6-character referral code if already assigned
+    IF v_row.id IS NOT NULL AND v_row.metadata ? 'referral_code' THEN
+        v_referral_code := v_row.metadata->>'referral_code';
+    END IF;
+
+    -- If missing, or previously set to username/display name, generate a random 6-character code
+    -- containing uppercase capital letters and numbers (e.g. K7M2X9)
+    IF v_referral_code IS NULL 
+       OR LENGTH(v_referral_code) != 6 
+       OR (v_username IS NOT NULL AND LOWER(v_referral_code) = LOWER(v_username))
+       OR (v_display_name IS NOT NULL AND LOWER(v_referral_code) = LOWER(v_display_name))
+       OR v_referral_code ~* '^[a-z_]+$' THEN
+        SELECT string_agg(substr('23456789ABCDEFGHJKLMNPQRSTUVWXYZ', ceil(random() * 32)::integer, 1), '')
+        INTO v_referral_code
+        FROM generate_series(1, 6);
+    END IF;
+
+    v_referral_link := 'https://abhiantal.github.io/timechart-web/?ref=' || UPPER(v_referral_code);
+
     IF v_row.id IS NOT NULL THEN
-        v_meta := v_row.metadata;
+        v_meta := COALESCE(v_row.metadata, '{}'::jsonb);
         -- Ensure fresh username/link in metadata
+        v_meta := jsonb_set(v_meta, '{success}', 'true'::jsonb);
         v_meta := jsonb_set(v_meta, '{username}', to_jsonb(COALESCE(v_username, 'user')));
         v_meta := jsonb_set(v_meta, '{display_name}', to_jsonb(COALESCE(v_display_name, 'Time Chart User')));
         v_meta := jsonb_set(v_meta, '{referral_code}', to_jsonb(v_referral_code));
         v_meta := jsonb_set(v_meta, '{referral_link}', to_jsonb(v_referral_link));
+        IF v_row.metadata IS DISTINCT FROM v_meta THEN
+            UPDATE public.user_gamified_rewards
+            SET metadata = v_meta,
+                updated_at = NOW()
+            WHERE id = v_row.id;
+        END IF;
         RETURN v_meta;
     END IF;
 
@@ -213,7 +206,7 @@ $$;
 
 -- Revoke from anon & PUBLIC to fix Supabase Linter 0028
 REVOKE ALL ON FUNCTION public.fn_get_referral_info() FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.fn_get_referral_info() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_get_referral_info() TO authenticated, service_role;
 
 -- ============================================================
 -- 3. RPC: APPLY REFERRAL CODE (SECURITY DEFINER - Cross-User Update)
@@ -224,7 +217,7 @@ CREATE OR REPLACE FUNCTION internal.fn_apply_referral_code(
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, internal, pg_temp
 AS $$
 DECLARE
     v_referee_id UUID := auth.uid();
@@ -232,7 +225,9 @@ DECLARE
     v_referee_display TEXT;
     v_referee_avatar TEXT;
     v_referrer_id UUID;
+    v_referrer_username TEXT;
     v_referrer_name TEXT;
+    v_referrer_code TEXT;
     v_clean_code TEXT;
     v_ref_row RECORD;
     v_meta JSONB;
@@ -241,12 +236,20 @@ DECLARE
     v_needed INT;
     v_unlocked INT;
     v_new_referee JSONB;
+    v_existing_tier TEXT;
+    v_existing_status TEXT;
+    v_existing_expires TIMESTAMPTZ;
+    v_existing_badge TEXT;
+    v_reward_expiry TIMESTAMPTZ;
+    v_target_tier TEXT;
+    v_target_badge TEXT;
+    v_target_expires TIMESTAMPTZ;
 BEGIN
     IF v_referee_id IS NULL THEN
         RETURN jsonb_build_object('success', false, 'error', 'Authentication required');
     END IF;
 
-    v_clean_code := LOWER(TRIM(p_referral_code));
+    v_clean_code := UPPER(TRIM(COALESCE(p_referral_code, '')));
     IF v_clean_code = '' THEN
         RETURN jsonb_build_object('success', false, 'error', 'Referral code cannot be empty');
     END IF;
@@ -258,12 +261,27 @@ BEGIN
     WHERE user_id = v_referee_id
     LIMIT 1;
 
-    -- Lookup referrer by username or user_id
-    SELECT user_id, display_name
-    INTO v_referrer_id, v_referrer_name
-    FROM public.user_profiles
-    WHERE LOWER(username) = v_clean_code OR user_id::text = v_clean_code
+    -- 1. Lookup referrer by 6-character referral_code in user_gamified_rewards metadata
+    SELECT user_id, UPPER(NULLIF(TRIM(metadata->>'referral_code'), ''))
+    INTO v_referrer_id, v_referrer_code
+    FROM public.user_gamified_rewards
+    WHERE pro_type = 'Referral Reward'
+      AND UPPER(TRIM(COALESCE(metadata->>'referral_code', ''))) = v_clean_code
     LIMIT 1;
+
+    -- 2. Fallback to username or user_id in user_profiles
+    IF v_referrer_id IS NULL THEN
+        SELECT user_id, username, display_name
+        INTO v_referrer_id, v_referrer_username, v_referrer_name
+        FROM public.user_profiles
+        WHERE UPPER(username) = v_clean_code OR UPPER(user_id::text) = v_clean_code
+        LIMIT 1;
+    ELSE
+        SELECT username, display_name INTO v_referrer_username, v_referrer_name
+        FROM public.user_profiles
+        WHERE user_id = v_referrer_id
+        LIMIT 1;
+    END IF;
 
     IF v_referrer_id IS NULL THEN
         RETURN jsonb_build_object('success', false, 'error', 'Invalid referral code');
@@ -282,21 +300,34 @@ BEGIN
         RETURN jsonb_build_object('success', false, 'error', 'You have already applied a referral code');
     END IF;
 
-    -- Fetch or initialize referrer's user_gamified_rewards row
+    -- Row-lock referrer's user_gamified_rewards row to prevent concurrent race overwrites
     SELECT * INTO v_ref_row
     FROM public.user_gamified_rewards
-    WHERE user_id = v_referrer_id AND pro_type = 'Referral Reward';
+    WHERE user_id = v_referrer_id AND pro_type = 'Referral Reward'
+    FOR UPDATE;
 
     IF v_ref_row.id IS NULL THEN
-        -- Initialize row
         v_referred_list := '[]'::jsonb;
         v_total := 0;
         v_unlocked := 0;
     ELSE
         v_meta := v_ref_row.metadata;
+        IF v_referrer_code IS NULL THEN
+            v_referrer_code := UPPER(NULLIF(TRIM(v_meta->>'referral_code'), ''));
+        END IF;
         v_referred_list := COALESCE(v_meta->'referred_users', '[]'::jsonb);
         v_total := COALESCE((v_meta->>'total_referrals')::int, jsonb_array_length(v_referred_list));
         v_unlocked := COALESCE((v_meta->>'rewards_unlocked_count')::int, v_total / 3);
+    END IF;
+
+    -- Ensure canonical 6-char uppercase code (preserve existing if valid; else generate 6-char code)
+    IF v_referrer_code IS NULL
+       OR LENGTH(v_referrer_code) != 6
+       OR UPPER(v_referrer_code) = UPPER(COALESCE(v_referrer_username, ''))
+       OR v_referrer_code ~ '^[A-Z_]+$' THEN
+        SELECT string_agg(substr('23456789ABCDEFGHJKLMNPQRSTUVWXYZ', ceil(random() * 32)::integer, 1), '')
+        INTO v_referrer_code
+        FROM generate_series(1, 6);
     END IF;
 
     -- Build new referee object
@@ -318,14 +349,14 @@ BEGIN
         v_needed := 3 - (v_total % 3);
     END IF;
 
-    -- Assemble updated metadata matching user specifications
+    -- Assemble updated metadata preserving true referrer username & canonical referral URL
     v_meta := jsonb_build_object(
         'success', true,
         'user_id', v_referrer_id,
-        'username', COALESCE(v_clean_code, 'user'),
+        'username', COALESCE(v_referrer_username, 'user'),
         'display_name', COALESCE(v_referrer_name, 'Referrer'),
-        'referral_code', v_clean_code,
-        'referral_link', 'https://timechart.app/join?ref=' || v_clean_code,
+        'referral_code', UPPER(v_referrer_code),
+        'referral_link', 'https://abhiantal.github.io/timechart-web/?ref=' || UPPER(v_referrer_code),
         'total_referrals', v_total,
         'friends_needed_for_next', v_needed,
         'rewards_unlocked_count', v_unlocked,
@@ -352,19 +383,45 @@ BEGIN
         metadata = v_meta,
         updated_at = NOW();
 
-    -- When 3, 6, 9... friends reached, automatically grant 30 Days of Pro!
+    -- When 3, 6, 9... friends reached, grant 30 Days of Pro without downgrading higher tiers
     IF v_total > 0 AND (v_total % 3 = 0) THEN
-        -- 1. Upgrade referrer user_profiles
+        v_reward_expiry := NOW() + INTERVAL '30 days';
+
+        SELECT subscription_tier, subscription_status, subscription_expires_at, badge_type
+        INTO v_existing_tier, v_existing_status, v_existing_expires, v_existing_badge
+        FROM public.user_profiles
+        WHERE user_id = v_referrer_id
+        FOR UPDATE;
+
+        v_target_tier := 'pro';
+        v_target_badge := 'bronze';
+        v_target_expires := v_reward_expiry;
+
+        IF v_existing_status IN ('active', 'lifetime')
+           AND (v_existing_expires IS NULL OR v_existing_expires > NOW()) THEN
+            IF internal.fn_subscription_tier_rank(v_existing_tier) > 1 THEN
+                v_target_tier := v_existing_tier;
+                v_target_badge := COALESCE(NULLIF(v_existing_badge, ''), 'bronze');
+                v_target_expires := CASE
+                    WHEN v_existing_expires IS NULL THEN NULL
+                    ELSE GREATEST(v_existing_expires, v_reward_expiry)
+                END;
+            ELSIF internal.fn_subscription_tier_rank(v_existing_tier) = 1
+                  AND v_existing_expires IS NOT NULL THEN
+                v_target_expires := GREATEST(v_existing_expires, NOW()) + INTERVAL '30 days';
+            END IF;
+        END IF;
+
         UPDATE public.user_profiles
         SET 
-            subscription_tier = 'pro',
-            subscription_expires_at = NOW() + INTERVAL '30 days',
+            subscription_tier = v_target_tier,
+            subscription_expires_at = v_target_expires,
             subscription_status = 'active',
-            badge_type = 'bronze',
+            badge_type = v_target_badge,
             updated_at = NOW()
         WHERE user_id = v_referrer_id;
 
-        -- 2. Insert audit transaction in payment_transactions (₹0)
+        -- Audit transaction in payment_transactions (₹0, zero cost so first-time pass offers stay eligible)
         INSERT INTO public.payment_transactions (
             user_id,
             plan_id,
@@ -400,6 +457,7 @@ BEGIN
 END;
 $$;
 
+ALTER FUNCTION internal.fn_apply_referral_code(TEXT) OWNER TO postgres;
 REVOKE ALL ON FUNCTION internal.fn_apply_referral_code(TEXT) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION internal.fn_apply_referral_code(TEXT) TO authenticated;
 
@@ -420,12 +478,12 @@ REVOKE ALL ON FUNCTION public.fn_apply_referral_code(TEXT) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.fn_apply_referral_code(TEXT) TO authenticated;
 
 -- ============================================================
--- 4. RPC: CHECK STREAK PROGRESS (SECURITY INVOKER - User's Own Tasks)
+-- 4. RPC: CHECK STREAK PROGRESS (SECURITY DEFINER - User's Own Tasks)
 -- ============================================================
 CREATE OR REPLACE FUNCTION public.fn_check_streak_progress()
 RETURNS JSONB
 LANGUAGE plpgsql
-SECURITY INVOKER
+SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 DECLARE
@@ -489,25 +547,38 @@ BEGIN
           COALESCE((metadata->>'ai_verified')::boolean, false) = TRUE
           OR metadata->'ai_proof' IS NOT NULL
           OR metadata->'insights' IS NOT NULL
+          OR metadata->'task_insights' IS NOT NULL
           OR metadata->'breakdown' IS NOT NULL
       )
       AND created_at >= (NOW() - INTERVAL '7 days');
 
-    -- 3. Condition 2: Weekly Tasks (1 task with >= 5 scheduled days, completed with AI verification)
-    SELECT COUNT(*) INTO v_weekly_days_count
-    FROM public.weekly_tasks
-    WHERE user_id = v_user_id
-      AND (
-          COALESCE(indicators->>'status', '') = 'completed'
-          OR COALESCE(weekly_info->>'completed_days', '0')::int >= 5
-          OR COALESCE(jsonb_array_length(weekly_info->'days'), 0) >= 5
-      )
-      AND (
-          COALESCE((metadata->>'ai_verified')::boolean, false) = TRUE
-          OR metadata->'insights' IS NOT NULL
-          OR weekly_info IS NOT NULL
-      )
-      AND updated_at >= (NOW() - INTERVAL '7 days');
+    -- 3. Condition 2: Weekly Tasks (>= 5 completed/AI-verified days in the last 7 days)
+    SELECT COALESCE(MAX(task_days), 0) INTO v_weekly_days_count
+    FROM (
+        SELECT wt.id,
+               GREATEST(
+                   (
+                       SELECT COUNT(*)
+                       FROM jsonb_array_elements(
+                           CASE
+                               WHEN jsonb_typeof(wt.feedback->'daily_progress_list'->'daily_feedbacks') = 'array'
+                               THEN wt.feedback->'daily_progress_list'->'daily_feedbacks'
+                               ELSE '[]'::jsonb
+                           END
+                       ) df
+                       WHERE (
+                           COALESCE((df->'metrics'->>'is_complete')::boolean, false) = TRUE
+                           OR LOWER(COALESCE(df->'metrics'->>'status', '')) = 'completed'
+                       )
+                       AND COALESCE(df->'metrics'->>'submission_quality', '') NOT IN ('insufficient', 'verified:fail')
+                   ),
+                   COALESCE((wt.metadata->>'completed_days')::int, NULLIF(wt.weekly_info->>'completed_days', '')::int, 0),
+                   CASE WHEN LOWER(COALESCE(wt.indicators->>'status', '')) = 'completed' THEN 5 ELSE 0 END
+               ) AS task_days
+        FROM public.weekly_tasks wt
+        WHERE wt.user_id = v_user_id
+          AND wt.updated_at >= (NOW() - INTERVAL '7 days')
+    ) weekly_eval;
 
     IF v_weekly_days_count > 5 THEN
         v_weekly_days_count := 5;
@@ -519,18 +590,32 @@ BEGIN
         SELECT id FROM public.long_goals
         WHERE user_id = v_user_id
           AND (
-              COALESCE(jsonb_array_length(weekly_info->'checklist'), 0) >= 3
-              OR COALESCE(jsonb_array_length(metadata->'checklist'), 0) >= 3
+              COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof(weekly_info->'weeks') = 'array' THEN weekly_info->'weeks' ELSE '[]'::jsonb END), 0) >= 3
+              OR COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof(weekly_info->'checklist') = 'array' THEN weekly_info->'checklist' ELSE '[]'::jsonb END), 0) >= 3
+              OR COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof(metadata->'checklist') = 'array' THEN metadata->'checklist' ELSE '[]'::jsonb END), 0) >= 3
               OR COALESCE((indicators->>'status'), '') = 'completed'
           )
         UNION
         SELECT id FROM public.bucket_models
         WHERE user_id = v_user_id
-          AND COALESCE(jsonb_array_length(checklist->'items'), 0) >= 3
+          AND jsonb_array_length(
+              CASE
+                  WHEN jsonb_typeof(checklist) = 'object' AND checklist ? 'items' THEN checklist->'items'
+                  WHEN jsonb_typeof(checklist) = 'array' THEN checklist
+                  ELSE '[]'::jsonb
+              END
+          ) >= 3
           AND EXISTS (
-              SELECT 1 
-              FROM jsonb_array_elements(checklist->'items') elem 
-              WHERE COALESCE((elem->>'is_completed')::boolean, false) = TRUE
+              SELECT 1
+              FROM jsonb_array_elements(
+                  CASE
+                      WHEN jsonb_typeof(checklist) = 'object' AND checklist ? 'items' THEN checklist->'items'
+                      WHEN jsonb_typeof(checklist) = 'array' THEN checklist
+                      ELSE '[]'::jsonb
+                  END
+              ) elem
+              WHERE COALESCE((elem->>'done')::boolean, false) = TRUE
+                 OR COALESCE((elem->>'is_completed')::boolean, false) = TRUE
                  OR COALESCE((elem->>'ai_verified')::boolean, false) = TRUE
           )
     ) active_goals;
@@ -590,7 +675,7 @@ $$;
 
 -- Revoke from anon & PUBLIC to fix Supabase Linter 0028
 REVOKE ALL ON FUNCTION public.fn_check_streak_progress() FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.fn_check_streak_progress() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_check_streak_progress() TO authenticated, service_role;
 
 -- ============================================================
 -- 5. RPC: CLAIM STREAK REWARD (SECURITY DEFINER - Subscription Elevation)
@@ -599,7 +684,7 @@ CREATE OR REPLACE FUNCTION internal.fn_claim_streak_reward()
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, internal, pg_temp
 AS $$
 DECLARE
     v_user_id UUID := auth.uid();
@@ -608,6 +693,13 @@ DECLARE
     v_already_claimed BOOLEAN;
     v_new_expiry TIMESTAMPTZ;
     v_claimed_count INT := 0;
+    v_existing_tier TEXT;
+    v_existing_status TEXT;
+    v_existing_expires TIMESTAMPTZ;
+    v_existing_badge TEXT;
+    v_target_tier TEXT;
+    v_target_badge TEXT;
+    v_target_expires TIMESTAMPTZ;
 BEGIN
     IF v_user_id IS NULL THEN
         RETURN jsonb_build_object('success', false, 'error', 'Authentication required');
@@ -645,14 +737,40 @@ BEGIN
         updated_at = NOW()
     WHERE user_id = v_user_id AND pro_type = '7-Day Streak Reward';
 
-    -- 2. Upgrade user_profiles to Pro for 15 Days
+    -- 2. Upgrade user_profiles to Pro for 15 Days (preserving higher tier / extending active Pro expiry)
     v_new_expiry := NOW() + INTERVAL '15 days';
+
+    SELECT subscription_tier, subscription_status, subscription_expires_at, badge_type
+    INTO v_existing_tier, v_existing_status, v_existing_expires, v_existing_badge
+    FROM public.user_profiles
+    WHERE user_id = v_user_id
+    FOR UPDATE;
+
+    v_target_tier := 'pro';
+    v_target_badge := 'bronze';
+    v_target_expires := v_new_expiry;
+
+    IF v_existing_status IN ('active', 'lifetime')
+       AND (v_existing_expires IS NULL OR v_existing_expires > NOW()) THEN
+        IF internal.fn_subscription_tier_rank(v_existing_tier) > 1 THEN
+            v_target_tier := v_existing_tier;
+            v_target_badge := COALESCE(NULLIF(v_existing_badge, ''), 'bronze');
+            v_target_expires := CASE
+                WHEN v_existing_expires IS NULL THEN NULL
+                ELSE GREATEST(v_existing_expires, v_new_expiry)
+            END;
+        ELSIF internal.fn_subscription_tier_rank(v_existing_tier) = 1
+              AND v_existing_expires IS NOT NULL THEN
+            v_target_expires := GREATEST(v_existing_expires, NOW()) + INTERVAL '15 days';
+        END IF;
+    END IF;
+
     UPDATE public.user_profiles
     SET 
-        subscription_tier = 'pro',
-        subscription_expires_at = v_new_expiry,
+        subscription_tier = v_target_tier,
+        subscription_expires_at = v_target_expires,
         subscription_status = 'active',
-        badge_type = 'bronze',
+        badge_type = v_target_badge,
         updated_at = NOW()
     WHERE user_id = v_user_id;
 
@@ -684,13 +802,14 @@ BEGIN
     RETURN jsonb_build_object(
         'success', true,
         'message', 'Congratulations! 15 Days of Pro access has been activated for free.',
-        'tier', 'pro',
-        'expires_at', v_new_expiry,
+        'tier', v_target_tier,
+        'expires_at', v_target_expires,
         'claimed_count', v_claimed_count
     );
 END;
 $$;
 
+ALTER FUNCTION internal.fn_claim_streak_reward() OWNER TO postgres;
 REVOKE ALL ON FUNCTION internal.fn_claim_streak_reward() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION internal.fn_claim_streak_reward() TO authenticated;
 
@@ -761,7 +880,7 @@ REVOKE ALL ON TABLE public.user_gamified_rewards FROM anon, PUBLIC;
 GRANT ALL ON TABLE public.user_gamified_rewards TO authenticated, service_role;
 
 -- ============================================================
--- 7. VERIFICATION & HEALTH CHECK
+-- VERIFICATION
 -- ============================================================
 DO $$
 DECLARE
@@ -801,9 +920,9 @@ BEGIN
         RAISE NOTICE '   - Row Level Security (RLS): Active on user_gamified_rewards';
         RAISE NOTICE '   - Revoked from anon/PUBLIC to satisfy Supabase security linter';
         RAISE NOTICE '   - 5 RPC Functions registered & granted to authenticated:';
-        RAISE NOTICE '     • fn_get_referral_info() (SECURITY INVOKER)';
+        RAISE NOTICE '     • fn_get_referral_info() (SECURITY DEFINER)';
         RAISE NOTICE '     • fn_apply_referral_code(TEXT) (SECURITY INVOKER)';
-        RAISE NOTICE '     • fn_check_streak_progress() (SECURITY INVOKER)';
+        RAISE NOTICE '     • fn_check_streak_progress() (SECURITY DEFINER)';
         RAISE NOTICE '     • fn_claim_streak_reward() (SECURITY INVOKER)';
         RAISE NOTICE '     • fn_get_gamified_rewards_info() (SECURITY INVOKER)';
         RAISE NOTICE '=======================================================';

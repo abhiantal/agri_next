@@ -128,7 +128,10 @@ class _AdvancedProgressIndicatorState extends State<AdvancedProgressIndicator>
     _initAnimations();
   }
 
+  double _safeProgress(double value) => (value.isFinite ? value : 0.0).clamp(0.0, 1.0);
+
   void _initAnimations() {
+    final targetProgress = _safeProgress(widget.progress);
     if (widget.futuristicStyle && widget.shape == ProgressShape.circular) {
       _spinController = AnimationController(
         vsync: this,
@@ -140,7 +143,7 @@ class _AdvancedProgressIndicatorState extends State<AdvancedProgressIndicator>
       vsync: this,
     );
 
-    _progressAnimation = Tween<double>(begin: 0.0, end: widget.progress)
+    _progressAnimation = Tween<double>(begin: 0.0, end: targetProgress)
         .animate(
           CurvedAnimation(
             parent: _progressController,
@@ -162,13 +165,47 @@ class _AdvancedProgressIndicatorState extends State<AdvancedProgressIndicator>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnims = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final spin = _spinController;
+    if (spin != null) {
+      if (disableAnims && spin.isAnimating) {
+        spin.stop();
+      } else if (!disableAnims &&
+          widget.futuristicStyle &&
+          widget.shape == ProgressShape.circular &&
+          !spin.isAnimating) {
+        spin.repeat();
+      }
+    }
+  }
+
+  @override
   void didUpdateWidget(AdvancedProgressIndicator oldWidget) {
     super.didUpdateWidget(oldWidget);
+
+    final needsSpin =
+        widget.futuristicStyle && widget.shape == ProgressShape.circular;
+    final disableAnims = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (needsSpin && _spinController == null) {
+      _spinController = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 2000),
+      );
+      if (!disableAnims) _spinController!.repeat();
+    } else if (!needsSpin && _spinController != null) {
+      _spinController!.dispose();
+      _spinController = null;
+    }
+
     if (oldWidget.progress != widget.progress) {
+      final beginVal = _safeProgress(_progressAnimation.value);
+      final endVal = _safeProgress(widget.progress);
       _progressAnimation =
           Tween<double>(
-            begin: _progressAnimation.value,
-            end: widget.progress,
+            begin: beginVal,
+            end: endVal,
           ).animate(
             CurvedAnimation(
               parent: _progressController,
@@ -209,7 +246,7 @@ class _AdvancedProgressIndicatorState extends State<AdvancedProgressIndicator>
           ?_spinController,
         ]),
         builder: (context, _) {
-          final progress = _progressAnimation.value.clamp(0.0, 1.0);
+          final progress = _safeProgress(_progressAnimation.value);
           return _buildLayout(context, theme, progress);
         },
       ),
@@ -288,38 +325,40 @@ class _AdvancedProgressIndicatorState extends State<AdvancedProgressIndicator>
     return Stack(
       alignment: Alignment.center,
       children: [
-        SizedBox(
-          width: widget.size,
-          height: widget.size,
-          child: CustomPaint(
-            painter: AdvancedProgressPainter(
-              futuristicStyle: widget.futuristicStyle,
-              spinValue: _spinController?.value ?? 0.0,
-              progress: progress,
-              strokeWidth: widget.strokeWidth,
-              backgroundColor:
-                  widget.backgroundColor ??
-                  (isDark
-                      ? theme.colorScheme.surfaceContainerHighest
-                      : Colors.grey.shade200),
-              foregroundColor:
-                  widget.foregroundColor ?? theme.colorScheme.primary,
-              gradientColors: widget.gradientColors,
-              customGradient: widget.customGradient,
-              shape: widget.shape,
-              arcStartAngle: widget.arcStartAngle,
-              arcSweepAngle: widget.arcSweepAngle,
-              arcFromCenter: widget.arcFromCenter,
-              circularStartAngle: widget.circularStartAngle,
-              clockwise: widget.clockwise,
-              strokeCap: widget.strokeCap,
-              borderWidth: widget.borderWidth,
-              borderColor: widget.borderColor,
-              showGlow: widget.showGlow,
-              glowRadius: widget.glowRadius,
-              shadowColor: widget.shadowColor,
-              shadowBlur: widget.shadowBlur,
-              shadowOffset: widget.shadowOffset,
+        RepaintBoundary(
+          child: SizedBox(
+            width: widget.size,
+            height: widget.size,
+            child: CustomPaint(
+              painter: AdvancedProgressPainter(
+                futuristicStyle: widget.futuristicStyle,
+                spinValue: _spinController?.value ?? 0.0,
+                progress: progress,
+                strokeWidth: widget.strokeWidth,
+                backgroundColor:
+                    widget.backgroundColor ??
+                    (isDark
+                        ? theme.colorScheme.surfaceContainerHighest
+                        : Colors.grey.shade200),
+                foregroundColor:
+                    widget.foregroundColor ?? theme.colorScheme.primary,
+                gradientColors: widget.gradientColors,
+                customGradient: widget.customGradient,
+                shape: widget.shape,
+                arcStartAngle: widget.arcStartAngle,
+                arcSweepAngle: widget.arcSweepAngle,
+                arcFromCenter: widget.arcFromCenter,
+                circularStartAngle: widget.circularStartAngle,
+                clockwise: widget.clockwise,
+                strokeCap: widget.strokeCap,
+                borderWidth: widget.borderWidth,
+                borderColor: widget.borderColor,
+                showGlow: widget.showGlow,
+                glowRadius: widget.glowRadius,
+                shadowColor: widget.shadowColor,
+                shadowBlur: widget.shadowBlur,
+                shadowOffset: widget.shadowOffset,
+              ),
             ),
           ),
         ),

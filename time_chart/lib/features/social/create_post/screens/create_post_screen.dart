@@ -76,6 +76,7 @@ class _CreatePostScreenState extends State<CreatePostScreen>
   final TextEditingController _adCtaUrlController = TextEditingController();
   String? _selectedBoostPackageId;
   DateTime? _boostExpiresAt;
+  bool _isRemixMode = false;
 
   @override
   void initState() {
@@ -91,17 +92,25 @@ class _CreatePostScreenState extends State<CreatePostScreen>
       _isArticle = widget.initialType == CreatePostType.article;
     }
     if (widget.repostPost != null) {
-      final repost = widget.repostPost!;
       _formatMode = SocialFormatMode.repost;
-      // Pre-fill caption with original caption or previous repost quote
-      final initialCaption = (repost.repostQuote != null && repost.repostQuote!.isNotEmpty)
-          ? repost.repostQuote!
-          : (repost.caption ?? '');
-      if (initialCaption.isNotEmpty) {
-        _captionController.text = initialCaption;
-      }
+      // Quote commentary starts empty so user can add their own thoughts
+      // without duplicating the original post's caption!
+      _captionController.text = '';
+      _isRemixMode = false;
+      // Media is not loaded initially in standard Repost mode to prevent accidental tampering
+    } else if (widget.initialFormatMode != SocialFormatMode.post) {
+      _formatMode = widget.initialFormatMode;
+    }
+    _initEditMode();
+  }
 
-      // Pre-fill media files from original post
+  void _activateRemixMode() {
+    final repost = widget.repostPost;
+    if (repost == null) return;
+    setState(() {
+      _isRemixMode = true;
+      _formatMode = SocialFormatMode.post;
+      // Pre-fill media files from original post so user can edit/customize them
       if (repost.hasMedia && _selectedMedia.isEmpty) {
         _selectedMedia = repost.media.items.map((media) {
           final MediaFileType fileType;
@@ -126,10 +135,7 @@ class _CreatePostScreenState extends State<CreatePostScreen>
         _isArticle = true;
         _articleBodyController.text = repost.articleData!.content;
       }
-    } else if (widget.initialFormatMode != SocialFormatMode.post) {
-      _formatMode = widget.initialFormatMode;
-    }
-    _initEditMode();
+    });
   }
 
   @override
@@ -208,6 +214,9 @@ class _CreatePostScreenState extends State<CreatePostScreen>
       _selectedType = CreatePostType.poll;
       if (edit.pollData != null) {
         _pollQuestionController.text = edit.pollData!.question;
+        for (final ctrl in _pollOptionControllers) {
+          ctrl.dispose();
+        }
         _pollOptionControllers.clear();
         for (final opt in edit.pollData!.options) {
           _pollOptionControllers.add(TextEditingController(text: opt.text));
@@ -352,7 +361,8 @@ class _CreatePostScreenState extends State<CreatePostScreen>
     if (result != null && mounted) {
       setState(() {
         _selectedMedia = result.mediaFiles.take(10).toList();
-        if (result.voiceoverFile != null && result.voiceoverFile!.existsSync()) {
+        if (result.voiceoverFile != null &&
+            result.voiceoverFile!.existsSync()) {
           _selectedMedia.add(
             EnhancedMediaFile.fromFile(
               file: result.voiceoverFile!,
@@ -385,8 +395,8 @@ class _CreatePostScreenState extends State<CreatePostScreen>
   }
 
   Future<void> _createPost() async {
-    // ⭐ SPECIAL BRANCH: If Reposting an existing post, execute toggleRepost with quote commentary
-    if (widget.repostPost != null) {
+    // ⭐ SPECIAL BRANCH: If Reposting an existing post (and NOT in remix mode), execute toggleRepost with quote commentary
+    if (widget.repostPost != null && !_isRemixMode) {
       setState(() => _isUploading = true);
       try {
         final quoteText = _captionController.text.trim();
@@ -608,6 +618,31 @@ class _CreatePostScreenState extends State<CreatePostScreen>
       }
 
       final postProvider = context.read<PostProvider>();
+
+      // Upload new media BEFORE publishing/updating the post so viewers never hit 404s
+      if (uploadPairs.isNotEmpty) {
+        try {
+          await Future.wait(
+            uploadPairs.map(
+              (pair) => UniversalMediaService().uploadSingle(
+                file: pair.key,
+                bucket: MediaBucket.socialMedia,
+                exactStoragePath: pair.value,
+              ),
+            ),
+          );
+        } catch (uploadErr) {
+          logE('Post media upload failure: $uploadErr');
+          if (mounted) {
+            AppSnackbar.error(
+              'Failed to upload media. Please check your internet connection.',
+            );
+          }
+          return;
+        }
+      }
+
+      if (!mounted) return;
       final List<PostMedia> mediaItems = mediaUrls.map((url) {
         final matched = _selectedMedia.where((m) => m.url == url).firstOrNull;
         String type;
@@ -708,11 +743,15 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                     articleData: articleDataPayload,
                     adData: _selectedType == CreatePostType.advertisement
                         ? AdData(
-                            id: const Uuid().v4(),
+                            id:
+                                widget.editPost?.adData?.id ??
+                                const Uuid().v4(),
                             title: _captionController.text.trim(),
                             advertiserName: _adAdvertiserController.text.trim(),
                             ctaText: _adCtaTextController.text.trim(),
                             ctaUrl: _adCtaUrlController.text.trim(),
+                            expiresAt: _boostExpiresAt,
+                            boostPackageId: _selectedBoostPackageId,
                           )
                         : null,
                   )
@@ -737,26 +776,24 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                       boostPackageId: _selectedBoostPackageId,
                     )
                   : null,
+              sourceType: _isRemixMode ? 'remix' : null,
+              sourceId: _isRemixMode ? widget.repostPost!.id : null,
+              repostedByUsername: _isRemixMode
+                  ? (widget.repostPost!.username ??
+                        widget.repostPost!.displayName ??
+                        'Original Creator')
+                  : null,
             );
 
       if (post != null && mounted) {
-        if (uploadPairs.isNotEmpty) {
-          for (final pair in uploadPairs) {
-            unawaited(
-              UniversalMediaService().uploadSingle(
-                file: pair.key,
-                bucket: MediaBucket.socialMedia,
-                exactStoragePath: pair.value,
-              ),
-            );
-          }
-        }
         AppSnackbar.success(
-          widget.editPost != null
-              ? 'Post updated successfully!'
-              : (_formatMode == SocialFormatMode.reel
-                    ? 'Reel shared successfully!'
-                    : 'Post published successfully!'),
+          _isRemixMode
+              ? 'Remix published successfully with original creator credit!'
+              : (widget.editPost != null
+                    ? 'Post updated successfully!'
+                    : (_formatMode == SocialFormatMode.reel
+                          ? 'Reel shared successfully!'
+                          : 'Post published successfully!')),
         );
         if (widget.onPostSuccess != null) {
           widget.onPostSuccess!();
@@ -831,13 +868,15 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                 )
               : null,
           title: Text(
-            widget.repostPost != null
-                ? 'Repost'
-                : (widget.editPost != null
-                      ? 'Edit Post'
-                      : (_formatMode == SocialFormatMode.story
-                            ? 'New Story'
-                            : 'New Post')),
+            _isRemixMode
+                ? 'Remix Post'
+                : (widget.repostPost != null
+                      ? 'Repost'
+                      : (widget.editPost != null
+                            ? 'Edit Post'
+                            : (_formatMode == SocialFormatMode.story
+                                  ? 'New Story'
+                                  : 'New Post'))),
             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 19),
           ),
         ),
@@ -860,11 +899,13 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                     // Caption / Commentary Input
                     CustomTextField.multiline(
                       controller: _captionController,
-                      hint: _formatMode == SocialFormatMode.repost
-                          ? 'Add your thoughts to this repost...'
-                          : (_formatMode == SocialFormatMode.story
-                                ? 'Write a story caption...'
-                                : 'Write a caption...'),
+                      hint: _isRemixMode
+                          ? 'Add your thoughts or caption to this remix...'
+                          : (_formatMode == SocialFormatMode.repost
+                                ? 'Add your thoughts or quote... (optional)'
+                                : (_formatMode == SocialFormatMode.story
+                                      ? 'Write a story caption...'
+                                      : 'Write a caption...')),
                       showBorder: false,
                     ),
 
@@ -908,11 +949,11 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                         children: [
                           Text(
                             'ATTACHED MEDIA (${_selectedMedia.length}/10)',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 0.6,
-                              color: Colors.white60,
+                              color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
                           TextButton.icon(
@@ -1084,6 +1125,110 @@ class _CreatePostScreenState extends State<CreatePostScreen>
               ),
             ],
           ),
+          if (originalPost.caption?.isNotEmpty == true) ...[
+            const SizedBox(height: 8),
+            Text(
+              originalPost.caption!,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
+                fontSize: 12,
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+          if (originalPost.hasMedia) ...[
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Icon(
+                  Icons.photo_library_outlined,
+                  size: 13,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  '${originalPost.media.items.length} original attached media files',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (!_isRemixMode) ...[
+            const SizedBox(height: 12),
+            InkWell(
+              onTap: _activateRemixMode,
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF6366F1).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: const Color(0xFF6366F1).withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(
+                      Icons.auto_awesome_rounded,
+                      size: 15,
+                      color: Color(0xFF6366F1),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'Remix & Customize Media (Create Your Version)',
+                        style: GoogleFonts.poppins(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFF6366F1),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ] else ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFF10B981).withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.check_circle_outline_rounded,
+                    size: 14,
+                    color: Color(0xFF10B981),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Remix Mode Active: You can now modify media below. Original creator will receive watermark attribution.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 10.5,
+                        color: const Color(0xFF10B981),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1109,51 +1254,90 @@ class _CreatePostScreenState extends State<CreatePostScreen>
         ),
         child: Row(
           children: [
-            // Quick Attachment Toolbar
-            _buildToolbarIcon(
-              icon: Icons.photo_library_outlined,
-              activeIcon: Icons.photo_library_rounded,
-              tooltip: 'Add Photos / Videos',
-              color: AppTheme.cyanAccent,
-              isActive: hasMedia,
-              onPressed: _handleGallery,
-            ),
-            const SizedBox(width: 4),
-            _buildToolbarIcon(
-              icon: Icons.mic_none_rounded,
-              activeIcon: Icons.mic_rounded,
-              tooltip: 'Record Voice Note',
-              color: AppTheme.brandPrimary,
-              isActive: hasAudio,
-              onPressed: _handleAudioRecord,
-            ),
-            const SizedBox(width: 4),
-            _buildToolbarIcon(
-              icon: Icons.poll_outlined,
-              activeIcon: Icons.poll_rounded,
-              tooltip: 'Interactive Poll',
-              color: AppTheme.emeraldAccent,
-              isActive: _isPoll,
-              onPressed: _togglePoll,
-            ),
-            const SizedBox(width: 4),
-            _buildToolbarIcon(
-              icon: Icons.article_outlined,
-              activeIcon: Icons.article_rounded,
-              tooltip: 'Long-Form Article',
-              color: AppTheme.brandSecondary,
-              isActive: _isArticle,
-              onPressed: _toggleArticle,
-            ),
-            const SizedBox(width: 4),
-            _buildToolbarIcon(
-              icon: Icons.campaign_outlined,
-              activeIcon: Icons.campaign_rounded,
-              tooltip: 'Boost / Promote',
-              color: AppTheme.goldAccent,
-              isActive: isAd,
-              onPressed: _toggleAdvertisement,
-            ),
+            if (widget.repostPost != null && !_isRemixMode) ...[
+              InkWell(
+                onTap: _activateRemixMode,
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF6366F1).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: const Color(0xFF6366F1).withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.auto_awesome_rounded,
+                        size: 14,
+                        color: Color(0xFF6366F1),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        'Remix Media',
+                        style: GoogleFonts.poppins(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFF6366F1),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ] else ...[
+              // Quick Attachment Toolbar
+              _buildToolbarIcon(
+                icon: Icons.photo_library_outlined,
+                activeIcon: Icons.photo_library_rounded,
+                tooltip: 'Add Photos / Videos',
+                color: AppTheme.cyanAccent,
+                isActive: hasMedia,
+                onPressed: _handleGallery,
+              ),
+              const SizedBox(width: 4),
+              _buildToolbarIcon(
+                icon: Icons.mic_none_rounded,
+                activeIcon: Icons.mic_rounded,
+                tooltip: 'Record Voice Note',
+                color: AppTheme.brandPrimary,
+                isActive: hasAudio,
+                onPressed: _handleAudioRecord,
+              ),
+              const SizedBox(width: 4),
+              _buildToolbarIcon(
+                icon: Icons.poll_outlined,
+                activeIcon: Icons.poll_rounded,
+                tooltip: 'Interactive Poll',
+                color: AppTheme.emeraldAccent,
+                isActive: _isPoll,
+                onPressed: _togglePoll,
+              ),
+              const SizedBox(width: 4),
+              _buildToolbarIcon(
+                icon: Icons.article_outlined,
+                activeIcon: Icons.article_rounded,
+                tooltip: 'Long-Form Article',
+                color: AppTheme.brandSecondary,
+                isActive: _isArticle,
+                onPressed: _toggleArticle,
+              ),
+              const SizedBox(width: 4),
+              _buildToolbarIcon(
+                icon: Icons.campaign_outlined,
+                activeIcon: Icons.campaign_rounded,
+                tooltip: 'Boost / Promote',
+                color: AppTheme.goldAccent,
+                isActive: isAd,
+                onPressed: _toggleAdvertisement,
+              ),
+            ],
 
             const Spacer(),
 
@@ -1191,14 +1375,16 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                widget.repostPost != null
-                                    ? 'Repost Now'
-                                    : (widget.editPost != null
-                                          ? 'Update Post'
-                                          : (_formatMode ==
-                                                    SocialFormatMode.story
-                                                ? 'Share Story'
-                                                : 'Post')),
+                                _isRemixMode
+                                    ? 'Post Remix'
+                                    : (widget.repostPost != null
+                                          ? 'Repost'
+                                          : (widget.editPost != null
+                                                ? 'Update Post'
+                                                : (_formatMode ==
+                                                          SocialFormatMode.story
+                                                      ? 'Share Story'
+                                                      : 'Post'))),
                                 style: GoogleFonts.poppins(
                                   fontWeight: FontWeight.w700,
                                   color: Colors.white,
@@ -1650,9 +1836,14 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                               size: 20,
                             ),
                             tooltip: 'Remove option',
-                            onPressed: () => setState(
-                              () => _pollOptionControllers.removeAt(entry.key),
-                            ),
+                            onPressed: () {
+                              final ctrl = _pollOptionControllers[entry.key];
+                              setState(
+                                () =>
+                                    _pollOptionControllers.removeAt(entry.key),
+                              );
+                              ctrl.dispose();
+                            },
                           ),
                       ],
                     ),

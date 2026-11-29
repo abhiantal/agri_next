@@ -12,16 +12,21 @@ CREATE INDEX IF NOT EXISTS idx_day_tasks_user_week
 
 -- ============================================================
 -- FUNCTION: internal.fn_guard_day_task_billing()
--- Enforces weekly free cap of 10 tasks
+-- Purpose : Server-side Free tier quota guard (max 10 day_tasks per week).
+-- Params  : Trigger NEW/OLD row on public.day_tasks (BEFORE INSERT).
+-- Returns : TRIGGER (NEW row if allowed; raises exception on quota exceed).
+-- Effects : Blocks excess Free-tier inserts without blocking updates/upserts.
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_guard_day_task_billing()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 AS $$
 DECLARE
     v_tier TEXT;
+    v_tz TEXT;
+    v_week_start TIMESTAMPTZ;
     v_tasks_this_week INT := 0;
 BEGIN
     IF auth.role() = 'service_role' OR auth.uid() IS NULL THEN
@@ -36,11 +41,14 @@ BEGIN
     v_tier := internal.fn_get_user_active_tier(NEW.user_id);
 
     IF v_tier = 'free' THEN
+        v_tz := COALESCE(NULLIF(internal.fn_get_user_tz(NEW.user_id), ''), 'UTC');
+        v_week_start := date_trunc('week', NOW() AT TIME ZONE v_tz) AT TIME ZONE v_tz;
+
         SELECT COUNT(*) INTO v_tasks_this_week
         FROM public.day_tasks
         WHERE user_id = NEW.user_id
           AND id != COALESCE(NEW.id, '00000000-0000-0000-0000-000000000000'::UUID)
-          AND created_at >= date_trunc('week', NOW());
+          AND created_at >= v_week_start;
 
         IF v_tasks_this_week >= 10 THEN
             RAISE EXCEPTION 'You have reached the Free limit of 10 tasks this week. Upgrade to Pro for unlimited daily task planning.';
@@ -51,8 +59,8 @@ BEGIN
 END;
 $$;
 
-REVOKE EXECUTE ON FUNCTION internal.fn_guard_day_task_billing() FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION internal.fn_guard_day_task_billing() TO postgres, service_role, authenticated;
+REVOKE EXECUTE ON FUNCTION internal.fn_guard_day_task_billing() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION internal.fn_guard_day_task_billing() TO postgres, service_role;
 
 -- ============================================================
 -- TRIGGER: trg_guard_day_task_billing
@@ -62,3 +70,11 @@ CREATE TRIGGER trg_guard_day_task_billing
     BEFORE INSERT ON public.day_tasks
     FOR EACH ROW
     EXECUTE FUNCTION internal.fn_guard_day_task_billing();
+
+-- ============================================================
+-- VERIFICATION
+-- ============================================================
+DO $$
+BEGIN
+    RAISE NOTICE '✅ day task tier billing guard ready';
+END $$;

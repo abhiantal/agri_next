@@ -21,7 +21,7 @@ class FollowRepository {
     : _powerSync = powerSync ?? PowerSyncService(),
       _injectedSupabase = supabase;
 
-  String? get _currentUserId => Supabase.instance.client.auth.currentUser?.id;
+  String? get _currentUserId => _supabase.auth.currentUser?.id;
 
   // ============================================================
   // TOGGLE FOLLOW (Follow/Unfollow)
@@ -122,13 +122,23 @@ class FollowRepository {
   }) async {
     try {
       final requestingUserId = _currentUserId ?? userId;
-
-      final String searchQuery = search != null && search.isNotEmpty
-          ? "AND (up.username ILIKE '%$search%' OR up.display_name ILIKE '%$search%')"
+      final trimmedSearch = search?.trim() ?? '';
+      final searchClause = trimmedSearch.isNotEmpty
+          ? "AND (LOWER(up.username) LIKE LOWER(?) OR LOWER(up.display_name) LIKE LOWER(?))"
           : "";
+      final params = <Object?>[
+        requestingUserId,
+        userId,
+        userId,
+        if (trimmedSearch.isNotEmpty) ...[
+          '%$trimmedSearch%',
+          '%$trimmedSearch%',
+        ],
+        limit,
+        offset,
+      ];
 
-      final results = await _powerSync.executeQuery(
-        '''
+      final results = await _powerSync.executeQuery('''
         SELECT 
           f.id as follow_id,
           f.follower_id as user_id,
@@ -141,12 +151,10 @@ class FollowRepository {
         FROM follows f
         JOIN user_profiles up ON up.user_id = f.follower_id
         WHERE f.following_id = ? AND f.status = 'active'
-        $searchQuery
+        $searchClause
         ORDER BY f.created_at DESC
         LIMIT ? OFFSET ?
-        ''',
-        parameters: [requestingUserId, userId, userId, limit, offset],
-      );
+        ''', parameters: params);
 
       return FollowersList.fromJsonList(
         results,
@@ -211,10 +219,12 @@ class FollowRepository {
         params.add(relationship.value);
       }
 
-      if (search != null && search.isNotEmpty) {
-        filters += " AND (up.username ILIKE ? OR up.display_name ILIKE ?)";
-        params.add('%$search%');
-        params.add('%$search%');
+      final trimmedSearch = search?.trim() ?? '';
+      if (trimmedSearch.isNotEmpty) {
+        filters +=
+            " AND (LOWER(up.username) LIKE LOWER(?) OR LOWER(up.display_name) LIKE LOWER(?))";
+        params.add('%$trimmedSearch%');
+        params.add('%$trimmedSearch%');
       }
 
       params.add(limit);
@@ -444,7 +454,7 @@ class FollowRepository {
 
       final response = await _supabase.rpc(
         'block_user',
-        params: {'p_user_id': userId, 'p_block_user_id': targetUserId},
+        params: {'p_user_id': userId, 'p_blocked_user_id': targetUserId},
       );
 
       final result = BlockUserResult.fromJson(

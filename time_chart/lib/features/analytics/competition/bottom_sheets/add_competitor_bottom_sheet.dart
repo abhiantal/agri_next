@@ -36,49 +36,83 @@ class AddCompetitorSheet extends StatefulWidget {
 class _AddCompetitorSheetState extends State<AddCompetitorSheet> {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _focusNode = FocusNode();
+  Timer? _debounce;
   List<UserSearchResult> _searchResults = [];
   bool _isSearching = false;
+  bool _isSubmitting = false;
 
   @override
   void initState() {
     super.initState();
-    _focusNode.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focusNode.requestFocus();
+    });
   }
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _searchController.dispose();
     _focusNode.dispose();
     super.dispose();
   }
 
-  Future<void> _searchUsers(String query) async {
-    if (query.isEmpty) {
-      setState(() {
-        _searchResults = [];
-        _isSearching = false;
-      });
+  void _searchUsers(String query) {
+    _debounce?.cancel();
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _searchResults = [];
+          _isSearching = false;
+        });
+      }
       return;
     }
 
-    setState(() => _isSearching = true);
-
-    try {
-      final provider = context.read<BattleChallengeProvider>();
-      final results = await provider.searchUsers(query);
-      setState(() => _searchResults = results);
-    } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to search users');
-    } finally {
-      setState(() => _isSearching = false);
+    if (mounted) {
+      setState(() => _isSearching = true);
     }
+
+    _debounce = Timer(const Duration(milliseconds: 300), () async {
+      if (!mounted) return;
+      try {
+        final provider = context.read<BattleChallengeProvider>();
+        final results = await provider.searchUsers(trimmed);
+        if (!mounted) return;
+        setState(() => _searchResults = results);
+      } catch (e) {
+        if (mounted) {
+          ErrorHandler.showErrorSnackbar('Failed to search users');
+        }
+      } finally {
+        if (mounted) {
+          setState(() => _isSearching = false);
+        }
+      }
+    });
   }
 
-  void _addCompetitor(String userId) {
-    final provider = context.read<BattleChallengeProvider>();
-    unawaited(provider.addCompetitor(userId));
-    Navigator.pop(context);
-    SnackbarService().showSuccess('Adding competitor...');
+  Future<void> _addCompetitor(String userId) async {
+    if (_isSubmitting) return;
+    setState(() => _isSubmitting = true);
+    try {
+      final provider = context.read<BattleChallengeProvider>();
+      final ok = await provider.addCompetitor(userId);
+      if (!mounted) return;
+      if (ok) {
+        Navigator.pop(context);
+        SnackbarService().showSuccess('Competitor added');
+      } else {
+        SnackbarService().showError(
+          provider.error ?? 'Failed to add competitor',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
   }
 
   @override
@@ -317,11 +351,15 @@ class _AddCompetitorSheetState extends State<AddCompetitorSheet> {
                       color: Color(0xFFFBBF24),
                     ),
                     const SizedBox(width: 2),
-                    Text(
-                      'Score: ${ScoreHelper.format(user.score)}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: isDark ? Colors.white60 : Colors.black54,
+                    Expanded(
+                      child: Text(
+                        'Score: ${ScoreHelper.format(user.score)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: isDark ? Colors.white60 : Colors.black54,
+                        ),
                       ),
                     ),
                   ],

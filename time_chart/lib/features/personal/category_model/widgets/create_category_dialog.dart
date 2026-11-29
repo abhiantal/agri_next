@@ -264,6 +264,8 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
   }
 
   Future<void> _saveCategory() async {
+    if (_isSubmitting) return;
+
     // 1. Critical Fix: Auto-add any uncommitted text typed in the sub-category field
     if (_subTypeController.text.trim().isNotEmpty) {
       _addSubType();
@@ -346,7 +348,10 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final selectedColor = _parseColor(_selectedColor);
+    final selectedColor = Category.parseHexColor(
+      _selectedColor,
+      fallback: Colors.blue,
+    );
     final screenHeight = MediaQuery.sizeOf(context).height;
 
     return Dialog(
@@ -552,7 +557,10 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
                   ),
                 ),
                 const SizedBox(height: 3),
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -567,6 +575,8 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
                         CategoryForType.getDisplayName(
                           widget.categoryFor,
                         ).toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.w800,
@@ -575,9 +585,9 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
                     Text(
                       '${_subTypes.length} sub-types',
+                      maxLines: 1,
                       style: TextStyle(
                         color: Colors.white.withValues(alpha: 0.85),
                         fontSize: 11,
@@ -676,7 +686,7 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
                 child: Text(
                   '${_subTypes.length} tags',
                   style: TextStyle(
-                    color: _getContrastColor(selectedColor),
+                    color: Category.contrastTextFor(selectedColor),
                     fontSize: 10.5,
                     fontWeight: FontWeight.w800,
                   ),
@@ -748,12 +758,16 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
       children: [
         Icon(icon, size: 16, color: color),
         const SizedBox(width: 8),
-        Text(
-          title,
-          style: theme.textTheme.labelMedium?.copyWith(
-            fontWeight: FontWeight.w900,
-            letterSpacing: 1.2,
-            color: color,
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelMedium?.copyWith(
+              fontWeight: FontWeight.w900,
+              letterSpacing: 1.2,
+              color: color,
+            ),
           ),
         ),
       ],
@@ -862,7 +876,7 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
       spacing: 10,
       runSpacing: 10,
       children: _colorOptions.map((hex) {
-        final color = _parseColor(hex);
+        final color = Category.parseHexColor(hex, fallback: Colors.blue);
         final isSelected = _selectedColor.toLowerCase() == hex.toLowerCase();
         return InkWell(
           onTap: () => setState(() => _selectedColor = hex),
@@ -891,7 +905,7 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
             child: isSelected
                 ? Icon(
                     Icons.check_rounded,
-                    color: _getContrastColor(color),
+                    color: Category.contrastTextFor(color),
                     size: 18,
                   )
                 : null,
@@ -969,7 +983,7 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
           },
           style: FilledButton.styleFrom(
             backgroundColor: selectedColor,
-            foregroundColor: _getContrastColor(selectedColor),
+            foregroundColor: Category.contrastTextFor(selectedColor),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
@@ -1005,11 +1019,15 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
               color: selectedColor.withValues(alpha: 0.8),
             ),
             const SizedBox(width: 6),
-            Text(
-              'Quick suggestions for this category:',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: colorScheme.onSurface.withValues(alpha: 0.6),
-                fontWeight: FontWeight.w600,
+            Expanded(
+              child: Text(
+                'Quick suggestions for this category:',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurface.withValues(alpha: 0.6),
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],
@@ -1096,11 +1114,15 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              'Added Sub-Categories (${_subTypes.length})',
-              style: theme.textTheme.labelSmall?.copyWith(
-                fontWeight: FontWeight.w800,
-                color: colorScheme.onSurface.withValues(alpha: 0.7),
+            Expanded(
+              child: Text(
+                'Added Sub-Categories (${_subTypes.length})',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: colorScheme.onSurface.withValues(alpha: 0.7),
+                ),
               ),
             ),
             if (_subTypes.length > 2)
@@ -1219,9 +1241,13 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
                   borderRadius: BorderRadius.circular(16),
                 ),
               ),
-              child: const Text(
-                'Cancel',
-                style: TextStyle(fontWeight: FontWeight.w700),
+              child: const FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'Cancel',
+                  maxLines: 1,
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
               ),
             ),
           ),
@@ -1249,9 +1275,12 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
                 onPressed: _isSubmitting ? null : _saveCategory,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.transparent,
-                  foregroundColor: _getContrastColor(selectedColor),
+                  foregroundColor: Category.contrastTextFor(selectedColor),
                   shadowColor: Colors.transparent,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 16,
+                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
@@ -1275,13 +1304,19 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
                             size: 18,
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            widget.initialCategory != null
-                                ? 'Save Changes'
-                                : 'Create Category',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w900,
-                              fontSize: 15,
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                widget.initialCategory != null
+                                    ? 'Save Changes'
+                                    : 'Create Category',
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 15,
+                                ),
+                              ),
                             ),
                           ),
                         ],
@@ -1318,29 +1353,15 @@ class _CreateCategoryDialogState extends State<CreateCategoryDialog> {
 
     if (confirm == true && mounted) {
       setState(() => _isSubmitting = true);
-      final success = await context.read<CategoryProvider>().deleteCategory(
-        widget.initialCategory!.id,
-      );
+      final provider = context.read<CategoryProvider>();
+      final success = await provider.deleteCategory(widget.initialCategory!.id);
       if (success && mounted) {
         Navigator.of(context).pop('deleted');
         AppSnackbar.success('Category deleted successfully');
       } else if (mounted) {
         setState(() => _isSubmitting = false);
+        AppSnackbar.error(provider.error ?? 'Failed to delete category');
       }
     }
   }
-}
-
-Color _parseColor(String hexColor) {
-  try {
-    final hexCode = hexColor.replaceAll('#', '');
-    return Color(int.parse('FF$hexCode', radix: 16));
-  } catch (e) {
-    return Colors.blue;
-  }
-}
-
-Color _getContrastColor(Color color) {
-  final luminance = color.computeLuminance();
-  return luminance > 0.5 ? Colors.black : Colors.white;
 }

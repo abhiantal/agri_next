@@ -105,7 +105,7 @@ class ChatAttachmentRepository {
     try {
       final List<Map<String, dynamic>> attachmentsToInsert = [];
       final messageId = const Uuid().v4();
-      final user = Supabase.instance.client.auth.currentUser;
+      final user = _supabase.auth.currentUser;
       if (user == null) return ChatResult.fail('Not authenticated');
       final String currentUserId = user.id;
       final String now = DateTime.now().toUtc().toIso8601String();
@@ -294,7 +294,7 @@ class ChatAttachmentRepository {
       await _powerSync.db.execute(
         r'''
          UPDATE chat_messages
-         SET status = 'error', updated_at = ?
+         SET status = 'failed', updated_at = ?
          WHERE id = ?
        ''',
         [DateTime.now().toUtc().toIso8601String(), messageId],
@@ -320,7 +320,7 @@ class ChatAttachmentRepository {
     try {
       final messageId = const Uuid().v4();
       final now = DateTime.now().toUtc().toIso8601String();
-      final user = Supabase.instance.client.auth.currentUser;
+      final user = _supabase.auth.currentUser;
       if (user == null) return ChatResult.fail('Not authenticated');
       final currentUserId = user.id;
       final attachmentId = const Uuid().v4();
@@ -432,7 +432,7 @@ class ChatAttachmentRepository {
       await _powerSync.db.execute(
         r'''
         UPDATE chat_messages
-        SET status = 'error', updated_at = ?
+        SET status = 'failed', updated_at = ?
         WHERE id = ?
       ''',
         [now, messageId],
@@ -492,7 +492,7 @@ class ChatAttachmentRepository {
         file: task.file,
         bucket: MediaBucket.chatMedia,
         customPath:
-            '${Supabase.instance.client.auth.currentUser?.id ?? 'unknown'}/$chatId', // Dir path starting with userId for RLS
+            '${_supabase.auth.currentUser?.id ?? 'unknown'}/$chatId', // Dir path starting with userId for RLS
         exactStoragePath: null,
         onProgress: (progress) {
           _tasks[task.id] = task.copyWith(progress: progress);

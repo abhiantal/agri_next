@@ -21,19 +21,28 @@ class PomodoroScreen extends StatefulWidget {
   State<PomodoroScreen> createState() => _PomodoroScreenState();
 }
 
-class _PomodoroScreenState extends State<PomodoroScreen> {
-  late PomodoroProvider _pomodoroProvider;
+class _PomodoroScreenState extends State<PomodoroScreen>
+    with AutomaticKeepAliveClientMixin, WidgetsBindingObserver {
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
     super.initState();
-    _pomodoroProvider = PomodoroProvider();
+    WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void dispose() {
-    _pomodoroProvider.dispose();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      PomodoroProvider().syncWithClock();
+    }
   }
 
   void _openTaskSelectorSheet() {
@@ -48,19 +57,18 @@ class _PomodoroScreenState extends State<PomodoroScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
 
     PomodoroProvider? ancestor;
-    if (widget.isEmbedded ?? false) {
-      try {
-        ancestor = Provider.of<PomodoroProvider>(context, listen: false);
-      } catch (_) {
-        ancestor = null;
-      }
+    try {
+      ancestor = Provider.of<PomodoroProvider>(context, listen: false);
+    } catch (_) {
+      ancestor = null;
     }
-    final effectiveProvider = ancestor ?? _pomodoroProvider;
+    final effectiveProvider = ancestor ?? PomodoroProvider();
 
     return ChangeNotifierProvider<PomodoroProvider>.value(
       value: effectiveProvider,
@@ -75,7 +83,7 @@ class _PomodoroScreenState extends State<PomodoroScreen> {
               backgroundColor: theme.scaffoldBackgroundColor,
               body: SafeArea(
                 child: isZen
-                    ? _buildZenModeView(provider)
+                    ? _buildZenModeView(provider, theme, colorScheme, isDark)
                     : _buildStandardView(
                         provider,
                         primaryColor,
@@ -92,79 +100,101 @@ class _PomodoroScreenState extends State<PomodoroScreen> {
   }
 
   /// Full-Screen Zen Mode (Zero Distractions)
-  Widget _buildZenModeView(PomodoroProvider provider) {
+  Widget _buildZenModeView(
+    PomodoroProvider provider,
+    ThemeData theme,
+    ColorScheme colorScheme,
+    bool isDark,
+  ) {
+    final pillFill = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : colorScheme.surfaceContainerHighest.withValues(alpha: 0.9);
+    final pillBorder = isDark ? Colors.white12 : colorScheme.outlineVariant;
+    final primaryIconColor = isDark ? Colors.white : colorScheme.onSurface;
+    final secondaryIconColor = isDark
+        ? Colors.white70
+        : colorScheme.onSurfaceVariant;
+
     return GestureDetector(
       onTap: provider.toggleZenMode,
       behavior: HitTestBehavior.opaque,
       child: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            HolographicDial(
-              progress: provider.progress,
-              formattedTime: provider.formattedTime,
-              mode: provider.mode,
-              isRunning: provider.isRunning,
-              linkedTaskName: provider.linkedTaskName,
-            ),
-            const SizedBox(height: 36),
-            // Minimalist Control Pill
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(30),
-                border: Border.all(color: Colors.white12),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              HolographicDial(
+                progress: provider.progress,
+                formattedTime: provider.formattedTime,
+                mode: provider.mode,
+                isRunning: provider.isRunning,
+                linkedTaskName: provider.linkedTaskName,
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    icon: Icon(
-                      provider.isRunning
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
-                      color: Colors.white,
-                      size: 28,
+              const SizedBox(height: 36),
+              // Minimalist Control Pill
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: pillFill,
+                  borderRadius: BorderRadius.circular(30),
+                  border: Border.all(color: pillBorder),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      icon: Icon(
+                        provider.isRunning
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                        color: primaryIconColor,
+                        size: 28,
+                      ),
+                      onPressed: () {
+                        if (provider.isRunning) {
+                          provider.pauseTimer();
+                        } else {
+                          provider.startTimer();
+                        }
+                      },
                     ),
-                    onPressed: () {
-                      if (provider.isRunning) {
-                        provider.pauseTimer();
-                      } else {
-                        provider.startTimer();
-                      }
-                    },
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton(
-                    icon: const Icon(
-                      Icons.refresh_rounded,
-                      color: Colors.white70,
-                      size: 22,
+                    const SizedBox(width: 8),
+                    IconButton(
+                      icon: Icon(
+                        Icons.refresh_rounded,
+                        color: secondaryIconColor,
+                        size: 22,
+                      ),
+                      onPressed: provider.resetTimer,
                     ),
-                    onPressed: provider.resetTimer,
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton(
-                    icon: const Icon(
-                      Icons.fullscreen_exit_rounded,
-                      color: Colors.white70,
-                      size: 22,
+                    const SizedBox(width: 8),
+                    IconButton(
+                      icon: Icon(
+                        Icons.fullscreen_exit_rounded,
+                        color: secondaryIconColor,
+                        size: 22,
+                      ),
+                      onPressed: provider.toggleZenMode,
                     ),
-                    onPressed: provider.toggleZenMode,
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Tap anywhere to exit Zen Mode',
-              style: TextStyle(
-                fontSize: 11,
-                color: Colors.white.withValues(alpha: 0.35),
+              const SizedBox(height: 16),
+              Text(
+                'Tap anywhere to exit Zen Mode',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.45)
+                      : colorScheme.onSurfaceVariant,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -186,7 +216,7 @@ class _PomodoroScreenState extends State<PomodoroScreen> {
           GestureDetector(
             onTap: _openTaskSelectorSheet,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
                 color: colorScheme.surface,
                 borderRadius: BorderRadius.circular(16),
@@ -319,7 +349,11 @@ class _PomodoroScreenState extends State<PomodoroScreen> {
                   backgroundColor: colorScheme.surfaceContainerHighest
                       .withValues(alpha: isDark ? 0.35 : 0.5),
                   labelStyle: TextStyle(
-                    color: isSelected ? Colors.black : colorScheme.onSurface,
+                    color: isSelected
+                        ? (primaryColor.computeLuminance() > 0.45
+                              ? Colors.black
+                              : Colors.white)
+                        : colorScheme.onSurface,
                     fontWeight: isSelected ? FontWeight.w900 : FontWeight.w600,
                     fontSize: 12,
                   ),
@@ -381,60 +415,70 @@ class _PomodoroScreenState extends State<PomodoroScreen> {
                 ),
               ),
 
-              const SizedBox(width: 20),
+              const SizedBox(width: 12),
 
               // Play / Pause Master Button
-              GestureDetector(
-                onTap: () {
-                  if (provider.isRunning) {
-                    provider.pauseTimer();
-                  } else {
-                    provider.startTimer();
-                  }
-                },
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 250),
-                  width: 150,
-                  height: 56,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(colors: provider.mode.gradient),
-                    borderRadius: BorderRadius.circular(28),
-                    boxShadow: [
-                      BoxShadow(
-                        color: primaryColor.withValues(
-                          alpha: provider.isRunning ? 0.5 : 0.3,
+              Flexible(
+                child: GestureDetector(
+                  onTap: () {
+                    if (provider.isRunning) {
+                      provider.pauseTimer();
+                    } else {
+                      provider.startTimer();
+                    }
+                  },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 250),
+                    constraints: const BoxConstraints(
+                      minWidth: 120,
+                      maxWidth: 156,
+                      minHeight: 56,
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    height: 56,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(colors: provider.mode.gradient),
+                      borderRadius: BorderRadius.circular(28),
+                      boxShadow: [
+                        BoxShadow(
+                          color: primaryColor.withValues(
+                            alpha: provider.isRunning ? 0.5 : 0.3,
+                          ),
+                          blurRadius: provider.isRunning ? 20 : 10,
+                          spreadRadius: provider.isRunning ? 2 : 0,
                         ),
-                        blurRadius: provider.isRunning ? 20 : 10,
-                        spreadRadius: provider.isRunning ? 2 : 0,
+                      ],
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            provider.isRunning
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                            color: Colors.black,
+                            size: 26,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            provider.isRunning ? 'PAUSE' : 'START',
+                            style: const TextStyle(
+                              color: Colors.black,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1.2,
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        provider.isRunning
-                            ? Icons.pause_rounded
-                            : Icons.play_arrow_rounded,
-                        color: Colors.black,
-                        size: 26,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        provider.isRunning ? 'PAUSE' : 'START',
-                        style: const TextStyle(
-                          color: Colors.black,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.2,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
 
-              const SizedBox(width: 20),
+              const SizedBox(width: 12),
 
               // Skip Sprint Button
               IconButton.filledTonal(
@@ -466,36 +510,44 @@ class _PomodoroScreenState extends State<PomodoroScreen> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _buildMetricColumn(
-                  label: 'STREAK',
-                  value: '${provider.streakDays}d',
-                  icon: Icons.local_fire_department_rounded,
-                  iconColor: const Color(0xFFF59E0B),
-                  colorScheme: colorScheme,
+                Expanded(
+                  child: _buildMetricColumn(
+                    label: 'STREAK',
+                    value: '${provider.streakDays}d',
+                    icon: Icons.local_fire_department_rounded,
+                    iconColor: const Color(0xFFF59E0B),
+                    colorScheme: colorScheme,
+                  ),
                 ),
                 Container(
                   width: 1,
                   height: 30,
                   color: colorScheme.outlineVariant.withValues(alpha: 0.3),
                 ),
-                _buildMetricColumn(
-                  label: 'TODAY FOCUS',
-                  value: '${provider.totalFocusMinutesToday}m',
-                  icon: Icons.timer_outlined,
-                  iconColor: const Color(0xFF00F2FE),
-                  colorScheme: colorScheme,
+                Expanded(
+                  child: _buildMetricColumn(
+                    label: 'TODAY FOCUS',
+                    value: '${provider.totalFocusMinutesToday}m',
+                    icon: Icons.timer_outlined,
+                    iconColor: isDark
+                        ? const Color(0xFF00F2FE)
+                        : colorScheme.primary,
+                    colorScheme: colorScheme,
+                  ),
                 ),
                 Container(
                   width: 1,
                   height: 30,
                   color: colorScheme.outlineVariant.withValues(alpha: 0.3),
                 ),
-                _buildMetricColumn(
-                  label: 'SPRINTS',
-                  value: '${provider.completedSessionsToday}',
-                  icon: Icons.check_circle_outline_rounded,
-                  iconColor: const Color(0xFF10B981),
-                  colorScheme: colorScheme,
+                Expanded(
+                  child: _buildMetricColumn(
+                    label: 'SPRINTS',
+                    value: '${provider.completedSessionsToday}',
+                    icon: Icons.check_circle_outline_rounded,
+                    iconColor: const Color(0xFF10B981),
+                    colorScheme: colorScheme,
+                  ),
                 ),
               ],
             ),
@@ -513,34 +565,43 @@ class _PomodoroScreenState extends State<PomodoroScreen> {
     required Color iconColor,
     required ColorScheme colorScheme,
   }) {
-    return Column(
-      children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 14, color: iconColor),
-            const SizedBox(width: 4),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w900,
-                color: colorScheme.onSurface,
-              ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Column(
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 14, color: iconColor),
+                const SizedBox(width: 4),
+                Text(
+                  value,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                    color: colorScheme.onSurface,
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
-        const SizedBox(height: 3),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 9,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.6,
-            color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
           ),
-        ),
-      ],
+          const SizedBox(height: 3),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 9,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.6,
+              color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

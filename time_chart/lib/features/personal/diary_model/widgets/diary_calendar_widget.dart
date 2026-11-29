@@ -57,8 +57,11 @@ class _Cell {
     if (validMoods.isEmpty) return 0;
 
     double sum = 0;
-    for (var e in validMoods) {
-      sum += e.mood!.rating;
+    for (final e in validMoods) {
+      final raw = e.mood!.rating;
+      // Normalize 1-10 ratings (2, 4, 6, 8, 10) onto 1-5 palette scale
+      final normalized = raw > 5 ? (raw / 2).round() : raw;
+      sum += normalized;
     }
     return (sum / validMoods.length).round().clamp(1, 5);
   }
@@ -142,6 +145,8 @@ class _DiaryCalendarWidgetState extends State<DiaryCalendarWidget>
   late AnimationController _pulC;
   late Animation<double> _pulA;
 
+  bool _animationsDisabled = false;
+
   @override
   void initState() {
     super.initState();
@@ -158,7 +163,7 @@ class _DiaryCalendarWidgetState extends State<DiaryCalendarWidget>
     _glC = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 4),
-    )..repeat(reverse: true);
+    );
     _glA = Tween<double>(
       begin: 0.0,
       end: 1.0,
@@ -167,7 +172,7 @@ class _DiaryCalendarWidgetState extends State<DiaryCalendarWidget>
     _floC = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2500),
-    )..repeat(reverse: true);
+    );
     _floA = Tween<double>(
       begin: -3.0,
       end: 3.0,
@@ -176,11 +181,33 @@ class _DiaryCalendarWidgetState extends State<DiaryCalendarWidget>
     _pulC = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1500),
-    )..repeat(reverse: true);
+    );
     _pulA = Tween<double>(
       begin: 1.0,
       end: 1.15,
     ).animate(CurvedAnimation(parent: _pulC, curve: Curves.easeInOut));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations != _animationsDisabled || !_glC.isAnimating) {
+      _animationsDisabled = disableAnimations;
+      if (disableAnimations) {
+        _glC.stop();
+        _glC.value = 0.5;
+        _floC.stop();
+        _floC.value = 0.5;
+        _pulC.stop();
+        _pulC.value = 0.0;
+      } else {
+        if (!_glC.isAnimating) _glC.repeat(reverse: true);
+        if (!_floC.isAnimating) _floC.repeat(reverse: true);
+        if (!_pulC.isAnimating) _pulC.repeat(reverse: true);
+      }
+    }
   }
 
   @override
@@ -319,8 +346,10 @@ class _DiaryCalendarWidgetState extends State<DiaryCalendarWidget>
       if (d.isBefore(first)) first = d;
 
       if (e.mood != null) {
-        if (e.mood!.rating >= 4) best++;
-        if (e.mood!.rating <= 2) worst++;
+        final raw = e.mood!.rating;
+        final normalized = raw > 5 ? (raw / 2).round() : raw;
+        if (normalized >= 4) best++;
+        if (normalized <= 2) worst++;
       }
     }
 
@@ -398,48 +427,53 @@ class _DiaryCalendarWidgetState extends State<DiaryCalendarWidget>
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(_Tok.br),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _header(th, dk),
-            _legend(th, dk),
-            _monthNav(th, dk),
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: _wdHdr(th, dk),
-            ),
-            const SizedBox(height: 6),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                final gridWidth = width - 24;
-                final cellWidth = (gridWidth - (6 * _Tok.gap)) / 7;
-                final aspect = context.responsive(
-                  standard: 1.0,
-                  compact: 0.95,
-                  tablet: 1.1,
-                );
-                final cellHeight = cellWidth / aspect;
-                final rows = _rowCount(_months[_pg]);
-                final gridHeight =
-                    (rows * cellHeight) + ((rows - 1) * _Tok.gap);
-                return SizedBox(
-                  height: gridHeight,
-                  child: PageView.builder(
-                    controller: _pc,
-                    onPageChanged: (p) => setState(() => _pg = p),
-                    itemCount: _months.length,
-                    itemBuilder: (_, i) => _grid(_cells(_months[i]), th, dk),
-                  ),
-                );
-              },
-            ),
-            if (_months.length > 1) ...[const SizedBox(height: 10), _dots(th)],
-            const SizedBox(height: 12),
-            _statsSummary(th, dk, stats),
-            const SizedBox(height: 16),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _header(th, dk),
+              _legend(th, dk),
+              _monthNav(th, dk),
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: _wdHdr(th, dk),
+              ),
+              const SizedBox(height: 6),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final width = constraints.maxWidth;
+                  final gridWidth = width - 24;
+                  final cellWidth = (gridWidth - (6 * _Tok.gap)) / 7;
+                  final aspect = context.responsive(
+                    standard: 1.0,
+                    compact: 0.95,
+                    tablet: 1.1,
+                  );
+                  final cellHeight = cellWidth / aspect;
+                  final rows = _rowCount(_months[_pg]);
+                  final gridHeight =
+                      (rows * cellHeight) + ((rows - 1) * _Tok.gap);
+                  return SizedBox(
+                    height: gridHeight,
+                    child: PageView.builder(
+                      controller: _pc,
+                      onPageChanged: (p) => setState(() => _pg = p),
+                      itemCount: _months.length,
+                      itemBuilder: (_, i) => _grid(_cells(_months[i]), th, dk),
+                    ),
+                  );
+                },
+              ),
+              if (_months.length > 1) ...[
+                const SizedBox(height: 10),
+                _dots(th),
+              ],
+              const SizedBox(height: 12),
+              _statsSummary(th, dk, stats),
+              const SizedBox(height: 16),
+            ],
+          ),
         ),
       ),
     );
@@ -1059,55 +1093,67 @@ class _DiaryCalendarWidgetState extends State<DiaryCalendarWidget>
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: items.map((it) {
-            return AnimatedBuilder(
-              animation: _glA,
-              builder: (_, child) => Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 52,
-                    height: 52,
-                    decoration: BoxDecoration(
-                      color: it.$3.withValues(alpha: 0.12),
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: it.$3.withValues(alpha: 0.5 + _glA.value * 0.2),
-                        width: 2.5,
+            return Expanded(
+              child: AnimatedBuilder(
+                animation: _glA,
+                builder: (_, child) => Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: context.responsive(
+                        standard: 52.0,
+                        compact: 44.0,
+                        tablet: 56.0,
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: it.$3.withValues(alpha: _glA.value * 0.3),
-                          blurRadius: 8,
-                          spreadRadius: -2,
+                      height: context.responsive(
+                        standard: 52.0,
+                        compact: 44.0,
+                        tablet: 56.0,
+                      ),
+                      decoration: BoxDecoration(
+                        color: it.$3.withValues(alpha: 0.12),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: it.$3.withValues(
+                            alpha: 0.5 + _glA.value * 0.2,
+                          ),
+                          width: 2.5,
                         ),
-                      ],
+                        boxShadow: [
+                          BoxShadow(
+                            color: it.$3.withValues(alpha: _glA.value * 0.3),
+                            blurRadius: 8,
+                            spreadRadius: -2,
+                          ),
+                        ],
+                      ),
+                      child: child,
                     ),
-                    child: child,
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    it.$2,
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      color: dk ? Colors.white38 : Colors.black45,
-                      letterSpacing: 0.3,
+                    const SizedBox(height: 6),
+                    Text(
+                      it.$2,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: dk ? Colors.white60 : Colors.black54,
+                        letterSpacing: 0.3,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(it.$4, size: 14, color: it.$3),
-                      const SizedBox(width: 2),
-                      Flexible(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
+                  ],
+                ),
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(it.$4, size: 14, color: it.$3),
+                          const SizedBox(width: 2),
+                          Text(
                             '${it.$1}',
                             maxLines: 1,
                             style: TextStyle(
@@ -1116,9 +1162,9 @@ class _DiaryCalendarWidgetState extends State<DiaryCalendarWidget>
                               color: it.$3,
                             ),
                           ),
-                        ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),

@@ -188,10 +188,36 @@ BEGIN
         SET last_message_at = NEW.sent_at, updated_at = NOW()
         WHERE id = NEW.chat_id;
 
+        -- Self-healing for 1:1 chats: Ensure both members exist and are active
+        IF EXISTS (SELECT 1 FROM public.chats WHERE id = NEW.chat_id AND type = 'one_on_one') THEN
+            -- Ensure sender is member
+            INSERT INTO public.chat_members (chat_id, user_id, role, is_active, is_archived, is_blocked)
+            VALUES (NEW.chat_id, NEW.sender_id, 'member', true, false, false)
+            ON CONFLICT (chat_id, user_id) DO UPDATE SET is_active = true, updated_at = NOW();
+
+            -- If recipient is in metadata or message metadata, ensure recipient is member
+            INSERT INTO public.chat_members (chat_id, user_id, role, is_active, is_archived, is_blocked)
+            SELECT NEW.chat_id, (m.other_uid)::uuid, 'member', true, false, false
+            FROM (
+                SELECT 
+                    CASE 
+                        WHEN (metadata->>'user1_id') = NEW.sender_id::text THEN metadata->>'user2_id'
+                        WHEN (metadata->>'user2_id') = NEW.sender_id::text THEN metadata->>'user1_id'
+                        WHEN (metadata->>'other_user_id') != NEW.sender_id::text THEN metadata->>'other_user_id'
+                        WHEN (NEW.metadata->>'receiver_id') IS NOT NULL AND (NEW.metadata->>'receiver_id') != NEW.sender_id::text THEN NEW.metadata->>'receiver_id'
+                        ELSE NULL
+                    END as other_uid
+                FROM public.chats WHERE id = NEW.chat_id
+            ) m
+            WHERE m.other_uid IS NOT NULL
+            ON CONFLICT (chat_id, user_id) DO UPDATE SET is_active = true, is_archived = false, updated_at = NOW();
+        END IF;
+
         -- Reactivate and increment unread for 1:1 members, increment unread for active members
         UPDATE public.chat_members
         SET
             is_active = true, -- Re-activate if it was soft-deleted (for 1:1)
+            is_archived = false, -- Unarchive if new message arrives (like WhatsApp)
             unread_count = unread_count + 1,
             unread_mentions = CASE
                 WHEN NEW.mentioned_user_ids IS NOT NULL
@@ -362,10 +388,16 @@ SET search_path = ''
 LANGUAGE plpgsql
 AS $$
 BEGIN
-    -- Validate membership
+    -- Validate caller & membership
+    IF auth.uid() IS NOT NULL AND auth.uid() != p_user_id AND auth.role() != 'service_role' THEN
+        RAISE EXCEPTION 'Unauthorized: You can only fetch messages for yourself';
+    END IF;
     IF NOT EXISTS(
         SELECT 1 FROM public.chat_members
-        WHERE chat_members.chat_id = p_chat_id AND user_id = p_user_id AND is_active = true
+        WHERE chat_members.chat_id = p_chat_id
+          AND user_id = p_user_id
+          AND is_active = true
+          AND (is_blocked IS NULL OR is_blocked = false)
     ) THEN
         RAISE EXCEPTION 'You are not a member of this chat';
     END IF;
@@ -393,11 +425,12 @@ $$;
 CREATE OR REPLACE FUNCTION public.delete_message_for_me(p_message_id UUID)
 RETURNS BOOLEAN
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
     v_user_id UUID := auth.uid();
+    v_chat_id UUID;
     v_meta JSONB;
     v_deleted_users JSONB;
 BEGIN
@@ -405,12 +438,17 @@ BEGIN
         RAISE EXCEPTION 'Not authenticated'; 
     END IF;
 
-    SELECT COALESCE(metadata, '{}'::jsonb) INTO v_meta
+    SELECT chat_id, COALESCE(metadata, '{}'::jsonb)
+    INTO v_chat_id, v_meta
     FROM public.chat_messages
     WHERE id = p_message_id;
 
     IF NOT FOUND THEN 
         RETURN FALSE; 
+    END IF;
+
+    IF NOT internal.is_chat_member(v_chat_id, v_user_id) THEN
+        RAISE EXCEPTION 'Unauthorized: You are not a member of this chat';
     END IF;
 
     v_deleted_users := COALESCE(v_meta->'deleted_for_users', '[]'::jsonb);
@@ -478,10 +516,16 @@ SET search_path = ''
 LANGUAGE plpgsql
 AS $$
 BEGIN
-    -- Validate membership
+    -- Validate caller & membership
+    IF auth.uid() IS NOT NULL AND auth.uid() != p_user_id AND auth.role() != 'service_role' THEN
+        RAISE EXCEPTION 'Unauthorized: You can only fetch messages for yourself';
+    END IF;
     IF NOT EXISTS(
         SELECT 1 FROM public.chat_members
-        WHERE chat_members.chat_id = p_chat_id AND user_id = p_user_id AND is_active = true
+        WHERE chat_members.chat_id = p_chat_id
+          AND user_id = p_user_id
+          AND is_active = true
+          AND (is_blocked IS NULL OR is_blocked = false)
     ) THEN
         RAISE EXCEPTION 'You are not a member of this chat';
     END IF;
@@ -513,10 +557,14 @@ RETURNS TABLE (
     rank REAL
 )
 SECURITY INVOKER
-SET search_path = ''
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
+    IF auth.uid() IS NOT NULL AND auth.uid() != p_user_id AND auth.role() != 'service_role' THEN
+        RAISE EXCEPTION 'Unauthorized: You can only search messages for yourself';
+    END IF;
+
     RETURN QUERY SELECT * FROM internal.search_chat_messages(p_chat_id, p_user_id, p_query, p_limit);
 END;
 $$;
@@ -531,15 +579,29 @@ SET search_path = public, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
-    -- If caller is the sender or service_role, allow all updates (edit, delete, etc.)
+    -- Prevent identity spoofing on any message update
+    IF (auth.uid() IS NOT NULL AND auth.role() != 'service_role') THEN
+        IF NEW.chat_id IS DISTINCT FROM OLD.chat_id
+           OR NEW.sender_id IS DISTINCT FROM OLD.sender_id
+           OR NEW.type IS DISTINCT FROM OLD.type
+           OR NEW.shared_content_type IS DISTINCT FROM OLD.shared_content_type
+           OR NEW.shared_content_id IS DISTINCT FROM OLD.shared_content_id THEN
+            RAISE EXCEPTION 'Unauthorized: Immutable message fields cannot be altered';
+        END IF;
+    END IF;
+
+    -- If caller is the sender or service_role, allow message edits and deletion
     IF auth.uid() IS NULL OR auth.uid() = OLD.sender_id OR auth.role() = 'service_role' THEN
         RETURN NEW;
     END IF;
 
     -- If caller is NOT the sender:
-    -- Cannot edit someone else's text content!
+    -- Cannot edit someone else's text content or mark edited
     IF NEW.text_content IS DISTINCT FROM OLD.text_content AND NEW.is_deleted = OLD.is_deleted THEN
         RAISE EXCEPTION 'Unauthorized: You cannot edit another user''s message text';
+    END IF;
+    IF NEW.is_edited IS DISTINCT FROM OLD.is_edited THEN
+        RAISE EXCEPTION 'Unauthorized: You cannot alter another user''s edit flag';
     END IF;
 
     -- If marking is_deleted = true (moderation), caller must be admin or owner of the chat
@@ -586,13 +648,15 @@ END $$;
 -- ============================================================
 -- GRANTS
 -- ============================================================
--- REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, anon;
 GRANT ALL ON TABLE public.chat_messages TO authenticated;
 GRANT EXECUTE ON FUNCTION public.toggle_message_reaction(UUID, UUID, TEXT) TO authenticated, service_role;
-GRANT EXECUTE ON FUNCTION internal.toggle_message_reaction(UUID, UUID, TEXT) TO authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION internal.toggle_message_reaction(UUID, UUID, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION internal.toggle_message_reaction(UUID, UUID, TEXT) TO service_role, postgres;
 GRANT EXECUTE ON FUNCTION public.get_chat_messages(UUID, UUID, INTEGER, UUID) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.search_chat_messages(UUID, UUID, TEXT, INTEGER) TO authenticated, service_role;
-GRANT EXECUTE ON FUNCTION internal.search_chat_messages(UUID, UUID, TEXT, INTEGER) TO authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION internal.search_chat_messages(UUID, UUID, TEXT, INTEGER) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION internal.search_chat_messages(UUID, UUID, TEXT, INTEGER) TO service_role, postgres;
 
 -- [Administrative/Internal]
 GRANT EXECUTE ON FUNCTION public.update_updated_at_column() TO service_role, postgres;
@@ -601,33 +665,7 @@ GRANT EXECUTE ON FUNCTION public.cleanup_disappearing_messages() TO service_role
 REVOKE EXECUTE ON FUNCTION internal.on_chat_message_change() FROM authenticated, anon;
 REVOKE EXECUTE ON FUNCTION internal.acknowledge_message_receipt() FROM authenticated, anon;
 -- ============================================================
--- FUNCTION: Check if an item is shared in current user's chats
--- Used by Task/Goal/Post RLS policies for shared content visibility
--- ============================================================
-CREATE OR REPLACE FUNCTION internal.is_shared_in_my_chats(
-    content_id UUID, 
-    content_type TEXT
-)
-RETURNS BOOLEAN
-LANGUAGE sql
-SECURITY DEFINER
-STABLE
-SET search_path = public
-AS $$
-    SELECT EXISTS (
-        SELECT 1
-        FROM public.chat_messages cm
-        JOIN public.chat_members cme ON cme.chat_id = cm.chat_id
-        WHERE cme.user_id = auth.uid()
-          AND cm.shared_content_id = content_id
-          AND cm.shared_content_type = content_type
-          AND (cm.is_deleted IS NULL OR cm.is_deleted = false)
-    );
-$$;
-
-DROP FUNCTION IF EXISTS public.is_shared_in_my_chats(UUID, TEXT);
-GRANT USAGE ON SCHEMA internal TO authenticated, service_role;
-GRANT EXECUTE ON FUNCTION internal.is_shared_in_my_chats(UUID, TEXT) TO authenticated, service_role, postgres;
+-- Note: internal.is_shared_in_my_chats() is centrally defined in Chats/chat_shared_functions.sql
 
 -- ============================================================
 -- VERIFICATION

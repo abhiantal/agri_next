@@ -6,6 +6,7 @@ import {
   sendBatchNotifications,
   saveNotificationToDatabase,
   getUnreadCountForUser,
+  isAuthorizedServiceRole,
   NotificationPayload,
   log,
   logError,
@@ -25,6 +26,10 @@ Deno.serve(async (req: Request) => {
 
   if (req.method !== "POST") {
     return json({ error: "Method not allowed" }, 405);
+  }
+
+  if (!(await isAuthorizedServiceRole(req))) {
+    return json({ error: "Forbidden: service_role authorization required" }, 403);
   }
 
   log("========== send-notification invoked ==========");

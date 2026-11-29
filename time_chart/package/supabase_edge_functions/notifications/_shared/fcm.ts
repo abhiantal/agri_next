@@ -5,6 +5,8 @@
 // were in how callers used image_url/title, not in this file itself.
 // ================================================================
 
+import { timingSafeEqual } from "node:crypto";
+
 export interface NotificationPayload {
   id?: string;
   user_id: string;
@@ -31,6 +33,41 @@ export function log(message: string, ...args: unknown[]) {
 }
 export function logError(message: string, error: unknown) {
   console.error(`[FCM ERROR] ${message}`, error);
+}
+
+async function constantTimeEqual(a: string, b: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const [da, db] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(a)),
+    crypto.subtle.digest("SHA-256", enc.encode(b)),
+  ]);
+  return timingSafeEqual(new Uint8Array(da), new Uint8Array(db));
+}
+
+export async function isAuthorizedServiceRole(req: Request): Promise<boolean> {
+  const authHeader = req.headers.get("authorization") ?? req.headers.get("Authorization") ?? "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  if (!token) return false;
+
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  if (serviceKey && (await constantTimeEqual(token, serviceKey))) {
+    return true;
+  }
+
+  // Fallback for gateway-verified JWT requests (deployed with --verify-jwt):
+  // Ensure the caller claim role is strictly service_role (never authenticated/anon).
+  const parts = token.split(".");
+  if (parts.length === 3) {
+    try {
+      const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+      const padded = b64.padEnd(Math.ceil(b64.length / 4) * 4, "=");
+      const claims = JSON.parse(atob(padded)) as { role?: string };
+      return claims.role === "service_role";
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 // ── Service account from Supabase Secret (Base64) ───────────────
@@ -239,7 +276,8 @@ export async function sendFCMMessage(
       },
     };
 
-    if (!isCoreAlarmEligible) {
+    const isCallRelated = ['incoming_call', 'call_cancelled', 'call_ended'].includes(payload.type);
+    if (!isCoreAlarmEligible && !isCallRelated) {
       message.message.notification = {
         title: payload.title,
         body: payload.body,
@@ -344,45 +382,35 @@ export async function saveNotificationToDatabase(
       ?? payload.data?.diary_id
       ?? "";
 
-    // 1. Audit log
-    await supabase.from("notification_logs").insert({
-      user_id: payload.user_id,
-      notification_type: payload.type,
-      title: payload.title,
-      body: payload.body,
-      data: payload.data ?? {},
-      sent_at: now,
-      delivered: sent > 0,
-      delivered_at: sent > 0 ? now : null,
-    });
-
-    // 2. In-app inbox
-    await supabase.from("notifications").upsert({
-      id: notifId,
-      user_id: payload.user_id,
-      type: payload.type,
-      notification_info: {
+    // In-app inbox (suppress transient VoIP call signals so they do not pollute inbox notifications)
+    if (!['incoming_call', 'call_cancelled', 'call_ended'].includes(payload.type)) {
+      await supabase.from("notifications").upsert({
+        id: notifId,
+        user_id: payload.user_id,
         type: payload.type,
-        title: payload.title,
-        body: payload.body,
-        data: {
-          ...(payload.data ?? {}),
-          id: notifId,
-          notification_id: notifId,
-          userId: payload.user_id,
-          user_id: payload.user_id,
+        notification_info: {
           type: payload.type,
-          targetId: resolvedTargetId,
-          target_id: resolvedTargetId,
-          image_url: payload.image_url ?? "",
-          channelId: payload.channel_id ?? getChannelId(payload.type),
+          title: payload.title,
+          body: payload.body,
+          data: {
+            ...(payload.data ?? {}),
+            id: notifId,
+            notification_id: notifId,
+            userId: payload.user_id,
+            user_id: payload.user_id,
+            type: payload.type,
+            targetId: resolvedTargetId,
+            target_id: resolvedTargetId,
+            image_url: payload.image_url ?? "",
+            channelId: payload.channel_id ?? getChannelId(payload.type),
+          },
         },
-      },
-      is_read: false,
-      metadata: { source: "fcm_service" },
-      created_at: now,
-      updated_at: now,
-    });
+        is_read: false,
+        metadata: { source: "fcm_service" },
+        created_at: now,
+        updated_at: now,
+      });
+    }
 
     log(`Saved to database with id: ${notifId}`);
   } catch (e) {

@@ -149,9 +149,8 @@ class TimekeeperAlarmCard extends StatelessWidget {
                                     ? colorScheme.primaryContainer.withValues(
                                         alpha: 0.6,
                                       )
-                                    : colorScheme.surfaceContainerHighest.withValues(
-                                        alpha: 0.6,
-                                      ),
+                                    : colorScheme.surfaceContainerHighest
+                                          .withValues(alpha: 0.6),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text(
@@ -174,16 +173,16 @@ class TimekeeperAlarmCard extends StatelessWidget {
                                   vertical: 4,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: colorScheme.tertiaryContainer.withValues(
-                                    alpha: 0.6,
-                                  ),
+                                  color: colorScheme.tertiaryContainer
+                                      .withValues(alpha: 0.6),
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Icon(
-                                      alarm.challengeType == AlarmChallengeType.math
+                                      alarm.challengeType ==
+                                              AlarmChallengeType.math
                                           ? Icons.psychology_rounded
                                           : Icons.vibration_rounded,
                                       size: 14,

@@ -16,6 +16,7 @@
 //   5. Build LeaderboardEntry per row with RewardManager.forGlobalRank()
 // ============================================================
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -129,43 +130,72 @@ class LeaderboardRepository {
 
   // ============================================================
   // WATCH LEADERBOARD (Real-time Stream)
-  // Uses Supabase Realtime to push updates immediately.
+  // Merges local PowerSync changes and live Supabase Realtime updates.
   // ============================================================
 
-  Stream<List<LeaderboardEntry>> watchLeaderboard({
-    int limit = _defaultLimit,
-  }) async* {
-    // 1. Immediate fetch (from local SQLite or cache if offline)
-    try {
-      final initial = await getLeaderboard(limit: limit);
-      if (initial.isNotEmpty) {
-        yield initial;
-      }
-    } catch (_) {}
+  Stream<List<LeaderboardEntry>> watchLeaderboard({int limit = _defaultLimit}) {
+    late final StreamController<List<LeaderboardEntry>> controller;
+    StreamSubscription<dynamic>? psSub;
+    StreamSubscription<dynamic>? supaSub;
+    bool isClosed = false;
 
-    // 2. Watch local PowerSync performance_analytics updates if available
-    if (PowerSyncService().isInitialized) {
+    Future<void> emitLatest() async {
+      if (isClosed) return;
       try {
-        yield* PowerSyncService().db
-            .watch('SELECT id FROM $_analyticsTable LIMIT 1')
-            .asyncMap((_) async => await getLeaderboard(limit: limit));
+        final entries = await getLeaderboard(limit: limit);
+        if (!isClosed) {
+          controller.add(entries);
+        }
       } catch (e) {
-        logW('[LeaderboardRepo] PowerSync watch failed: $e');
+        logW('[LeaderboardRepo] Stream refresh failed: $e');
       }
     }
 
-    // 3. Supabase Realtime stream of analytics changes (only when online)
-    if (PowerSyncService().isOnline) {
-      try {
-        yield* _supabase
-            .from(_analyticsTable)
-            .stream(primaryKey: ['id'])
-            .limit(limit)
-            .asyncMap((_) async => await getLeaderboard(limit: limit));
-      } catch (e) {
-        logW('[LeaderboardRepo] Real-time stream failed: $e');
-      }
-    }
+    controller = StreamController<List<LeaderboardEntry>>(
+      onListen: () async {
+        // 1. Immediate fetch (from Supabase or local cache if offline)
+        await emitLatest();
+        if (isClosed) return;
+
+        // 2. Watch local PowerSync performance_analytics updates if available
+        if (PowerSyncService().isInitialized) {
+          try {
+            psSub = PowerSyncService().db
+                .watch('SELECT id FROM $_analyticsTable LIMIT 1')
+                .listen(
+                  (_) => emitLatest(),
+                  onError: (e) => logW('[LeaderboardRepo] PowerSync watch: $e'),
+                );
+          } catch (e) {
+            logW('[LeaderboardRepo] PowerSync watch failed: $e');
+          }
+        }
+
+        // 3. Supabase Realtime stream of analytics changes (when online)
+        if (PowerSyncService().isOnline) {
+          try {
+            supaSub = _supabase
+                .from(_analyticsTable)
+                .stream(primaryKey: ['id'])
+                .limit(limit)
+                .listen(
+                  (_) => emitLatest(),
+                  onError: (e) =>
+                      logW('[LeaderboardRepo] Real-time stream: $e'),
+                );
+          } catch (e) {
+            logW('[LeaderboardRepo] Real-time stream failed: $e');
+          }
+        }
+      },
+      onCancel: () async {
+        isClosed = true;
+        await psSub?.cancel();
+        await supaSub?.cancel();
+      },
+    );
+
+    return controller.stream;
   }
 
   // ============================================================
@@ -541,16 +571,18 @@ class LeaderboardRepository {
   /// Decode the overview column: may arrive as a JSON string (SQLite)
   /// or already as a Map (Supabase JSONB).
   Map<String, dynamic> _decodeRow(Map<String, dynamic> row) {
-    final raw = row['overview'];
-    if (raw is String && raw.isNotEmpty) {
-      try {
-        final d = jsonDecode(raw);
-        row['overview'] = d is Map ? Map<String, dynamic>.from(d) : {};
-      } catch (_) {
-        row['overview'] = {};
+    for (final col in const ['overview', 'rewards']) {
+      final raw = row[col];
+      if (raw is String && raw.isNotEmpty) {
+        try {
+          final d = jsonDecode(raw);
+          row[col] = d is Map ? Map<String, dynamic>.from(d) : {};
+        } catch (_) {
+          row[col] = {};
+        }
+      } else if (raw is Map && raw is! Map<String, dynamic>) {
+        row[col] = Map<String, dynamic>.from(raw);
       }
-    } else if (raw is Map && raw is! Map<String, dynamic>) {
-      row['overview'] = Map<String, dynamic>.from(raw);
     }
     return row;
   }

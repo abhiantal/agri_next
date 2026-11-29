@@ -288,12 +288,12 @@ class SavedPost {
       displayName: postDisplayName,
       profileUrl: postProfileUrl,
       postType: PostType.values.firstWhere(
-        (e) => e.name == postType,
+        (e) => e.name == (postType == 'text' ? 'article' : postType),
         orElse: () => PostType.article,
       ),
       caption: caption,
       media: PostMediaList.fromJson(media ?? []),
-      likesCount: reactionsCount?['total'] ?? 0,
+      likesCount: (reactionsCount?['total'] as num?)?.toInt() ?? 0,
       reactionsCountRaw: reactionsCount,
       commentsCount: commentsCount,
       viewsCount: 0,
@@ -407,7 +407,12 @@ class SavedPost {
   String? get thumbnailUrl {
     if (media == null || media!.isEmpty) return null;
     final first = media!.first;
-    return first['thumbnail_url'] as String? ?? first['url'] as String?;
+    final raw =
+        first['thumbnail_url'] as String? ??
+        first['thumbnail'] as String? ??
+        first['url'] as String?;
+    if (raw == null || raw.trim().isEmpty) return null;
+    return raw.trim();
   }
 
   /// Content preview (truncated)
@@ -561,6 +566,7 @@ class SaveCollection {
     if (latestPostThumbnail == null) return null;
     final url =
         latestPostThumbnail!['thumbnail_url'] as String? ??
+        latestPostThumbnail!['thumbnail'] as String? ??
         latestPostThumbnail!['url'] as String?;
     if (url == null || url.trim().isEmpty) return null;
     return url.trim();

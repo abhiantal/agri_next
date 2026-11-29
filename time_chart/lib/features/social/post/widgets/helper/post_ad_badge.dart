@@ -91,40 +91,47 @@ class PostAdBadge extends StatelessWidget {
 
           // Action Button
           if (adData?.hasCta == true)
-            Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: () {
-                  HapticFeedback.mediumImpact();
-                  if (onCtaTap != null) {
-                    onCtaTap!();
-                  } else {
-                    _handleCta(context);
-                  }
-                },
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primary,
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: theme.colorScheme.primary.withValues(alpha: 0.3),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 140),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () {
+                    HapticFeedback.mediumImpact();
+                    if (onCtaTap != null) {
+                      onCtaTap!();
+                    } else {
+                      _handleCta(context);
+                    }
+                  },
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primary,
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: [
+                        BoxShadow(
+                          color: theme.colorScheme.primary.withValues(
+                            alpha: 0.3,
+                          ),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Text(
+                      adData?.ctaText ?? 'Learn More',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: theme.colorScheme.onPrimary,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
                       ),
-                    ],
-                  ),
-                  child: Text(
-                    adData?.ctaText ?? 'Learn More',
-                    style: TextStyle(
-                      color: theme.colorScheme.onPrimary,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
                     ),
                   ),
                 ),
@@ -145,12 +152,19 @@ class PostAdBadge extends StatelessWidget {
       // Silently fail tracking
     }
 
-    // Open URL
+    // Open URL safely
     try {
-      final uri = Uri.parse(adData!.ctaUrl!);
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      final rawUrl = adData!.ctaUrl!.trim();
+      final uri = Uri.tryParse(rawUrl);
+      if (uri == null ||
+          (!uri.isScheme('http') && !uri.isScheme('https')) ||
+          !(await canLaunchUrl(uri))) {
+        if (context.mounted) {
+          AppSnackbar.error('Invalid or unsupported link');
+        }
+        return;
       }
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (e) {
       if (context.mounted) {
         AppSnackbar.error('Could not open link');

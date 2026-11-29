@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // FILE: lib/features/chat/widgets/input/chat_attachment_button.dart
 // PURPOSE: Attachment button that opens media picker
 // STYLE: WhatsApp-style plus button
@@ -83,7 +83,9 @@ class _ChatAttachmentButtonState extends State<ChatAttachmentButton>
   }
 
   void _onTap() {
-    _controller.forward().then((_) => _controller.reverse());
+    _controller.forward().then((_) {
+      if (mounted) _controller.reverse();
+    });
     HapticFeedback.lightImpact();
     widget.onPressed();
   }

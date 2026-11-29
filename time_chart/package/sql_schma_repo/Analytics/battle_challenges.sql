@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS public.battle_challenges (
     member3_stats  JSONB,
     member4_stats  JSONB,
     member5_stats  JSONB,
+    metadata       JSONB NOT NULL DEFAULT '{}'::jsonb,
 
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -38,6 +39,12 @@ CREATE TABLE IF NOT EXISTS public.battle_challenges (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_bc_one_active_per_user ON public.battle_challenges(user_id) WHERE status = 'active';
 CREATE INDEX IF NOT EXISTS idx_bc_user ON public.battle_challenges(user_id);
 CREATE INDEX IF NOT EXISTS idx_bc_status ON public.battle_challenges(status);
+CREATE INDEX IF NOT EXISTS idx_bc_member1 ON public.battle_challenges(member1_id) WHERE member1_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_bc_member2 ON public.battle_challenges(member2_id) WHERE member2_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_bc_member3 ON public.battle_challenges(member3_id) WHERE member3_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_bc_member4 ON public.battle_challenges(member4_id) WHERE member4_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_bc_member5 ON public.battle_challenges(member5_id) WHERE member5_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_bc_active_ends ON public.battle_challenges(ends_at) WHERE status = 'active' AND ends_at IS NOT NULL;
 
 -- ============================================================
 -- 2. CALC MEMBER STATS (Internal Helper)
@@ -50,7 +57,7 @@ CREATE OR REPLACE FUNCTION internal.calc_battle_member_stats(
     p_battle_id  UUID,
     p_joined_at  TIMESTAMPTZ
 )
-RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_profile_url      TEXT; v_username TEXT; v_display_name TEXT;
     v_overview         JSONB; v_global_rank INT;
@@ -97,7 +104,7 @@ END; $$;
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION internal._update_competition_ranks(p_battle_id UUID)
-RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_slots    TEXT[] := ARRAY['user','member1','member2','member3','member4','member5'];
     v_slot     TEXT; v_col TEXT; v_points BIGINT; v_rankings JSONB[] := ARRAY[]::JSONB[];
@@ -139,7 +146,7 @@ END; $$;
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION internal.refresh_battle_stats_for_user(p_user_id UUID)
-RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE v_battle RECORD; v_new_stats JSONB; v_joined_at TIMESTAMPTZ;
 BEGIN
     FOR v_battle IN (
@@ -181,7 +188,7 @@ END; $$;
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION public.toggle_battle_competitor(p_target_id UUID)
-RETURNS JSONB LANGUAGE plpgsql SECURITY INVOKER SET search_path = public AS $$
+RETURNS JSONB LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, internal, pg_temp AS $$
 DECLARE 
     v_user_id UUID := auth.uid(); 
     v_battle_id UUID; 
@@ -269,21 +276,173 @@ END; $$;
 -- subscription_helpers_sql/analytics/competition_billing.sql
 -- ============================================================
 
+CREATE OR REPLACE FUNCTION public.add_battle_member(
+    p_battle_id UUID,
+    p_member_id UUID
+)
+RETURNS JSONB LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, internal, pg_temp AS $$
+DECLARE
+    v_user_id UUID := auth.uid();
+    v_battle RECORD;
+    v_slot_num INT := 0;
+    v_id_col TEXT;
+    v_stat_col TEXT;
+    v_new_stats JSONB;
+    v_tier TEXT := 'free';
+    v_target_auth_id UUID;
+BEGIN
+    IF v_user_id IS NULL THEN
+        RETURN jsonb_build_object('error', 'Not authenticated');
+    END IF;
+
+    SELECT * INTO v_battle FROM public.battle_challenges WHERE id = p_battle_id;
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('error', 'Battle not found');
+    END IF;
+
+    IF v_battle.user_id != v_user_id AND auth.role() != 'service_role' THEN
+        RETURN jsonb_build_object('error', 'Only the competition creator can add members');
+    END IF;
+
+    IF v_battle.status != 'active' THEN
+        RETURN jsonb_build_object('error', 'Cannot add members to an inactive competition');
+    END IF;
+
+    SELECT user_id INTO v_target_auth_id FROM public.user_profiles WHERE id = p_member_id LIMIT 1;
+    IF v_target_auth_id IS NOT NULL THEN
+        p_member_id := v_target_auth_id;
+    END IF;
+
+    IF p_member_id = v_battle.user_id THEN
+        RETURN jsonb_build_object('error', 'Cannot compete with yourself');
+    END IF;
+
+    IF p_member_id IN (v_battle.member1_id, v_battle.member2_id, v_battle.member3_id, v_battle.member4_id, v_battle.member5_id) THEN
+        RETURN jsonb_build_object('error', 'User is already a competitor in this battle');
+    END IF;
+
+    v_tier := internal.fn_get_user_active_tier(v_battle.user_id);
+
+    IF v_battle.member1_id IS NULL THEN
+        v_slot_num := 1;
+    ELSIF v_tier = 'free' THEN
+        RETURN jsonb_build_object('error', 'Free tier is limited to 1 competitor (1-on-1 battle). Upgrade to Pro or Ultimate.');
+    ELSIF v_battle.member2_id IS NULL THEN
+        v_slot_num := 2;
+    ELSIF v_tier = 'pro' THEN
+        RETURN jsonb_build_object('error', 'Pro tier is limited to 2 competitors. Upgrade to Ultimate or Creator VIP.');
+    ELSIF v_battle.member3_id IS NULL THEN
+        v_slot_num := 3;
+    ELSIF v_battle.member4_id IS NULL THEN
+        v_slot_num := 4;
+    ELSIF v_battle.member5_id IS NULL THEN
+        v_slot_num := 5;
+    ELSE
+        RETURN jsonb_build_object('error', 'Competition is full (maximum 5 competitors reached)');
+    END IF;
+
+    v_id_col := 'member' || v_slot_num || '_id';
+    v_stat_col := 'member' || v_slot_num || '_stats';
+    v_new_stats := internal.calc_battle_member_stats(p_member_id, v_slot_num, false, p_battle_id, NOW());
+
+    EXECUTE format('UPDATE public.battle_challenges SET %I = $1, %I = $2 WHERE id = $3', v_id_col, v_stat_col)
+    USING p_member_id, v_new_stats, p_battle_id;
+
+    PERFORM internal._update_competition_ranks(p_battle_id);
+    RETURN jsonb_build_object('success', true, 'slot', v_slot_num, 'battle_id', p_battle_id);
+END; $$;
+
+CREATE OR REPLACE FUNCTION public.remove_battle_member(
+    p_battle_id UUID,
+    p_member_id UUID
+)
+RETURNS JSONB LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, internal, pg_temp AS $$
+DECLARE
+    v_user_id UUID := auth.uid();
+    v_battle RECORD;
+    v_slot_num INT := 0;
+    v_id_col TEXT;
+    v_stat_col TEXT;
+BEGIN
+    IF v_user_id IS NULL THEN
+        RETURN jsonb_build_object('error', 'Not authenticated');
+    END IF;
+
+    SELECT * INTO v_battle FROM public.battle_challenges WHERE id = p_battle_id;
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('error', 'Battle not found');
+    END IF;
+
+    IF v_battle.user_id != v_user_id AND p_member_id != v_user_id AND auth.role() != 'service_role' THEN
+        RETURN jsonb_build_object('error', 'Access denied');
+    END IF;
+
+    IF v_battle.member1_id = p_member_id THEN v_slot_num := 1;
+    ELSIF v_battle.member2_id = p_member_id THEN v_slot_num := 2;
+    ELSIF v_battle.member3_id = p_member_id THEN v_slot_num := 3;
+    ELSIF v_battle.member4_id = p_member_id THEN v_slot_num := 4;
+    ELSIF v_battle.member5_id = p_member_id THEN v_slot_num := 5;
+    ELSE
+        RETURN jsonb_build_object('error', 'Member not found in this battle');
+    END IF;
+
+    v_id_col := 'member' || v_slot_num || '_id';
+    v_stat_col := 'member' || v_slot_num || '_stats';
+
+    EXECUTE format('UPDATE public.battle_challenges SET %I = NULL, %I = NULL WHERE id = $1', v_id_col, v_stat_col)
+    USING p_battle_id;
+
+    PERFORM internal._update_competition_ranks(p_battle_id);
+    RETURN jsonb_build_object('success', true, 'removed', p_member_id, 'slot', v_slot_num);
+END; $$;
+
+CREATE OR REPLACE FUNCTION public.refresh_battle_stats_for_user(p_user_id UUID)
+RETURNS JSONB LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, internal, pg_temp AS $$
+DECLARE v_caller UUID := auth.uid();
+BEGIN
+    IF auth.role() != 'service_role' THEN
+        IF v_caller IS NULL THEN
+            RAISE EXCEPTION 'Unauthorized';
+        END IF;
+
+        IF v_caller != p_user_id AND NOT EXISTS (
+            SELECT 1 FROM public.battle_challenges
+            WHERE status = 'active'
+              AND (user_id = v_caller OR member1_id = v_caller OR member2_id = v_caller OR member3_id = v_caller OR member4_id = v_caller OR member5_id = v_caller)
+              AND (user_id = p_user_id OR member1_id = p_user_id OR member2_id = p_user_id OR member3_id = p_user_id OR member4_id = p_user_id OR member5_id = p_user_id)
+        ) THEN
+            RAISE EXCEPTION 'Unauthorized';
+        END IF;
+    END IF;
+
+    PERFORM internal.refresh_battle_stats_for_user(p_user_id);
+    RETURN jsonb_build_object('success', true, 'user_id', p_user_id);
+END; $$;
+
 CREATE OR REPLACE FUNCTION public.get_battle(p_battle_id UUID)
-RETURNS JSONB LANGUAGE plpgsql SECURITY INVOKER SET search_path = public AS $$
-DECLARE v_battle RECORD;
+RETURNS JSONB LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, internal, pg_temp AS $$
+DECLARE
+    v_battle RECORD;
+    v_uid UUID := auth.uid();
 BEGIN
     -- [SECURITY] Participation check
     -- This function returns full battle data including other users' snapshots.
-    -- We must ensure the caller is one of the members.
-    -- (Note: Internal check already exists below, but we add role check for safety)
-    IF auth.uid() IS NULL AND auth.role() != 'service_role' THEN
+    -- We must ensure the caller is one of the members (NULL-safe).
+    IF v_uid IS NULL AND auth.role() != 'service_role' THEN
         RAISE EXCEPTION 'Unauthorized';
     END IF;
 
     SELECT * INTO v_battle FROM public.battle_challenges WHERE id = p_battle_id;
     IF NOT FOUND THEN RETURN jsonb_build_object('error', 'Battle not found'); END IF;
-    IF auth.uid() NOT IN (v_battle.user_id, v_battle.member1_id, v_battle.member2_id, v_battle.member3_id, v_battle.member4_id, v_battle.member5_id) THEN
+    IF auth.role() != 'service_role' AND NOT COALESCE(
+        v_uid = v_battle.user_id OR
+        v_uid = v_battle.member1_id OR
+        v_uid = v_battle.member2_id OR
+        v_uid = v_battle.member3_id OR
+        v_uid = v_battle.member4_id OR
+        v_uid = v_battle.member5_id,
+        FALSE
+    ) THEN
         RETURN jsonb_build_object('error', 'Access denied');
     END IF;
     RETURN row_to_json(v_battle)::jsonb;
@@ -294,7 +453,7 @@ END; $$;
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION internal.trigger_battle_stats_refresh()
-RETURNS TRIGGER LANGUAGE plpgsql SECURITY INVOKER SET search_path = public AS $$
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, internal, pg_temp AS $$
 BEGIN
     IF NEW.overview IS DISTINCT FROM OLD.overview THEN
         PERFORM internal.refresh_battle_stats_for_user(NEW.user_id);
@@ -308,7 +467,7 @@ CREATE TRIGGER trg_battle_stats_refresh
     FOR EACH ROW EXECUTE FUNCTION internal.trigger_battle_stats_refresh();
 
 CREATE OR REPLACE FUNCTION public.trigger_battle_updated_at()
-RETURNS TRIGGER LANGUAGE plpgsql SET search_path = public AS $$
+RETURNS TRIGGER LANGUAGE plpgsql SET search_path = public, internal, pg_temp AS $$
 BEGIN NEW.updated_at := NOW(); RETURN NEW; END; $$;
 
 DROP TRIGGER IF EXISTS trg_battle_updated_at ON public.battle_challenges;
@@ -364,6 +523,9 @@ REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, anon;
 -- 2. Public API Grants
 GRANT ALL ON TABLE public.battle_challenges TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.toggle_battle_competitor(UUID) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.add_battle_member(UUID, UUID) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.remove_battle_member(UUID, UUID) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.refresh_battle_stats_for_user(UUID) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.get_battle(UUID) TO authenticated, service_role;
 
 -- 3. Administrative/Internal

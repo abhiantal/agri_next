@@ -5,8 +5,10 @@
 // ============================================================
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:time_chart/core/theme/app_layout.dart';
 import 'package:time_chart/widgets/logger.dart';
@@ -932,7 +934,13 @@ class _ViewMenteeScreenState extends State<ViewMenteeScreen> {
               ),
               const SizedBox(height: 32),
               FilledButton.icon(
-                onPressed: () => Navigator.pop(context),
+                onPressed: () {
+                  if (GoRouter.maybeOf(context) != null) {
+                    context.pop();
+                  } else {
+                    Navigator.maybePop(context);
+                  }
+                },
                 icon: const Icon(Icons.arrow_back),
                 label: const Text('Go Back'),
               ),
@@ -965,7 +973,7 @@ class _ViewMenteeScreenState extends State<ViewMenteeScreen> {
       return _connection.relationshipLabel!;
     }
 
-    return '${_connection.relationshipType.ownerLabel} (${_connection.ownerId.substring(0, 6)})';
+    return '${_connection.relationshipType.ownerLabel} (${_connection.ownerId.substring(0, math.min(6, _connection.ownerId.length))})';
   }
 
   String _getLastUpdateLabel() {

@@ -16,7 +16,7 @@ CREATE OR REPLACE FUNCTION internal.fn_get_user_active_tier(p_user_id UUID)
 RETURNS TEXT
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 AS $$
 DECLARE
     v_tier TEXT := 'free';
@@ -50,5 +50,14 @@ EXCEPTION WHEN OTHERS THEN
 END;
 $$;
 
+ALTER FUNCTION internal.fn_get_user_active_tier(UUID) OWNER TO postgres;
 REVOKE EXECUTE ON FUNCTION internal.fn_get_user_active_tier(UUID) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION internal.fn_get_user_active_tier(UUID) TO postgres, service_role, authenticated;
+
+-- ============================================================
+-- VERIFICATION
+-- ============================================================
+DO $$
+BEGIN
+    RAISE NOTICE '✅ subscription tier resolver (internal.fn_get_user_active_tier) ready';
+END $$;

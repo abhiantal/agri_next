@@ -72,6 +72,7 @@ class _AiChatHistoryBottomSheetState extends State<AiChatHistoryBottomSheet> {
   }
 
   void _refreshSessions() {
+    if (!mounted) return;
     setState(() {
       _sessionsFuture = widget.historyService.getSessions(
         currentSessionId: widget.currentSessionId,
@@ -123,6 +124,7 @@ class _AiChatHistoryBottomSheetState extends State<AiChatHistoryBottomSheet> {
             onPressed: () async {
               Navigator.pop(dlg);
               await widget.historyService.deleteSession(session.id);
+              if (!mounted) return;
               _refreshSessions();
               AppSnackbar.info(
                 title: 'Chat Removed',

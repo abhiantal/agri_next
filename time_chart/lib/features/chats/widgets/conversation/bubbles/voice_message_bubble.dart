@@ -112,6 +112,7 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
       final resolved = await UniversalMediaService().getValidSignedUrl(
         finalUrl,
       );
+      if (!mounted) return;
       if (resolved != null) {
         finalUrl = resolved;
       }
@@ -382,15 +383,23 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
                           thumbColor: activeColor,
                           trackShape: const RoundedRectSliderTrackShape(),
                         ),
-                        child: Slider(
-                          value: _position.inMilliseconds.toDouble(),
-                          min: 0.0,
-                          max: _duration.inMilliseconds > 0
-                              ? _duration.inMilliseconds.toDouble()
-                              : 1.0,
-                          onChanged: (val) {
-                            _audioPlayer.seek(
-                              Duration(milliseconds: val.toInt()),
+                        child: Builder(
+                          builder: (context) {
+                            final maxMs = _duration.inMilliseconds > 0
+                                ? _duration.inMilliseconds.toDouble()
+                                : 1.0;
+                            final posMs = _position.inMilliseconds
+                                .toDouble()
+                                .clamp(0.0, maxMs);
+                            return Slider(
+                              value: posMs,
+                              min: 0.0,
+                              max: maxMs,
+                              onChanged: (val) {
+                                _audioPlayer.seek(
+                                  Duration(milliseconds: val.toInt()),
+                                );
+                              },
                             );
                           },
                         ),
@@ -445,14 +454,18 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
                                   vertical: 2,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: theme.colorScheme.primary.withValues(
-                                    alpha: 0.2,
-                                  ),
+                                  color:
+                                      (widget.isMe
+                                              ? onBubbleColor
+                                              : theme.colorScheme.primary)
+                                          .withValues(alpha: 0.18),
                                   borderRadius: BorderRadius.circular(8),
                                   border: Border.all(
-                                    color: theme.colorScheme.primary.withValues(
-                                      alpha: 0.4,
-                                    ),
+                                    color:
+                                        (widget.isMe
+                                                ? onBubbleColor
+                                                : theme.colorScheme.primary)
+                                            .withValues(alpha: 0.4),
                                     width: 0.8,
                                   ),
                                 ),
@@ -462,7 +475,9 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
                                     Icon(
                                       Icons.auto_awesome_rounded,
                                       size: 11,
-                                      color: theme.colorScheme.primary,
+                                      color: widget.isMe
+                                          ? onBubbleColor
+                                          : theme.colorScheme.primary,
                                     ),
                                     const SizedBox(width: 3),
                                     Text(
@@ -470,7 +485,9 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
                                       style: TextStyle(
                                         fontSize: 10,
                                         fontWeight: FontWeight.bold,
-                                        color: theme.colorScheme.primary,
+                                        color: widget.isMe
+                                            ? onBubbleColor
+                                            : theme.colorScheme.primary,
                                       ),
                                     ),
                                   ],
@@ -512,12 +529,16 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            'Nova is transcribing voice...',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontStyle: FontStyle.italic,
-                              color: onBubbleColor.withValues(alpha: 0.8),
+                          Flexible(
+                            child: Text(
+                              'Nova is transcribing voice...',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontStyle: FontStyle.italic,
+                                color: onBubbleColor.withValues(alpha: 0.8),
+                              ),
                             ),
                           ),
                         ],
@@ -533,12 +554,16 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
                                 color: onBubbleColor.withValues(alpha: 0.7),
                               ),
                               const SizedBox(width: 4),
-                              Text(
-                                'Nova Voice Transcript',
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: onBubbleColor.withValues(alpha: 0.8),
+                              Flexible(
+                                child: Text(
+                                  'Nova Voice Transcript',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: onBubbleColor.withValues(alpha: 0.8),
+                                  ),
                                 ),
                               ),
                             ],

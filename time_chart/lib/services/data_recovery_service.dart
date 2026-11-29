@@ -1,4 +1,4 @@
-﻿// lib/services/data_recovery_service.dart
+// lib/services/data_recovery_service.dart
 import 'dart:io';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/database_schema.dart';
@@ -32,13 +32,31 @@ class DataRecoveryService {
     }
   }
 
+  static const Set<String> _excludedRecoveryTables = {
+    'call_sessions',
+    'community_reports',
+    'notifications',
+  };
+
+  static const Set<String> _tablesWithoutUserId = {
+    'chats',
+    'chat_messages',
+    'chat_message_attachments',
+    'chat_invites',
+    'mentorship_connections',
+  };
+
   Future<void> backupDatabase({Function(String status)? onProgress}) async {
+    if (_supabase.auth.currentUser == null) {
+      throw Exception('User must be authenticated to backup database');
+    }
+
     final tables = schema.tables;
 
     for (final table in tables) {
-      // Skip local-only tables as they don't exist in Supabase
-      if (table.localOnly) {
-        logD('Skipping local-only table: ${table.name}');
+      // Skip local-only or server-authoritative tables
+      if (table.localOnly || _excludedRecoveryTables.contains(table.name)) {
+        logD('Skipping table during backup: ${table.name}');
         continue;
       }
 
@@ -57,28 +75,29 @@ class DataRecoveryService {
 
         logI('Recovering ${rows.length} records for table: ${table.name}');
 
-        // Prepare data for Supabase (clean up PowerSync internal columns if any)
+        // Prepare data for Supabase (strip PowerSync internals & generated/non-existent columns)
         final List<Map<String, dynamic>> cleanRows = rows.map((row) {
           final map = Map<String, dynamic>.from(row);
-          // PowerSync might add internal columns starting with 'ps_', though usually not in getAll
-          map.removeWhere((key, value) => key.startsWith('ps_'));
-
-          // Special handling for tables that might not have user_id in Supabase
-          // based on _SupabaseConnector implementation in powersync_service.dart
-          if (const [
-            'chats',
-            'chat_messages',
-            'chat_message_attachments',
-            'chat_invites',
-          ].contains(table.name)) {
+          map.removeWhere((key, _) => key.startsWith('ps_'));
+          map.remove('search_vector');
+          if (_tablesWithoutUserId.contains(table.name)) {
             map.remove('user_id');
           }
-
           return map;
         }).toList();
 
-        // Push to Supabase
-        await _supabase.from(table.name).upsert(cleanRows);
+        // Push to Supabase in bounded chunks to avoid payload limits or socket hangs
+        const chunkSize = 200;
+        for (var i = 0; i < cleanRows.length; i += chunkSize) {
+          final end = (i + chunkSize < cleanRows.length)
+              ? i + chunkSize
+              : cleanRows.length;
+          final chunk = cleanRows.sublist(i, end);
+          await _supabase
+              .from(table.name)
+              .upsert(chunk)
+              .timeout(const Duration(seconds: 30));
+        }
         logI('✓ Table ${table.name} recovered successfully');
       } catch (e) {
         logE('Failed to recover table: ${table.name}', error: e);

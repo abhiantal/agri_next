@@ -129,14 +129,18 @@ class SharedContentMessageBubble extends StatelessWidget {
                 color: textColor.withValues(alpha: 0.75),
               ),
               const SizedBox(width: 8),
-              Text(
-                message.textContent?.isNotEmpty == true
-                    ? message.textContent!
-                    : 'Shared Content',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: textColor,
+              Flexible(
+                child: Text(
+                  message.textContent?.isNotEmpty == true
+                      ? message.textContent!
+                      : 'Shared Content',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: textColor,
+                  ),
                 ),
               ),
             ],

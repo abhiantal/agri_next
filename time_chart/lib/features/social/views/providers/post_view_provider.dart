@@ -233,7 +233,7 @@ class PostViewProvider extends ChangeNotifier {
     try {
       final nextBatch = await _repository.getStoryViewers(
         storyId: storyId,
-        offset: current.offset,
+        offset: current.viewers.length,
       );
 
       _storyViewersCache[storyId] = current.appendViewers(nextBatch.viewers);
@@ -264,6 +264,7 @@ class PostViewProvider extends ChangeNotifier {
     _analyticsCache.clear();
     _storyViewersCache.clear();
     _publicTelemetryCache.clear();
+    _profileAnalyticsCache.clear();
     _isLoading = false;
     _error = null;
     notifyListeners();

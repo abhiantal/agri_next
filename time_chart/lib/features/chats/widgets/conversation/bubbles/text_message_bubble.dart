@@ -88,19 +88,21 @@ class TextMessageBubble extends StatelessWidget {
             },
             onLinkTap: (url) async {
               HapticFeedback.lightImpact();
-              final uri = Uri.parse(url);
-              if (await canLaunchUrl(uri)) {
+              final uri = Uri.tryParse(url);
+              if (uri != null &&
+                  (uri.scheme == 'http' || uri.scheme == 'https') &&
+                  await canLaunchUrl(uri)) {
                 await launchUrl(uri, mode: LaunchMode.externalApplication);
               }
             },
           ),
 
           // Embedded Link Preview Card if message contains a URL
-          if (_extractFirstUrl(message.textContent) != null) ...[
+          if (_extractFirstUrl(message.textContent) case final firstUrl?) ...[
             const SizedBox(height: 6),
             _buildLinkPreviewCard(
               context,
-              _extractFirstUrl(message.textContent)!,
+              firstUrl,
               isMe: isMe,
               textColor: textColor,
               colorScheme: colorScheme,
@@ -162,7 +164,9 @@ class TextMessageBubble extends StatelessWidget {
       platformName = 'GitHub';
     } else if (host.contains('tiktok.com')) {
       icon = Icons.music_note_rounded;
-      brandColor = const Color(0xFF00F2FE);
+      brandColor = Theme.of(context).brightness == Brightness.dark
+          ? const Color(0xFF00F2FE)
+          : const Color(0xFF00838F);
       platformName = 'TikTok';
     } else if (host.contains('spotify.com')) {
       icon = Icons.headphones_rounded;
@@ -181,8 +185,10 @@ class TextMessageBubble extends StatelessWidget {
       child: InkWell(
         onTap: () async {
           HapticFeedback.lightImpact();
-          final parsedUri = Uri.parse(url);
-          if (await canLaunchUrl(parsedUri)) {
+          final parsedUri = Uri.tryParse(url);
+          if (parsedUri != null &&
+              (parsedUri.scheme == 'http' || parsedUri.scheme == 'https') &&
+              await canLaunchUrl(parsedUri)) {
             await launchUrl(parsedUri, mode: LaunchMode.externalApplication);
           }
         },

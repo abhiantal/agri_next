@@ -87,7 +87,7 @@ END $$;
 CREATE OR REPLACE FUNCTION public.set_attachment_chat_id()
 RETURNS TRIGGER
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
@@ -123,14 +123,20 @@ RETURNS TABLE (
     created_at TIMESTAMPTZ
 )
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
-    -- Validate membership
+    -- Validate caller & active membership
+    IF auth.uid() IS NOT NULL AND auth.uid() != p_user_id AND auth.role() != 'service_role' THEN
+        RAISE EXCEPTION 'Unauthorized: You can only view media galleries for yourself';
+    END IF;
     IF NOT EXISTS(
         SELECT 1 FROM public.chat_members
-        WHERE chat_members.chat_id = p_chat_id AND user_id = p_user_id AND is_active = true
+        WHERE chat_members.chat_id = p_chat_id
+          AND user_id = p_user_id
+          AND is_active = true
+          AND (is_blocked IS NULL OR is_blocked = false)
     ) THEN
         RAISE EXCEPTION 'You are not a member of this chat';
     END IF;
@@ -157,7 +163,7 @@ CREATE OR REPLACE FUNCTION public.get_chat_media_counts(
 )
 RETURNS JSONB
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 STABLE
 AS $$
@@ -198,10 +204,13 @@ END $$;
 -- ============================================================
 -- GRANTS
 -- ============================================================
--- REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, anon, authenticated;
-GRANT ALL ON TABLE public.chat_message_attachments TO authenticated;
+REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, anon;
+REVOKE ALL ON TABLE public.chat_message_attachments FROM PUBLIC, anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.chat_message_attachments TO authenticated;
+GRANT ALL ON TABLE public.chat_message_attachments TO service_role;
+REVOKE EXECUTE ON FUNCTION public.set_attachment_chat_id() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.set_attachment_chat_id() TO postgres, service_role;
-GRANT EXECUTE ON FUNCTION public.get_chat_media_gallery(UUID, UUID, TEXT, INTEGER, INTEGER) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.get_chat_media_gallery(UUID, UUID, TEXT, INTEGER, INTEGER) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.get_chat_media_counts(UUID) TO authenticated, service_role;
 
 -- ============================================================

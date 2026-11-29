@@ -64,20 +64,31 @@ class _QuoteComposerBottomSheetState extends State<QuoteComposerBottomSheet> {
 
     try {
       final postProvider = context.read<PostProvider>();
-      await postProvider.toggleRepost(
+      final ok = await postProvider.toggleRepost(
         widget.feedPost.post.id,
         quote: text.isNotEmpty ? text : null,
       );
       if (mounted) {
-        Navigator.pop(context);
-        AppSnackbar.success(
-          'Quote Repost Published',
-          description: 'Your commentary was published to your Action Timeline.',
-        );
+        if (ok) {
+          if (Navigator.canPop(context)) Navigator.pop(context);
+          AppSnackbar.success(
+            'Quote Repost Published',
+            description:
+                'Your commentary was published to your Action Timeline.',
+          );
+        } else {
+          AppSnackbar.error(
+            'Failed to Quote Repost',
+            description: 'Could not publish quote repost. Please try again.',
+          );
+        }
       }
     } catch (e) {
       if (mounted) {
-        AppSnackbar.error('Failed to Quote Repost', description: e.toString());
+        AppSnackbar.error(
+          'Failed to Quote Repost',
+          description: 'An unexpected error occurred while posting your quote.',
+        );
       }
     } finally {
       if (mounted) setState(() => _isPosting = false);

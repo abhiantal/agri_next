@@ -27,6 +27,7 @@ import '../../features/chats/repositories/chat_message_repository.dart';
 import '../../features/chats/repositories/chat_attachment_repository.dart';
 import '../../features/chats/repositories/chat_invite_repository.dart';
 import '../../features/calling/providers/call_provider.dart';
+import '../../features/calling/services/incoming_call_coordinator.dart';
 
 import '../../features/analytics/competition/providers/competition_provider.dart';
 import '../../features/analytics/dashboard/providers/user_dashboard_provider.dart';
@@ -339,6 +340,7 @@ class AppSetup {
           final uid = auth.currentUser?.id;
           if (uid != null) {
             p.initialize(userId: uid);
+            IncomingCallCoordinator().initialize(p);
           } else {
             p.clear();
           }
@@ -676,9 +678,10 @@ class AppSetup {
       logI('  • $key: $value');
     });
 
-    if (fcmToken != null) {
-      logI('\n🔔 FCM Token: ${fcmToken!.substring(0, 20)}...');
-    }
+    final token = fcmToken;
+    logI(
+      '\n🔔 FCM Token: ${token != null && token.isNotEmpty ? 'registered (len=${token.length})' : 'none'}',
+    );
 
     logI('═══════════════════════════════════════════\n');
   }

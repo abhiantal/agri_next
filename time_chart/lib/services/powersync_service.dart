@@ -18,6 +18,7 @@ import 'package:flutter/foundation.dart';
 import '../config/database_schema.dart';
 import '../config/env_config.dart';
 import '../widgets/logger.dart';
+import 'supabase_service.dart';
 
 // ============================================================
 // SERVER SYNC STATE
@@ -63,7 +64,19 @@ class PowerSyncService {
 
   final Map<String, List<Map<String, dynamic>>> _queryCache = {};
   final Map<String, DateTime> _cacheTimestamps = {};
+  static const int _maxQueryCacheEntries = 200;
   static const Duration _cacheExpiry = Duration(minutes: 5);
+
+  void _putQueryCache(String key, List<Map<String, dynamic>> rows) {
+    if (!_queryCache.containsKey(key) &&
+        _queryCache.length >= _maxQueryCacheEntries) {
+      final oldestKey = _queryCache.keys.first;
+      _queryCache.remove(oldestKey);
+      _cacheTimestamps.remove(oldestKey);
+    }
+    _queryCache[key] = rows;
+    _cacheTimestamps[key] = DateTime.now();
+  }
 
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   Future<void>? _initializing;
@@ -263,12 +276,15 @@ class PowerSyncService {
       return;
     }
 
-    // Supabase is reachable! Try refreshing auth session
-    try {
-      await Supabase.instance.client.auth.refreshSession();
+    // Supabase is reachable! Try refreshing auth session (coalesced across services)
+    final retryRefresh = await SupabaseService.refreshSessionLocked(
+      Supabase.instance.client,
+      forceRefresh: true,
+    );
+    if (retryRefresh.error == null) {
       logI('✅ Session refreshed successfully on retry');
-    } catch (e) {
-      logW('Session refresh failed during retry: $e');
+    } else {
+      logW('Session refresh failed during retry: ${retryRefresh.error}');
     }
 
     if (_isInitialized && _syncEnabled) {
@@ -718,6 +734,8 @@ class PowerSyncService {
   }
 
   void dispose() {
+    _restoredTimer?.cancel();
+    _restoredTimer = null;
     _syncStatusController.close();
     _syncStatusSubscription?.cancel();
     _connectivitySubscription?.cancel();
@@ -770,8 +788,7 @@ class PowerSyncService {
           final mapped = results
               .map((row) => Map<String, dynamic>.from(row))
               .toList();
-          _queryCache[cacheKey] = mapped;
-          _cacheTimestamps[cacheKey] = DateTime.now();
+          _putQueryCache(cacheKey, mapped);
           return mapped;
         })
         .handleError((error, stackTrace) {
@@ -813,8 +830,7 @@ class PowerSyncService {
       final mapped = results
           .map((row) => Map<String, dynamic>.from(row))
           .toList();
-      _queryCache[cacheKey] = mapped;
-      _cacheTimestamps[cacheKey] = DateTime.now();
+      _putQueryCache(cacheKey, mapped);
       return mapped;
     } catch (error) {
       if (error.toString().contains('connection pool is closed') ||
@@ -873,8 +889,7 @@ class PowerSyncService {
       parameters: [id],
     );
     if (result != null) {
-      _queryCache[cacheKey] = [result];
-      _cacheTimestamps[cacheKey] = DateTime.now();
+      _putQueryCache(cacheKey, [result]);
     }
     return result;
   }
@@ -1067,7 +1082,9 @@ class PowerSyncService {
     try {
       final processedData = _processJsonbFields(data);
       processedData.remove('id');
-      processedData['updated_at'] = DateTime.now().toIso8601String();
+      if (_tableHasColumn(table, 'updated_at')) {
+        processedData['updated_at'] = DateTime.now().toIso8601String();
+      }
       if (processedData.isEmpty) return;
 
       final updateParts = processedData.keys
@@ -1453,18 +1470,18 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
         return null;
       }
 
-      if (session.isExpired ||
-          (session.expiresAt != null &&
-              DateTime.fromMillisecondsSinceEpoch(
-                    session.expiresAt! * 1000,
-                  ).difference(DateTime.now()).inSeconds <
-                  60)) {
+      if (SupabaseService.isSessionExpiringSoon(
+        session,
+        buffer: const Duration(seconds: 60),
+      )) {
         logI('Session expired/expiring — refreshing...');
-        try {
-          final refreshed = await Supabase.instance.client.auth
-              .refreshSession();
-          session = refreshed.session;
-        } catch (refreshError) {
+        final refreshResult = await SupabaseService.refreshSessionLocked(
+          Supabase.instance.client,
+          expiryBuffer: const Duration(seconds: 60),
+        );
+        session = refreshResult.session;
+        final refreshError = refreshResult.error;
+        if (refreshError != null) {
           logW('Session refresh failed: $refreshError');
           final errStr = refreshError.toString();
           if (errStr.contains('503') || errStr.contains('project_paused')) {
@@ -1512,15 +1529,20 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
   void invalidateCredentials() {
     if (service.isOnline) {
       logI('Credentials invalidated - refreshing...');
-      Supabase.instance.client.auth.refreshSession().then((_) {
-        logI('Credentials refreshed successfully.');
-      }).catchError((error) {
-        final errStr = error.toString();
-        logW('Background credential refresh failed: $errStr');
-        if (errStr.contains('503') || errStr.contains('project_paused')) {
-          service._setSyncState(ServerSyncState.serverPaused);
-        } else if (!service.isOnline) {
-          service._setSyncState(ServerSyncState.offline);
+      SupabaseService.refreshSessionLocked(
+        Supabase.instance.client,
+        forceRefresh: true,
+      ).then((res) {
+        if (res.error == null) {
+          logI('Credentials refreshed successfully.');
+        } else {
+          final errStr = res.error.toString();
+          logW('Background credential refresh failed: $errStr');
+          if (errStr.contains('503') || errStr.contains('project_paused')) {
+            service._setSyncState(ServerSyncState.serverPaused);
+          } else if (!service.isOnline) {
+            service._setSyncState(ServerSyncState.offline);
+          }
         }
       });
     }
@@ -1601,6 +1623,13 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
     List<CrudEntry> allOpEntries,
   ) async {
     try {
+      // 🛡️ S1 FIX: call_sessions state changes go ONLY through Supabase RPCs.
+      // PowerSync is READ-ONLY for call history. Never upload local call_sessions writes.
+      if (op.table == 'call_sessions' || op.table == 'call_signals') {
+        logI('🛡️ Skipping PowerSync upload for ${op.table}/${op.id} (handled exclusively via Supabase RPC)');
+        return true;
+      }
+
       // ⭐ OPTIMIZATION: Removed aggressive pre-checks (checkSupabaseReachable).
       // We are better off just trying the operation and catching the SocketException.
       // This allows the app to work on networks that block ICMP/DNS lookups.
@@ -1909,7 +1938,7 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
   ) async {
     final match = RegExp(
       r'(?:column "(\w+)" does not exist|Could not find the ['
-      '"]?(w+)['
+      '"]?(\\w+)['
       '"]? column)',
       caseSensitive: false,
     ).firstMatch(originalError.message);
@@ -2018,7 +2047,7 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
       logE('⛔ COLUMN MISMATCH ${op.table}/${op.id}: ${e.message}');
       final match = RegExp(
         r'(?:column "(\w+)" does not exist|Could not find the ['
-        '"]?(w+)['
+        '"]?(\\w+)['
         '"]? column)',
         caseSensitive: false,
       ).firstMatch(e.message);
@@ -2114,7 +2143,7 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
         if (chatId != null) {
           final pid = chatId.toString();
           final existsLocally = await parentExistsLocally('chats', pid);
-          if (!existsLocally || true) {
+          if (!existsLocally) {
             await _deleteLocalRecord(op.table, op.id);
             return true;
           }

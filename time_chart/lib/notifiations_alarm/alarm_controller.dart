@@ -368,17 +368,31 @@ class AlarmController {
             );
           }
         } else if (fcmType == 'long_goal_reminder') {
-          await cancelAlert(
-            (targetId.hashCode ^ 5000) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
-          );
+          for (int i = 0; i < 35; i++) {
+            await cancelAlert(
+              (targetId.hashCode ^ i ^ 5000) & 0x7FFFFFFF,
+              localNotifications,
+              tag: fcmType,
+            );
+          }
         } else if (fcmType == 'long_goal_started') {
-          await cancelAlert(
-            (targetId.hashCode ^ 5100) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
-          );
+          for (int i = 0; i < 35; i++) {
+            await cancelAlert(
+              (targetId.hashCode ^ i ^ 5100) & 0x7FFFFFFF,
+              localNotifications,
+              tag: fcmType,
+            );
+          }
+        } else if (fcmType == 'long_goal_feedback') {
+          for (int i = 0; i < 35; i++) {
+            for (int slot = 1; slot <= 24; slot++) {
+              await cancelAlert(
+                (targetId.hashCode ^ i ^ (5200 + slot)) & 0x7FFFFFFF,
+                localNotifications,
+                tag: fcmType,
+              );
+            }
+          }
         } else if (fcmType == 'long_goal_status') {
           await cancelAlert(
             (targetId.hashCode ^ 5500) & 0x7FFFFFFF,
@@ -394,18 +408,25 @@ class AlarmController {
             );
           }
         } else if (fcmType == 'long_goal_week_complete') {
+          for (int i = 0; i < 35; i++) {
+            await cancelAlert(
+              (targetId.hashCode ^ i ^ 5000) & 0x7FFFFFFF,
+              localNotifications,
+              tag: fcmType,
+            );
+            await cancelAlert(
+              (targetId.hashCode ^ i ^ 5100) & 0x7FFFFFFF,
+              localNotifications,
+              tag: fcmType,
+            );
+            await cancelAlert(
+              (targetId.hashCode ^ i ^ 5400) & 0x7FFFFFFF,
+              localNotifications,
+              tag: fcmType,
+            );
+          }
           await cancelAlert(
             (targetId.hashCode ^ 5600) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
-          );
-          await cancelAlert(
-            (targetId.hashCode ^ 5000) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
-          );
-          await cancelAlert(
-            (targetId.hashCode ^ 5100) & 0x7FFFFFFF,
             localNotifications,
             tag: fcmType,
           );
@@ -496,21 +517,37 @@ class AlarmController {
               localNotifications,
               tag: fcmType,
             );
-          } else if (slot == '3pm' || slot == 'afternoon') {
+          } else if (slot == '5pm' || slot == 'afternoon' || slot == '3pm') {
             await cancelAlert(
               (base ^ 150) & 0x7FFFFFFF,
               localNotifications,
               tag: fcmType,
             );
-          } else if (slot == '5pm' || slot == 'evening') {
+          } else if (slot == '9pm' || slot == 'evening' || slot == 'night') {
             await cancelAlert(
               (base ^ 170) & 0x7FFFFFFF,
               localNotifications,
               tag: fcmType,
             );
           } else {
+            // Unspecified slot: cancel all 4 slots to ensure no duplicate
             await cancelAlert(
               (base ^ 100) & 0x7FFFFFFF,
+              localNotifications,
+              tag: fcmType,
+            );
+            await cancelAlert(
+              (base ^ 120) & 0x7FFFFFFF,
+              localNotifications,
+              tag: fcmType,
+            );
+            await cancelAlert(
+              (base ^ 150) & 0x7FFFFFFF,
+              localNotifications,
+              tag: fcmType,
+            );
+            await cancelAlert(
+              (base ^ 170) & 0x7FFFFFFF,
               localNotifications,
               tag: fcmType,
             );

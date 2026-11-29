@@ -424,6 +424,7 @@ class NotificationSettings {
              'long_goal',
              'bucket',
              'diary',
+             'dashboard',
            ],
        ttsAssistantName = ttsAssistantName ?? 'Nova';
 

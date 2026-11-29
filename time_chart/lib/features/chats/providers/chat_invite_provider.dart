@@ -8,6 +8,7 @@ class ChatInviteProvider extends ChangeNotifier {
 
   List<ChatInviteModel> _activeInvites = [];
   bool _isLoading = false;
+  bool _isDisposed = false;
   String? _error;
 
   ChatInviteProvider({ChatInviteRepository? repository})
@@ -16,6 +17,19 @@ class ChatInviteProvider extends ChangeNotifier {
   List<ChatInviteModel> get activeInvites => _activeInvites;
   bool get isLoading => _isLoading;
   String? get error => _error;
+
+  @override
+  void notifyListeners() {
+    if (_isDisposed) return;
+    super.notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    _repository.dispose();
+    super.dispose();
+  }
 
   Future<void> loadInvites(String chatId) async {
     _isLoading = true;

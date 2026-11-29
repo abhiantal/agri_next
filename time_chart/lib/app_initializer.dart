@@ -96,10 +96,10 @@ class AppInitializer {
       logI('⚡ Env+Supabase ready in ${sw.elapsedMilliseconds}ms');
 
       // 3. Initialize AppSetup (PowerSync local db & AI structure)
-      // 8s max: avoids starving the UI during cold boot SQLite migrations
+      // 25s max: provides sufficient headroom for cold boot SQLite migrations on physical devices
       try {
         await AppSetup().initializeServices().timeout(
-          const Duration(seconds: 8),
+          const Duration(seconds: 25),
           onTimeout: () {
             logW('⚠️ AppSetup init timeout - continuing with local services');
           },

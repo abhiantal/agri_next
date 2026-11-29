@@ -3,8 +3,9 @@
 // v3 — Single feedback evaluation
 // ============================================================
 
+import 'dart:async';
 import 'package:time_chart/widgets/logger.dart';
-import 'package:time_chart/widgets/error_handler.dart';
+import 'package:time_chart/widgets/app_snackbar.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:time_chart/services/powersync_service.dart';
 import 'package:time_chart/features/social/post/repositories/post_repository.dart';
@@ -18,14 +19,69 @@ import 'package:time_chart/ai_services/features/personal/day_task_ai_service.dar
 import '../models/day_task_model.dart';
 
 class DayTaskRepository {
-  final _powerSync = PowerSyncService();
+  final PowerSyncService? _injectedPowerSync;
+  final SupabaseClient? _injectedSupabase;
+  final UniversalMediaService? _injectedMediaService;
+  final DayTaskNotificationService? _injectedNotificationService;
+  final PostRepository? _injectedPostRepository;
+
+  PowerSyncService get _powerSync => _injectedPowerSync ?? PowerSyncService();
+  UniversalMediaService get _mediaService =>
+      _injectedMediaService ?? UniversalMediaService();
+  DayTaskNotificationService get _notificationService =>
+      _injectedNotificationService ?? DayTaskNotificationService();
+  PostRepository get _postRepository =>
+      _injectedPostRepository ?? PostRepository();
+
+  SupabaseClient? get _supabase {
+    if (_injectedSupabase != null) return _injectedSupabase;
+    try {
+      return Supabase.instance.client;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static const String _tableName = 'day_tasks';
 
   static final DayTaskRepository _instance = DayTaskRepository._internal();
-  factory DayTaskRepository() => _instance;
-  DayTaskRepository._internal();
 
-  String get currentUserId => PowerSyncService().currentUserId ?? '';
+  factory DayTaskRepository({
+    PowerSyncService? powerSync,
+    SupabaseClient? supabaseClient,
+    UniversalMediaService? mediaService,
+    DayTaskNotificationService? notificationService,
+    PostRepository? postRepository,
+  }) {
+    if (powerSync == null &&
+        supabaseClient == null &&
+        mediaService == null &&
+        notificationService == null &&
+        postRepository == null) {
+      return _instance;
+    }
+    return DayTaskRepository._internal(
+      powerSync: powerSync,
+      supabaseClient: supabaseClient,
+      mediaService: mediaService,
+      notificationService: notificationService,
+      postRepository: postRepository,
+    );
+  }
+
+  DayTaskRepository._internal({
+    PowerSyncService? powerSync,
+    SupabaseClient? supabaseClient,
+    UniversalMediaService? mediaService,
+    DayTaskNotificationService? notificationService,
+    PostRepository? postRepository,
+  }) : _injectedPowerSync = powerSync,
+       _injectedSupabase = supabaseClient,
+       _injectedMediaService = mediaService,
+       _injectedNotificationService = notificationService,
+       _injectedPostRepository = postRepository;
+
+  String get currentUserId => _powerSync.currentUserId ?? '';
 
   static final _uuidRegex = RegExp(
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
@@ -74,9 +130,9 @@ class DayTaskRepository {
           taskData['user_id'] = cid;
         } else {
           logE('❌ Cannot create task: no active user session');
-          ErrorHandler.showErrorSnackbar(
-            'You must be logged in to create a task',
-            title: 'Session Error',
+          AppSnackbar.error(
+            'Session Error',
+            description: 'You must be logged in to create a task',
           );
           return null;
         }
@@ -87,15 +143,15 @@ class DayTaskRepository {
       final finalTask = task.id.isEmpty ? task.copyWith(id: generatedId) : task;
 
       // Schedule notifications for the task (unawaited so it doesn't block)
-      DayTaskNotificationService().scheduleNotificationsForTask(finalTask);
+      unawaited(_notificationService.scheduleNotificationsForTask(finalTask));
       SubscriptionNotificationService()
-          .checkTaskLimitsOffline(finalTask.userId)
+          .checkDayTaskLimitsOffline(finalTask.userId)
           .ignore();
 
       return finalTask;
     } catch (e, stack) {
       logE('❌ Error creating task', error: e, stackTrace: stack);
-      ErrorHandler.showErrorSnackbar('Could not create task', title: 'Error');
+      AppSnackbar.error('Error', description: 'Could not create task');
       return null;
     }
   }
@@ -127,12 +183,12 @@ class DayTaskRepository {
       );
 
       // Reschedule notifications if needed (unawaited)
-      DayTaskNotificationService().rescheduleNotificationsForTask(finalTask);
+      unawaited(_notificationService.rescheduleNotificationsForTask(finalTask));
 
       return finalTask;
     } catch (e, stack) {
       logE('❌ Error updating task', error: e, stackTrace: stack);
-      ErrorHandler.showErrorSnackbar('Could not update task', title: 'Error');
+      AppSnackbar.error('Error', description: 'Could not update task');
       return null;
     }
   }
@@ -157,11 +213,17 @@ class DayTaskRepository {
       }
 
       logI('⚠️ Task not found locally: $taskId. Trying Supabase...');
-      final connectivity = await Connectivity().checkConnectivity();
-      final hasInternet = connectivity.any((r) => r != ConnectivityResult.none);
-      if (hasInternet) {
+      bool hasInternet = false;
+      try {
+        final connectivity = await Connectivity().checkConnectivity();
+        hasInternet = connectivity.any((r) => r != ConnectivityResult.none);
+      } catch (_) {
+        hasInternet = false;
+      }
+      final client = _supabase;
+      if (hasInternet && client != null) {
         try {
-          final response = await Supabase.instance.client
+          final response = await client
               .from(_tableName)
               .select()
               .eq('id', taskId)
@@ -217,7 +279,7 @@ class DayTaskRepository {
       }
 
       query += ' ORDER BY created_at DESC LIMIT ?';
-      args.add(limit.toString());
+      args.add(limit);
 
       final results = await _powerSync.executeQuery(query, parameters: args);
       return results.map(_mapRow).whereType<DayTaskModel>().toList();
@@ -323,7 +385,7 @@ class DayTaskRepository {
     try {
       if (taskId.isEmpty) return false;
 
-      final post = await PostRepository().createPostFromSource(
+      final post = await _postRepository.createPostFromSource(
         postType: 'day_task',
         sourceId: taskId,
         caption: caption,
@@ -465,7 +527,7 @@ class DayTaskRepository {
           SELECT excluded_id FROM local_sync_exclusions
           WHERE table_name = ?
         )
-        AND json_extract(feedback, '\$.feedback_count') > 0
+        AND json_array_length(COALESCE(json_extract(feedback, '\$.comments.items'), '[]')) > 0
         AND (
           json_extract(metadata, '\$.is_complete') = 0
           OR json_extract(metadata, '\$.is_complete') = 'false'
@@ -508,10 +570,9 @@ class DayTaskRepository {
       // 2. Attached Storage Media deletion (daily-task-media)
       if (task != null) {
         try {
-          final mediaService = UniversalMediaService();
           if (task.aboutTask.mediaUrl != null &&
               task.aboutTask.mediaUrl!.isNotEmpty) {
-            await mediaService.deleteSingle(
+            await _mediaService.deleteSingle(
               mediaUrl: task.aboutTask.mediaUrl!,
               bucket: MediaBucket.dailyTaskMedia,
             );
@@ -520,7 +581,7 @@ class DayTaskRepository {
             for (final item in task.feedback.comments.items) {
               for (final media in item.mediaUrls) {
                 if (media.isNotEmpty) {
-                  await mediaService.deleteSingle(
+                  await _mediaService.deleteSingle(
                     mediaUrl: media,
                     bucket: MediaBucket.dailyTaskMedia,
                   );
@@ -534,16 +595,18 @@ class DayTaskRepository {
       }
 
       // 3. Supabase Cloud cascade deletion (posts, chat_messages, day_tasks)
-      try {
-        final client = Supabase.instance.client;
-        await client.from('posts').delete().eq('source_id', taskId);
-        await client
-            .from('chat_messages')
-            .delete()
-            .eq('shared_content_id', taskId);
-        await client.from(_tableName).delete().eq('id', taskId);
-      } catch (e) {
-        logW('Supabase cloud delete failed (might be offline): $e');
+      final client = _supabase;
+      if (client != null) {
+        try {
+          await client.from('posts').delete().eq('source_id', taskId);
+          await client
+              .from('chat_messages')
+              .delete()
+              .eq('shared_content_id', taskId);
+          await client.from(_tableName).delete().eq('id', taskId);
+        } catch (e) {
+          logW('Supabase cloud delete failed (might be offline): $e');
+        }
       }
 
       // 4. Local PowerSync cascade deletion
@@ -555,7 +618,7 @@ class DayTaskRepository {
 
       // 5. Cancel all local notifications for this task
       try {
-        await DayTaskNotificationService().cancelNotificationsForTask(taskId);
+        await _notificationService.cancelNotificationsForTask(taskId);
       } catch (e) {
         logW('Error cancelling notifications for day task $taskId: $e');
       }

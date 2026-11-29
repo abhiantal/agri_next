@@ -592,7 +592,9 @@ class AcademicCanvasToolDock extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
     final isSelected = (activeTool == CanvasTool.highlighter)
         ? highlighterColor == color
-        : penColor == color;
+        : (activeTool == CanvasTool.text)
+        ? textColor == color
+        : (penColor == color || textColor == color);
 
     return GestureDetector(
       onTap: () {

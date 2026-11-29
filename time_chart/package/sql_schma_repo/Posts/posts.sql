@@ -83,102 +83,7 @@ CREATE TABLE IF NOT EXISTS public.posts (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- ============================================================
--- MIGRATIONS (Ensure existing tables are updated)
--- ============================================================
-DO $$
-BEGIN
-    -- DROP existing constraint if it exists (using standard name)
-    ALTER TABLE public.posts DROP CONSTRAINT IF EXISTS posts_post_type_check;
-    
-    -- Migrate any legacy 'text' posts to 'article'
-    UPDATE public.posts SET post_type = 'article' WHERE post_type = 'text';
 
-    -- ADD updated constraint
-    ALTER TABLE public.posts ADD CONSTRAINT posts_post_type_check 
-    CHECK (post_type IN (
-        'day_task', 'weekly_task', 'long_goal', 'bucket_model', 'diary_entry', 
-        'advertisement', 'article', 'video', 'image', 'poll', 'audio', 'reel', 'story'
-    ));
-
-    -- Update existing posts that have article data
-    UPDATE public.posts SET post_type = 'article' WHERE article_data IS NOT NULL;
-
-    -- Update media_count for existing posts where media is present
-    UPDATE public.posts
-    SET media_count = jsonb_array_length(media)
-    WHERE media IS NOT NULL 
-      AND jsonb_typeof(media) = 'array' 
-      AND jsonb_array_length(media) > 0
-      AND (media_count = 0 OR media_count IS NULL);
-
-    -- Note: 24h stories are stored directly in public.posts with post_type = 'story' (Minimum Table Architecture)
-
-    -- 2. ENFORCE PROPER post_type FOR REEL ITEMS
-    UPDATE public.posts
-    SET post_type = 'reel'
-    WHERE post_type IN ('article', 'image', 'video')
-      AND EXISTS (
-          SELECT 1 FROM jsonb_array_elements(media) elem 
-          WHERE elem->>'type' = 'reel'
-      );
-
-    -- 3. ENFORCE PROPER post_type FOR VIDEO FILES (.mp4, .mov, .avi, .webm, .mkv)
-    UPDATE public.posts
-    SET post_type = 'video'
-    WHERE post_type IN ('article', 'image')
-      AND EXISTS (
-          SELECT 1 FROM jsonb_array_elements(media) elem 
-          WHERE (elem->>'type' = 'video' 
-             OR elem->>'url' ILIKE '%.mp4' 
-             OR elem->>'url' ILIKE '%.mov'
-             OR elem->>'url' ILIKE '%.avi'
-             OR elem->>'url' ILIKE '%.webm'
-             OR elem->>'url' ILIKE '%.mkv')
-            AND elem->>'type' <> 'reel'
-      );
-
-    -- 4. ENFORCE PROPER post_type FOR AUDIO FILES (.mp3, .wav, .m4a, .aac)
-    UPDATE public.posts
-    SET post_type = 'audio'
-    WHERE post_type IN ('article', 'image')
-      AND EXISTS (
-          SELECT 1 FROM jsonb_array_elements(media) elem 
-          WHERE elem->>'type' = 'audio' 
-             OR elem->>'url' ILIKE '%.mp3' 
-             OR elem->>'url' ILIKE '%.wav' 
-             OR elem->>'url' ILIKE '%.m4a' 
-             OR elem->>'url' ILIKE '%.aac'
-      );
-
-    -- 5. ENFORCE PROPER post_type FOR IMAGE FILES
-    UPDATE public.posts
-    SET post_type = 'image'
-    WHERE post_type = 'article' 
-      AND media IS NOT NULL 
-      AND jsonb_typeof(media) = 'array' 
-      AND jsonb_array_length(media) > 0;
-
-    -- Add source_type column if missing
-    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'posts' AND column_name = 'source_type') THEN
-        ALTER TABLE public.posts ADD COLUMN source_type TEXT;
-    END IF;
-
-    -- Add is_pinned column if missing
-    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'posts' AND column_name = 'is_pinned') THEN
-        ALTER TABLE public.posts ADD COLUMN is_pinned BOOLEAN DEFAULT FALSE;
-    END IF;
-
-    -- Ensure foreign key points to user_profiles(user_id)
-    IF EXISTS (
-        SELECT 1 FROM information_schema.table_constraints tc
-        JOIN information_schema.constraint_column_usage ccu ON ccu.constraint_name = tc.constraint_name
-        WHERE tc.table_name = 'posts' AND tc.constraint_type = 'FOREIGN KEY' AND ccu.table_name = 'user_profiles' AND ccu.column_name = 'id'
-    ) THEN
-        ALTER TABLE public.posts DROP CONSTRAINT IF EXISTS posts_user_id_fkey;
-        ALTER TABLE public.posts ADD CONSTRAINT posts_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.user_profiles(user_id) ON DELETE CASCADE;
-    END IF;
-END $$;
 
 -- ============================================================
 -- INDEXES (Optimized for 1M Concurrency & High Volume Feeds)
@@ -234,17 +139,12 @@ BEGIN
     CREATE POLICY "posts_insert_own" ON public.posts FOR INSERT WITH CHECK (auth.uid() = user_id);
 
     DROP POLICY IF EXISTS "posts_update_own" ON public.posts;
-    CREATE POLICY "posts_update_own" ON public.posts FOR UPDATE USING (auth.uid() = user_id);
+    CREATE POLICY "posts_update_own" ON public.posts FOR UPDATE TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 
     DROP POLICY IF EXISTS "posts_delete_own" ON public.posts;
     CREATE POLICY "posts_delete_own" ON public.posts FOR DELETE USING (auth.uid() = user_id);
 
-    -- Allow anyone to update counters (Hardened: only authenticated users can update their own data or trigger-based updates)
     DROP POLICY IF EXISTS "posts_update_counters" ON public.posts;
-    CREATE POLICY "posts_update_counters" ON public.posts 
-        FOR UPDATE TO authenticated 
-        USING (auth.uid() IS NOT NULL)
-        WITH CHECK (auth.uid() IS NOT NULL);
 END $$;
 
 -- ============================================================
@@ -266,7 +166,7 @@ CREATE OR REPLACE FUNCTION public.create_post(
 )
 RETURNS UUID
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -300,7 +200,7 @@ CREATE OR REPLACE FUNCTION public.share_source_as_post(
     p_caption TEXT DEFAULT NULL,
     p_visibility TEXT DEFAULT 'public'
 )
-RETURNS UUID SECURITY INVOKER SET search_path = public LANGUAGE plpgsql AS $$
+RETURNS UUID SECURITY INVOKER SET search_path = public, internal, pg_temp LANGUAGE plpgsql AS $$
 DECLARE
     v_post_id UUID;
 BEGIN
@@ -323,7 +223,7 @@ END; $$;
 -- FUNCTION: Get shared content data
 DROP FUNCTION IF EXISTS public.get_shared_content_data(TEXT, UUID);
 CREATE OR REPLACE FUNCTION public.get_shared_content_data(p_post_type TEXT, p_source_id UUID)
-RETURNS JSONB SECURITY INVOKER SET search_path = public LANGUAGE plpgsql AS $$
+RETURNS JSONB SECURITY INVOKER SET search_path = public, internal, pg_temp LANGUAGE plpgsql AS $$
 DECLARE
     v_data JSONB;
 BEGIN
@@ -373,7 +273,7 @@ RETURNS TABLE (
     created_at TIMESTAMPTZ
 )
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
@@ -413,9 +313,11 @@ $$;
 
 -- FUNCTION: Vote Poll
 CREATE OR REPLACE FUNCTION public.vote_poll(p_post_id UUID, p_user_id UUID, p_option_id TEXT)
-RETURNS JSONB SECURITY INVOKER SET search_path = public LANGUAGE plpgsql AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, pg_catalog, pg_temp LANGUAGE plpgsql AS $$
 DECLARE
     v_poll_data JSONB;
+    v_visibility TEXT;
+    v_author_id UUID;
     v_options JSONB;
     v_new_options JSONB := '[]'::jsonb;
     v_voters JSONB;
@@ -425,14 +327,40 @@ DECLARE
     v_opt_text TEXT;
     v_opt_votes INT;
     v_user_str TEXT := p_user_id::text;
+    v_option_found BOOLEAN := false;
+    v_ends_at_text TEXT;
 BEGIN
     -- [SECURITY] Ownership check
-    IF p_user_id != auth.uid() AND auth.role() != 'service_role' THEN
+    IF auth.role() != 'service_role' AND (auth.uid() IS NULL OR p_user_id != auth.uid()) THEN
         RAISE EXCEPTION 'Unauthorized';
     END IF;
 
-    SELECT poll_data INTO v_poll_data FROM public.posts WHERE id = p_post_id AND post_type = 'poll';
+    SELECT poll_data, visibility, user_id
+    INTO v_poll_data, v_visibility, v_author_id
+    FROM public.posts
+    WHERE id = p_post_id AND post_type = 'poll';
     IF v_poll_data IS NULL THEN RETURN NULL; END IF;
+
+    IF auth.role() != 'service_role' AND v_author_id != p_user_id THEN
+        IF v_visibility = 'private' THEN
+            RAISE EXCEPTION 'Unauthorized';
+        ELSIF v_visibility = 'followers' AND NOT EXISTS (
+            SELECT 1 FROM public.follows f
+            WHERE f.follower_id = p_user_id AND f.following_id = v_author_id AND f.status = 'active'
+        ) THEN
+            RAISE EXCEPTION 'Unauthorized';
+        ELSIF v_visibility = 'following' AND NOT EXISTS (
+            SELECT 1 FROM public.follows f
+            WHERE f.follower_id = v_author_id AND f.following_id = p_user_id AND f.status = 'active'
+        ) THEN
+            RAISE EXCEPTION 'Unauthorized';
+        END IF;
+    END IF;
+
+    v_ends_at_text := NULLIF(BTRIM(v_poll_data->>'ends_at'), '');
+    IF v_ends_at_text IS NOT NULL AND v_ends_at_text ~ '^\d{4}-' AND v_ends_at_text::timestamptz < NOW() THEN
+        RAISE EXCEPTION 'Poll has ended';
+    END IF;
     
     -- Extract options
     IF jsonb_typeof(v_poll_data->'options') = 'array' THEN
@@ -465,6 +393,7 @@ BEGIN
         END IF;
 
         IF v_opt_id = p_option_id THEN
+            v_option_found := true;
             v_opt_voters := v_opt_voters || to_jsonb(v_user_str);
             v_opt_votes := jsonb_array_length(v_opt_voters);
         ELSE
@@ -479,17 +408,75 @@ BEGIN
         ));
     END LOOP;
 
+    IF NOT v_option_found THEN
+        RAISE EXCEPTION 'Invalid poll option';
+    END IF;
+
     v_voters := v_voters || to_jsonb(v_user_str);
 
     v_poll_data := jsonb_build_object(
         'question', v_poll_data->>'question',
         'options', jsonb_build_object('items', v_new_options),
         'voters', jsonb_build_object('items', v_voters),
-        'ends_at', v_poll_data->>'ends_at'
+        'ends_at', v_poll_data->>'ends_at',
+        'allow_multiple', COALESCE((v_poll_data->>'allow_multiple')::boolean, false)
     );
     
     UPDATE public.posts SET poll_data = v_poll_data, updated_at = NOW() WHERE id = p_post_id;
     RETURN v_poll_data;
+END; $$;
+
+-- FUNCTION: Increment Post Shares (SECURITY DEFINER counter update)
+CREATE OR REPLACE FUNCTION public.increment_post_shares(p_post_id UUID)
+RETURNS JSONB
+SECURITY DEFINER
+SET search_path = public, pg_catalog, pg_temp
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_uid UUID := auth.uid();
+    v_shares_count INTEGER;
+BEGIN
+    IF auth.role() != 'service_role' AND v_uid IS NULL THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+
+    UPDATE public.posts p
+    SET shares_count = COALESCE(p.shares_count, 0) + 1,
+        updated_at = NOW()
+    WHERE p.id = p_post_id
+      AND (
+          auth.role() = 'service_role'
+          OR p.user_id = v_uid
+          OR p.visibility = 'public'
+          OR (
+              p.visibility = 'followers' AND EXISTS (
+                  SELECT 1 FROM public.follows f
+                  WHERE f.follower_id = v_uid
+                    AND f.following_id = p.user_id
+                    AND f.status = 'active'
+              )
+          )
+          OR (
+              p.visibility = 'following' AND EXISTS (
+                  SELECT 1 FROM public.follows f
+                  WHERE f.follower_id = p.user_id
+                    AND f.following_id = v_uid
+                    AND f.status = 'active'
+              )
+          )
+      )
+    RETURNING p.shares_count INTO v_shares_count;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Post not found or unauthorized';
+    END IF;
+
+    RETURN jsonb_build_object(
+        'success', true,
+        'post_id', p_post_id,
+        'shares_count', v_shares_count
+    );
 END; $$;
 
 -- FUNCTION: Delete Post
@@ -499,7 +486,7 @@ CREATE OR REPLACE FUNCTION public.delete_post(
 )
 RETURNS BOOLEAN
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
@@ -517,7 +504,7 @@ $$;
 -- INTERNAL TRIGGER FUNCTIONS (Relocated to internal schema)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_update_user_post_counts()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public LANGUAGE plpgsql AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp LANGUAGE plpgsql AS $$
 DECLARE v_user_id UUID; v_posts_count INTEGER;
 BEGIN
     v_user_id := COALESCE(NEW.user_id, OLD.user_id);
@@ -527,7 +514,7 @@ BEGIN
 END; $$;
 
 CREATE OR REPLACE FUNCTION internal.fn_enforce_post_type_and_media_count()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public LANGUAGE plpgsql AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp LANGUAGE plpgsql AS $$
 BEGIN
     -- Auto-calculate media_count
     IF NEW.media IS NOT NULL AND jsonb_typeof(NEW.media) = 'array' THEN
@@ -594,17 +581,7 @@ END; $$;
 -- ============================================================
 -- CREATE TRIGGERS
 -- ============================================================
-CREATE OR REPLACE FUNCTION public.update_updated_at_column()
-RETURNS TRIGGER
-SECURITY INVOKER
-SET search_path = ''
-LANGUAGE plpgsql
-AS $$
-BEGIN
-    NEW.updated_at = NOW();
-    RETURN NEW;
-END;
-$$;
+-- Note: update_updated_at_column() trigger function is centrally defined in Data/global_shared_functions.sql
 
 DO $$
 BEGIN
@@ -635,13 +612,76 @@ END $$;
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, anon;
 
 -- 2. Public API Grants
-GRANT ALL ON TABLE public.posts TO authenticated;
-GRANT EXECUTE ON FUNCTION public.create_post(UUID, TEXT, TEXT, JSONB, TEXT, BOOLEAN, BOOLEAN, BOOLEAN, JSONB, JSONB) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.share_source_as_post(UUID, TEXT, UUID, TEXT, TEXT) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.get_shared_content_data(TEXT, UUID) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.get_home_feed(UUID, INTEGER, INTEGER, BOOLEAN) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.vote_poll(UUID, UUID, TEXT) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.delete_post(UUID, UUID) TO authenticated;
+REVOKE ALL ON TABLE public.posts FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.posts TO authenticated;
+GRANT ALL ON TABLE public.posts TO service_role;
+GRANT EXECUTE ON FUNCTION public.create_post(UUID, TEXT, TEXT, JSONB, TEXT, BOOLEAN, BOOLEAN, BOOLEAN, JSONB, JSONB) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.share_source_as_post(UUID, TEXT, UUID, TEXT, TEXT) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.get_shared_content_data(TEXT, UUID) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.get_home_feed(UUID, INTEGER, INTEGER, BOOLEAN) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.vote_poll(UUID, UUID, TEXT) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.increment_post_shares(UUID) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.delete_post(UUID, UUID) TO authenticated, service_role;
+
+-- ============================================================
+-- 24-HOUR STORY EXPIRATION & AUTO-CLEANUP
+-- ============================================================
+CREATE OR REPLACE FUNCTION public.cron_cleanup_expired_stories()
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, storage, pg_temp
+AS $$
+DECLARE
+    v_expired_ids UUID[];
+    v_deleted_reactions INT := 0;
+    v_deleted_posts INT := 0;
+BEGIN
+    -- 1. Identify stories created more than 24 hours ago
+    SELECT ARRAY_AGG(id)
+    INTO v_expired_ids
+    FROM public.posts
+    WHERE LOWER(TRIM(post_type)) = 'story'
+      AND created_at < NOW() - INTERVAL '24 hours';
+
+    IF v_expired_ids IS NULL OR array_length(v_expired_ids, 1) IS NULL THEN
+        RETURN jsonb_build_object(
+            'status', 'success',
+            'expired_count', 0,
+            'deleted_posts', 0,
+            'deleted_reactions', 0
+        );
+    END IF;
+
+    -- 2. Delete polymorphic reactions for these stories
+    -- (reactions table uses target_type = 'post' and target_id without FK cascade)
+    DELETE FROM public.reactions
+    WHERE target_type = 'post'
+      AND target_id = ANY(v_expired_ids);
+    GET DIAGNOSTICS v_deleted_reactions = ROW_COUNT;
+
+    -- 3. Delete from public.posts
+    -- BEFORE DELETE trigger 'cleanup_post_media_trigger' executes public.handle_post_media_cleanup()
+    -- which automatically removes all files from storage.objects in bucket 'social-media'.
+    -- Foreign key ON DELETE CASCADE automatically cleans up:
+    --   - public.post_views (post_id -> posts.id ON DELETE CASCADE)
+    --   - public.comments (post_id -> posts.id ON DELETE CASCADE)
+    --   - public.post_reposts (post_id -> posts.id ON DELETE CASCADE)
+    --   - public.saves (post_id -> posts.id ON DELETE CASCADE)
+    DELETE FROM public.posts
+    WHERE id = ANY(v_expired_ids);
+    GET DIAGNOSTICS v_deleted_posts = ROW_COUNT;
+
+    RETURN jsonb_build_object(
+        'status', 'success',
+        'expired_count', array_length(v_expired_ids, 1),
+        'deleted_posts', v_deleted_posts,
+        'deleted_reactions', v_deleted_reactions
+    );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.cron_cleanup_expired_stories() TO authenticated, service_role, postgres;
 
 -- 3. Administrative/Internal
 GRANT USAGE ON SCHEMA internal TO authenticated, service_role;

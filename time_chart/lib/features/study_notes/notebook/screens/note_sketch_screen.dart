@@ -101,7 +101,9 @@ class _NoteSketchScreenState extends State<NoteSketchScreen> {
 
   void _onPanStart(DragStartDetails details) {
     HapticFeedback.selectionClick();
-    final RenderBox renderBox = context.findRenderObject() as RenderBox;
+    final RenderBox? renderBox =
+        _canvasKey.currentContext?.findRenderObject() as RenderBox?;
+    if (renderBox == null) return;
     final localPosition = renderBox.globalToLocal(details.globalPosition);
 
     if (_isEraser) {
@@ -117,7 +119,9 @@ class _NoteSketchScreenState extends State<NoteSketchScreen> {
   }
 
   void _onPanUpdate(DragUpdateDetails details) {
-    final RenderBox renderBox = context.findRenderObject() as RenderBox;
+    final RenderBox? renderBox =
+        _canvasKey.currentContext?.findRenderObject() as RenderBox?;
+    if (renderBox == null) return;
     final localPosition = renderBox.globalToLocal(details.globalPosition);
 
     if (_isEraser) {
@@ -192,30 +196,33 @@ class _NoteSketchScreenState extends State<NoteSketchScreen> {
   void _clearCanvas() {
     if (_strokes.isEmpty) return;
     HapticFeedback.mediumImpact();
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF161922),
+        backgroundColor: colorScheme.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
+        title: Text(
           'Clear Canvas?',
-          style: TextStyle(color: Colors.white),
+          style: TextStyle(color: colorScheme.onSurface),
         ),
-        content: const Text(
+        content: Text(
           'All your drawings and strokes will be removed.',
-          style: TextStyle(color: Colors.white70),
+          style: TextStyle(color: colorScheme.onSurfaceVariant),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text(
+            child: Text(
               'Cancel',
-              style: TextStyle(color: Colors.white60),
+              style: TextStyle(color: colorScheme.onSurfaceVariant),
             ),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFFEF4444),
+              backgroundColor: colorScheme.error,
+              foregroundColor: colorScheme.onError,
             ),
             onPressed: () {
               Navigator.pop(ctx);
@@ -285,6 +292,8 @@ class _NoteSketchScreenState extends State<NoteSketchScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final effectiveAccent = isDark ? _uiAccentColor : colorScheme.primary;
 
     return SafeArea(
       top: false,
@@ -315,7 +324,9 @@ class _NoteSketchScreenState extends State<NoteSketchScreen> {
             IconButton(
               icon: Icon(
                 _showGrid ? Icons.grid_4x4_rounded : Icons.grid_off_rounded,
-                color: _showGrid ? _uiAccentColor : Colors.white60,
+                color: _showGrid
+                    ? effectiveAccent
+                    : colorScheme.onSurfaceVariant,
                 size: 20,
               ),
               tooltip: _showGrid ? 'Hide Grid' : 'Show Grid',
@@ -328,7 +339,9 @@ class _NoteSketchScreenState extends State<NoteSketchScreen> {
             IconButton(
               icon: Icon(
                 Icons.undo_rounded,
-                color: _strokes.isNotEmpty ? Colors.white : Colors.white24,
+                color: _strokes.isNotEmpty
+                    ? colorScheme.onSurface
+                    : colorScheme.onSurface.withValues(alpha: 0.25),
                 size: 20,
               ),
               tooltip: 'Undo',
@@ -338,7 +351,9 @@ class _NoteSketchScreenState extends State<NoteSketchScreen> {
             IconButton(
               icon: Icon(
                 Icons.redo_rounded,
-                color: _redoStrokes.isNotEmpty ? Colors.white : Colors.white24,
+                color: _redoStrokes.isNotEmpty
+                    ? colorScheme.onSurface
+                    : colorScheme.onSurface.withValues(alpha: 0.25),
                 size: 20,
               ),
               tooltip: 'Redo',
@@ -346,9 +361,9 @@ class _NoteSketchScreenState extends State<NoteSketchScreen> {
             ),
             // Clear
             IconButton(
-              icon: const Icon(
+              icon: Icon(
                 Icons.delete_sweep_rounded,
-                color: Colors.white70,
+                color: colorScheme.onSurfaceVariant,
                 size: 20,
               ),
               tooltip: 'Clear Canvas',
@@ -360,8 +375,8 @@ class _NoteSketchScreenState extends State<NoteSketchScreen> {
               padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: _uiAccentColor,
-                  foregroundColor: _uiAccentColor.computeLuminance() > 0.5
+                  backgroundColor: effectiveAccent,
+                  foregroundColor: effectiveAccent.computeLuminance() > 0.5
                       ? Colors.black
                       : Colors.white,
                   padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -377,7 +392,7 @@ class _NoteSketchScreenState extends State<NoteSketchScreen> {
                         height: 14,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: _uiAccentColor.computeLuminance() > 0.5
+                          color: effectiveAccent.computeLuminance() > 0.5
                               ? Colors.black
                               : Colors.white,
                         ),
@@ -405,7 +420,9 @@ class _NoteSketchScreenState extends State<NoteSketchScreen> {
                       children: [
                         // Grid Pattern
                         if (_showGrid)
-                          CustomPaint(painter: _GridPatternPainter()),
+                          CustomPaint(
+                            painter: _GridPatternPainter(isDark: isDark),
+                          ),
 
                         // Gesture Detector & Drawing Painter
                         GestureDetector(
@@ -444,6 +461,13 @@ class _NoteSketchScreenState extends State<NoteSketchScreen> {
   Widget _buildDrawingToolbar(ThemeData theme) {
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
+    final effectiveAccent = isDark ? _uiAccentColor : colorScheme.primary;
+    final dividerColor = isDark
+        ? Colors.white24
+        : colorScheme.outlineVariant.withValues(alpha: 0.7);
+    final inactiveColor = isDark
+        ? Colors.white60
+        : colorScheme.onSurfaceVariant;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
@@ -513,7 +537,7 @@ class _NoteSketchScreenState extends State<NoteSketchScreen> {
 
                 if (!_isEraser) ...[
                   const SizedBox(width: 14),
-                  Container(height: 20, width: 1, color: Colors.white24),
+                  Container(height: 20, width: 1, color: dividerColor),
                   const SizedBox(width: 10),
                   // Stroke Width Pickers
                   Row(
@@ -532,10 +556,10 @@ class _NoteSketchScreenState extends State<NoteSketchScreen> {
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: isSel
-                                ? _uiAccentColor.withValues(alpha: 0.25)
+                                ? effectiveAccent.withValues(alpha: 0.25)
                                 : Colors.transparent,
                             border: Border.all(
-                              color: isSel ? _uiAccentColor : Colors.white24,
+                              color: isSel ? effectiveAccent : dividerColor,
                               width: 1.5,
                             ),
                           ),
@@ -545,7 +569,7 @@ class _NoteSketchScreenState extends State<NoteSketchScreen> {
                               height: width.clamp(3.0, 14.0),
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: isSel ? _uiAccentColor : Colors.white60,
+                                color: isSel ? effectiveAccent : inactiveColor,
                               ),
                             ),
                           ),
@@ -603,21 +627,19 @@ class _NoteSketchScreenState extends State<NoteSketchScreen> {
                                 ? const Color(0xFF1E2230)
                                 : Colors.white,
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.palette_rounded,
                             size: 18,
-                            color: Colors.white,
+                            color: isDark
+                                ? Colors.white
+                                : colorScheme.onSurface,
                           ),
                         ),
                       ),
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Container(
-                    height: 24,
-                    width: 1,
-                    color: Colors.white.withValues(alpha: 0.18),
-                  ),
+                  Container(height: 24, width: 1, color: dividerColor),
                   const SizedBox(width: 10),
                   // Scrollable Palette Swatches
                   Expanded(
@@ -643,8 +665,10 @@ class _NoteSketchScreenState extends State<NoteSketchScreen> {
                               color: color,
                               border: Border.all(
                                 color: isSelected
-                                    ? Colors.white
-                                    : Colors.white24,
+                                    ? (isDark
+                                          ? Colors.white
+                                          : colorScheme.primary)
+                                    : dividerColor,
                                 width: isSelected ? 2.5 : 1.0,
                               ),
                               boxShadow: isSelected
@@ -686,7 +710,10 @@ class _NoteSketchScreenState extends State<NoteSketchScreen> {
     required bool isSelected,
     required VoidCallback onTap,
   }) {
-    final accent = _uiAccentColor;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final accent = isDark ? _uiAccentColor : colorScheme.primary;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
@@ -696,10 +723,18 @@ class _NoteSketchScreenState extends State<NoteSketchScreen> {
         decoration: BoxDecoration(
           color: isSelected
               ? accent.withValues(alpha: 0.25)
-              : Colors.white.withValues(alpha: 0.08),
+              : (isDark
+                    ? Colors.white.withValues(alpha: 0.08)
+                    : colorScheme.surfaceContainerHighest.withValues(
+                        alpha: 0.7,
+                      )),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: isSelected ? accent : Colors.white.withValues(alpha: 0.18),
+            color: isSelected
+                ? accent
+                : (isDark
+                      ? Colors.white.withValues(alpha: 0.18)
+                      : colorScheme.outlineVariant),
             width: isSelected ? 1.6 : 1.0,
           ),
           boxShadow: isSelected
@@ -718,7 +753,11 @@ class _NoteSketchScreenState extends State<NoteSketchScreen> {
             Icon(
               icon,
               size: 16,
-              color: isSelected ? accent : Colors.white.withValues(alpha: 0.85),
+              color: isSelected
+                  ? accent
+                  : (isDark
+                        ? Colors.white.withValues(alpha: 0.85)
+                        : colorScheme.onSurface),
             ),
             const SizedBox(width: 6),
             Text(
@@ -726,7 +765,9 @@ class _NoteSketchScreenState extends State<NoteSketchScreen> {
               style: TextStyle(
                 color: isSelected
                     ? accent
-                    : Colors.white.withValues(alpha: 0.9),
+                    : (isDark
+                          ? Colors.white.withValues(alpha: 0.9)
+                          : colorScheme.onSurface),
                 fontSize: 12,
                 fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
               ),
@@ -742,10 +783,16 @@ class _NoteSketchScreenState extends State<NoteSketchScreen> {
 // DOTTED GRID PAINTER
 // ----------------------------------------------------
 class _GridPatternPainter extends CustomPainter {
+  final bool isDark;
+
+  const _GridPatternPainter({this.isDark = true});
+
   @override
   void paint(Canvas canvas, Size size) {
     final dotPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.12)
+      ..color = isDark
+          ? Colors.white.withValues(alpha: 0.12)
+          : Colors.black.withValues(alpha: 0.1)
       ..style = PaintingStyle.fill;
 
     const spacing = 28.0;
@@ -757,7 +804,8 @@ class _GridPatternPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _GridPatternPainter oldDelegate) =>
+      oldDelegate.isDark != isDark;
 }
 
 // ----------------------------------------------------

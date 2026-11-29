@@ -4,6 +4,8 @@
 // Allows approving, customizing, or declining requests
 // ============================================================
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -372,25 +374,34 @@ class _IncomingRequestsScreenState extends State<IncomingRequestsScreen>
                   // Avatar with status indicator
                   Stack(
                     children: [
-                      CircleAvatar(
-                        radius: 24,
-                        backgroundColor: MentoringHelpers.getAvatarColor(
-                          requesterData.name,
-                        ),
-                        backgroundImage: requesterData.avatar != null
-                            ? NetworkImage(requesterData.avatar!)
-                            : null,
-                        child: requesterData.avatar == null
-                            ? Text(
-                                MentoringHelpers.getInitials(
-                                  requesterData.name,
-                                ),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              )
-                            : null,
+                      Builder(
+                        builder: (context) {
+                          final hasAvatar =
+                              requesterData.avatar?.trim().isNotEmpty == true;
+                          return CircleAvatar(
+                            radius: 24,
+                            backgroundColor: MentoringHelpers.getAvatarColor(
+                              requesterData.name,
+                            ),
+                            backgroundImage: hasAvatar
+                                ? NetworkImage(requesterData.avatar!)
+                                : null,
+                            onBackgroundImageError: hasAvatar
+                                ? (_, _) {}
+                                : null,
+                            child: !hasAvatar
+                                ? Text(
+                                    MentoringHelpers.getInitials(
+                                      requesterData.name,
+                                    ),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  )
+                                : null,
+                          );
+                        },
                       ),
                       Positioned(
                         right: -2,
@@ -813,7 +824,7 @@ class _IncomingRequestsScreenState extends State<IncomingRequestsScreen>
 
     final fallbackName =
         relLabel ??
-        '${request.relationshipType.mentorLabel} (${requesterId.substring(0, 6)})';
+        '${request.relationshipType.mentorLabel} (${requesterId.substring(0, math.min(6, requesterId.length))})';
 
     return _RequesterDisplayData(
       name:

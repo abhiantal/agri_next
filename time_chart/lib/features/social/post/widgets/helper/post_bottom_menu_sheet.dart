@@ -118,14 +118,22 @@ class PostBottomSheet {
                                     expiresAt: newExpiry,
                                     boostPackageId: boostId,
                                   );
-                                  await context.read<PostProvider>().updatePost(
-                                    postId: postId,
-                                    adData: updatedAd,
-                                    visibility: PostVisibility.public,
-                                  );
-                                  AppSnackbar.success(
-                                    'Advertisement boosted for ${pkg.duration.inDays} days!',
-                                  );
+                                  final ok = await context
+                                      .read<PostProvider>()
+                                      .updatePost(
+                                        postId: postId,
+                                        adData: updatedAd,
+                                        visibility: PostVisibility.public,
+                                      );
+                                  if (ok) {
+                                    AppSnackbar.success(
+                                      'Advertisement boosted for ${pkg.duration.inDays} days!',
+                                    );
+                                  } else {
+                                    AppSnackbar.error(
+                                      'Could not boost advertisement',
+                                    );
+                                  }
                                 }
                               },
                             )
@@ -162,14 +170,20 @@ class PostBottomSheet {
                                     expiresAt: newExpiry,
                                     boostPackageId: boostId,
                                   );
-                                  await context.read<PostProvider>().updatePost(
-                                    postId: postId,
-                                    adData: updatedAd,
-                                    visibility: PostVisibility.public,
-                                  );
-                                  AppSnackbar.success(
-                                    'Post boosted successfully for ${pkg.duration.inDays} days! 🚀',
-                                  );
+                                  final ok = await context
+                                      .read<PostProvider>()
+                                      .updatePost(
+                                        postId: postId,
+                                        adData: updatedAd,
+                                        visibility: PostVisibility.public,
+                                      );
+                                  if (ok) {
+                                    AppSnackbar.success(
+                                      'Post boosted successfully for ${pkg.duration.inDays} days! 🚀',
+                                    );
+                                  } else {
+                                    AppSnackbar.error('Could not boost post');
+                                  }
                                 }
                               },
                             ),
@@ -630,10 +644,6 @@ class PostBottomSheet {
                 onPressed: () {
                   Navigator.pop(context);
                   onSubmitted(reason);
-                  AppSnackbar.success(
-                    'Report submitted',
-                    description: 'Thank you for keeping our community safe.',
-                  );
                 },
                 child: const Text('Submit Report'),
               ),
@@ -648,7 +658,7 @@ class PostBottomSheet {
     BuildContext context,
     FeedPost post,
   ) async {
-    if (post.post.postType == PostType.advertisement) {
+    if (post.post.postType == PostType.advertisement && post.post.isAdExpired) {
       final boostId = await PostAdvertisementBottomSheet.show(
         context,
         targetId: post.post.id,
@@ -672,15 +682,21 @@ class PostBottomSheet {
         boostPackageId: boostId,
       );
       if (context.mounted) {
-        await context.read<PostProvider>().updatePost(
+        final updated = await context.read<PostProvider>().updatePost(
           postId: post.post.id,
           adData: updatedAd,
           visibility: PostVisibility.public,
         );
-        AppSnackbar.success(
-          'Advertisement renewed & boosted for ${pkg.duration.inDays} days!',
-        );
+        if (!context.mounted) return;
+        if (updated) {
+          AppSnackbar.success(
+            'Advertisement renewed & boosted for ${pkg.duration.inDays} days!',
+          );
+        } else {
+          AppSnackbar.error('Failed to renew advertisement boost');
+        }
       }
+      return;
     }
 
     // If it's a shared BGDW item (task, goal, bucket) and source item exists locally, open PostBGDWScreen

@@ -11,6 +11,7 @@ import 'package:time_chart/features/chats/repositories/chat_repository.dart';
 import 'package:time_chart/features/chats/repositories/chat_message_repository.dart';
 import 'package:time_chart/features/chats/repositories/chat_member_repository.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:time_chart/features/chats/utils/chat_text_utils.dart';
 
 enum ConversationState { initial, loading, loaded, error }
@@ -148,7 +149,18 @@ class ChatMessageProvider extends ChangeNotifier {
   ChatMessageModel? get actionMessage => _editMessage ?? _replyToMessage;
 
   bool get canSendMessage {
-    if (_activeChat == null || _myMembership == null) return false;
+    if (_activeChat == null) return true;
+
+    // 1:1 chats: Any participant can always send messages unless blocked
+    if (_activeChat!.isOneOnOne || _activeChat!.type == ChatType.oneOnOne) {
+      if (_myMembership != null && _myMembership!.isBlocked) {
+        return false;
+      }
+      return true;
+    }
+
+    if (_myMembership == null) return false;
+
     // Broadcast channels are strictly 1-to-many: only admins/owners can post
     if (_activeChat!.isBroadcast || _activeChat!.type == ChatType.broadcast) {
       if (!_myMembership!.role.isAdmin && !_myMembership!.role.isOwner) {
@@ -232,8 +244,11 @@ class ChatMessageProvider extends ChangeNotifier {
   }
 
   Future<void> openChat(String chatId, {ChatModel? initialChat}) async {
-    final effectiveUserId = _currentUserId ?? _messageRepo.currentUserId;
-    if (effectiveUserId != null) {
+    final effectiveUserId =
+        _currentUserId ??
+        _messageRepo.currentUserId ??
+        Supabase.instance.client.auth.currentUser?.id;
+    if (effectiveUserId != null && effectiveUserId.isNotEmpty) {
       _currentUserId = effectiveUserId;
       _messageRepo.setCurrentUserId(effectiveUserId);
       _chatRepo.setCurrentUserId(effectiveUserId);
@@ -297,10 +312,8 @@ class ChatMessageProvider extends ChangeNotifier {
 
       _state = ConversationState.loaded;
 
-      // 3. If messages are still empty, check remote in background
-      if (_messages.isEmpty) {
-        unawaited(_messageRepo.syncRemoteMessagesIfEmpty(chatId));
-      }
+      // 3. Proactively sync remote messages (including call logs and media) in background
+      unawaited(_messageRepo.syncRemoteMessages(chatId));
     } catch (e) {
       _error = e.toString();
       _state = ConversationState.error;
@@ -355,9 +368,10 @@ class ChatMessageProvider extends ChangeNotifier {
     _memberSub = _memberRepo.watchChatMembers(chatId).listen((members) {
       if (_activeChat != null && _activeChat!.id != chatId) return;
       _members = members;
+      final uid =
+          _currentUserId ?? Supabase.instance.client.auth.currentUser?.id;
       _myMembership =
-          members.where((m) => m.userId == _currentUserId).firstOrNull ??
-          _myMembership;
+          members.where((m) => m.userId == uid).firstOrNull ?? _myMembership;
       notifyListeners();
     });
   }
@@ -693,7 +707,6 @@ class ChatMessageProvider extends ChangeNotifier {
   Future<void> togglePinMessage(String messageId, bool pinned) async {
     await _messageRepo.pinMessage(messageId, pinned);
   }
-
 
   Future<ChatResult<String>> toggleReaction(
     String messageId,

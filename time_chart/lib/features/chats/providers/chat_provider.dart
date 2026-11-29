@@ -236,9 +236,13 @@ class ChatProvider extends ChangeNotifier {
       _totalUnreadCount = count;
       notifyListeners();
     });
+
+    // Proactively bridge remote chats and memberships into SQLite
+    _chatRepo.syncRemoteChats();
   }
 
   Future<void> refresh() async {
+    await _chatRepo.syncRemoteChats();
     _startSubscriptions();
   }
 
@@ -925,6 +929,8 @@ class ChatProvider extends ChangeNotifier {
   }
 
   void clear() {
+    _searchDebounce?.cancel();
+    _searchDebounce = null;
     _chatListSub?.cancel();
     _unreadSub?.cancel();
     _typingSub?.cancel();
@@ -953,6 +959,7 @@ class ChatProvider extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
+    _searchDebounce?.cancel();
     _chatListSub?.cancel();
     _unreadSub?.cancel();
     _typingSub?.cancel();

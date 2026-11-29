@@ -1,9 +1,17 @@
+// ==============================================================================
+// FILE: lib/features/calling/services/webrtc_call_service.dart
+// PURPOSE: Hardened WebRTC Engine with Session-Isolated Signaling & Security
+// ==============================================================================
+
 import 'dart:async';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:time_chart/widgets/logger.dart';
 import '../models/call_model.dart';
+import 'call_session.dart';
+import 'call_api_service.dart';
+import 'ice_server_service.dart';
+import 'signaling_service.dart';
 
 class WebRTCCallService {
   static final WebRTCCallService _instance = WebRTCCallService._internal();
@@ -13,739 +21,371 @@ class WebRTCCallService {
   final RTCVideoRenderer localRenderer = RTCVideoRenderer();
   final RTCVideoRenderer remoteRenderer = RTCVideoRenderer();
 
-  RTCPeerConnection? _peerConnection;
-  MediaStream? _localStream;
-  MediaStream? _remoteStream;
-  MediaStream? _screenStream;
-  bool _isScreenSharing = false;
-  bool get isScreenSharing => _isScreenSharing;
+  final CallApiService _callApi = CallApiService();
+  final IceServerService _iceService = IceServerService();
+  final SignalingService _signalingService = SignalingService();
 
-  RealtimeChannel? _callRoomChannel;
-  RealtimeChannel? _incomingListenerChannel;
-
+  CallSession? _activeSession;
+  String? _currentCallId;
   bool _renderersInitialized = false;
   bool get areRenderersInitialized => _renderersInitialized;
 
-  final List<RTCIceCandidate> _remoteCandidateQueue = [];
-  bool _isRemoteDescriptionSet = false;
-  Timer? _disconnectGraceTimer;
+  Function(MediaStream stream)? onRemoteStreamReceived;
+  Function(bool isMuted)? onRemoteMuteChanged;
+  Function(bool isCameraOff)? onRemoteCameraChanged;
 
-  // Resilient multi-region ICE Server configuration (Google, Twilio, Mozilla STUN)
-  final Map<String, dynamic> _configuration = {
-    'iceServers': [
-      {'urls': 'stun:stun.l.google.com:19302'},
-      {'urls': 'stun:stun1.l.google.com:19302'},
-      {'urls': 'stun:stun2.l.google.com:19302'},
-      {'urls': 'stun:stun3.l.google.com:19302'},
-      {'urls': 'stun:stun4.l.google.com:19302'},
-      {'urls': 'stun:global.stun.twilio.com:3478'},
-      {'urls': 'stun:stun.services.mozilla.com:3478'},
-    ],
-    'sdpSemantics': 'unified-plan',
-    'iceCandidatePoolSize': 10,
-  };
+  final bool _isScreenSharing = false;
+  bool get isScreenSharing => _isScreenSharing;
 
-  /// Initialize video renderers
+  /// Initialize video renderers once
   Future<void> initializeRenderers() async {
     if (_renderersInitialized) return;
     try {
       await localRenderer.initialize();
       await remoteRenderer.initialize();
       _renderersInitialized = true;
-      logI('✅ WebRTC: Renderers initialized successfully');
+      logI('✅ [WebRTCCallService] Video renderers initialized successfully');
     } catch (e) {
-      logE('❌ WebRTC: Failed to initialize renderers: $e');
-    }
-  }
-
-  /// Listen for incoming calls for the given user ID
-  void listenForIncomingCalls({
-    required String currentUserId,
-    required Function(CallModel call, String sdpOffer) onIncomingCall,
-    required Function(String callId) onCallCancelled,
-  }) {
-    if (currentUserId.isEmpty) return;
-    try {
-      if (_incomingListenerChannel != null) {
-        Supabase.instance.client.removeChannel(_incomingListenerChannel!);
-      }
-    } catch (_) {}
-
-    final channelName = 'call_user_$currentUserId';
-    _incomingListenerChannel = Supabase.instance.client.channel(
-      channelName,
-      opts: const RealtimeChannelConfig(ack: true),
-    );
-
-    _incomingListenerChannel!
-        .onBroadcast(
-          event: 'call_offer',
-          callback: (payload) {
-            try {
-              final callData = payload['call'] as Map<String, dynamic>?;
-              final sdp = payload['sdp'] as String? ?? '';
-              if (callData != null) {
-                final call = CallModel.fromJson(callData);
-                logI(
-                  '📞 WebRTC: Received incoming call offer from ${call.callerName}',
-                );
-                onIncomingCall(call, sdp);
-              }
-            } catch (e) {
-              logE('❌ WebRTC: Error parsing incoming call payload: $e');
-            }
-          },
-        )
-        .onBroadcast(
-          event: 'call_cancelled',
-          callback: (payload) {
-            final callId = payload['callId'] as String? ?? '';
-            logI('📞 WebRTC: Received call_cancelled event for call $callId');
-            onCallCancelled(callId);
-          },
-        )
-        .subscribe((status, error) {
-          logI(
-            '📡 WebRTC: Incoming call channel ($channelName) subscribed: $status',
-          );
-        });
-  }
-
-  /// Stop listening for incoming calls
-  void stopListeningForIncomingCalls() {
-    if (_incomingListenerChannel != null) {
-      try {
-        Supabase.instance.client.removeChannel(_incomingListenerChannel!);
-      } catch (_) {}
-      _incomingListenerChannel = null;
+      logE(
+        '❌ [WebRTCCallService] Failed to initialize video renderers',
+        error: e,
+      );
     }
   }
 
   /// Start a call as Caller
-  Future<void> initiateCall({
+  Future<bool> initiateCall({
     required CallModel call,
-    required Function([int? connectedAtMs]) onConnected,
+    required Function() onConnected,
     required Function() onEnded,
     required Function(String reason) onRejected,
+    required Function(String error) onFailed,
   }) async {
+    await endCall(); // Ensure any previous session is fully cleaned up
+    _currentCallId = call.callId;
+
     await initializeRenderers();
-    await _setupPeerConnection(onConnected: onConnected, onEnded: onEnded);
-    await _startLocalStream(isVideo: call.isVideo);
+    final iceServers = await _iceService.getIceServers();
 
-    // Join shared room channel and wait for subscription
-    await _joinCallRoom(
+    final session = CallSession(
       callId: call.callId,
-      onAnswerReceived: (sdp, connectedAtMs) async {
-        await _handleRemoteAnswer(sdp);
-        onConnected(connectedAtMs);
+      isVideo: call.isVideo,
+      isCaller: true,
+      localRenderer: localRenderer,
+      remoteRenderer: remoteRenderer,
+      onLocalCandidate: (candidate) {
+        if (_currentCallId == call.callId) {
+          _signalingService.sendCandidate(
+            callId: call.callId,
+            toUser: call.receiverId,
+            candidate: candidate,
+          );
+        }
       },
-      onCandidateReceived: (candidate) async {
-        await _handleIceCandidate(candidate);
+      onConnected: () {
+        if (_currentCallId == call.callId) {
+          _callApi.markConnected(call.callId);
+          onConnected();
+        }
       },
-      onEndedReceived: () {
-        onEnded();
+      onFailed: (reason) {
+        if (_currentCallId == call.callId) {
+          onFailed(reason);
+        }
       },
-      onRejectedReceived: (reason) {
-        onRejected(reason);
+      onEnded: () {
+        if (_currentCallId == call.callId) {
+          onEnded();
+        }
+      },
+      onRemoteStreamReceived: (stream) {
+        if (_currentCallId == call.callId) {
+          onRemoteStreamReceived?.call(stream);
+        }
       },
     );
 
-    // Create SDP Offer
-    final offer = await _peerConnection!.createOffer({
-      'offerToReceiveAudio': 1,
-      'offerToReceiveVideo': call.isVideo ? 1 : 0,
-    });
-    await _peerConnection!.setLocalDescription(offer);
-
-    // Also support room-based offer delivery if receiver joins before broadcast arrives
-    _callRoomChannel?.onBroadcast(
-      event: 'need_offer',
-      callback: (_) async {
-        logI('📤 WebRTC: Receiver requested offer in room, re-broadcasting...');
-        await _callRoomChannel?.sendBroadcastMessage(
-          event: 'room_call_offer',
-          payload: {'sdp': offer.sdp, 'type': offer.type},
-        );
-      },
-    );
-
-    // Notify receiver via their personal signaling channel
-    _sendOfferToReceiver(call, offer);
-  }
-
-  /// Send call offer to receiver's dedicated channel with subscription await & retry
-  Future<void> _sendOfferToReceiver(
-    CallModel call,
-    RTCSessionDescription offer,
-  ) async {
-    final receiverChannelName = 'call_user_${call.receiverId}';
-    final receiverChannel = Supabase.instance.client.channel(
-      receiverChannelName,
-      opts: const RealtimeChannelConfig(ack: true),
-    );
-
-    final completer = Completer<bool>();
-    receiverChannel.subscribe((status, error) {
-      if (status == RealtimeSubscribeStatus.subscribed) {
-        if (!completer.isCompleted) completer.complete(true);
-      } else if (status == RealtimeSubscribeStatus.channelError ||
-          status == RealtimeSubscribeStatus.timedOut) {
-        if (!completer.isCompleted) completer.complete(false);
-      }
-    });
-
-    final isSubscribed = await completer.future.timeout(
-      const Duration(seconds: 4),
-      onTimeout: () => false,
-    );
-
-    logI(
-      '📡 WebRTC: Receiver channel ($receiverChannelName) subscribed: $isSubscribed',
-    );
-
-    final offerPayload = {
-      'call': call.toJson(),
-      'sdp': offer.sdp,
-      'type': offer.type,
-    };
-
-    // Send broadcast with retry to guarantee packet delivery
-    for (int i = 0; i < 3; i++) {
-      try {
-        final res = await receiverChannel.sendBroadcastMessage(
-          event: 'call_offer',
-          payload: offerPayload,
-        );
-        logI('📤 WebRTC: Offer sent attempt ${i + 1} -> $res');
-      } catch (e) {
-        logW('⚠️ WebRTC: Failed to broadcast offer on attempt ${i + 1}: $e');
-      }
-      if (i < 2) {
-        await Future.delayed(const Duration(milliseconds: 600));
-      }
+    _activeSession = session;
+    final ready = await session.initialize(iceServers);
+    if (!ready) {
+      onFailed('Hardware capture failed');
+      return false;
     }
+
+    // Subscribe to signaling for this call
+    final currentUserId = Supabase.instance.client.auth.currentUser?.id ?? '';
+    await _signalingService.subscribe(
+      callId: call.callId,
+      currentUserId: currentUserId,
+      onSignalReceived: (type, payload, fromUser) async {
+        if (_currentCallId != call.callId) return;
+
+        if (type == 'answer') {
+          final sdp = payload['sdp']?.toString();
+          if (sdp != null && sdp.isNotEmpty) {
+            await session.handleRemoteAnswer(sdp);
+          }
+        } else if (type == 'candidate') {
+          final candidates = payload['candidates'] as List<dynamic>?;
+          if (candidates != null) {
+            for (final c in candidates) {
+              if (c is Map) {
+                await session.addRemoteCandidate(Map<String, dynamic>.from(c));
+              }
+            }
+          }
+        } else if (type == 'media_state') {
+          final isMuted = payload['isMuted'] as bool?;
+          final isCameraOff = payload['isCameraOff'] as bool?;
+          if (isMuted != null) onRemoteMuteChanged?.call(isMuted);
+          if (isCameraOff != null) onRemoteCameraChanged?.call(isCameraOff);
+        } else if (type == 'bye') {
+          onEnded();
+        }
+      },
+      onStatusChanged: (status) {
+        if (_currentCallId != call.callId) return;
+        if (status == CallStatus.rejected) {
+          onRejected('Call declined');
+        } else if (status == CallStatus.busy) {
+          onRejected('User busy');
+        } else if (status == CallStatus.ended ||
+            status == CallStatus.missed ||
+            status == CallStatus.cancelled) {
+          onEnded();
+        }
+      },
+    );
+
+    // Create SDP offer
+    final offerSdp = await session.createOffer();
+    if (offerSdp == null || offerSdp.isEmpty) {
+      onFailed('SDP offer generation failed');
+      return false;
+    }
+
+    // Send offer signal via persisted call_signals table
+    await _signalingService.sendSignal(
+      callId: call.callId,
+      toUser: call.receiverId,
+      type: 'offer',
+      payload: {'sdp': offerSdp, 'isVideo': call.isVideo},
+    );
+
+    // Initial audio route: Speakerphone for video, Earpiece for voice
+    await setSpeakerphoneOn(call.isVideo);
+    return true;
   }
 
   /// Accept incoming call as Receiver
-  Future<void> acceptCall({
+  Future<bool> acceptCall({
     required CallModel call,
-    required String sdpOffer,
-    required Function([int? connectedAtMs]) onConnected,
-    required Function() onEnded,
-  }) async {
-    await initializeRenderers();
-    await _setupPeerConnection(onConnected: onConnected, onEnded: onEnded);
-    await _startLocalStream(isVideo: call.isVideo);
-
-    // Join shared room channel and wait for subscription
-    await _joinCallRoom(
-      callId: call.callId,
-      onAnswerReceived: (String remoteSdp, int? remoteConnectedAtMs) {},
-      onCandidateReceived: (candidate) async {
-        await _handleIceCandidate(candidate);
-      },
-      onEndedReceived: () {
-        onEnded();
-      },
-      onRejectedReceived: (String rejectionReason) {},
-    );
-
-    String effectiveOffer = sdpOffer;
-
-    // Fallback: If sdpOffer was empty (e.g. from local DB trigger), ask caller in room
-    if (effectiveOffer.isEmpty) {
-      logI('📡 WebRTC: SDP Offer empty, requesting from caller in room...');
-      final offerCompleter = Completer<String>();
-      _callRoomChannel?.onBroadcast(
-        event: 'room_call_offer',
-        callback: (payload) {
-          final sdp = payload['sdp'] as String?;
-          if (sdp != null && !offerCompleter.isCompleted) {
-            offerCompleter.complete(sdp);
-          }
-        },
-      );
-      await _callRoomChannel?.sendBroadcastMessage(
-        event: 'need_offer',
-        payload: {},
-      );
-      effectiveOffer = await offerCompleter.future.timeout(
-        const Duration(seconds: 5),
-        onTimeout: () => '',
-      );
-    }
-
-    if (effectiveOffer.isEmpty) {
-      logE('❌ WebRTC: Unable to establish call without SDP offer');
-      return;
-    }
-
-    // Set remote offer
-    final remoteDescription = RTCSessionDescription(effectiveOffer, 'offer');
-    await _peerConnection!.setRemoteDescription(remoteDescription);
-    await _drainCandidateQueue();
-
-    // Create answer
-    final answer = await _peerConnection!.createAnswer({
-      'offerToReceiveAudio': 1,
-      'offerToReceiveVideo': call.isVideo ? 1 : 0,
-    });
-    await _peerConnection!.setLocalDescription(answer);
-
-    final connectedAtMs = DateTime.now().millisecondsSinceEpoch;
-    // Broadcast answer to call room immediately
-    _callRoomChannel?.sendBroadcastMessage(
-      event: 'call_answer',
-      payload: {
-        'sdp': answer.sdp,
-        'type': answer.type,
-        'connected_at_ms': connectedAtMs,
-      },
-    );
-
-    // Follow-up broadcast in background to ensure delivery
-    unawaited(
-      Future.delayed(const Duration(milliseconds: 250), () {
-        _callRoomChannel?.sendBroadcastMessage(
-          event: 'call_answer',
-          payload: {
-            'sdp': answer.sdp,
-            'type': answer.type,
-            'connected_at_ms': connectedAtMs,
-          },
-        );
-      }),
-    );
-
-    logI('📥 WebRTC: Answer created and broadcasted (connectedAt: )');
-    onConnected(connectedAtMs);
-  }
-
-  /// Reject incoming call
-  Future<void> rejectCall({
-    required CallModel call,
-    String reason = 'Call declined',
-  }) async {
-    try {
-      final channel = Supabase.instance.client.channel(
-        'call_room_${call.callId}',
-        opts: const RealtimeChannelConfig(ack: true),
-      );
-      channel.subscribe((status, error) async {
-        if (status == RealtimeSubscribeStatus.subscribed) {
-          await channel.sendBroadcastMessage(
-            event: 'call_rejected',
-            payload: {'reason': reason},
-          );
-          await channel.unsubscribe();
-        }
-      });
-    } catch (_) {}
-  }
-
-  /// Join shared call room for exchanging signals
-  Future<void> _joinCallRoom({
-    required String callId,
-    required Function(String sdp, int? connectedAtMs) onAnswerReceived,
-    required Function(Map<String, dynamic> candidate) onCandidateReceived,
-    required Function() onEndedReceived,
-    required Function(String reason) onRejectedReceived,
-  }) async {
-    try {
-      if (_callRoomChannel != null) {
-        Supabase.instance.client.removeChannel(_callRoomChannel!);
-      }
-    } catch (_) {}
-
-    _callRoomChannel = Supabase.instance.client.channel(
-      'call_room_$callId',
-      opts: const RealtimeChannelConfig(ack: true),
-    );
-
-    final completer = Completer<bool>();
-
-    _callRoomChannel!
-        .onBroadcast(
-          event: 'call_answer',
-          callback: (payload) {
-            final sdp = payload['sdp'] as String?;
-            final connectedAtMs = (payload['connected_at_ms'] as num?)?.toInt();
-            if (sdp != null) {
-              onAnswerReceived(sdp, connectedAtMs);
-            }
-          },
-        )
-        .onBroadcast(
-          event: 'ice_candidate',
-          callback: (payload) {
-            final candidate = payload['candidate'] as Map<String, dynamic>?;
-            if (candidate != null) {
-              onCandidateReceived(candidate);
-            }
-          },
-        )
-        .onBroadcast(
-          event: 'call_ended',
-          callback: (_) {
-            logI('📞 WebRTC: Partner hung up');
-            onEndedReceived();
-          },
-        )
-        .onBroadcast(
-          event: 'call_rejected',
-          callback: (payload) {
-            final reason = payload['reason'] as String? ?? 'Declined';
-            logI('📞 WebRTC: Call was rejected: $reason');
-            onRejectedReceived(reason);
-          },
-        )
-        .subscribe((status, error) {
-          logI('📡 WebRTC: Call room channel status: $status');
-          if (status == RealtimeSubscribeStatus.subscribed) {
-            if (!completer.isCompleted) completer.complete(true);
-          } else if (status == RealtimeSubscribeStatus.channelError ||
-              status == RealtimeSubscribeStatus.timedOut) {
-            if (!completer.isCompleted) completer.complete(false);
-          }
-        });
-
-    await completer.future.timeout(
-      const Duration(seconds: 4),
-      onTimeout: () => false,
-    );
-  }
-
-  /// Set up RTCPeerConnection and stream listeners
-  Future<void> _setupPeerConnection({
     required Function() onConnected,
     required Function() onEnded,
+    required Function(String error) onFailed,
   }) async {
-    _peerConnection = await createPeerConnection(_configuration);
-    _isRemoteDescriptionSet = false;
-    _remoteCandidateQueue.clear();
+    await endCall();
+    _currentCallId = call.callId;
 
-    _peerConnection!.onIceCandidate = (RTCIceCandidate candidate) {
-      if (candidate.candidate == null) return;
-      _callRoomChannel?.sendBroadcastMessage(
-        event: 'ice_candidate',
-        payload: {
-          'candidate': {
-            'candidate': candidate.candidate,
-            'sdpMid': candidate.sdpMid,
-            'sdpMLineIndex': candidate.sdpMLineIndex,
-          },
-        },
-      );
-    };
+    await initializeRenderers();
+    final iceServers = await _iceService.getIceServers();
 
-    _peerConnection!.onConnectionState = (RTCPeerConnectionState state) {
-      logI('🔌 WebRTC: Connection state changed -> $state');
-      if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
-        _disconnectGraceTimer?.cancel();
-        _disconnectGraceTimer = null;
-        onConnected();
-      } else if (state ==
-          RTCPeerConnectionState.RTCPeerConnectionStateDisconnected) {
-        // Disconnected is transient during mobile cellular/WiFi handoffs.
-        // Wait 10 seconds before terminating to allow ICE reconnection.
-        logW('⚠️ WebRTC: Connection disconnected, waiting 10s grace period...');
-        _disconnectGraceTimer?.cancel();
-        _disconnectGraceTimer = Timer(const Duration(seconds: 10), () {
-          if (_peerConnection?.connectionState ==
-              RTCPeerConnectionState.RTCPeerConnectionStateDisconnected) {
-            logE('❌ WebRTC: Reconnection timed out, ending call');
-            onEnded();
-          }
-        });
-      } else if (state ==
-              RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
-          state == RTCPeerConnectionState.RTCPeerConnectionStateClosed) {
-        _disconnectGraceTimer?.cancel();
-        _disconnectGraceTimer = null;
-        onEnded();
-      }
-    };
-
-    _peerConnection!.onTrack = (RTCTrackEvent event) async {
-      logI('🎥 WebRTC: Remote track received: ${event.track.kind}');
-      if (event.streams.isNotEmpty) {
-        _remoteStream = event.streams[0];
-      } else {
-        _remoteStream ??= await createLocalMediaStream(
-          'remote_stream_${DateTime.now().millisecondsSinceEpoch}',
-        );
-        _remoteStream!.addTrack(event.track);
-      }
-      remoteRenderer.srcObject = _remoteStream;
-    };
-  }
-
-  /// Start local camera / microphone stream with permission verification and high-clarity constraints
-  Future<void> _startLocalStream({required bool isVideo}) async {
-    try {
-      final micStatus = await Permission.microphone.request();
-      if (!micStatus.isGranted) {
-        logE('❌ WebRTC: Microphone permission denied');
-      }
-
-      if (isVideo) {
-        final camStatus = await Permission.camera.request();
-        if (!camStatus.isGranted) {
-          logE('❌ WebRTC: Camera permission denied');
+    final session = CallSession(
+      callId: call.callId,
+      isVideo: call.isVideo,
+      isCaller: false,
+      localRenderer: localRenderer,
+      remoteRenderer: remoteRenderer,
+      onLocalCandidate: (candidate) {
+        if (_currentCallId == call.callId) {
+          _signalingService.sendCandidate(
+            callId: call.callId,
+            toUser: call.callerId,
+            candidate: candidate,
+          );
         }
-      }
-    } catch (e) {
-      logW('⚠️ WebRTC: Permission check error: $e');
-    }
-
-    final mediaConstraints = <String, dynamic>{
-      'audio': {
-        'mandatory': {
-          'echoCancellation': true,
-          'googEchoCancellation': true,
-          'googAutoGainControl': true,
-          'googNoiseSuppression': true,
-          'googHighpassFilter': true,
-        },
-        'optional': [],
       },
-      'video': isVideo
-          ? {
-              'mandatory': {
-                'minWidth': '1280',
-                'minHeight': '720',
-                'minFrameRate': '30',
-              },
-              'facingMode': 'user',
-              'optional': [],
-            }
-          : false,
-    };
-
-    try {
-      _localStream = await navigator.mediaDevices.getUserMedia(
-        mediaConstraints,
-      );
-      localRenderer.srcObject = _localStream;
-
-      _localStream!.getTracks().forEach((track) {
-        _peerConnection?.addTrack(track, _localStream!);
-      });
-
-      // Default speaker to on for video call, earpiece for voice
-      await Helper.setSpeakerphoneOn(isVideo);
-    } catch (e) {
-      logW('⚠️ WebRTC: Failed to capture local media stream: $e');
-    }
-  }
-
-  Future<void> _handleRemoteAnswer(String sdpAnswer) async {
-    final remoteDescription = RTCSessionDescription(sdpAnswer, 'answer');
-    await _peerConnection?.setRemoteDescription(remoteDescription);
-    await _drainCandidateQueue();
-    logI('✅ WebRTC: Remote description (answer) set successfully');
-  }
-
-  Future<void> _handleIceCandidate(Map<String, dynamic> candidateMap) async {
-    try {
-      final candidate = RTCIceCandidate(
-        candidateMap['candidate'],
-        candidateMap['sdpMid'],
-        candidateMap['sdpMLineIndex'],
-      );
-      if (_isRemoteDescriptionSet && _peerConnection != null) {
-        await _peerConnection?.addCandidate(candidate);
-      } else {
-        logI('🧊 WebRTC: Queueing candidate (remote description pending)');
-        _remoteCandidateQueue.add(candidate);
-      }
-    } catch (e) {
-      logE('❌ WebRTC: Error adding ICE candidate: $e');
-    }
-  }
-
-  Future<void> _drainCandidateQueue() async {
-    _isRemoteDescriptionSet = true;
-    if (_remoteCandidateQueue.isEmpty || _peerConnection == null) return;
-    logI('🧊 WebRTC: Draining ${_remoteCandidateQueue.length} queued ICE candidates');
-    for (final c in _remoteCandidateQueue) {
-      try {
-        await _peerConnection?.addCandidate(c);
-      } catch (e) {
-        logW('⚠️ WebRTC: Error draining queued ICE candidate: $e');
-      }
-    }
-    _remoteCandidateQueue.clear();
-  }
-
-  /// Toggle audio mute
-  void toggleMute(bool isMuted) {
-    _localStream?.getAudioTracks().forEach((track) {
-      track.enabled = !isMuted;
-    });
-  }
-
-  /// Toggle video camera on/off
-  void toggleCamera(bool isCameraOff) {
-    _localStream?.getVideoTracks().forEach((track) {
-      track.enabled = !isCameraOff;
-    });
-  }
-
-  /// Flip front/back camera
-  Future<void> switchCamera() async {
-    final videoTrack = _localStream?.getVideoTracks().firstOrNull;
-    if (videoTrack != null) {
-      await Helper.switchCamera(videoTrack);
-    }
-  }
-
-  /// Toggle speakerphone
-  Future<void> setSpeakerphoneOn(bool enable) async {
-    await Helper.setSpeakerphoneOn(enable);
-  }
-
-  /// Toggle live OS screen sharing
-  Future<bool> toggleScreenShare() async {
-    if (_isScreenSharing) {
-      await stopScreenShare();
-      return false;
-    } else {
-      return await startScreenShare();
-    }
-  }
-
-  /// Start live device screen sharing via WebRTC getDisplayMedia
-  Future<bool> startScreenShare() async {
-    try {
-      final mediaConstraints = <String, dynamic>{'audio': false, 'video': true};
-
-      _screenStream = await navigator.mediaDevices.getDisplayMedia(
-        mediaConstraints,
-      );
-      if (_screenStream == null || _screenStream!.getVideoTracks().isEmpty) {
-        return false;
-      }
-
-      final screenTrack = _screenStream!.getVideoTracks().first;
-
-      // Swap existing camera track with screen track on WebRTC peer connection
-      final senders = await _peerConnection?.getSenders() ?? [];
-      for (final sender in senders) {
-        if (sender.track?.kind == 'video') {
-          await sender.replaceTrack(screenTrack);
-          break;
+      onConnected: () {
+        if (_currentCallId == call.callId) {
+          _callApi.markConnected(call.callId);
+          onConnected();
         }
-      }
+      },
+      onFailed: (reason) {
+        if (_currentCallId == call.callId) {
+          onFailed(reason);
+        }
+      },
+      onEnded: () {
+        if (_currentCallId == call.callId) {
+          onEnded();
+        }
+      },
+      onRemoteStreamReceived: (stream) {
+        if (_currentCallId == call.callId) {
+          onRemoteStreamReceived?.call(stream);
+        }
+      },
+    );
 
-      localRenderer.srcObject = _screenStream;
-      _isScreenSharing = true;
-
-      screenTrack.onEnded = () {
-        stopScreenShare();
-      };
-
-      logI('🖥️ WebRTC: Screen sharing started');
-      return true;
-    } catch (e) {
-      logE('❌ WebRTC: Failed to start screen sharing: $e');
+    _activeSession = session;
+    final ready = await session.initialize(iceServers);
+    if (!ready) {
+      onFailed('Hardware capture failed');
       return false;
     }
-  }
 
-  /// Stop screen sharing and revert back to camera stream
-  Future<void> stopScreenShare() async {
-    if (!_isScreenSharing) return;
-    try {
-      _screenStream?.getTracks().forEach((track) => track.stop());
-      await _screenStream?.dispose();
-      _screenStream = null;
+    final completerOffer = Completer<String?>();
 
-      final cameraTrack = _localStream?.getVideoTracks().firstOrNull;
-      if (cameraTrack != null) {
-        final senders = await _peerConnection?.getSenders() ?? [];
-        for (final sender in senders) {
-          if (sender.track?.kind == 'video') {
-            await sender.replaceTrack(cameraTrack);
-            break;
+    // Subscribe to signals
+    final currentUserId = Supabase.instance.client.auth.currentUser?.id ?? '';
+    await _signalingService.subscribe(
+      callId: call.callId,
+      currentUserId: currentUserId,
+      onSignalReceived: (type, payload, fromUser) async {
+        if (_currentCallId != call.callId) return;
+
+        if (type == 'offer') {
+          final sdp = payload['sdp']?.toString();
+          if (sdp != null && !completerOffer.isCompleted) {
+            completerOffer.complete(sdp);
           }
+        } else if (type == 'candidate') {
+          final candidates = payload['candidates'] as List<dynamic>?;
+          if (candidates != null) {
+            for (final c in candidates) {
+              if (c is Map) {
+                await session.addRemoteCandidate(Map<String, dynamic>.from(c));
+              }
+            }
+          }
+        } else if (type == 'media_state') {
+          final isMuted = payload['isMuted'] as bool?;
+          final isCameraOff = payload['isCameraOff'] as bool?;
+          if (isMuted != null) onRemoteMuteChanged?.call(isMuted);
+          if (isCameraOff != null) onRemoteCameraChanged?.call(isCameraOff);
+        } else if (type == 'bye') {
+          onEnded();
         }
-      }
+      },
+      onStatusChanged: (status) {
+        if (_currentCallId != call.callId) return;
+        if (status == CallStatus.ended ||
+            status == CallStatus.cancelled ||
+            status == CallStatus.missed) {
+          onEnded();
+        }
+      },
+    );
 
-      localRenderer.srcObject = _localStream;
-      _isScreenSharing = false;
-      logI('🖥️ WebRTC: Screen sharing stopped, reverted to camera');
-    } catch (e) {
-      logE('❌ WebRTC: Error stopping screen share: $e');
+    // Wait up to 8s for offer signal
+    final offerSdp = await completerOffer.future.timeout(
+      const Duration(seconds: 8),
+      onTimeout: () => null,
+    );
+
+    if (offerSdp == null || offerSdp.isEmpty) {
+      logE(
+        '❌ [WebRTCCallService] No SDP offer received within 8s for call: ${call.callId}',
+      );
+      onFailed('Could not retrieve call offer');
+      return false;
+    }
+
+    // Generate answer
+    final answerSdp = await session.createAnswer(offerSdp);
+    if (answerSdp == null || answerSdp.isEmpty) {
+      onFailed('Failed to create SDP answer');
+      return false;
+    }
+
+    // Send answer signal
+    await _signalingService.sendSignal(
+      callId: call.callId,
+      toUser: call.callerId,
+      type: 'answer',
+      payload: {'sdp': answerSdp},
+    );
+
+    await setSpeakerphoneOn(call.isVideo);
+    return true;
+  }
+
+  /// Toggle audio mute and broadcast media state
+  void toggleMute(bool isMuted, {String? targetUserId}) {
+    _activeSession?.toggleMute(isMuted);
+    if (_currentCallId != null && targetUserId != null) {
+      _signalingService.sendSignal(
+        callId: _currentCallId!,
+        toUser: targetUserId,
+        type: 'media_state',
+        payload: {'isMuted': isMuted},
+      );
     }
   }
 
-  /// End active call and release resources
-  Future<void> endCall({String? receiverId, String? callId}) async {
-    try {
-      _disconnectGraceTimer?.cancel();
-      _disconnectGraceTimer = null;
-      _isRemoteDescriptionSet = false;
-      _remoteCandidateQueue.clear();
-
-      await _callRoomChannel?.sendBroadcastMessage(
-        event: 'call_ended',
-        payload: {},
+  /// Toggle camera on/off and broadcast media state
+  void toggleCamera(bool isCameraOff, {String? targetUserId}) {
+    _activeSession?.toggleCamera(isCameraOff);
+    if (_currentCallId != null && targetUserId != null) {
+      _signalingService.sendSignal(
+        callId: _currentCallId!,
+        toUser: targetUserId,
+        type: 'media_state',
+        payload: {'isCameraOff': isCameraOff},
       );
-
-      if (receiverId != null && receiverId.isNotEmpty && callId != null) {
-        try {
-          final receiverChannel = Supabase.instance.client.channel(
-            'call_user_$receiverId',
-          );
-          await receiverChannel.sendBroadcastMessage(
-            event: 'call_cancelled',
-            payload: {'callId': callId},
-          );
-        } catch (_) {}
-      }
-
-      await _callRoomChannel?.unsubscribe();
-      try {
-        if (_callRoomChannel != null) {
-          Supabase.instance.client.removeChannel(_callRoomChannel!);
-        }
-      } catch (_) {}
-      _callRoomChannel = null;
-
-      _localStream?.getTracks().forEach((track) {
-        track.stop();
-      });
-      await _localStream?.dispose();
-      _localStream = null;
-
-      _screenStream?.getTracks().forEach((track) {
-        track.stop();
-      });
-      await _screenStream?.dispose();
-      _screenStream = null;
-      _isScreenSharing = false;
-
-      await _peerConnection?.close();
-      _peerConnection = null;
-
-      if (_renderersInitialized) {
-        try {
-          localRenderer.srcObject = null;
-        } catch (_) {}
-        try {
-          remoteRenderer.srcObject = null;
-        } catch (_) {}
-      }
-      logI('🧹 WebRTC: Call ended, resources cleaned up');
-    } catch (e) {
-      logE('❌ WebRTC: Error during call teardown: $e');
     }
+  }
+
+  /// Switch front/back camera
+  Future<void> switchCamera() async {
+    await _activeSession?.switchCamera();
+  }
+
+  /// Switch between speakerphone and earpiece
+  Future<void> setSpeakerphoneOn(bool enable) async {
+    try {
+      await Helper.setSpeakerphoneOn(enable);
+    } catch (e) {
+      logW('⚠️ [WebRTCCallService] Helper.setSpeakerphoneOn note: $e');
+    }
+  }
+
+  /// End active call and teardown all resources
+  Future<void> endCall({String? targetUserId}) async {
+    final callId = _currentCallId;
+    _currentCallId = null;
+
+    if (callId != null && targetUserId != null) {
+      try {
+        await _signalingService.sendSignal(
+          callId: callId,
+          toUser: targetUserId,
+          type: 'bye',
+          payload: {},
+        );
+      } catch (_) {}
+    }
+
+    await _signalingService.unsubscribe();
+    if (_activeSession != null) {
+      await _activeSession!.dispose();
+      _activeSession = null;
+    }
+
+    // Reset speakerphone back to normal
+    try {
+      await Helper.setSpeakerphoneOn(false);
+    } catch (_) {}
+
+    logI('🧹 [WebRTCCallService] Call $callId teardown complete');
   }
 
   void dispose() {
+    onRemoteStreamReceived = null;
+    onRemoteMuteChanged = null;
+    onRemoteCameraChanged = null;
     endCall();
-    stopListeningForIncomingCalls();
     if (_renderersInitialized) {
       localRenderer.dispose();
       remoteRenderer.dispose();

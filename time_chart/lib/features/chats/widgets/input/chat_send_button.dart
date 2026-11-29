@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // FILE: lib/features/chat/widgets/input/chat_send_button.dart
 // PURPOSE: Send button that toggles to voice recording on long press
 // STYLE: WhatsApp + Snapchat hybrid
@@ -78,13 +78,13 @@ class _ChatSendButtonState extends State<ChatSendButton>
               : (widget.showMic ? Icons.mic_rounded : Icons.send_rounded));
 
     final bgColor = widget.isRecording
-        ? Colors.red
+        ? colorScheme.error
         : (widget.canSend
               ? colorScheme.primary
               : colorScheme.surfaceContainerHighest);
 
     final fgColor = widget.isRecording
-        ? Colors.white
+        ? colorScheme.onError
         : (widget.canSend
               ? colorScheme.onPrimary
               : colorScheme.onSurfaceVariant);
@@ -136,7 +136,9 @@ class _ChatSendButtonState extends State<ChatSendButton>
   }
 
   void _onTap() {
-    _controller.forward().then((_) => _controller.reverse());
+    _controller.forward().then((_) {
+      if (mounted) _controller.reverse();
+    });
     HapticFeedback.lightImpact();
     widget.onPressed();
   }

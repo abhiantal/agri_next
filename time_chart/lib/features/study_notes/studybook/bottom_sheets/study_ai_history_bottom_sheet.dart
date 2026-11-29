@@ -122,6 +122,7 @@ class _StudyAiHistoryBottomSheetState extends State<StudyAiHistoryBottomSheet> {
             onPressed: () async {
               Navigator.pop(dlg);
               await _historyService.deleteSession(entry.session.id);
+              if (!mounted) return;
               _refreshHistory();
               AppSnackbar.info(
                 title: 'Entry Deleted',
@@ -167,6 +168,7 @@ class _StudyAiHistoryBottomSheetState extends State<StudyAiHistoryBottomSheet> {
             onPressed: () async {
               Navigator.pop(dlg);
               await _historyService.clearAllHistory();
+              if (!mounted) return;
               _refreshHistory();
               AppSnackbar.info(
                 title: 'History Cleared',
@@ -453,12 +455,15 @@ class _StudyAiHistoryBottomSheetState extends State<StudyAiHistoryBottomSheet> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'Local SQLite Storage Active',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: colorScheme.onSurfaceVariant.withValues(
-                                alpha: 0.75,
+                          Flexible(
+                            child: Text(
+                              'Local SQLite Storage Active',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: colorScheme.onSurfaceVariant.withValues(
+                                  alpha: 0.75,
+                                ),
                               ),
                             ),
                           ),
@@ -536,42 +541,47 @@ class _StudyAiHistoryBottomSheetState extends State<StudyAiHistoryBottomSheet> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: catColor.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(
-                            color: catColor.withValues(alpha: 0.3),
-                            width: 0.8,
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: catColor.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: catColor.withValues(alpha: 0.3),
+                              width: 0.8,
+                            ),
+                          ),
+                          child: Text(
+                            entry.categoryCode,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: catColor,
+                              letterSpacing: 0.6,
+                            ),
                           ),
                         ),
-                        child: Text(
-                          entry.categoryCode,
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            color: catColor,
-                            letterSpacing: 0.6,
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            _formatDate(entry.timestamp),
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: colorScheme.onSurfaceVariant.withValues(
+                                alpha: 0.7,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        _formatDate(entry.timestamp),
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: colorScheme.onSurfaceVariant.withValues(
-                            alpha: 0.7,
-                          ),
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                   Row(
                     mainAxisSize: MainAxisSize.min,
@@ -593,7 +603,10 @@ class _StudyAiHistoryBottomSheetState extends State<StudyAiHistoryBottomSheet> {
                               timestamp: DateTime.now(),
                             ),
                           );
-                          Clipboard.setData(ClipboardData(text: aiMsg.text));
+                          await Clipboard.setData(
+                            ClipboardData(text: aiMsg.text),
+                          );
+                          if (!mounted) return;
                           AppSnackbar.success('Copied to clipboard!');
                         },
                       ),

@@ -4,7 +4,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 import '../../providers/chat_provider.dart';
 import 'package:time_chart/core/constants/app_links.dart';
-import 'package:time_chart/widgets/error_handler.dart';
+import 'package:time_chart/widgets/app_snackbar.dart';
 import 'package:time_chart/widgets/logger.dart';
 
 class QrScannerScreen extends StatefulWidget {
@@ -35,11 +35,13 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
         if (code.startsWith(AppLinks.chatInviteUrl('')) ||
             code.startsWith('https://timechart.com/join') ||
             code.startsWith('timechart://join')) {
-          final uri = Uri.parse(code);
-          chatId =
-              uri.queryParameters['c'] ??
-              uri.queryParameters['code'] ??
-              (uri.pathSegments.length > 1 ? uri.pathSegments.last : null);
+          final uri = Uri.tryParse(code);
+          if (uri != null) {
+            chatId =
+                uri.queryParameters['c'] ??
+                uri.queryParameters['code'] ??
+                (uri.pathSegments.length > 1 ? uri.pathSegments.last : null);
+          }
         } else if (code.length > 20 && !code.contains(' ')) {
           // Simple heuristic for chat IDs if it's just the ID
           chatId = code;
@@ -66,7 +68,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
 
       if (result.success) {
         if (mounted) {
-          ErrorHandler.showSuccessSnackbar('Successfully joined!');
+          AppSnackbar.success('Successfully joined!');
           Navigator.pop(context);
         }
       } else {
@@ -80,7 +82,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
 
   void _showError(String message) {
     if (mounted) {
-      ErrorHandler.showErrorSnackbar(message);
+      AppSnackbar.error(message);
       setState(() => _isProcessing = false);
       _controller.start();
     }
@@ -88,17 +90,18 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        title: const Text(
+        backgroundColor: colorScheme.surface,
+        foregroundColor: colorScheme.onSurface,
+        title: Text(
           'Scan QR Code',
-          style: TextStyle(color: Colors.white),
+          style: TextStyle(color: colorScheme.onSurface),
         ),
-
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+          icon: Icon(Icons.arrow_back_rounded, color: colorScheme.onSurface),
           onPressed: () => Navigator.pop(context),
         ),
         actions: [
@@ -110,7 +113,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
                 onPressed: () => _controller.toggleTorch(),
                 icon: Icon(
                   isFlashOn ? Icons.flash_on_rounded : Icons.flash_off_rounded,
-                  color: Colors.white,
+                  color: colorScheme.onSurface,
                 ),
               );
             },

@@ -89,10 +89,10 @@
 		<!-- ============================================================ -->
 		<!-- Camera -->
 		<key>NSCameraUsageDescription</key>
-		<string>Time Chart needs camera access to capture photos and videos for your posts and profile.</string>
+		<string>Time Chart needs camera access for video calling, capturing photos, and profile media.</string>
 		<!-- Microphone -->
 		<key>NSMicrophoneUsageDescription</key>
-		<string>Time Chart needs microphone access for recording audio and video content.</string>
+		<string>Time Chart needs microphone access for voice and video calling, and audio recording.</string>
 		<!-- Photo Library -->
 		<key>NSPhotoLibraryUsageDescription</key>
 		<string>Time Chart needs photo library access to choose and upload media to your posts.</string>
@@ -132,6 +132,7 @@
 		<key>UIBackgroundModes</key>
 		<array>
 			<string>audio</string>
+			<string>voip</string>
 			<string>fetch</string>
 			<string>remote-notification</string>
 			<string>processing</string>

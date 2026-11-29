@@ -945,6 +945,7 @@ class FollowingUser {
       'follow_id': followId,
       'user_id': userId,
       'username': username,
+      if (serverDisplayName != null) 'display_name': serverDisplayName,
       if (profileUrl != null) 'profile_url': profileUrl,
       if (userInfo != null) 'user_info': userInfo,
       'relationship': relationship.value,
@@ -957,6 +958,9 @@ class FollowingUser {
   // ──── COMPUTED ────
 
   String get displayName {
+    if (serverDisplayName != null && serverDisplayName!.isNotEmpty) {
+      return serverDisplayName!;
+    }
     if (userInfo != null) {
       final fullName = userInfo!['full_name'] as String?;
       if (fullName != null && fullName.isNotEmpty) return fullName;
@@ -1001,6 +1005,7 @@ class FollowingUser {
     String? followId,
     String? userId,
     String? username,
+    String? serverDisplayName,
     String? profileUrl,
     Map<String, dynamic>? userInfo,
     FollowRelationship? relationship,
@@ -1012,6 +1017,7 @@ class FollowingUser {
       followId: followId ?? this.followId,
       userId: userId ?? this.userId,
       username: username ?? this.username,
+      serverDisplayName: serverDisplayName ?? this.serverDisplayName,
       profileUrl: profileUrl ?? this.profileUrl,
       userInfo: userInfo ?? this.userInfo,
       relationship: relationship ?? this.relationship,
@@ -1073,6 +1079,7 @@ class FollowSuggestion {
     return {
       'user_id': userId,
       'username': username,
+      if (serverDisplayName != null) 'display_name': serverDisplayName,
       if (profileUrl != null) 'profile_url': profileUrl,
       if (userInfo != null) 'user_info': userInfo,
       'mutual_followers_count': mutualFollowersCount,
@@ -1121,6 +1128,7 @@ class FollowSuggestion {
   FollowSuggestion copyWith({
     String? userId,
     String? username,
+    String? serverDisplayName,
     String? profileUrl,
     Map<String, dynamic>? userInfo,
     int? mutualFollowersCount,
@@ -1129,6 +1137,7 @@ class FollowSuggestion {
     return FollowSuggestion(
       userId: userId ?? this.userId,
       username: username ?? this.username,
+      serverDisplayName: serverDisplayName ?? this.serverDisplayName,
       profileUrl: profileUrl ?? this.profileUrl,
       userInfo: userInfo ?? this.userInfo,
       mutualFollowersCount: mutualFollowersCount ?? this.mutualFollowersCount,
@@ -1157,6 +1166,7 @@ class FollowRequest {
   final String followId;
   final String userId;
   final String username;
+  final String? serverDisplayName;
   final String? profileUrl;
   final Map<String, dynamic>? userInfo;
   final DateTime requestedAt;
@@ -1166,6 +1176,7 @@ class FollowRequest {
     required this.followId,
     required this.userId,
     required this.username,
+    this.serverDisplayName,
     this.profileUrl,
     this.userInfo,
     required this.requestedAt,
@@ -1178,6 +1189,7 @@ class FollowRequest {
       userId:
           json['user_id'] as String? ?? json['follower_id'] as String? ?? '',
       username: json['username'] as String? ?? '',
+      serverDisplayName: json['display_name'] as String?,
       profileUrl: json['profile_url'] as String?,
       userInfo: json['user_info'] as Map<String, dynamic>?,
       requestedAt:
@@ -1190,6 +1202,9 @@ class FollowRequest {
   // ──── COMPUTED ────
 
   String get displayName {
+    if (serverDisplayName != null && serverDisplayName!.isNotEmpty) {
+      return serverDisplayName!;
+    }
     if (userInfo != null) {
       final fullName = userInfo!['full_name'] as String?;
       if (fullName != null && fullName.isNotEmpty) return fullName;
@@ -1624,6 +1639,7 @@ class FollowButtonState {
       isBlocked: isBlocked ?? this.isBlocked,
       isLoading: isLoading ?? this.isLoading,
       isMutual: isMutual ?? this.isMutual,
+      relationship: relationship ?? this.relationship,
     );
   }
 

@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:time_chart/widgets/app_snackbar.dart';
-import 'package:time_chart/widgets/error_handler.dart';
 import 'package:time_chart/features/personal/bucket_model/models/bucket_model.dart';
 import 'package:time_chart/features/personal/bucket_model/providers/bucket_provider.dart';
 import 'package:time_chart/widgets/feature_info_widgets.dart';
@@ -260,7 +259,7 @@ Future<void> _handleMenuAction(
       ItemMediaGallerySheet.show(context, bucket: bucket);
       break;
     case 'analysis':
-      ErrorHandler.showInfoSnackbar('Analysis is coming soon', title: 'Info');
+      AppSnackbar.info(title: 'Analysis is coming soon');
       break;
     case 'finalise':
       await _handleFinaliseBucket(context, bucket);
@@ -381,7 +380,7 @@ Future<void> _handleViewCalendar(
 Future<void> _handlePost(BuildContext context, BucketModel bucket) async {
   final currentUserId = Supabase.instance.client.auth.currentUser?.id;
   if (currentUserId == null) {
-    ErrorHandler.showErrorSnackbar('Login required to post', title: 'Auth');
+    AppSnackbar.error('Login required to post');
     return;
   }
 
@@ -404,7 +403,7 @@ Future<void> _handleViewPost(BuildContext context, BucketModel bucket) async {
   String? postId = bucket.socialInfo.postId;
   final currentUserId = Supabase.instance.client.auth.currentUser?.id;
   if (currentUserId == null) {
-    ErrorHandler.showErrorSnackbar('User not authenticated', title: 'Error');
+    AppSnackbar.error('User not authenticated');
     return;
   }
   if (postId == null || postId.isEmpty) {
@@ -420,7 +419,7 @@ Future<void> _handleViewPost(BuildContext context, BucketModel bucket) async {
       extra: {'userId': currentUserId, 'initialPostId': postId},
     );
   } else if (context.mounted) {
-    ErrorHandler.showErrorSnackbar('Post not found', title: 'Error');
+    AppSnackbar.error('Post not found');
   }
 }
 
@@ -429,7 +428,7 @@ Future<void> _handleDeletePost(BuildContext context, BucketModel bucket) async {
   final provider = context.read<BucketProvider>();
   final confirmed = await showDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
+    builder: (dialogContext) => AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       title: Row(
         children: [
@@ -447,15 +446,17 @@ Future<void> _handleDeletePost(BuildContext context, BucketModel bucket) async {
       ),
       content: Text(
         'Are you sure you want to remove this post from your goal feed?',
-        style: TextStyle(color: Colors.grey.shade700),
+        style: TextStyle(
+          color: Theme.of(dialogContext).colorScheme.onSurfaceVariant,
+        ),
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(context, false),
+          onPressed: () => Navigator.pop(dialogContext, false),
           child: const Text('Cancel'),
         ),
         ElevatedButton(
-          onPressed: () => Navigator.pop(context, true),
+          onPressed: () => Navigator.pop(dialogContext, true),
           style: ElevatedButton.styleFrom(
             backgroundColor: Colors.orange,
             foregroundColor: Colors.white,
@@ -475,7 +476,7 @@ Future<void> _handleDeletePost(BuildContext context, BucketModel bucket) async {
       if (success) {
         AppSnackbar.success('Post removed from feed');
       } else {
-        ErrorHandler.showErrorSnackbar('Failed to remove post', title: 'Error');
+        AppSnackbar.error('Failed to remove post');
       }
     }
   }
@@ -508,18 +509,12 @@ Future<void> _openShareScreen(
         ? bucket.userId
         : (Supabase.instance.client.auth.currentUser?.id ?? '');
     if (allSuccess) {
-      ErrorHandler.showSuccessSnackbar(
-        'Bucket shared to ${chatIds.length} chat(s)',
-        title: 'Shared',
-      );
+      AppSnackbar.success('Bucket shared to ${chatIds.length} chat(s)');
       if (context.mounted && userId.isNotEmpty) {
         await provider.loadBuckets(userId);
       }
     } else {
-      ErrorHandler.showErrorSnackbar(
-        'Failed to share to some chats',
-        title: 'Error',
-      );
+      AppSnackbar.error('Failed to share to some chats');
       if (context.mounted && userId.isNotEmpty) {
         await provider.loadBuckets(userId);
       }
@@ -531,14 +526,16 @@ Future<void> _openShareScreen(
 void _handleViewShare(BuildContext context, BucketModel bucket) {
   final info = bucket.shareInfo;
   if (!info.isShared) {
-    ErrorHandler.showInfoSnackbar('No share info available', title: 'Info');
+    AppSnackbar.info(title: 'No share info available');
     return;
   }
   final withList =
       info.shareAnalytics?.sharedWithUsers?.map((e) => e.userId).toList() ?? [];
-  ErrorHandler.showInfoSnackbar(
-    'Shared with: ${withList.join(", ")}',
+  AppSnackbar.info(
     title: 'Share Info',
+    message: withList.isEmpty
+        ? 'Shared externally'
+        : 'Shared with: ${withList.join(", ")}',
   );
 }
 
@@ -549,8 +546,11 @@ Future<void> _handleUnshare(BuildContext context, BucketModel bucket) async {
     shareInfo: const BucketShareInfo(isShared: false),
   );
   final success = await provider.updateBucket(updated);
+  if (!context.mounted) return;
   if (success) {
-    ErrorHandler.showSuccessSnackbar('Unshared successfully', title: 'Unshare');
+    AppSnackbar.success('Unshared successfully');
+  } else {
+    AppSnackbar.error('Failed to unshare bucket');
   }
 }
 
@@ -607,9 +607,9 @@ Future<void> _handleDeleteBucket(
     if (context.mounted) {
       if (success) {
         AppSnackbar.success('Bucket deleted successfully');
-        if (ModalRoute.of(context)?.settings.name != null ||
-            Navigator.canPop(context)) {
-          Navigator.popUntil(context, (route) => route.isFirst);
+        final routeName = ModalRoute.of(context)?.settings.name;
+        if (routeName == 'bucketDetailScreen' && Navigator.canPop(context)) {
+          Navigator.pop(context);
         }
       } else {
         AppSnackbar.error('Failed to delete bucket');

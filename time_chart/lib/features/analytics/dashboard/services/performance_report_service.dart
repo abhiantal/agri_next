@@ -436,25 +436,49 @@ class PerformanceReportService {
   }
 
   static Future<Map<String, pw.Font>> _loadFonts() async {
-    final regular = await PdfGoogleFonts.interRegular();
-    final bold = await PdfGoogleFonts.interBold();
-    final italic = await PdfGoogleFonts.interItalic();
-    final boldItalic = await PdfGoogleFonts.interMedium();
-    final emoji = await PdfGoogleFonts.notoColorEmoji();
-    final fallback = await PdfGoogleFonts.notoSansRegular();
+    Future<pw.Font> loadOrFallback(
+      Future<pw.Font> Function() loader,
+      pw.Font Function() fallback,
+    ) async {
+      try {
+        return await loader();
+      } catch (_) {
+        return fallback();
+      }
+    }
 
-    pw.Font? playfairBold;
-    pw.Font? playfairItalic;
-    try {
-      playfairBold = await PdfGoogleFonts.playfairDisplayBold();
-    } catch (_) {
-      playfairBold = bold;
-    }
-    try {
-      playfairItalic = await PdfGoogleFonts.playfairDisplayItalic();
-    } catch (_) {
-      playfairItalic = italic;
-    }
+    final regular = await loadOrFallback(
+      PdfGoogleFonts.interRegular,
+      pw.Font.helvetica,
+    );
+    final bold = await loadOrFallback(
+      PdfGoogleFonts.interBold,
+      pw.Font.helveticaBold,
+    );
+    final italic = await loadOrFallback(
+      PdfGoogleFonts.interItalic,
+      pw.Font.helveticaOblique,
+    );
+    final boldItalic = await loadOrFallback(
+      PdfGoogleFonts.interMedium,
+      pw.Font.helveticaBoldOblique,
+    );
+    final emoji = await loadOrFallback(
+      PdfGoogleFonts.notoColorEmoji,
+      () => regular,
+    );
+    final fallback = await loadOrFallback(
+      PdfGoogleFonts.notoSansRegular,
+      () => regular,
+    );
+    final playfairBold = await loadOrFallback(
+      PdfGoogleFonts.playfairDisplayBold,
+      () => bold,
+    );
+    final playfairItalic = await loadOrFallback(
+      PdfGoogleFonts.playfairDisplayItalic,
+      () => italic,
+    );
 
     return {
       'regular': regular,

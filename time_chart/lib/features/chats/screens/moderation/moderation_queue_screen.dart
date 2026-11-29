@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../../widgets/app_snackbar.dart';
-import '../../../../widgets/error_handler.dart';
+import '../../../../widgets/logger.dart';
 import '../../../../widgets/futuristic_loading_indicator.dart';
 import '../../model/community_report_model.dart';
 import '../../providers/chat_provider.dart';
@@ -69,8 +69,11 @@ class _ModerationQueueScreenState extends State<ModerationQueueScreen>
         });
       }
     } catch (e, st) {
-      ErrorHandler.handleError(e, st, 'ModerationQueueScreen.loadQueue');
-      if (mounted) setState(() => _isLoading = false);
+      logE('ModerationQueueScreen.loadQueue error', error: e, stackTrace: st);
+      if (mounted) {
+        setState(() => _isLoading = false);
+        AppSnackbar.error('Could not load moderation queue.');
+      }
     }
   }
 
@@ -90,7 +93,7 @@ class _ModerationQueueScreenState extends State<ModerationQueueScreen>
 
   Future<void> _processReport(ReportedItem item, String action) async {
     HapticFeedback.mediumImpact();
-    ErrorHandler.showLoading('Executing $action...');
+    AppSnackbar.loading(title: 'Executing $action...');
 
     try {
       final chatProvider = context.read<ChatProvider>();
@@ -102,6 +105,17 @@ class _ModerationQueueScreenState extends State<ModerationQueueScreen>
         await chatProvider.resolveCommunityReport(item.id, action);
       }
 
+      // If action requests deleting the reported message
+      if ((action.contains('Delete') || action.contains('Remove')) &&
+          item.type == 'message' &&
+          item.reportedId.isNotEmpty) {
+        try {
+          await chatRepo.deleteMessage(item.reportedId);
+        } catch (e) {
+          logW('Delete reported message warning: $e');
+        }
+      }
+
       // If action is Ban User and chat exists
       if (action.contains('Ban') && item.chatId != null) {
         try {
@@ -109,7 +123,7 @@ class _ModerationQueueScreenState extends State<ModerationQueueScreen>
         } catch (_) {}
       }
 
-      ErrorHandler.hideLoading();
+      AppSnackbar.hideLoading();
 
       if (mounted) {
         setState(() {
@@ -120,14 +134,19 @@ class _ModerationQueueScreenState extends State<ModerationQueueScreen>
         AppSnackbar.success('Action Executed: $action');
       }
     } catch (e, st) {
-      ErrorHandler.hideLoading();
-      ErrorHandler.handleError(e, st, 'ModerationQueueScreen.processReport');
+      AppSnackbar.hideLoading();
+      logE(
+        'ModerationQueueScreen.processReport error',
+        error: e,
+        stackTrace: st,
+      );
+      AppSnackbar.error('Failed to process moderation action.');
     }
   }
 
   void _runAiDeepScan(ReportedItem item) async {
     HapticFeedback.mediumImpact();
-    ErrorHandler.showLoading('AI Sentinel Threat Scan...');
+    AppSnackbar.loading(title: 'AI Sentinel Threat Scan...');
 
     try {
       final contentToAnalyze = item.reportedContent ?? item.content;
@@ -136,7 +155,7 @@ class _ModerationQueueScreenState extends State<ModerationQueueScreen>
         reason: item.reason,
       );
 
-      ErrorHandler.hideLoading();
+      AppSnackbar.hideLoading();
       if (!mounted) return;
 
       final toxicity = result['toxicityScore'] as num? ?? 50;
@@ -305,8 +324,13 @@ class _ModerationQueueScreenState extends State<ModerationQueueScreen>
         ),
       );
     } catch (e, st) {
-      ErrorHandler.hideLoading();
-      ErrorHandler.handleError(e, st, 'ModerationQueueScreen.runAiDeepScan');
+      AppSnackbar.hideLoading();
+      logE(
+        'ModerationQueueScreen.runAiDeepScan error',
+        error: e,
+        stackTrace: st,
+      );
+      AppSnackbar.error('Unable to run AI Sentinel scan right now.');
     }
   }
 

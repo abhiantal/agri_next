@@ -1,4 +1,4 @@
-import 'dart:convert'; // Add this import
+import 'dart:convert';
 
 import 'package:time_chart/widgets/error_handler.dart';
 import 'package:time_chart/widgets/logger.dart';
@@ -11,12 +11,25 @@ class CategoryRepository {
   final PowerSyncService _powerSync;
   final SupabaseService _supabase;
   static const String _tableName = 'categories';
+  static const int _maxQueryLimit = 250;
+
+  /// Last user-friendly error message from a failed repository operation.
+  String? lastErrorMessage;
 
   static final CategoryRepository _instance = CategoryRepository._internal();
+
+  /// Returns the singleton instance by default, or an isolated instance when
+  /// custom dependencies are injected (e.g., in tests).
   factory CategoryRepository({
     PowerSyncService? powerSync,
     SupabaseService? supabase,
   }) {
+    if (powerSync != null || supabase != null) {
+      return CategoryRepository._internal(
+        powerSync: powerSync,
+        supabase: supabase,
+      );
+    }
     return _instance;
   }
 
@@ -26,30 +39,44 @@ class CategoryRepository {
   }) : _powerSync = powerSync ?? PowerSyncService(),
        _supabase = supabase ?? SupabaseService();
 
-  /// Gets the current authenticated user ID
-  String? get _currentUserId => _supabase.currentUserId;
+  /// Gets the current authenticated user ID (null if signed out/blank)
+  String? get _currentUserId {
+    final uid = _supabase.currentUserId?.trim();
+    return (uid != null && uid.isNotEmpty) ? uid : null;
+  }
 
-  /// Get categories by type
+  String _escapeLikePattern(String input) => input
+      .replaceAll(r'\', r'\\')
+      .replaceAll('%', r'\%')
+      .replaceAll('_', r'\_');
+
+  bool _isAllowedCategoryFor(String categoryFor) =>
+      CategoryForType.all.contains(categoryFor.trim());
+
+  /// Get active categories by type (user custom categories + global categories).
   Future<List<Category>> getCategoriesByType(String categoryFor) async {
     try {
+      final cleanFor = categoryFor.trim();
+      if (cleanFor.isEmpty) return [];
+
       final userId = _currentUserId;
 
-      // Fetch global categories
+      // Fetch active global categories
       final globalResults = await _powerSync.executeQuery(
-        'SELECT * FROM $_tableName WHERE category_for = ? AND is_global = ? ORDER BY category_type',
-        parameters: [categoryFor, 1], // 1 for true
+        'SELECT * FROM $_tableName WHERE category_for = ? AND is_global = ? AND COALESCE(is_active, 1) = 1 ORDER BY COALESCE(sort_order, 0) ASC, category_type ASC LIMIT $_maxQueryLimit',
+        parameters: [cleanFor, 1],
       );
 
       List<Category> globalCategories = globalResults
           .map((row) => Category.fromJson(_rowToModel(row)))
           .toList();
 
-      // Fetch user categories if logged in
+      // Fetch active user categories if logged in
       List<Category> userCategories = [];
       if (userId != null) {
         final userResults = await _powerSync.executeQuery(
-          'SELECT * FROM $_tableName WHERE category_for = ? AND user_id = ? AND is_global = ? ORDER BY category_type',
-          parameters: [categoryFor, userId, 0], // 0 for false
+          'SELECT * FROM $_tableName WHERE category_for = ? AND user_id = ? AND is_global = ? AND COALESCE(is_active, 1) = 1 ORDER BY COALESCE(sort_order, 0) ASC, category_type ASC LIMIT $_maxQueryLimit',
+          parameters: [cleanFor, userId, 0],
         );
 
         userCategories = userResults
@@ -61,14 +88,12 @@ class CategoryRepository {
       if ((globalCategories.isEmpty && userCategories.isEmpty) &&
           _powerSync.isOnline) {
         logI(
-          'Local categories empty. Fetching from Supabase cloud directly for type: $categoryFor',
+          'Local categories empty. Fetching from Supabase cloud directly for type: $cleanFor',
         );
         try {
-          final cloudCategories = await _fetchCategoriesFromSupabase(
-            categoryFor,
-          );
+          final cloudCategories = await _fetchCategoriesFromSupabase(cleanFor);
           if (cloudCategories.isNotEmpty) {
-            for (var category in cloudCategories) {
+            for (final category in cloudCategories) {
               await _saveCategoryLocally(category);
             }
             globalCategories = cloudCategories
@@ -91,14 +116,13 @@ class CategoryRepository {
     }
   }
 
-  /// Get all categories
+  /// Get all active categories for the current user + global categories.
   Future<List<Category>> getAllCategories() async {
     try {
       final userId = _currentUserId;
 
-      // Fetch global categories
       final globalResults = await _powerSync.executeQuery(
-        'SELECT * FROM $_tableName WHERE is_global = ? ORDER BY category_for, category_type',
+        'SELECT * FROM $_tableName WHERE is_global = ? AND COALESCE(is_active, 1) = 1 ORDER BY category_for ASC, COALESCE(sort_order, 0) ASC, category_type ASC LIMIT 500',
         parameters: [1],
       );
 
@@ -106,11 +130,10 @@ class CategoryRepository {
           .map((row) => Category.fromJson(_rowToModel(row)))
           .toList();
 
-      // Fetch user categories if logged in
       List<Category> userCategories = [];
       if (userId != null) {
         final userResults = await _powerSync.executeQuery(
-          'SELECT * FROM $_tableName WHERE user_id = ? AND is_global = ? ORDER BY category_for, created_at DESC',
+          'SELECT * FROM $_tableName WHERE user_id = ? AND is_global = ? AND COALESCE(is_active, 1) = 1 ORDER BY category_for ASC, created_at DESC LIMIT 500',
           parameters: [userId, 0],
         );
 
@@ -119,7 +142,6 @@ class CategoryRepository {
             .toList();
       }
 
-      // If empty locally and online, fetch from Supabase
       if ((globalCategories.isEmpty && userCategories.isEmpty) &&
           _powerSync.isOnline) {
         logI(
@@ -128,7 +150,7 @@ class CategoryRepository {
         try {
           final cloudCategories = await _fetchAllCategoriesFromSupabase();
           if (cloudCategories.isNotEmpty) {
-            for (var category in cloudCategories) {
+            for (final category in cloudCategories) {
               await _saveCategoryLocally(category);
             }
             globalCategories = cloudCategories
@@ -152,11 +174,11 @@ class CategoryRepository {
     }
   }
 
-  /// Get only global categories
+  /// Get only active global categories
   Future<List<Category>> getGlobalCategories() async {
     try {
       final results = await _powerSync.executeQuery(
-        'SELECT * FROM $_tableName WHERE is_global = ? ORDER BY category_for, category_type',
+        'SELECT * FROM $_tableName WHERE is_global = ? AND COALESCE(is_active, 1) = 1 ORDER BY category_for ASC, COALESCE(sort_order, 0) ASC, category_type ASC LIMIT 500',
         parameters: [1],
       );
 
@@ -167,14 +189,14 @@ class CategoryRepository {
     }
   }
 
-  /// Get only user's custom categories
+  /// Get only current user's active custom categories
   Future<List<Category>> getUserCategories() async {
     try {
       final userId = _currentUserId;
       if (userId == null) return [];
 
       final results = await _powerSync.executeQuery(
-        'SELECT * FROM $_tableName WHERE user_id = ? AND is_global = ? ORDER BY category_for, created_at DESC',
+        'SELECT * FROM $_tableName WHERE user_id = ? AND is_global = ? AND COALESCE(is_active, 1) = 1 ORDER BY category_for ASC, created_at DESC LIMIT $_maxQueryLimit',
         parameters: [userId, 0],
       );
 
@@ -185,7 +207,7 @@ class CategoryRepository {
     }
   }
 
-  /// Create a new user category_model
+  /// Create a new user category
   Future<Category?> createCategory({
     required String categoryFor,
     required String categoryType,
@@ -194,78 +216,96 @@ class CategoryRepository {
     String? color,
     String? icon,
   }) async {
+    lastErrorMessage = null;
     try {
       final userId = _currentUserId;
-      if (userId == null || userId.toString().trim().isEmpty) {
+      if (userId == null) {
         logE(
           '❌ Action denied: Cannot create category without active user session',
         );
-        ErrorHandler.showErrorSnackbar(
-          'You must be logged in to create a category',
-          title: 'Session Error',
-        );
+        lastErrorMessage = 'You must be signed in to create a category.';
         return null;
       }
 
-      // Check if category_model already exists
-      final exists = await categoryExists(categoryType, categoryFor);
-      if (exists) {
-        throw Exception('Category "$categoryType" already exists');
+      final cleanFor = categoryFor.trim();
+      final cleanType = categoryType.trim();
+      if (!_isAllowedCategoryFor(cleanFor)) {
+        lastErrorMessage = 'Invalid category scope.';
+        return null;
+      }
+      if (cleanType.isEmpty) {
+        lastErrorMessage = 'Category name cannot be empty.';
+        return null;
       }
 
-      final now = DateTime.now().toIso8601String();
+      // Check case-insensitively if category already exists for this user
+      final exists = await categoryExists(cleanType, cleanFor);
+      if (exists) {
+        lastErrorMessage = 'Category "$cleanType" already exists.';
+        return null;
+      }
+
+      final now = DateTime.now();
+      final nowIso = now.toIso8601String();
 
       final cleanSubTypes = (subTypes ?? [])
           .map((e) => e.trim())
           .where((e) => e.isNotEmpty)
           .toSet()
           .toList();
+      final cleanDesc = description?.trim().isEmpty == true
+          ? null
+          : description?.trim();
+      final cleanColor = (color?.trim().isNotEmpty ?? false)
+          ? color!.trim()
+          : '#4CAF50';
+      final cleanIcon = (icon?.trim().isNotEmpty ?? false)
+          ? icon!.trim()
+          : '📁';
 
       final insertData = {
         'user_id': userId,
-        'category_for': categoryFor,
-        'category_type': categoryType.trim(),
+        'category_for': cleanFor,
+        'category_type': cleanType,
         'sub_types': jsonEncode({'items': cleanSubTypes}),
-        'description': description?.trim().isEmpty == true
-            ? null
-            : description?.trim(),
-        'color': color ?? '#4CAF50',
-        'icon': icon ?? '📁',
+        'description': cleanDesc,
+        'color': cleanColor,
+        'icon': cleanIcon,
         'is_global': 0,
         'is_active': 1,
         'sort_order': 0,
         'metadata': jsonEncode({}),
-        'created_at': now,
-        'updated_at': now,
+        'created_at': nowIso,
+        'updated_at': nowIso,
       };
 
       final id = await _powerSync.insert(_tableName, insertData);
-
       logI('✅ Category created locally: $id');
 
-      // Return the created category_model
       return Category(
         id: id,
         userId: userId,
-        categoryFor: categoryFor,
-        categoryType: categoryType.trim(),
+        categoryFor: cleanFor,
+        categoryType: cleanType,
         subTypes: cleanSubTypes,
-        description: description?.trim().isEmpty == true
-            ? null
-            : description?.trim(),
-        color: color ?? '#4CAF50',
-        icon: icon ?? '📁',
+        description: cleanDesc,
+        color: cleanColor,
+        icon: cleanIcon,
         isGlobal: false,
-        createdAt: DateTime.now(),
-        updatedAt: DateTime.now(),
+        isActive: true,
+        sortOrder: 0,
+        metadata: const {},
+        createdAt: now,
+        updatedAt: now,
       );
     } catch (e, stackTrace) {
-      ErrorHandler.handleError(e, stackTrace, 'Create category_model');
+      ErrorHandler.handleError(e, stackTrace, 'Create category');
+      lastErrorMessage = 'Unable to create category. Please try again.';
       return null;
     }
   }
 
-  /// Update user category_model
+  /// Update an owned, non-global user category
   Future<Category?> updateCategory({
     required String categoryId,
     String? categoryType,
@@ -274,10 +314,45 @@ class CategoryRepository {
     String? color,
     String? icon,
   }) async {
+    lastErrorMessage = null;
     try {
+      final cleanId = categoryId.trim();
+      final userId = _currentUserId;
+      if (cleanId.isEmpty || userId == null) {
+        lastErrorMessage = 'You must be signed in to update a category.';
+        return null;
+      }
+
+      // Enforce ownership & immutability of global categories locally as well as RLS
+      final existingRaw = await _powerSync.getById(_tableName, cleanId);
+      if (existingRaw == null) {
+        lastErrorMessage = 'Category not found.';
+        return null;
+      }
+      final existing = Category.fromJson(_rowToModel(existingRaw));
+      if (existing.isGlobal || existing.userId != userId) {
+        logW('⚠️ Unauthorized update attempt on category $cleanId');
+        lastErrorMessage = 'You can only edit your own custom categories.';
+        return null;
+      }
+
       final updates = <String, dynamic>{};
 
-      if (categoryType != null) updates['category_type'] = categoryType.trim();
+      if (categoryType != null) {
+        final trimmed = categoryType.trim();
+        if (trimmed.isEmpty) {
+          lastErrorMessage = 'Category name cannot be empty.';
+          return null;
+        }
+        if (trimmed.toLowerCase() != existing.categoryType.toLowerCase()) {
+          final dup = await categoryExists(trimmed, existing.categoryFor);
+          if (dup) {
+            lastErrorMessage = 'Category "$trimmed" already exists.';
+            return null;
+          }
+        }
+        updates['category_type'] = trimmed;
+      }
       if (subTypes != null) {
         final cleanSubTypes = subTypes
             .map((e) => e.trim())
@@ -291,116 +366,184 @@ class CategoryRepository {
             ? null
             : description.trim();
       }
-      if (color != null) updates['color'] = color;
-      if (icon != null) updates['icon'] = icon;
+      if (color != null && color.trim().isNotEmpty) {
+        updates['color'] = color.trim();
+      }
+      if (icon != null && icon.trim().isNotEmpty) {
+        updates['icon'] = icon.trim();
+      }
 
-      // Always update updated_at
+      if (updates.isEmpty) return existing;
+
       updates['updated_at'] = DateTime.now().toIso8601String();
 
-      if (updates.isEmpty) return null;
+      await _powerSync.update(_tableName, updates, cleanId);
 
-      await _powerSync.update(_tableName, updates, categoryId);
+      logI('✅ Category updated: $cleanId');
 
-      logI('✅ Category updated: $categoryId');
-
-      // Fetch the full updated record to return
-      final result = await _powerSync.getById(_tableName, categoryId);
+      final result = await _powerSync.getById(_tableName, cleanId);
       if (result != null) {
         return Category.fromJson(_rowToModel(result));
       }
       return null;
     } catch (e, stackTrace) {
       ErrorHandler.handleError(e, stackTrace, 'Update category');
+      lastErrorMessage = 'Unable to update category. Please try again.';
       return null;
     }
   }
 
-  /// Delete user category_model (Syncs to Cloud automatically)
-  Future<void> deleteCategory(String categoryId) async {
+  /// Delete an owned, non-global user category (Syncs to Cloud automatically).
+  /// Returns `true` when deleted locally, `false` otherwise.
+  Future<bool> deleteCategory(String categoryId) async {
+    lastErrorMessage = null;
     try {
-      // PowerSync handles the cloud deletion automatically via sync
-      await _powerSync.delete(_tableName, categoryId);
-      logI('✅ Category deleted: $categoryId');
+      final cleanId = categoryId.trim();
+      final userId = _currentUserId;
+      if (cleanId.isEmpty || userId == null) {
+        lastErrorMessage = 'You must be signed in to delete a category.';
+        return false;
+      }
+
+      final existingRaw = await _powerSync.getById(_tableName, cleanId);
+      if (existingRaw == null) {
+        lastErrorMessage = 'Category no longer exists.';
+        return false;
+      }
+      final existing = Category.fromJson(_rowToModel(existingRaw));
+      if (existing.isGlobal || existing.userId != userId) {
+        logW('⚠️ Unauthorized delete attempt on category $cleanId');
+        lastErrorMessage =
+            'Global or other users categories cannot be deleted.';
+        return false;
+      }
+
+      await _powerSync.delete(_tableName, cleanId);
+      logI('✅ Category deleted: $cleanId');
+      return true;
     } catch (e, stackTrace) {
       ErrorHandler.handleError(e, stackTrace, 'Delete category');
-      throw Exception('Failed to delete category: $e');
+      lastErrorMessage = 'Unable to delete category. Please try again.';
+      return false;
     }
   }
 
-  /// Add sub-type to existing category_model
+  /// Add sub-type to existing owned category
   Future<Category?> addSubType(String categoryId, String newSubType) async {
+    lastErrorMessage = null;
     try {
-      final result = await _powerSync.getById(_tableName, categoryId);
-
-      if (result == null) return null;
-
-      final category = Category.fromJson(_rowToModel(result));
-      final updatedSubTypes = [...category.subTypes];
-
-      final trimmed = newSubType.trim();
-      if (trimmed.isNotEmpty && !updatedSubTypes.contains(trimmed)) {
-        updatedSubTypes.add(trimmed);
-      } else {
-        return category; // Already exists or invalid
+      final cleanId = categoryId.trim();
+      final userId = _currentUserId;
+      if (cleanId.isEmpty || userId == null) {
+        lastErrorMessage = 'Session expired. Please sign in again.';
+        return null;
       }
 
+      final result = await _powerSync.getById(_tableName, cleanId);
+      if (result == null) {
+        lastErrorMessage = 'Category not found.';
+        return null;
+      }
+
+      final category = Category.fromJson(_rowToModel(result));
+      if (category.isGlobal || category.userId != userId) {
+        lastErrorMessage = 'Cannot modify sub-types of this category.';
+        return null;
+      }
+
+      final updatedSubTypes = [...category.subTypes];
+      final trimmed = newSubType.trim();
+      if (trimmed.isEmpty) {
+        lastErrorMessage = 'Sub-type cannot be empty.';
+        return null;
+      }
+      if (updatedSubTypes.any(
+        (s) => s.toLowerCase() == trimmed.toLowerCase(),
+      )) {
+        return category; // Already exists
+      }
+      updatedSubTypes.add(trimmed);
+
       return await updateCategory(
-        categoryId: categoryId,
+        categoryId: cleanId,
         subTypes: updatedSubTypes,
       );
     } catch (e, stackTrace) {
       logE('Failed to add sub-type', error: e, stackTrace: stackTrace);
+      lastErrorMessage = 'Unable to add sub-type.';
       return null;
     }
   }
 
-  /// Remove sub-type from category_model
+  /// Remove sub-type from existing owned category
   Future<Category?> removeSubType(
     String categoryId,
     String subTypeToRemove,
   ) async {
+    lastErrorMessage = null;
     try {
-      final result = await _powerSync.getById(_tableName, categoryId);
+      final cleanId = categoryId.trim();
+      final userId = _currentUserId;
+      if (cleanId.isEmpty || userId == null) {
+        lastErrorMessage = 'Session expired. Please sign in again.';
+        return null;
+      }
 
-      if (result == null) return null;
+      final result = await _powerSync.getById(_tableName, cleanId);
+      if (result == null) {
+        lastErrorMessage = 'Category not found.';
+        return null;
+      }
 
       final category = Category.fromJson(_rowToModel(result));
+      if (category.isGlobal || category.userId != userId) {
+        lastErrorMessage = 'Cannot modify sub-types of this category.';
+        return null;
+      }
+
+      final targetLower = subTypeToRemove.trim().toLowerCase();
       final updatedSubTypes = category.subTypes
-          .where((st) => st != subTypeToRemove.trim())
+          .where((st) => st.trim().toLowerCase() != targetLower)
           .toList();
 
       return await updateCategory(
-        categoryId: categoryId,
+        categoryId: cleanId,
         subTypes: updatedSubTypes,
       );
     } catch (e, stackTrace) {
       logE('Failed to remove sub-type', error: e, stackTrace: stackTrace);
+      lastErrorMessage = 'Unable to remove sub-type.';
       return null;
     }
   }
 
-  /// Search categories
+  /// Search active categories (escaping SQLite LIKE wildcards & bounding rows)
   Future<List<Category>> searchCategories(
     String query, {
     String? categoryFor,
   }) async {
     try {
-      final userId = _currentUserId;
-      final params = <dynamic>[];
-
-      // Build query parts
-      String sql =
-          'SELECT * FROM $_tableName WHERE (category_type LIKE ? OR description LIKE ?)';
-      params.add('%$query%');
-      params.add('%$query%');
-
-      // Filter by category_for
-      if (categoryFor != null) {
-        sql += ' AND category_for = ?';
-        params.add(categoryFor);
+      final cleanQuery = query.trim();
+      if (cleanQuery.isEmpty) {
+        if (categoryFor != null && categoryFor.trim().isNotEmpty) {
+          return await getCategoriesByType(categoryFor);
+        }
+        return await getAllCategories();
       }
 
-      // Filter by user/global (Global OR (User AND ID))
+      final userId = _currentUserId;
+      final escaped = _escapeLikePattern(cleanQuery);
+      final pattern = '%$escaped%';
+      final params = <dynamic>[pattern, pattern];
+
+      String sql =
+          "SELECT * FROM $_tableName WHERE COALESCE(is_active, 1) = 1 AND (category_type LIKE ? ESCAPE '\\' OR COALESCE(description, '') LIKE ? ESCAPE '\\')";
+
+      if (categoryFor != null && categoryFor.trim().isNotEmpty) {
+        sql += ' AND category_for = ?';
+        params.add(categoryFor.trim());
+      }
+
       if (userId != null) {
         sql += ' AND (is_global = ? OR user_id = ?)';
         params.add(1);
@@ -410,7 +553,8 @@ class CategoryRepository {
         params.add(1);
       }
 
-      sql += ' ORDER BY category_type';
+      sql +=
+          ' ORDER BY is_global DESC, COALESCE(sort_order, 0) ASC, category_type ASC LIMIT 100';
 
       final results = await _powerSync.executeQuery(sql, parameters: params);
 
@@ -421,19 +565,23 @@ class CategoryRepository {
     }
   }
 
-  /// Check if category_model exists for user
+  /// Check case-insensitively if active category exists for current user
   Future<bool> categoryExists(String categoryType, String categoryFor) async {
     try {
       final userId = _currentUserId;
-      if (userId == null) return false;
+      final cleanType = categoryType.trim();
+      final cleanFor = categoryFor.trim();
+      if (userId == null || cleanType.isEmpty || cleanFor.isEmpty) {
+        return false;
+      }
 
       final results = await _powerSync.executeQuery(
-        'SELECT id FROM $_tableName WHERE category_type = ? AND category_for = ? AND user_id = ?',
-        parameters: [categoryType.trim(), categoryFor, userId],
+        'SELECT id FROM $_tableName WHERE LOWER(TRIM(category_type)) = LOWER(?) AND category_for = ? AND user_id = ? AND COALESCE(is_active, 1) = 1 LIMIT 1',
+        parameters: [cleanType, cleanFor, userId],
       );
 
       return results.isNotEmpty;
-    } catch (e) {
+    } catch (_) {
       return false;
     }
   }
@@ -441,28 +589,22 @@ class CategoryRepository {
   /// Helper to convert SQLite row to Model JSON
   Map<String, dynamic> _rowToModel(Map<String, dynamic> row) {
     final map = _powerSync.parseJsonbFields(row, ['sub_types', 'metadata']);
-
-    // Standardize sub_types parsing using Category.parseSubTypes
     map['sub_types'] = Category.parseSubTypes(map['sub_types']);
-
-    // Convert boolean integer/string fields to booleans defensively
-    if (map['is_global'] is int) {
-      map['is_global'] = (map['is_global'] as int) == 1;
-    } else if (map['is_global'] is String) {
-      final s = map['is_global'].toString().toLowerCase().trim();
-      map['is_global'] = s == '1' || s == 'true';
-    } else if (map['is_global'] is bool) {
-      // already a boolean
-    } else if (map['is_global'] != null) {
-      map['is_global'] =
-          map['is_global'].toString().toLowerCase() == 'true' ||
-          map['is_global'].toString() == '1';
-    }
-
+    map['is_global'] = _parseSqliteBool(map['is_global'], fallback: false);
+    map['is_active'] = _parseSqliteBool(map['is_active'], fallback: true);
     return map;
   }
 
-  List<String> _parseJsonbStringList(dynamic v) => Category.parseSubTypes(v);
+  bool _parseSqliteBool(dynamic v, {required bool fallback}) {
+    if (v is bool) return v;
+    if (v is num) return v != 0;
+    if (v is String) {
+      final s = v.toLowerCase().trim();
+      if (s == '1' || s == 'true') return true;
+      if (s == '0' || s == 'false') return false;
+    }
+    return fallback;
+  }
 
   /// Saves a category locally in PowerSync SQLite database
   Future<void> _saveCategoryLocally(Category category) async {
@@ -477,9 +619,9 @@ class CategoryRepository {
         'color': category.color,
         'icon': category.icon,
         'is_global': category.isGlobal ? 1 : 0,
-        'is_active': 1,
-        'sort_order': 0,
-        'metadata': jsonEncode({}),
+        'is_active': category.isActive ? 1 : 0,
+        'sort_order': category.sortOrder,
+        'metadata': jsonEncode(category.metadata),
         'created_at': category.createdAt.toIso8601String(),
         'updated_at': category.updatedAt.toIso8601String(),
       };
@@ -497,7 +639,7 @@ class CategoryRepository {
     }
   }
 
-  /// Fetches categories from Supabase directly
+  /// Fetches active categories from Supabase directly
   Future<List<Category>> _fetchCategoriesFromSupabase(
     String categoryFor,
   ) async {
@@ -507,7 +649,8 @@ class CategoryRepository {
       var query = _supabase.client
           .from(_tableName)
           .select()
-          .eq('category_for', categoryFor);
+          .eq('category_for', categoryFor)
+          .eq('is_active', true);
 
       if (userId != null) {
         query = query.or('is_global.eq.true,user_id.eq.$userId');
@@ -515,14 +658,18 @@ class CategoryRepository {
         query = query.eq('is_global', true);
       }
 
-      final response = await query;
+      final response = await query
+          .order('is_global', ascending: false)
+          .order('sort_order', ascending: true)
+          .order('category_type', ascending: true)
+          .limit(_maxQueryLimit);
 
       final List<dynamic> list = response as List<dynamic>;
 
       return list.map((json) {
         final Map<String, dynamic> map = Map<String, dynamic>.from(json);
         if (map['sub_types'] is String) {
-          map['sub_types'] = _parseJsonbStringList(map['sub_types']);
+          map['sub_types'] = Category.parseSubTypes(map['sub_types']);
         }
         return Category.fromJson(map);
       }).toList();
@@ -536,12 +683,15 @@ class CategoryRepository {
     }
   }
 
-  /// Fetches all categories from Supabase directly
+  /// Fetches all active categories from Supabase directly
   Future<List<Category>> _fetchAllCategoriesFromSupabase() async {
     try {
       final userId = _currentUserId;
 
-      var query = _supabase.client.from(_tableName).select();
+      var query = _supabase.client
+          .from(_tableName)
+          .select()
+          .eq('is_active', true);
 
       if (userId != null) {
         query = query.or('is_global.eq.true,user_id.eq.$userId');
@@ -549,14 +699,18 @@ class CategoryRepository {
         query = query.eq('is_global', true);
       }
 
-      final response = await query;
+      final response = await query
+          .order('category_for', ascending: true)
+          .order('is_global', ascending: false)
+          .order('sort_order', ascending: true)
+          .limit(500);
 
       final List<dynamic> list = response as List<dynamic>;
 
       return list.map((json) {
         final Map<String, dynamic> map = Map<String, dynamic>.from(json);
         if (map['sub_types'] is String) {
-          map['sub_types'] = _parseJsonbStringList(map['sub_types']);
+          map['sub_types'] = Category.parseSubTypes(map['sub_types']);
         }
         return Category.fromJson(map);
       }).toList();

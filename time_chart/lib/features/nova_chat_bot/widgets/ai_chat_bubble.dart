@@ -112,10 +112,7 @@ class _AiChatMessageTileState extends State<AiChatMessageTile> {
                           end: Alignment.bottomRight,
                         )
                       : const LinearGradient(
-                          colors: [
-                            Color(0xFF0284C7),
-                            Color(0xFF0369A1),
-                          ],
+                          colors: [Color(0xFF0284C7), Color(0xFF0369A1)],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                         ),
@@ -155,11 +152,13 @@ class _AiChatMessageTileState extends State<AiChatMessageTile> {
                           vertical: 6,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.08),
+                          color: Colors.white.withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(8),
-                          border: const Border(
+                          border: Border(
                             left: BorderSide(
-                              color: Color(0xFF00F2FE),
+                              color: isDark
+                                  ? const Color(0xFF00F2FE)
+                                  : Colors.white,
                               width: 3,
                             ),
                           ),
@@ -167,12 +166,14 @@ class _AiChatMessageTileState extends State<AiChatMessageTile> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
+                            Text(
                               'Replying to NOVA AI',
                               style: TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFF00F2FE),
+                                color: isDark
+                                    ? const Color(0xFF00F2FE)
+                                    : Colors.white,
                               ),
                             ),
                             const SizedBox(height: 2),
@@ -180,7 +181,7 @@ class _AiChatMessageTileState extends State<AiChatMessageTile> {
                               message.replyToText!,
                               style: TextStyle(
                                 fontSize: 12,
-                                color: Colors.white.withValues(alpha: 0.8),
+                                color: Colors.white.withValues(alpha: 0.88),
                               ),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
@@ -210,7 +211,13 @@ class _AiChatMessageTileState extends State<AiChatMessageTile> {
                                     message.mediaType,
                                     message.mediaPath!,
                                   ),
-                                  isLocal: true,
+                                  isLocal:
+                                      !message.mediaPath!
+                                          .toLowerCase()
+                                          .startsWith('http://') &&
+                                      !message.mediaPath!
+                                          .toLowerCase()
+                                          .startsWith('https://'),
                                   fileName: message.mediaPath!
                                       .split(RegExp(r'[\\/]'))
                                       .last,
@@ -266,25 +273,31 @@ class _AiChatMessageTileState extends State<AiChatMessageTile> {
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(10),
                                   borderSide: BorderSide(
-                                    color: const Color(
-                                      0xFF00F2FE,
-                                    ).withValues(alpha: 0.4),
+                                    color:
+                                        (isDark
+                                                ? const Color(0xFF00F2FE)
+                                                : const Color(0xFF0284C7))
+                                            .withValues(alpha: 0.4),
                                     width: 1,
                                   ),
                                 ),
                                 enabledBorder: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(10),
                                   borderSide: BorderSide(
-                                    color: const Color(
-                                      0xFF00F2FE,
-                                    ).withValues(alpha: 0.4),
+                                    color:
+                                        (isDark
+                                                ? const Color(0xFF00F2FE)
+                                                : const Color(0xFF0284C7))
+                                            .withValues(alpha: 0.4),
                                     width: 1,
                                   ),
                                 ),
                                 focusedBorder: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(10),
-                                  borderSide: const BorderSide(
-                                    color: Color(0xFF00F2FE),
+                                  borderSide: BorderSide(
+                                    color: isDark
+                                        ? const Color(0xFF00F2FE)
+                                        : const Color(0xFF0284C7),
                                     width: 1.5,
                                   ),
                                 ),
@@ -476,9 +489,7 @@ class _AiChatMessageTileState extends State<AiChatMessageTile> {
             child: Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: isDark
-                    ? const Color(0xFF131924)
-                    : Colors.white,
+                color: isDark ? const Color(0xFF131924) : Colors.white,
                 borderRadius: const BorderRadius.only(
                   topLeft: Radius.circular(4),
                   topRight: Radius.circular(20),
@@ -489,8 +500,8 @@ class _AiChatMessageTileState extends State<AiChatMessageTile> {
                   color: message.isError
                       ? colorScheme.error.withValues(alpha: 0.5)
                       : (isDark
-                          ? const Color(0xFF1E293B)
-                          : const Color(0xFFE2E8F0)),
+                            ? const Color(0xFF1E293B)
+                            : const Color(0xFFE2E8F0)),
                   width: 1,
                 ),
                 boxShadow: [
@@ -504,7 +515,7 @@ class _AiChatMessageTileState extends State<AiChatMessageTile> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Meta Header (Clean with embedded sparkle icon)
+                  // Meta Header (Clean AI name with embedded sparkle icon)
                   Row(
                     children: [
                       Icon(
@@ -525,53 +536,6 @@ class _AiChatMessageTileState extends State<AiChatMessageTile> {
                               : const Color(0xFF0284C7),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      if (message.provider != null)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? const Color(0xFF1E293B)
-                                : const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(
-                              color: isDark
-                                  ? const Color(0xFF334155)
-                                  : const Color(0xFFE2E8F0),
-                              width: 0.5,
-                            ),
-                          ),
-                          child: Text(
-                            message.provider!,
-                            style: TextStyle(
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w600,
-                              color: isDark
-                                  ? const Color(0xFF94A3B8)
-                                  : const Color(0xFF64748B),
-                            ),
-                          ),
-                        ),
-                      if (message.fromMemPalace) ...[
-                        const SizedBox(width: 6),
-                        const Icon(
-                          Icons.psychology_rounded,
-                          size: 14,
-                          color: AppTheme.mintAccent,
-                        ),
-                        const SizedBox(width: 2),
-                        const Text(
-                          'MemPalace',
-                          style: TextStyle(
-                            fontSize: 9.5,
-                            color: AppTheme.mintAccent,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
                       const Spacer(),
                     ],
                   ),

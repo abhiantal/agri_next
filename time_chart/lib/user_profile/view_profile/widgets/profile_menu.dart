@@ -10,7 +10,6 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart'; // Needed for MentorshipProvider
 import 'package:time_chart/features/analytics/mentoring/models/mentorship_model.dart';
 import 'package:time_chart/features/analytics/mentoring/providers/mentorship_provider.dart';
-import 'package:time_chart/features/analytics/mentoring/screens/mentoring_hub_screen.dart';
 import 'package:time_chart/features/analytics/mentoring/bottom_sheet/request_access_bottom_sheet.dart';
 import 'package:time_chart/features/analytics/mentoring/bottom_sheet/share_access_bottom_sheet.dart';
 import 'package:time_chart/user_profile/create_edit_profile/profile_repository.dart';
@@ -302,11 +301,18 @@ class ProfileMenu extends StatelessWidget {
             validAvatarUrl: validAvatarUrl,
             isOwnProfile: isOwnProfile,
             margin: EdgeInsets.zero,
-            onClose: () => Navigator.pop(context),
+            onClose: () {
+              if (Navigator.canPop(context)) Navigator.pop(context);
+            },
             onAvatarTap: !isOwnProfile
                 ? () {
-                    Navigator.pop(context); // Close dialog
-                    context.go('/otherUserProfileScreen/${profile.id}');
+                    if (Navigator.canPop(context)) {
+                      Navigator.pop(context); // Close dialog
+                    }
+                    context.pushNamed(
+                      'otherUserProfileScreen',
+                      pathParameters: {'userId': profile.id},
+                    );
                   }
                 : null,
           ),
@@ -373,7 +379,6 @@ class ProfileMenu extends StatelessWidget {
                 'avatar': u.profileUrl,
                 'username': u.username,
                 'displayName': u.displayName,
-                'email': u.email,
               },
             )
             .toList();
@@ -436,13 +441,6 @@ class ProfileMenu extends StatelessWidget {
 
   /// Navigates to the Mentoring Hub to view lists of requests/shares
   void _navigateToMentoringHub(BuildContext context) {
-    // You can use GoRouter or simple Navigation depending on your setup
-    // Assuming standard navigation for now or add route to your GoRouter config
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (context) => const MentoringHubScreen()),
-    );
-    //Alternatively if you add a route:
-    context.pushNamed('mentoringHub');
+    context.pushNamed('mentoringHubScreen');
   }
 }

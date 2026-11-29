@@ -648,6 +648,10 @@ const schema = Schema([
       Column.text('ended_at'),
       Column.integer('duration_seconds'),
       Column.text('metadata'), // JSONB
+      Column.text('offer_sdp'),
+      Column.text('answer_sdp'),
+      Column.text('caller_candidates'),
+      Column.text('receiver_candidates'),
       Column.text('created_at'),
       Column.text('updated_at'),
     ],

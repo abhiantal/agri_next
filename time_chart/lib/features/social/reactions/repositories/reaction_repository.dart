@@ -15,6 +15,8 @@ import 'package:time_chart/features/social/reactions/models/reactions_model.dart
 
 class ReactionRepository {
   final PowerSyncService _powerSync;
+  final SupabaseClient? _injectedSupabase;
+  SupabaseClient get _supabase => _injectedSupabase ?? Supabase.instance.client;
 
   // ============================================================
   // SINGLETON
@@ -22,18 +24,28 @@ class ReactionRepository {
 
   static ReactionRepository? _instance;
 
-  factory ReactionRepository() {
-    _instance ??= ReactionRepository._internal(PowerSyncService());
+  factory ReactionRepository({
+    PowerSyncService? powerSync,
+    SupabaseClient? supabase,
+  }) {
+    if (powerSync != null || supabase != null) {
+      return ReactionRepository._internal(
+        powerSync ?? PowerSyncService(),
+        supabase,
+      );
+    }
+    _instance ??= ReactionRepository._internal(PowerSyncService(), null);
     return _instance!;
   }
 
-  ReactionRepository._internal(this._powerSync);
+  ReactionRepository._internal(this._powerSync, this._injectedSupabase);
 
   // ============================================================
   // HELPERS
   // ============================================================
 
-  String? get _currentUserId => Supabase.instance.client.auth.currentUser?.id;
+  String? get _currentUserId =>
+      _powerSync.currentUserId ?? _supabase.auth.currentUser?.id;
 
   void _ensureAuthenticated() {
     if (_currentUserId == null) {
@@ -97,9 +109,7 @@ class ReactionRepository {
         action = 'added';
       }
 
-      // Update counts on target
-      await _recalculateReactionCounts(targetType, targetId);
-
+      // Counts on posts/comments are maintained server-side by DB triggers.
       return ToggleReactionResult(
         success: true,
         action: ReactionAction.fromString(action),
@@ -108,10 +118,6 @@ class ReactionRepository {
       );
     } catch (error, stackTrace) {
       ErrorHandler.handleError(error, stackTrace, 'toggleReaction');
-      ErrorHandler.showErrorSnackbar(
-        ErrorHandler.formatErrorMessage(error),
-        title: 'Reaction failed',
-      );
       return null;
     }
   }
@@ -593,27 +599,14 @@ class ReactionRepository {
   // RECALCULATE COUNTS (sync counts on target)
   // ============================================================
 
-  /// Recalculate and update reaction counts on a post or comment
+  /// Reaction counts are synchronized server-side by DB triggers on `reactions`.
   Future<void> _recalculateReactionCounts(
     ReactionTargetType targetType,
     String targetId,
   ) async {
-    try {
-      final counts = await getReactionCounts(
-        targetType: targetType,
-        targetId: targetId,
-      );
-
-      if (targetType == ReactionTargetType.post) {
-        await _powerSync.update('posts', {'reactions_count': counts}, targetId);
-      } else if (targetType == ReactionTargetType.comment) {
-        await _powerSync.update('comments', {
-          'reactions_count': counts,
-        }, targetId);
-      }
-    } catch (e) {
-      logW('Failed to recalculate reaction counts: $e');
-    }
+    logD(
+      'Reaction counts for ${targetType.name}:$targetId are managed by server triggers',
+    );
   }
 
   /// Force recalculate counts for a post (manual fix)

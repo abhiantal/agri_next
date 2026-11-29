@@ -1,10 +1,10 @@
-﻿import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
+import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:time_chart/features/social/follow/models/follows_model.dart';
 import 'package:time_chart/features/social/follow/providers/follow_provider.dart';
-import 'package:time_chart/widgets/error_handler.dart';
+import 'package:time_chart/widgets/app_snackbar.dart';
 
 enum FollowButtonSize { small, medium, large }
 
@@ -74,15 +74,18 @@ class _FollowButtonState extends State<FollowButton>
   Future<void> _handleTap() async {
     if (_isLoading || _state == null) return;
 
-    HapticFeedback.mediumImpact();
-    _animationController.forward().then((_) => _animationController.reverse());
+    HapticFeedback.lightImpact();
+    _animationController.forward().then((_) {
+      if (mounted) _animationController.reverse();
+    });
     setState(() => _isLoading = true);
 
     try {
       final provider = context.read<FollowProvider>();
       final result = await provider.toggleFollow(widget.targetUserId);
 
-      if (result != null && mounted) {
+      if (!mounted) return;
+      if (result != null) {
         setState(() {
           _state = _state!.applyToggleResult(result);
           _isLoading = false;
@@ -95,10 +98,12 @@ class _FollowButtonState extends State<FollowButton>
         } else if (result.isRequested) {
           widget.onRequested?.call();
         }
+      } else {
+        setState(() => _isLoading = false);
       }
     } catch (e) {
-      setState(() => _isLoading = false);
-      ErrorHandler.showErrorSnackbar('Failed to update follow status');
+      if (mounted) setState(() => _isLoading = false);
+      AppSnackbar.error('Failed to update follow status');
     }
   }
 
@@ -118,10 +123,7 @@ class _FollowButtonState extends State<FollowButton>
             child: const Text('Cancel'),
           ),
           TextButton(
-            onPressed: () {
-              Navigator.pop(context, true);
-              _handleTap();
-            },
+            onPressed: () => Navigator.pop(context, true),
             style: TextButton.styleFrom(
               foregroundColor: Theme.of(context).colorScheme.error,
             ),
@@ -131,7 +133,7 @@ class _FollowButtonState extends State<FollowButton>
       ),
     );
 
-    if (confirmed == true) {
+    if (confirmed == true && mounted) {
       await _handleTap();
     }
   }
@@ -406,10 +408,11 @@ class _FollowButtonState extends State<FollowButton>
   }
 
   Widget _buildLoadingButton() {
+    final theme = Theme.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.grey[200],
+        color: theme.colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(20),
       ),
       child: const SizedBox(

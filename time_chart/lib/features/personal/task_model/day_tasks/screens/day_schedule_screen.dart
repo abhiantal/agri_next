@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../../../../../widgets/error_handler.dart';
+import '../../../../../../widgets/app_snackbar.dart';
 import '../../../../../../widgets/logger.dart';
+import '../../../../../../core/theme/app_layout.dart';
 import '../../personal_sidebar.dart';
 import '../widgets/day_task_calendar_dialog.dart';
 import '../widgets/day_task_card.dart';
@@ -26,7 +28,7 @@ class DayScheduleScreen extends StatefulWidget {
 class _DayScheduleScreenState extends State<DayScheduleScreen> {
   List<DayTaskModel> tasks = [];
   List<DateTime> timeLabels = [];
-  List<bool> _expandedStates = [];
+  final Set<String> _expandedTaskIds = {};
   late DateTime selectedDate;
 
   String get formattedDate {
@@ -58,7 +60,7 @@ class _DayScheduleScreenState extends State<DayScheduleScreen> {
       await DayTaskCalendarDialog.show(
         context,
         onDayTap: (picked) {
-          if (picked != selectedDate) {
+          if (mounted && picked != selectedDate) {
             setState(() => selectedDate = picked);
           }
         },
@@ -66,10 +68,7 @@ class _DayScheduleScreenState extends State<DayScheduleScreen> {
     } catch (e, stack) {
       ErrorHandler.handleError(e, stack, 'Calendar Dialog');
       if (mounted) {
-        ErrorHandler.showErrorSnackbar(
-          'Failed to open calendar. Please try again.',
-          context: context,
-        );
+        AppSnackbar.error('Failed to open calendar. Please try again.');
       }
     }
   }
@@ -85,13 +84,13 @@ class _DayScheduleScreenState extends State<DayScheduleScreen> {
   // CARD TOGGLE
   // ============================================================
 
-  void _toggleCard(int index) {
-    if (index < 0 || index >= _expandedStates.length) {
-      ErrorHandler.logError('Invalid day_feedback_card index', index);
-      return;
-    }
+  void _toggleCard(String taskId) {
     setState(() {
-      _expandedStates[index] = !_expandedStates[index];
+      if (_expandedTaskIds.contains(taskId)) {
+        _expandedTaskIds.remove(taskId);
+      } else {
+        _expandedTaskIds.add(taskId);
+      }
     });
   }
 
@@ -108,8 +107,8 @@ class _DayScheduleScreenState extends State<DayScheduleScreen> {
       startOfWeek.day,
     );
     final tasksThisWeek = context.read<DayTaskProvider>().tasks.where((t) {
-      final taskDate = DateTime.tryParse(t.timeline.taskDate);
-      return taskDate != null && !taskDate.isBefore(startOfWeekMidnight);
+      final taskDate = t.scheduledDate;
+      return !taskDate.isBefore(startOfWeekMidnight);
     }).length;
 
     if (!EntitlementGuard.canCreateDayTask(
@@ -131,7 +130,7 @@ class _DayScheduleScreenState extends State<DayScheduleScreen> {
     } catch (e, stack) {
       ErrorHandler.handleError(e, stack, 'Open Create Task Form');
       if (mounted) {
-        ErrorHandler.showErrorSnackbar('Failed to load schedule.');
+        AppSnackbar.error('Failed to load schedule.');
       }
     }
   }
@@ -163,11 +162,6 @@ class _DayScheduleScreenState extends State<DayScheduleScreen> {
               final bTime = _getStartTime(b);
               return aTime.compareTo(bTime);
             });
-
-            // Ensure expanded states array matches the number of tasks
-            if (_expandedStates.length != allTasks.length) {
-              _expandedStates = List.filled(allTasks.length, false);
-            }
 
             Set<DateTime> labels = {};
             for (var task in allTasks) {
@@ -210,18 +204,29 @@ class _DayScheduleScreenState extends State<DayScheduleScreen> {
       ),
 
       title: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            formattedDate.split(' ')[0],
-            style: textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: colorScheme.onSurface,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              formattedDate.split(' ')[0],
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: colorScheme.onSurface,
+              ),
             ),
           ),
-          Text(
-            formattedDate.split(' ')[1],
-            style: textTheme.bodySmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              formattedDate.split(' ')[1],
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
         ],
@@ -257,7 +262,9 @@ class _DayScheduleScreenState extends State<DayScheduleScreen> {
     TextTheme textTheme,
   ) {
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(
+        context.responsive(standard: 16.0, compact: 12.0, tablet: 20.0),
+      ),
       child: provider.isLoading && tasks.isEmpty
           ? _buildLoadingState(colorScheme, textTheme)
           : provider.error != null && tasks.isEmpty
@@ -279,16 +286,13 @@ class _DayScheduleScreenState extends State<DayScheduleScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildStatsSummary(colorScheme, textTheme),
-                        const SizedBox(height: 16),
-                        _buildTimeline(colorScheme, textTheme),
-                      ],
-                    ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildStatsSummary(colorScheme, textTheme),
+                      const SizedBox(height: 16),
+                      _buildTimeline(colorScheme, textTheme),
+                    ],
                   ),
                 ],
               ),
@@ -601,8 +605,6 @@ class _DayScheduleScreenState extends State<DayScheduleScreen> {
     ColorScheme colorScheme,
     TextTheme textTheme,
   ) {
-    final taskIndex = tasks.indexOf(task);
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -636,8 +638,8 @@ class _DayScheduleScreenState extends State<DayScheduleScreen> {
         DayTaskCard(
           key: ValueKey(task.id),
           task: task,
-          isExpanded: taskIndex != -1 ? _expandedStates[taskIndex] : false,
-          onToggle: () => _toggleCard(taskIndex),
+          isExpanded: _expandedTaskIds.contains(task.id),
+          onToggle: () => _toggleCard(task.id),
         ),
         const SizedBox(height: 8),
         Container(

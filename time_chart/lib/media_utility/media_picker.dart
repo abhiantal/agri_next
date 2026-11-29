@@ -24,7 +24,7 @@ import 'package:photo_manager/photo_manager.dart';
 import 'video_trimmer_view.dart';
 import '../core/utils/security_service.dart';
 import 'media_asset_model.dart';
-import 'media_editor_suite_screen.dart' hide AnimatedBuilder;
+import 'media_editor_suite_screen.dart';
 import 'universal_media_service.dart';
 
 // ============================================================
@@ -59,7 +59,9 @@ class EnhancedMediaCompressor {
         autoCorrectionAngle: fixRotation,
       );
 
-      if (result != null && File(result.path).existsSync() && File(result.path).lengthSync() > 0) {
+      if (result != null &&
+          File(result.path).existsSync() &&
+          File(result.path).lengthSync() > 0) {
         final originalSize = await file.length();
         final compressedSize = await result.length();
         final reduction = ((originalSize - compressedSize) / originalSize * 100)
@@ -94,7 +96,9 @@ class EnhancedMediaCompressor {
         keepExif: false,
         autoCorrectionAngle: true,
       );
-      return (result != null && File(result.path).existsSync() && File(result.path).lengthSync() > 0)
+      return (result != null &&
+              File(result.path).existsSync() &&
+              File(result.path).lengthSync() > 0)
           ? File(result.path)
           : file;
     } catch (e) {
@@ -113,7 +117,9 @@ class EnhancedMediaCompressor {
 
       // Skip video compression for files <= 35 MB for lightning speed & instant uploads
       if (size <= 35 * 1024 * 1024) {
-        logD('⚡ [Fast Video] Video under 35MB (${(size / (1024 * 1024)).toStringAsFixed(1)}MB), skipping compression');
+        logD(
+          '⚡ [Fast Video] Video under 35MB (${(size / (1024 * 1024)).toStringAsFixed(1)}MB), skipping compression',
+        );
         return file;
       }
 
@@ -135,7 +141,9 @@ class EnhancedMediaCompressor {
       // For videos >= 2.5 minutes (150s), re-encoding every frame takes excessive time
       // and causes timeouts or battery drain. Safely return original file if <= 120MB.
       if (durationSec >= 150 && size <= 120 * 1024 * 1024) {
-        logI('⚡ [Fast Video] Video duration ${durationSec.toStringAsFixed(0)}s (>= 2.5 min) and size ${(size / (1024 * 1024)).toStringAsFixed(1)}MB <= 120MB. Safely skipping heavy compression to avoid long processing time.');
+        logI(
+          '⚡ [Fast Video] Video duration ${durationSec.toStringAsFixed(0)}s (>= 2.5 min) and size ${(size / (1024 * 1024)).toStringAsFixed(1)}MB <= 120MB. Safely skipping heavy compression to avoid long processing time.',
+        );
         return file;
       }
 
@@ -143,7 +151,9 @@ class EnhancedMediaCompressor {
       VideoQuality effectiveQuality = quality;
       if (durationSec > 60 && quality == VideoQuality.MediumQuality) {
         effectiveQuality = VideoQuality.LowQuality;
-        logD('⚡ Using LowQuality for ${durationSec.toStringAsFixed(0)}s video to accelerate compression');
+        logD(
+          '⚡ Using LowQuality for ${durationSec.toStringAsFixed(0)}s video to accelerate compression',
+        );
       }
 
       // Adaptive timeout: longer videos get up to 60s, shorter videos get 30s
@@ -151,34 +161,43 @@ class EnhancedMediaCompressor {
           ? const Duration(seconds: 60)
           : const Duration(seconds: 30);
 
-      logD('⚡ Starting fast video compression: ${file.path} (timeout: ${timeoutDuration.inSeconds}s, quality: $effectiveQuality)');
-      final info = await VideoCompress.compressVideo(
-        file.path,
-        quality: effectiveQuality,
-        deleteOrigin: false,
-        includeAudio: true,
-      ).timeout(
-        timeoutDuration,
-        onTimeout: () {
-          logW('⚠️ Video compression reached ${timeoutDuration.inSeconds}s limit, safely returning original file');
-          try {
-            VideoCompress.cancelCompression();
-          } catch (_) {}
-          return null;
-        },
+      logD(
+        '⚡ Starting fast video compression: ${file.path} (timeout: ${timeoutDuration.inSeconds}s, quality: $effectiveQuality)',
       );
+      final info =
+          await VideoCompress.compressVideo(
+            file.path,
+            quality: effectiveQuality,
+            deleteOrigin: false,
+            includeAudio: true,
+          ).timeout(
+            timeoutDuration,
+            onTimeout: () {
+              logW(
+                '⚠️ Video compression reached ${timeoutDuration.inSeconds}s limit, safely returning original file',
+              );
+              try {
+                VideoCompress.cancelCompression();
+              } catch (_) {}
+              return null;
+            },
+          );
 
       if (info != null && info.file != null && info.file!.existsSync()) {
         final originalSize = size;
         final compressedSize = await info.file!.length();
-        final reduction =
-            ((originalSize - compressedSize) / originalSize * 100).toStringAsFixed(1);
+        final reduction = ((originalSize - compressedSize) / originalSize * 100)
+            .toStringAsFixed(1);
         logD('⚡ Video compressed natively: $reduction% smaller');
         return info.file;
       }
       return file;
     } catch (e, stackTrace) {
-      logE('Error compressing video, safely returning original file: $e', error: e, stackTrace: stackTrace);
+      logE(
+        'Error compressing video, safely returning original file: $e',
+        error: e,
+        stackTrace: stackTrace,
+      );
       try {
         await VideoCompress.cancelCompression();
       } catch (_) {}
@@ -221,7 +240,9 @@ class EnhancedMediaCompressor {
           final info = await VideoCompress.getMediaInfo(file.path);
           final durationSec = ((info.duration ?? 0) / 1000).toDouble();
           if (durationSec >= 150 && size <= 120 * 1024 * 1024) {
-            logI('⚡ [Fast Video] Video duration ${durationSec.toStringAsFixed(0)}s (>= 2.5 min) <= 120MB, skipping compression dialog.');
+            logI(
+              '⚡ [Fast Video] Video duration ${durationSec.toStringAsFixed(0)}s (>= 2.5 min) <= 120MB, skipping compression dialog.',
+            );
             return false;
           }
         } catch (e) {
@@ -360,7 +381,8 @@ class MediaPickerConfig {
 
   int get effectiveMaxFileSizeMB => maxFileSizeMB ?? bucket?.maxSizeMB ?? 50;
   int get effectiveMaxFileSizeBytes => effectiveMaxFileSizeMB * 1024 * 1024;
-  String get bucketDisplayName => bucket != null ? bucket!.displayName : 'Media';
+  String get bucketDisplayName =>
+      bucket != null ? bucket!.displayName : 'Media';
 
   MediaPickerConfig copyWith({
     MediaBucket? bucket,
@@ -428,7 +450,8 @@ class EnhancedMediaPicker {
 
     // Validate file size limit immediately
     final file = File(pickedFile.path);
-    if (file.existsSync() && file.lengthSync() > cfg.effectiveMaxFileSizeBytes) {
+    if (file.existsSync() &&
+        file.lengthSync() > cfg.effectiveMaxFileSizeBytes) {
       final sizeMB = (file.lengthSync() / (1024 * 1024)).toStringAsFixed(1);
       final fileName = path.basename(pickedFile.path);
       logW(
@@ -534,8 +557,8 @@ class EnhancedMediaPicker {
           final fileObj = File(f.path);
           if (fileObj.existsSync() &&
               fileObj.lengthSync() > cfg.effectiveMaxFileSizeBytes) {
-            final sizeMB =
-                (fileObj.lengthSync() / (1024 * 1024)).toStringAsFixed(1);
+            final sizeMB = (fileObj.lengthSync() / (1024 * 1024))
+                .toStringAsFixed(1);
             rejectedNames.add('${path.basename(f.path)} ($sizeMB MB)');
           } else {
             validFiles.add(f);
@@ -848,14 +871,19 @@ class EnhancedMediaPicker {
     bool anyNeedsCompression = false;
     for (final f in files) {
       final mediaType = EnhancedMediaCompressor.detectMediaType(f.path);
-      if (await EnhancedMediaCompressor.shouldCompress(File(f.path), mediaType)) {
+      if (await EnhancedMediaCompressor.shouldCompress(
+        File(f.path),
+        mediaType,
+      )) {
         anyNeedsCompression = true;
         break;
       }
     }
 
     if (!anyNeedsCompression) {
-      logD('⚡ [Instant Pick] All ${files.length} selected files within size limits. Bypassing compression dialog.');
+      logD(
+        '⚡ [Instant Pick] All ${files.length} selected files within size limits. Bypassing compression dialog.',
+      );
       return files;
     }
 
@@ -943,8 +971,6 @@ class EnhancedMediaPicker {
   }
 }
 
-
-
 // ============================================================
 // AUDIO RECORDER DIALOG - IMPROVED UI
 // ============================================================
@@ -985,7 +1011,7 @@ class _CompressionDialogState extends State<_CompressionDialog>
     _rotationController = AnimationController(
       duration: const Duration(seconds: 2),
       vsync: this,
-    )..repeat();
+    );
 
     _progressController = AnimationController(
       duration: const Duration(milliseconds: 300),
@@ -997,6 +1023,18 @@ class _CompressionDialogState extends State<_CompressionDialog>
     );
 
     _startCompression();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      if (_rotationController.isAnimating) _rotationController.stop();
+    } else if (!_rotationController.isAnimating) {
+      _rotationController.repeat();
+    }
   }
 
   Future<void> _startCompression() async {
@@ -1269,6 +1307,7 @@ class _BatchProcessingDialogState extends State<_BatchProcessingDialog> {
       }
     }
 
+    if (!mounted) return;
     setState(() => _isComplete = true);
     widget.onProcessed(_processedFiles);
 

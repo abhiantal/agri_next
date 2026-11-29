@@ -190,7 +190,7 @@ class _Productivity24HourClockState extends State<Productivity24HourClock>
     _pulseController = AnimationController(
       duration: const Duration(milliseconds: 2400),
       vsync: this,
-    )..repeat(reverse: true);
+    );
     _pulseAnimation = CurvedAnimation(
       parent: _pulseController,
       curve: Curves.easeInOut,
@@ -200,7 +200,7 @@ class _Productivity24HourClockState extends State<Productivity24HourClock>
     _glowController = AnimationController(
       duration: const Duration(milliseconds: 1600),
       vsync: this,
-    )..repeat(reverse: true);
+    );
 
     // Card pop animation
     _cardController = AnimationController(
@@ -220,6 +220,20 @@ class _Productivity24HourClockState extends State<Productivity24HourClock>
         setState(() {});
       }
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      if (_pulseController.isAnimating) _pulseController.stop();
+      if (_glowController.isAnimating) _glowController.stop();
+    } else {
+      if (!_pulseController.isAnimating) _pulseController.repeat(reverse: true);
+      if (!_glowController.isAnimating) _glowController.repeat(reverse: true);
+    }
   }
 
   @override
@@ -364,11 +378,13 @@ class _Productivity24HourClockState extends State<Productivity24HourClock>
                           const cardW = ClockPopupConfig.kClockPopupWidth;
                           const cardH = ClockPopupConfig.kClockPopupHeight;
 
-                          // Clamp position
+                          // Clamp position (safe even when size < cardW/cardH)
                           double left = _cardPosition.dx - cardW / 2;
                           double top = _cardPosition.dy - cardH - 20;
-                          left = left.clamp(8.0, size - cardW - 8);
-                          top = top.clamp(8.0, size - cardH - 8);
+                          final maxLeft = math.max(8.0, size - cardW - 8);
+                          final maxTop = math.max(8.0, size - cardH - 8);
+                          left = left.clamp(8.0, maxLeft);
+                          top = top.clamp(8.0, maxTop);
 
                           return Positioned(
                             left: left,
@@ -833,6 +849,9 @@ class _ClockPainter extends CustomPainter {
       old.pulseAnimation != pulseAnimation ||
       old.glowAnimation != glowAnimation ||
       old.selectedTaskId != selectedTaskId ||
+      old.dailyProgress != dailyProgress ||
+      old.isDarkMode != isDarkMode ||
+      old.tasks.length != tasks.length ||
       old.currentTime.minute != currentTime.minute ||
       old.currentTime.hour != currentTime.hour;
 }

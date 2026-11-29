@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // FILE: lib/features/competition/widgets/screen_specific/competition_charts.dart
 // All chart widgets using fl_chart
 // ============================================================
@@ -333,7 +333,7 @@ class RadarComparisonChart extends StatelessWidget {
           ),
           getTitle: (index, angle) {
             return RadarChartTitle(
-              text: labels[index],
+              text: index >= 0 && index < labels.length ? labels[index] : '',
               // angle: angle, // Remove if not supported
             );
           },
@@ -408,7 +408,7 @@ class PieDistributionChart extends StatelessWidget {
                             shape: BoxShape.circle,
                           ),
                           child: Text(
-                            item.label[0],
+                            item.label.isNotEmpty ? item.label[0] : '?',
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 8,
@@ -541,25 +541,28 @@ class LineTrendChart extends StatelessWidget {
             border: Border.all(color: isDark ? Colors.white12 : Colors.black12),
           ),
           minX: 0,
-          maxX: xLabels.length - 1,
+          maxX: xLabels.length > 1 ? (xLabels.length - 1).toDouble() : 1.0,
           minY: 0,
           maxY: 100,
           lineBarsData: data.asMap().entries.map((entry) {
             final index = entry.key;
             final points = entry.value['points'] as List<FlSpot>;
+            final lineColor = lineColors.isNotEmpty
+                ? lineColors[index % lineColors.length]
+                : Colors.blue;
 
             return LineChartBarData(
               spots: points,
               isCurved: true,
-              color: lineColors[index % lineColors.length],
+              color: lineColor,
               barWidth: 3,
               isStrokeCapRound: true,
               dotData: FlDotData(
                 show: true,
-                getDotPainter: (spot, percent, barData, index) {
+                getDotPainter: (spot, percent, barData, dotIdx) {
                   return FlDotCirclePainter(
                     radius: 4,
-                    color: lineColors[index % lineColors.length],
+                    color: lineColor,
                     strokeWidth: 2,
                     strokeColor: isDark ? Colors.white : Colors.black,
                   );
@@ -567,9 +570,7 @@ class LineTrendChart extends StatelessWidget {
               ),
               belowBarData: BarAreaData(
                 show: true,
-                color: lineColors[index % lineColors.length].withValues(
-                  alpha: 0.1,
-                ),
+                color: lineColor.withValues(alpha: 0.1),
               ),
             );
           }).toList(),
@@ -786,7 +787,8 @@ class _GaugePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _GaugePainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.color != color;
 }
 
 // ============================================================
@@ -822,43 +824,64 @@ class StackedBarChart extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  // Stacked bars
-                  SizedBox(
-                    height: height * 0.7 * normalizedHeight,
-                    child: Stack(
-                      children: [
-                        for (int i = 0; i < item.values.length; i++)
-                          Positioned(
-                            bottom: i > 0
-                                ? item.values
-                                      .sublist(0, i)
-                                      .fold<double>(0.0, (sum, v) => sum + v)
-                                : 0,
-                            left: 0,
-                            right: 0,
-                            child: Container(
-                              height:
-                                  (item.values[i] / total) *
-                                  height *
-                                  0.7 *
-                                  normalizedHeight,
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    item.colors[i % item.colors.length],
-                                    item.colors[i % item.colors.length]
-                                        .withValues(alpha: 0.7),
-                                  ],
-                                ),
-                                borderRadius: BorderRadius.vertical(
-                                  top: i == item.values.length - 1
-                                      ? const Radius.circular(8)
-                                      : Radius.zero,
-                                ),
-                              ),
+                  // Stacked bars (flexibly sized so scaled labels never overflow)
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final barHeight =
+                            math.max(0.0, constraints.maxHeight) *
+                            normalizedHeight;
+                        return Align(
+                          alignment: Alignment.bottomCenter,
+                          child: SizedBox(
+                            height: barHeight,
+                            child: Stack(
+                              children: [
+                                for (int i = 0; i < item.values.length; i++)
+                                  if (total > 0 && item.values[i] > 0)
+                                    Positioned(
+                                      bottom: i > 0
+                                          ? (item.values
+                                                        .sublist(0, i)
+                                                        .fold<double>(
+                                                          0.0,
+                                                          (s, v) => s + v,
+                                                        ) /
+                                                    total) *
+                                                barHeight
+                                          : 0,
+                                      left: 0,
+                                      right: 0,
+                                      child: Container(
+                                        height:
+                                            (item.values[i] / total) *
+                                            barHeight,
+                                        decoration: BoxDecoration(
+                                          gradient: item.colors.isNotEmpty
+                                              ? LinearGradient(
+                                                  colors: [
+                                                    item.colors[i %
+                                                        item.colors.length],
+                                                    item
+                                                        .colors[i %
+                                                            item.colors.length]
+                                                        .withValues(alpha: 0.7),
+                                                  ],
+                                                )
+                                              : null,
+                                          borderRadius: BorderRadius.vertical(
+                                            top: i == item.values.length - 1
+                                                ? const Radius.circular(8)
+                                                : Radius.zero,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                              ],
                             ),
                           ),
-                      ],
+                        );
+                      },
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -889,16 +912,4 @@ class StackedBarChart extends StatelessWidget {
       ),
     );
   }
-}
-
-class StackedBarData {
-  final String label;
-  final List<double> values;
-  final List<Color> colors;
-
-  StackedBarData({
-    required this.label,
-    required this.values,
-    required this.colors,
-  });
 }

@@ -464,19 +464,22 @@ class BattleChallengeRepository {
   }) async {
     final cleanQuery = query.trim();
     if (cleanQuery.isEmpty) return [];
+    final safeFilterQuery = cleanQuery
+        .replaceAll(RegExp(r'[,()*%\\]'), '')
+        .trim();
 
     try {
       logI('🔍 [Battle Repo] searching users: $cleanQuery (limit $limit)');
 
       // 1. Try remote Supabase search across username and display_name
       final supabase = SupabaseService();
-      if (supabase.isInitialized) {
+      if (supabase.isInitialized && safeFilterQuery.isNotEmpty) {
         try {
           final response = await supabase.client
               .from('user_profiles')
               .select('*')
               .or(
-                'username.ilike.%$cleanQuery%,display_name.ilike.%$cleanQuery%',
+                'username.ilike.%$safeFilterQuery%,display_name.ilike.%$safeFilterQuery%',
               )
               .limit(limit);
 
@@ -508,12 +511,16 @@ class BattleChallengeRepository {
         }
       }
 
-      // 2. PowerSync SQLite fallback
-      final lowerQuery = cleanQuery.toLowerCase();
+      // 2. PowerSync SQLite fallback (escape LIKE wildcards)
+      final lowerQuery = cleanQuery
+          .toLowerCase()
+          .replaceAll(r'\', r'\\')
+          .replaceAll('%', r'\%')
+          .replaceAll('_', r'\_');
       final results = await _ps.executeQuery(
         '''
         SELECT * FROM user_profiles
-        WHERE LOWER(username) LIKE ? OR LOWER(display_name) LIKE ?
+        WHERE LOWER(username) LIKE ? ESCAPE '\\' OR LOWER(display_name) LIKE ? ESCAPE '\\'
         ORDER BY username ASC
         LIMIT ?
         ''',

@@ -73,7 +73,7 @@ class SubscriptionService {
 
   final RazorpayService _razorpayService = RazorpayService();
 
-  /// Purchase a regular plan (Pro, Ultimate, Creator VIP, Study Squad)
+  /// Purchase a regular plan (Pro, Ultimate, Creator VIP, Study Squad) or Sachet Pass
   Future<SubscriptionPurchaseResult> purchasePlan({
     required BuildContext context,
     required PlanCardData plan,
@@ -83,6 +83,13 @@ class SubscriptionService {
       return SubscriptionPurchaseResult.failure(
         'Free plan does not require payment.',
       );
+    }
+
+    if (plan.isPass) {
+      final passType = (plan.id == 'pass_24h' || plan.id == 'crunch_pass')
+          ? SachetPassType.crunch24h
+          : SachetPassType.sprint7d;
+      return purchaseSachetPass(context: context, passType: passType);
     }
 
     final priceINR = plan.priceInINR(billingCycle);
@@ -101,8 +108,9 @@ class SubscriptionService {
     );
   }
 
-  /// Check if user has already used a first-time sachet pass or paid subscription
+  /// Check if user has already used a first-time sachet pass or paid subscription (excludes ₹0 rewards)
   Future<bool> hasUsedFirstTimePass(String userId) async {
+    if (userId.trim().isEmpty) return false;
     try {
       final res = await Supabase.instance.client
           .from('payment_transactions')
@@ -110,10 +118,23 @@ class SubscriptionService {
           .eq('user_id', userId)
           .eq('status', 'success')
           .inFilter('plan_type', ['pass', 'subscription'])
+          .gt('amount_inr', 0)
           .limit(1);
-      return (res as List).isNotEmpty;
+      final used = (res as List).isNotEmpty;
+      if (used) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setBool('has_used_starter_passes_$userId', true);
+        } catch (_) {}
+      }
+      return used;
     } catch (_) {
-      return false;
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        return prefs.getBool('has_used_starter_passes_$userId') ?? false;
+      } catch (_) {
+        return false;
+      }
     }
   }
 
@@ -353,11 +374,16 @@ class SubscriptionService {
     required String planId,
     required String billingCycle,
   }) async {
-    // 1. Delegate exclusively to Supabase Edge Function
+    // 1. Delegate exclusively to Supabase Edge Function (requires authenticated user JWT)
     final supabaseUrl = EnvConfig.supabaseUrl;
     final anonKey = EnvConfig.supabaseAnonKey;
     final session = Supabase.instance.client.auth.currentSession;
-    final jwtToken = session?.accessToken ?? anonKey;
+    final accessToken = session?.accessToken ?? '';
+
+    if (accessToken.isEmpty) {
+      logE('Cannot create payment order without an authenticated user session.');
+      return null;
+    }
 
     if (supabaseUrl.isNotEmpty && anonKey.isNotEmpty) {
       try {
@@ -370,7 +396,7 @@ class SubscriptionService {
               headers: {
                 'Content-Type': 'application/json',
                 'apikey': anonKey,
-                'Authorization': 'Bearer $jwtToken',
+                'Authorization': 'Bearer $accessToken',
               },
               body: jsonEncode({
                 'amount': amountInPaise,
@@ -415,11 +441,16 @@ class SubscriptionService {
     required String signature,
     required String userId,
   }) async {
-    // 1. Verify exclusively via Supabase Edge Function (Server-side HMAC verification)
+    // 1. Verify exclusively via Supabase Edge Function (requires authenticated user JWT)
     final supabaseUrl = EnvConfig.supabaseUrl;
     final anonKey = EnvConfig.supabaseAnonKey;
     final session = Supabase.instance.client.auth.currentSession;
-    final jwtToken = session?.accessToken ?? anonKey;
+    final accessToken = session?.accessToken ?? '';
+
+    if (accessToken.isEmpty) {
+      logE('Cannot verify payment without an authenticated user session.');
+      return false;
+    }
 
     if (supabaseUrl.isNotEmpty && anonKey.isNotEmpty) {
       try {
@@ -432,7 +463,7 @@ class SubscriptionService {
               headers: {
                 'Content-Type': 'application/json',
                 'apikey': anonKey,
-                'Authorization': 'Bearer $jwtToken',
+                'Authorization': 'Bearer $accessToken',
               },
               body: jsonEncode({
                 'razorpay_order_id': orderId,
@@ -492,10 +523,10 @@ class SubscriptionService {
             (expectedTier == 'ultimate' && (currentTier == 'ultimate' || currentTier == 'creator_vip'));
 
         if (isMatch) {
-          // Mark starter passes as used for this user once confirmed
+          // Mark starter passes as used per-user once confirmed
           try {
             final prefs = await SharedPreferences.getInstance();
-            await prefs.setBool('has_used_starter_passes', true);
+            await prefs.setBool('has_used_starter_passes_$userId', true);
           } catch (_) {}
           return true;
         }

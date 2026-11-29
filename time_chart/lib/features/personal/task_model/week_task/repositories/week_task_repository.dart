@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:time_chart/media_utility/media_display.dart';
 import 'package:time_chart/media_utility/universal_media_service.dart';
 import 'package:time_chart/widgets/logger.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -44,15 +45,36 @@ class TaskStatus {
 
 class WeekTaskRepository {
   final String? currentUserId;
-  WeekTaskRepository({this.currentUserId});
+  WeekTaskRepository({
+    this.currentUserId,
+    PowerSyncService? powerSync,
+    UniversalMediaService? mediaService,
+    WeeklyTaskNotificationService? notificationService,
+    WeeklyTaskAIService? aiService,
+    SupabaseClient? supabaseClient,
+  }) : _powerSync = powerSync ?? PowerSyncService(),
+       _mediaService = mediaService ?? UniversalMediaService(),
+       _notificationService =
+           notificationService ?? WeeklyTaskNotificationService(),
+       _aiService = aiService ?? WeeklyTaskAIService(),
+       _supabaseOverride = supabaseClient;
 
-  final _powerSync = PowerSyncService();
-  final _mediaService = UniversalMediaService();
-  final _notificationService = WeeklyTaskNotificationService();
-  final _supabase = Supabase.instance.client;
-  final _aiService = WeeklyTaskAIService();
+  final PowerSyncService _powerSync;
+  final UniversalMediaService _mediaService;
+  final WeeklyTaskNotificationService _notificationService;
+  final SupabaseClient? _supabaseOverride;
+  final WeeklyTaskAIService _aiService;
   final Set<String> _evaluatingDayIds = <String>{};
   final Set<String> _evaluatingWeekIds = <String>{};
+
+  SupabaseClient? get _supabase {
+    if (_supabaseOverride != null) return _supabaseOverride;
+    try {
+      return Supabase.instance.client;
+    } catch (_) {
+      return null;
+    }
+  }
 
   static const String _tableName = 'weekly_tasks';
   static final DateFormat _dateFmt = DateFormat('yyyy-MM-dd');
@@ -123,7 +145,9 @@ class WeekTaskRepository {
     final endStr = task.timeline?.endDate;
     if (endStr == null) return false;
     final end = DateTime.tryParse(endStr);
-    return end != null && DateTime.now().isAfter(end);
+    if (end == null) return false;
+    final deadline = DateTime(end.year, end.month, end.day, 23, 59, 59, 999);
+    return DateTime.now().isAfter(deadline);
   }
 
   List<DateTime> _scheduledDatesUpToNow(WeekTaskModel task) {
@@ -134,13 +158,17 @@ class WeekTaskRepository {
     final endStr = task.timeline?.endDate;
     final taskEnd = endStr != null ? DateTime.tryParse(endStr) : null;
     final now = DateTime.now();
-    final limit = (taskEnd != null && taskEnd.isBefore(now)) ? taskEnd : now;
+    final today = DateTime(now.year, now.month, now.day);
+    final endDay = taskEnd != null
+        ? DateTime(taskEnd.year, taskEnd.month, taskEnd.day)
+        : null;
+    final limit = (endDay != null && endDay.isBefore(today)) ? endDay : today;
 
     final result = <DateTime>[];
     var cursor = DateTime(start.year, start.month, start.day);
     while (!cursor.isAfter(limit)) {
       if (_isScheduled(task, cursor)) result.add(cursor);
-      cursor = cursor.add(const Duration(days: 1));
+      cursor = DateTime(cursor.year, cursor.month, cursor.day + 1);
     }
     return result;
   }
@@ -170,13 +198,13 @@ class WeekTaskRepository {
       WHERE user_id = ?
       AND id NOT IN (SELECT excluded_id FROM local_sync_exclusions WHERE table_name = ?)
     ''';
-    final args = [userId, _tableName];
+    final args = <Object?>[userId, _tableName];
     if (status != null) {
       query += " AND json_extract(indicators, '\$.status') = ?";
       args.add(status);
     }
     query += ' ORDER BY created_at DESC LIMIT ?';
-    args.add(limit.toString());
+    args.add(limit);
     return _powerSync
         .watchQuery(query, parameters: args)
         .map(
@@ -199,9 +227,10 @@ class WeekTaskRepository {
       logI('⚠️ Task not found locally: $taskId. Trying Supabase...');
       final connectivity = await Connectivity().checkConnectivity();
       final hasInternet = connectivity.any((r) => r != ConnectivityResult.none);
-      if (hasInternet) {
+      final supabase = _supabase;
+      if (hasInternet && supabase != null) {
         try {
-          final response = await Supabase.instance.client
+          final response = await supabase
               .from(_tableName)
               .select()
               .eq('id', taskId)
@@ -232,7 +261,7 @@ class WeekTaskRepository {
         AND id NOT IN (SELECT excluded_id FROM local_sync_exclusions WHERE table_name = ?)
         ORDER BY created_at DESC LIMIT ?
         ''',
-        parameters: [userId, _tableName, limit.toString()],
+        parameters: [userId, _tableName, limit],
       );
       return rows.map(_rowToModel).whereType<WeekTaskModel>().toList();
     } catch (e, st) {
@@ -274,7 +303,16 @@ class WeekTaskRepository {
         aboutTask: task.aboutTask ?? const AboutTask(),
       );
 
+      final sanitizedCategoryId =
+          (task.categoryId != null &&
+              RegExp(
+                r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+              ).hasMatch(task.categoryId!.trim()))
+          ? task.categoryId!.trim()
+          : null;
+
       final data = enriched.toJson();
+      data['category_id'] = sanitizedCategoryId;
       data['user_id'] ??= currentUserId;
       if (data['user_id'] == null) {
         ErrorHandler.showErrorSnackbar('Not logged in', title: 'Session Error');
@@ -420,9 +458,16 @@ class WeekTaskRepository {
         for (final part in parts) {
           final trimmed = part.trim();
           if (trimmed.isEmpty) continue;
+          final detectedType = EnhancedMediaFile.detectMediaType(trimmed);
+          final typeStr = switch (detectedType) {
+            MediaFileType.video => 'video',
+            MediaFileType.audio => 'audio',
+            MediaFileType.document => 'document',
+            _ => 'image',
+          };
           if (trimmed.startsWith('http') ||
               (trimmed.contains('/') && !File(trimmed).existsSync())) {
-            uploaded.add(MediaUrl(type: 'image', url: trimmed));
+            uploaded.add(MediaUrl(type: typeStr, url: trimmed));
           } else {
             final url = await _uploadFeedbackMedia(
               task.userId ?? '',
@@ -430,7 +475,7 @@ class WeekTaskRepository {
               trimmed,
               feedbackNumber,
             );
-            if (url != null) uploaded.add(MediaUrl(type: 'image', url: url));
+            if (url != null) uploaded.add(MediaUrl(type: typeStr, url: url));
           }
         }
       }
@@ -636,7 +681,7 @@ class WeekTaskRepository {
     required String dayId,
     bool forceRefresh = false,
   }) async {
-    final evalKey = 'day-insight-$dayId';
+    final evalKey = 'day-insight-$taskId-$dayId';
     if (_evaluatingDayIds.contains(evalKey)) return;
     _evaluatingDayIds.add(evalKey);
 
@@ -826,7 +871,7 @@ class WeekTaskRepository {
     // ── Step 7: Update task ──
     task = task.copyWith(
       weeklyInfo: weeklyInfo,
-      metadata: metadata,
+      metadata: metadata.copyWith(status: newStatus),
       indicators:
           task.indicators?.copyWith(status: newStatus) ??
           Indicators(status: newStatus),
@@ -874,7 +919,7 @@ class WeekTaskRepository {
     required String weekId,
     bool forceRefresh = false,
   }) async {
-    final evalKey = 'week-insight-$weekId';
+    final evalKey = 'week-insight-$taskId-$weekId';
     if (_evaluatingWeekIds.contains(evalKey)) return;
     _evaluatingWeekIds.add(evalKey);
 
@@ -1594,11 +1639,12 @@ class WeekTaskRepository {
   }
 
   int _isoWeekNumber(DateTime date) {
-    final thursday = date.add(
-      Duration(days: 4 - (date.weekday == 7 ? 7 : date.weekday)),
+    final utcDate = DateTime.utc(date.year, date.month, date.day);
+    final thursday = utcDate.add(
+      Duration(days: 4 - (utcDate.weekday == 7 ? 7 : utcDate.weekday)),
     );
-    final jan1 = DateTime(thursday.year, 1, 1);
-    return ((thursday.difference(jan1).inDays) / 7).ceil() + 1;
+    final jan1 = DateTime.utc(thursday.year, 1, 1);
+    return ((thursday.difference(jan1).inDays) ~/ 7) + 1;
   }
 
   // ─────────────────────────────────────────────────────────────────────
@@ -1720,8 +1766,14 @@ class WeekTaskRepository {
     if (!nextWeekStart.isBefore(expectedEnd)) return;
 
     final existing = await _powerSync.executeQuery(
-      "SELECT 1 FROM $_tableName WHERE category_id = ? AND category_type = ? AND json_extract(timeline, '\$.start_date') = ?",
-      parameters: [task.categoryId, task.categoryType, _fmtDate(nextWeekStart)],
+      "SELECT 1 FROM $_tableName WHERE user_id IS ? AND category_id IS ? AND category_type IS ? AND json_extract(about_task, '\$.task_name') IS ? AND json_extract(timeline, '\$.start_date') = ?",
+      parameters: [
+        task.userId,
+        task.categoryId,
+        task.categoryType,
+        task.aboutTask?.taskName,
+        _fmtDate(nextWeekStart),
+      ],
     );
     if (existing.isNotEmpty) return;
 
@@ -1817,7 +1869,7 @@ class WeekTaskRepository {
   }
 
   Future<void> autoMarkMissedDays(String userId) async {
-    final tasks = await getUserTasks(userId);
+    final tasks = await getUserTasks(userId, limit: 200);
     final now = DateTime.now();
 
     for (final task in tasks) {
@@ -1984,20 +2036,13 @@ class WeekTaskRepository {
             }
           }
 
-          final filePaths = <String>[];
           for (final url in mediaUrls) {
-            final uri = Uri.tryParse(url);
-            if (uri != null) {
-              final segments = uri.pathSegments;
-              final bucketIdx = segments.indexOf('weekly-task-media');
-              if (bucketIdx != -1 && bucketIdx + 1 < segments.length) {
-                filePaths.add(segments.sublist(bucketIdx + 1).join('/'));
-              }
-            }
-          }
-
-          if (filePaths.isNotEmpty) {
-            await _supabase.storage.from('weekly-task-media').remove(filePaths);
+            await _mediaService
+                .deleteSingle(
+                  mediaUrl: url,
+                  bucket: MediaBucket.weeklyTaskMedia,
+                )
+                .catchError((_) => false);
           }
         } catch (e) {
           logW('Error removing storage media for weekly task $taskId: $e');
@@ -2006,12 +2051,15 @@ class WeekTaskRepository {
 
       // 3. Supabase Cloud cascade deletion (weekly_tasks, posts, chat_messages)
       try {
-        await _supabase.from('posts').delete().eq('source_id', taskId);
-        await _supabase
-            .from('chat_messages')
-            .delete()
-            .eq('shared_content_id', taskId);
-        await _supabase.from('weekly_tasks').delete().eq('id', taskId);
+        final supabase = _supabase;
+        if (supabase != null) {
+          await supabase.from('posts').delete().eq('source_id', taskId);
+          await supabase
+              .from('chat_messages')
+              .delete()
+              .eq('shared_content_id', taskId);
+          await supabase.from('weekly_tasks').delete().eq('id', taskId);
+        }
       } catch (e) {
         logW('Supabase cloud delete failed (might be offline): $e');
       }

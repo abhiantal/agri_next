@@ -63,8 +63,8 @@ Points operate on the 2-tier checklist hierarchy:
   * Low Priority: 0.8x
 
 ### C. Penalties (Added to `penaltyPoints`)
-* **Overdue Penalty**: `-10 points per week overdue` past target `dueDate` (maximum penalty `-100 points`).
-* **Missed Goal Penalty**: `-150 points` if 1 full year passes without meeting completion criteria (full completion or 80% average progress + 3.5 average rating + 70% of scheduled checklist items completed).
+* **Overdue Penalty**: `-2 points per day overdue` past target `dueDate` (maximum penalty `-100 points`).
+* **Missed Goal Penalty**: `-100 points` if 1 full year passes without meeting completion criteria (full completion or 60%+ completion at 1-year deadline).
 
 ---
 
@@ -395,11 +395,11 @@ Combines all item points, milestone bonuses, and priority scaling:
 Penalties apply only if the target due date has passed with incomplete items:
 
 * **Plain Formula**:
-  `Overdue Penalty = -10 points × (Number of Weeks Overdue)`
-  *(Capped at a maximum penalty deduction of -100 points).*
+  `Overdue Penalty = -2 points × (Number of Days Overdue)`
+  *(Capped at a maximum penalty deduction of -100 points; expired uncompleted goals after 1 year incur `-100` missed goal penalty).*
 * **Concrete Examples**:
-  * 3 weeks past due date: `3 × -10 = -30 Penalty Points`.
-  * 12 weeks past due date: Capped at **-100 Penalty Points**.
+  * 15 days past due date: `15 × -2 = -30 Penalty Points`.
+  * 60 days past due date: Capped at **-100 Penalty Points**.
   * Completed on time: **0 Penalty Points**.
 
 ---

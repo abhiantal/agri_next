@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
 
 import 'package:time_chart/widgets/app_snackbar.dart';
 import 'package:time_chart/widgets/logger.dart';
@@ -14,8 +15,32 @@ import 'package:time_chart/features/chats/repositories/chat_repository.dart';
 import 'package:time_chart/features/chats/model/chat_message_model.dart';
 
 class DiaryProvider extends ChangeNotifier {
-  final DiaryRepository _repository = DiaryRepository();
+  final DiaryRepository _repository;
+  final PostRepository? _postRepositoryOverride;
+  final ChatRepository? _chatRepositoryOverride;
   StreamSubscription<List<DiaryEntryModel>>? _streamSubscription;
+  bool _isDisposed = false;
+
+  DiaryProvider({
+    DiaryRepository? repository,
+    PostRepository? postRepository,
+    ChatRepository? chatRepository,
+  }) : _repository = repository ?? DiaryRepository(),
+       _postRepositoryOverride = postRepository,
+       _chatRepositoryOverride = chatRepository;
+
+  PostRepository get _postRepository =>
+      _postRepositoryOverride ?? PostRepository();
+
+  ChatRepository get _chatRepository =>
+      _chatRepositoryOverride ?? ChatRepository();
+
+  @override
+  void notifyListeners() {
+    if (!_isDisposed) {
+      super.notifyListeners();
+    }
+  }
 
   List<DiaryEntryModel> _entries = [];
   DiaryEntryModel? _currentEntry;
@@ -143,6 +168,7 @@ class DiaryProvider extends ChangeNotifier {
   // === SECTION ===
 
   Future<void> initialize(String activeUserId) async {
+    if (activeUserId.trim().isEmpty) return;
     if (_userId == activeUserId && _streamSubscription != null) return;
     _userId = activeUserId;
     _entries = [];
@@ -154,13 +180,12 @@ class DiaryProvider extends ChangeNotifier {
 
     try {
       logI('👤 Initializing DiaryProvider for user: $activeUserId');
-      await _streamSubscription?.cancel();
-
+      final prevSub = _streamSubscription;
       _streamSubscription = _repository
           .watchUserEntries(activeUserId, limit: 50)
           .listen(
             (updatedEntries) {
-              _entries = updatedEntries;
+              _entries = List<DiaryEntryModel>.from(updatedEntries);
               if (_currentEntry != null) {
                 final match = _entries.firstWhere(
                   (e) => e.id == _currentEntry!.id,
@@ -176,9 +201,11 @@ class DiaryProvider extends ChangeNotifier {
             onError: (err) {
               logE('❌ Error in diary stream: $err');
               _error = err.toString();
+              _isLoading = false;
               notifyListeners();
             },
           );
+      unawaited(prevSub?.cancel());
     } catch (e, stackTrace) {
       logE(
         '❌ Failed to initialize DiaryProvider',
@@ -249,25 +276,25 @@ class DiaryProvider extends ChangeNotifier {
       return null;
     }
 
-    try {
-      final tempId = id ?? DateTime.now().millisecondsSinceEpoch.toString();
-      final tempEntry = DiaryEntryModel(
-        id: tempId,
-        userId: uid,
-        entryDate: entryDate,
-        title: title,
-        content: content,
-        mood: mood,
-        shotQna: shotQna,
-        attachments: attachments,
-        linkedItems: linkedItems,
-        metadata: metadata,
-        insights: insights,
-        settings: settings,
-        createdAt: DateTime.now(),
-        updatedAt: DateTime.now(),
-      );
+    final tempId = id ?? const Uuid().v4();
+    final tempEntry = DiaryEntryModel(
+      id: tempId,
+      userId: uid,
+      entryDate: entryDate,
+      title: title,
+      content: content,
+      mood: mood,
+      shotQna: shotQna,
+      attachments: attachments,
+      linkedItems: linkedItems,
+      metadata: metadata,
+      insights: insights,
+      settings: settings,
+      createdAt: DateTime.now(),
+      updatedAt: DateTime.now(),
+    );
 
+    try {
       // Optimistic update
       _entries.insert(0, tempEntry);
       notifyListeners();
@@ -300,12 +327,17 @@ class DiaryProvider extends ChangeNotifier {
         logI('✅ Diary entry created: ${entry.id}');
       } else {
         _entries.remove(tempEntry);
+        if ((_repository.lastErrorMessage ?? '').isNotEmpty) {
+          _error = _repository.lastErrorMessage;
+          AppSnackbar.error(_repository.lastErrorMessage!);
+        }
       }
 
       notifyListeners();
       return entry;
     } catch (e, stackTrace) {
       logE('❌ Error creating entry', error: e, stackTrace: stackTrace);
+      _entries.remove(tempEntry);
       _error = e.toString();
       AppSnackbar.error('Failed to create diary entry');
       notifyListeners();
@@ -325,11 +357,11 @@ class DiaryProvider extends ChangeNotifier {
     DiaryInsights? insights,
     DiarySettings? settings,
   }) async {
+    final existingIndex = _entries.indexWhere((e) => e.id == entryId);
+    final existing = existingIndex != -1 ? _entries[existingIndex] : null;
+
     try {
       logI('📝 Updating diary entry: $entryId');
-
-      final existingIndex = _entries.indexWhere((e) => e.id == entryId);
-      final existing = existingIndex != -1 ? _entries[existingIndex] : null;
 
       if (existing != null) {
         if (existing.isLocked) {
@@ -385,7 +417,9 @@ class DiaryProvider extends ChangeNotifier {
         }
       } else if (existing != null) {
         // Rollback
-        _entries[existingIndex] = existing;
+        if (existingIndex != -1 && existingIndex < _entries.length) {
+          _entries[existingIndex] = existing;
+        }
         if (_currentEntry?.id == entryId) _currentEntry = existing;
       }
 
@@ -393,6 +427,12 @@ class DiaryProvider extends ChangeNotifier {
       return updated != null;
     } catch (e, stackTrace) {
       logE('❌ Error updating entry', error: e, stackTrace: stackTrace);
+      if (existing != null) {
+        if (existingIndex != -1 && existingIndex < _entries.length) {
+          _entries[existingIndex] = existing;
+        }
+        if (_currentEntry?.id == entryId) _currentEntry = existing;
+      }
       _error = e.toString();
       AppSnackbar.error('Failed to update diary entry');
       notifyListeners();
@@ -401,7 +441,16 @@ class DiaryProvider extends ChangeNotifier {
   }
 
   Future<bool> deleteEntry(String entryId) async {
-    _isLoading = true;
+    final existingIndex = _entries.indexWhere((e) => e.id == entryId);
+    final existing = existingIndex != -1 ? _entries[existingIndex] : null;
+
+    // Instant optimistic UI removal (0ms latency)
+    if (existingIndex != -1) {
+      _entries.removeAt(existingIndex);
+    }
+    if (_currentEntry?.id == entryId) {
+      _currentEntry = null;
+    }
     _error = null;
     notifyListeners();
 
@@ -410,22 +459,25 @@ class DiaryProvider extends ChangeNotifier {
 
       final success = await _repository.deleteEntry(entryId);
       if (success) {
-        if (_currentEntry?.id == entryId) {
-          _currentEntry = null;
-        }
         AppSnackbar.success('Diary entry deleted successfully');
         logI('✅ Diary entry deleted: $entryId');
+        return true;
       }
 
-      _isLoading = false;
-      notifyListeners();
-      return success;
+      // Rollback on genuine failure
+      if (existing != null) {
+        _entries.insert(existingIndex.clamp(0, _entries.length), existing);
+        notifyListeners();
+      }
+      return false;
     } catch (e, stackTrace) {
       logE('❌ Error deleting entry', error: e, stackTrace: stackTrace);
+      if (existing != null) {
+        _entries.insert(existingIndex.clamp(0, _entries.length), existing);
+        notifyListeners();
+      }
       _error = e.toString();
-      _isLoading = false;
       AppSnackbar.error('Failed to delete diary entry');
-      notifyListeners();
       return false;
     }
   }
@@ -678,7 +730,7 @@ class DiaryProvider extends ChangeNotifier {
         return false;
       }
 
-      final success = await PostRepository().deletePost(
+      final success = await _postRepository.deletePost(
         entry.socialInfo!.postId!,
       );
 
@@ -730,14 +782,18 @@ class DiaryProvider extends ChangeNotifier {
 
       final entry = await _repository.getEntryById(entryId);
 
-      final chatRepo = ChatRepository();
-      await chatRepo.sendSharedContent(
+      final chatResult = await _chatRepository.sendSharedContent(
         chatId: chatId,
         contentType: SharedContentType.diaryEntry,
         contentId: entryId,
         caption: messageText,
         metadata: entry?.toShareSnapshot(),
       );
+
+      if (!chatResult.isSuccess) {
+        AppSnackbar.error(chatResult.error ?? 'Failed to share entry');
+        return false;
+      }
 
       if (entry == null) return true;
 
@@ -843,7 +899,9 @@ class DiaryProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _isDisposed = true;
     _streamSubscription?.cancel();
+    _streamSubscription = null;
     logI('🧹 DiaryProvider disposed');
     super.dispose();
   }

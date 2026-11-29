@@ -1,4 +1,4 @@
-﻿// message_bubbles/task_metric_indicators.dart
+// message_bubbles/task_metric_indicators.dart
 import 'package:time_chart/widgets/bar_progress_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -250,6 +250,17 @@ class _LiveRippleEffectState extends State<_LiveRippleEffect>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnims = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnims && _controller.isAnimating) {
+      _controller.stop();
+    } else if (!disableAnims && !_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
+
+  @override
   void dispose() {
     _controller.dispose();
     super.dispose();
@@ -312,6 +323,17 @@ class _PulseAnimationState extends State<_PulseAnimation>
       begin: 1.0,
       end: 1.5,
     ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnims = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnims && _controller.isAnimating) {
+      _controller.stop();
+    } else if (!disableAnims && !_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    }
   }
 
   @override

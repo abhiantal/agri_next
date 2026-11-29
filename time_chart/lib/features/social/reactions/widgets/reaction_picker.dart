@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:time_chart/features/social/reactions/models/reactions_model.dart';
@@ -79,21 +80,33 @@ class _ReactionPickerState extends State<ReactionPicker>
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
-    // Calculate position
+    // Calculate position safely across any viewport width/height
     final screenSize = MediaQuery.sizeOf(context);
-    double pickerWidth = widget.isVertical
-        ? 180
-        : (screenSize.width - 32).clamp(280.0, 400.0);
-    double pickerHeight = widget.isVertical ? 300 : 80;
+    final maxPickerWidth = math.max(120.0, screenSize.width - 32);
+    final pickerWidth = widget.isVertical
+        ? math.min(180.0, maxPickerWidth)
+        : maxPickerWidth.clamp(120.0, 400.0);
+    final pickerHeight = widget.isVertical ? 300.0 : 80.0;
 
     double left = widget.anchorOffset.dx - (pickerWidth / 2);
+    final maxLeft = math.max(16.0, screenSize.width - pickerWidth - 16);
     if (left < 16) left = 16;
-    if (left + pickerWidth > screenSize.width) {
-      left = screenSize.width - pickerWidth - 16;
+    if (left + pickerWidth > screenSize.width - 16) {
+      left = (screenSize.width - pickerWidth - 16).clamp(16.0, maxLeft);
     }
 
     double top = widget.anchorOffset.dy - pickerHeight;
+    final maxTop = math.max(16.0, screenSize.height - pickerHeight - 16);
     if (top < 16) top = widget.anchorOffset.dy + widget.anchorSize.height + 16;
+    if (top + pickerHeight > screenSize.height - 16) {
+      top = (screenSize.height - pickerHeight - 16).clamp(16.0, maxTop);
+    }
+
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations && !_controller.isCompleted) {
+      _controller.value = 1.0;
+    }
 
     return Stack(
       children: [

@@ -27,7 +27,6 @@ import 'package:time_chart/features/chats/utils/chat_date_utils.dart';
 import 'package:time_chart/features/chats/utils/chat_file_utils.dart';
 import 'package:time_chart/features/chats/widgets/common/empty_state_illustration.dart';
 import 'package:time_chart/features/chats/widgets/common/user_avatar_cached.dart';
-import 'package:time_chart/widgets/error_handler.dart';
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import 'package:time_chart/widgets/logger.dart';
 import 'package:time_chart/features/social/post/widgets/helper/post_caption.dart';
@@ -147,12 +146,15 @@ class _ChatSharedContentScreenState extends State<ChatSharedContentScreen>
         });
       }
     } catch (e, st) {
-      ErrorHandler.handleError(
-        e,
-        st,
-        'ChatSharedContentScreen._loadAllContent',
+      logE(
+        'ChatSharedContentScreen._loadAllContent error',
+        error: e,
+        stackTrace: st,
       );
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() => _isLoading = false);
+        AppSnackbar.error('Could not load shared content.');
+      }
     }
   }
 
@@ -480,9 +482,10 @@ class _ChatSharedContentScreenState extends State<ChatSharedContentScreen>
       bucket: MediaBucket.chatMedia,
       builder: (resolvedUrl, isLocal) {
         if (isLocal) {
-          final cleanPath = resolvedUrl.startsWith('file://')
-              ? Uri.parse(resolvedUrl).toFilePath()
-              : resolvedUrl;
+          final parsed = resolvedUrl.startsWith('file://')
+              ? Uri.tryParse(resolvedUrl)
+              : null;
+          final cleanPath = parsed != null ? parsed.toFilePath() : resolvedUrl;
           final file = File(cleanPath);
           if (file.existsSync()) {
             if (isVideo) {
@@ -632,14 +635,34 @@ class _ChatSharedContentScreenState extends State<ChatSharedContentScreen>
               ),
             ),
             trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
-            onTap: () {
+            onTap: () async {
               HapticFeedback.lightImpact();
-              // Open document
+              await _openDocumentAttachment(doc);
             },
           ),
         );
       },
     );
+  }
+
+  Future<void> _openDocumentAttachment(ChatMessageAttachmentModel doc) async {
+    try {
+      final resolved =
+          await UniversalMediaService().getValidSignedUrl(doc.url) ?? doc.url;
+      final uri = Uri.tryParse(resolved);
+      if (uri != null &&
+          (uri.isScheme('http') ||
+              uri.isScheme('https') ||
+              uri.isScheme('file')) &&
+          await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } else {
+        AppSnackbar.error('Unable to open document preview');
+      }
+    } catch (e) {
+      logE('Error opening shared document: $e');
+      AppSnackbar.error('Could not open document');
+    }
   }
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -3212,8 +3235,10 @@ class _ChatSharedContentScreenState extends State<ChatSharedContentScreen>
   }
 
   Future<void> _launchURL(String url) async {
-    final uri = Uri.parse(url);
-    if (await canLaunchUrl(uri)) {
+    final uri = Uri.tryParse(url);
+    if (uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
   }

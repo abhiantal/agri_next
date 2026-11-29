@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:time_chart/core/constants/app_links.dart';
 import 'package:time_chart/widgets/app_snackbar.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -9,9 +10,9 @@ class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key});
 
   static const String _appName = 'Time Chart';
-  static const String _version = 'Version 1.0.0 (Production Release)';
-  static const String _companyName = 'NextGen';
-  static const String _developerName = 'Abhi Kumar';
+  static const String _version = 'Version 1.0.0+1 (Production Release)';
+  static const String _companyName = 'NextGen Technologies';
+  static const String _developerName = 'A. K. Antal';
   static const String _supportEmail = AppLinks.supportEmail;
   static const String _developerEmail = AppLinks.developerEmail;
   static const String _websiteUrl = AppLinks.officialWebsiteUrl;
@@ -83,31 +84,23 @@ class AboutScreen extends StatelessWidget {
             color: const Color(0xFF00F2FE),
             title: 'Official Website',
             subtitle: _websiteUrl,
-            onTap: () async {
-              final uri = Uri.parse(_websiteUrl);
-              try {
-                final launched =
-                    await launchUrl(uri, mode: LaunchMode.externalApplication);
-                if (!launched) {
-                  Clipboard.setData(const ClipboardData(text: _websiteUrl));
-                  HapticFeedback.lightImpact();
-                  AppSnackbar.success('Website link copied to clipboard');
-                }
-              } catch (_) {
-                Clipboard.setData(const ClipboardData(text: _websiteUrl));
-                HapticFeedback.lightImpact();
-                AppSnackbar.success('Website link copied to clipboard');
-              }
-            },
+            onTap: () => _openExternalOrCopy(
+              _websiteUrl,
+              'Website link copied to clipboard',
+            ),
           ),
           const SizedBox(height: 28),
 
-          _buildSectionHeader(theme, 'ALL 13 CORE MODULES', Icons.apps_rounded),
+          _buildSectionHeader(theme, 'ALL 16 CORE MODULES', Icons.apps_rounded),
           const SizedBox(height: 12),
           ..._buildFeatureList(theme, isDark),
           const SizedBox(height: 24),
 
-          _buildSectionHeader(theme, 'LEGAL & POLICIES', Icons.policy_rounded),
+          _buildSectionHeader(
+            theme,
+            'LEGAL, PRIVACY & POLICIES',
+            Icons.policy_rounded,
+          ),
           const SizedBox(height: 12),
           _buildActionTile(
             context: context,
@@ -115,8 +108,9 @@ class AboutScreen extends StatelessWidget {
             isDark: isDark,
             icon: Icons.description_rounded,
             color: const Color(0xFF4ECDC4),
-            title: 'Terms and Conditions',
-            subtitle: 'Read our platform rules, rights & privacy commitments',
+            title: 'Terms, Privacy & Data Safety',
+            subtitle:
+                'Full 18 Terms clauses, Privacy Policy, UPI/Billing & Deletion rules (Offline)',
             onTap: () => context.pushNamed('termsAndConditionsScreen'),
           ),
           const SizedBox(height: 10),
@@ -127,7 +121,7 @@ class AboutScreen extends StatelessWidget {
             icon: Icons.rate_review_rounded,
             color: const Color(0xFFF093FB),
             title: 'Send Feedback & Suggestions',
-            subtitle: 'Help us improve Time Chart with your thoughts',
+            subtitle: 'Help NextGen Technologies improve Time Chart',
             onTap: () => context.pushNamed('feedbackScreen'),
           ),
           const SizedBox(height: 32),
@@ -287,7 +281,7 @@ class AboutScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Innovating Productivity & Life Management Solutions',
+                      'Independent Software Publisher • India • Local-First Productivity OS',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: isDark ? Colors.white60 : Colors.black54,
                         fontSize: 11,
@@ -323,14 +317,17 @@ class AboutScreen extends StatelessWidget {
                   children: [
                     Text(
                       _developerName,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
+                      style: GoogleFonts.playfairDisplay(
+                        textStyle: theme.textTheme.titleMedium,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 18,
+                        letterSpacing: 0.4,
+                        color: theme.colorScheme.onSurface,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Lead Developer & Software Architect',
+                      'Founder, Lead Developer & Grievance Officer • $_companyName',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: isDark ? Colors.white60 : Colors.black54,
                         fontSize: 11,
@@ -340,6 +337,87 @@ class AboutScreen extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 10),
+            child: Divider(height: 1),
+          ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              _buildInfoChip(
+                theme: theme,
+                label: 'Offline-First SQLite',
+                icon: Icons.offline_bolt_rounded,
+              ),
+              _buildInfoChip(
+                theme: theme,
+                label: 'Zero Ad Trackers',
+                icon: Icons.verified_user_rounded,
+              ),
+              _buildInfoChip(
+                theme: theme,
+                label: 'Package: com.timechart.app',
+                icon: Icons.android_rounded,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  static Future<void> _openExternalOrCopy(
+    String url,
+    String copyMessage,
+  ) async {
+    final uri = Uri.parse(url);
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched) {
+        Clipboard.setData(ClipboardData(text: url));
+        HapticFeedback.lightImpact();
+        AppSnackbar.success(copyMessage);
+      }
+    } catch (_) {
+      Clipboard.setData(ClipboardData(text: url));
+      HapticFeedback.lightImpact();
+      AppSnackbar.success(copyMessage);
+    }
+  }
+
+  Widget _buildInfoChip({
+    required ThemeData theme,
+    required String label,
+    required IconData icon,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.primary.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: theme.colorScheme.primary.withValues(alpha: 0.20),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: theme.colorScheme.primary),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              label,
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: theme.colorScheme.primary,
+              ),
+            ),
           ),
         ],
       ),
@@ -585,13 +663,28 @@ class AboutScreen extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 4),
-        Text(
-          'Developed by $_developerName • $_companyName',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: isDark ? Colors.white70 : Colors.black87,
-            fontWeight: FontWeight.w500,
-            fontSize: 11.5,
+        Text.rich(
+          TextSpan(
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: isDark ? Colors.white70 : Colors.black87,
+              fontWeight: FontWeight.w500,
+              fontSize: 11.5,
+            ),
+            children: [
+              const TextSpan(text: 'Developed by '),
+              TextSpan(
+                text: _developerName,
+                style: GoogleFonts.playfairDisplay(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.4,
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+              const TextSpan(text: ' • $_companyName'),
+            ],
           ),
+          textAlign: TextAlign.center,
         ),
         const SizedBox(height: 2),
         Text(
@@ -689,18 +782,39 @@ class AboutScreen extends StatelessWidget {
             'Instant messaging for 1-on-1 chats, group hubs, and broadcast community channels with rich media and task sharing.',
       ),
       _Feature(
+        icon: Icons.video_call_rounded,
+        color: const Color(0xFF26C6DA),
+        title: 'Encrypted Voice & Video Calling',
+        description:
+            'Low-latency peer-to-peer WebRTC audio and video calling with native call notifications and background resilience.',
+      ),
+      _Feature(
+        icon: Icons.edit_note_rounded,
+        color: const Color(0xFF7C4DFF),
+        title: 'StudyBook & Academic Canvas',
+        description:
+            'Digital notebook featuring freehand stylus canvas, Cornell templates, voice memos, and executive A4 PDF exports.',
+      ),
+      _Feature(
+        icon: Icons.timer_rounded,
+        color: const Color(0xFFFF7043),
+        title: 'TimePromo Focus & Deep Work',
+        description:
+            'Pomodoro focus sprints, Zen Flow timers, custom countdown sessions, and task-linked study discipline tracking.',
+      ),
+      _Feature(
         icon: Icons.auto_awesome_rounded,
         color: const Color(0xFFD500F9),
-        title: 'Intelligent AI Engine',
+        title: 'Nova AI Intelligent Copilot',
         description:
-            'AI-assisted sentiment analysis, automated task feedback verification, intelligent summaries, and personal advice.',
+            'AI-assisted task feedback verification, structured goal breakdowns, daily diary reflection prompts, and personal advice.',
       ),
       _Feature(
         icon: Icons.notifications_active_rounded,
         color: const Color(0xFF78909C),
-        title: 'Smart System & Alarms',
+        title: 'Smart Notifications & Wake Alarms',
         description:
-            'Reliable push notifications, customizable full-screen alarm experiences, and spoken announcements for uninterrupted focus.',
+            'Customizable reminders, full-screen wake alarms, exact schedules, and spoken announcements (productivity use only).',
       ),
     ];
 

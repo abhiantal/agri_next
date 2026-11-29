@@ -1,5 +1,6 @@
 // lib/features/bucket/message_bubbles/checklist_feedback_view_dialog.dart
 
+import 'package:flutter/foundation.dart';
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -11,8 +12,8 @@ import 'package:time_chart/media_utility/universal_media_service.dart';
 import 'package:time_chart/features/personal/bucket_model/bottom_sheets/checklist_feedback_bottom_sheet.dart';
 import 'package:time_chart/features/personal/bucket_model/providers/bucket_provider.dart';
 import 'package:provider/provider.dart';
-import 'package:time_chart/widgets/custom_text_field.dart';
 import 'package:time_chart/features/personal/shared_widgets/helper_widgets/quality_tier_banner.dart';
+import 'package:time_chart/features/personal/shared_widgets/personal_widgets/feedback_note_document_card.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:time_chart/widgets/app_snackbar.dart';
 
@@ -60,7 +61,12 @@ class ChecklistFeedbackViewDialog extends StatelessWidget {
             ? CardColorHelper.getStatusColor('completed')
             : theme.colorScheme.primary;
 
-        final currentUid = Supabase.instance.client.auth.currentUser?.id;
+        String? currentUid;
+        try {
+          currentUid = Supabase.instance.client.auth.currentUser?.id;
+        } catch (_) {
+          currentUid = null;
+        }
         final isOwner = currentUid != null && liveBucket.userId == currentUid;
 
         return Dialog(
@@ -101,7 +107,8 @@ class ChecklistFeedbackViewDialog extends StatelessWidget {
                       item: liveItem,
                       accentColor: accentColor,
                       isDark: isDark,
-                      isWithinActivePeriod: isOwner && liveBucket.isWithinActivePeriod,
+                      isWithinActivePeriod:
+                          isOwner && liveBucket.isWithinActivePeriod,
                       onAddFeedback: () {
                         if (!isOwner) {
                           AppSnackbar.error('Only the owner can add feedback');
@@ -111,9 +118,10 @@ class ChecklistFeedbackViewDialog extends StatelessWidget {
                           (i) => i.id == liveItem.id,
                         );
                         if (index != -1) {
+                          final hostContext = Navigator.of(context).context;
                           Navigator.pop(context); // close view dialog
                           ChecklistFeedbackAddDialog.show(
-                            context,
+                            hostContext,
                             liveBucket,
                             liveItem,
                             index,
@@ -125,7 +133,8 @@ class ChecklistFeedbackViewDialog extends StatelessWidget {
                 ),
                 _Footer(
                   accentColor: accentColor,
-                  isWithinActivePeriod: isOwner && liveBucket.isWithinActivePeriod,
+                  isWithinActivePeriod:
+                      isOwner && liveBucket.isWithinActivePeriod,
                   onAddFeedback: () {
                     if (!isOwner) {
                       AppSnackbar.error('Only the owner can add feedback');
@@ -135,9 +144,10 @@ class ChecklistFeedbackViewDialog extends StatelessWidget {
                       (i) => i.id == liveItem.id,
                     );
                     if (index != -1) {
+                      final hostContext = Navigator.of(context).context;
                       Navigator.pop(context); // close view dialog
                       ChecklistFeedbackAddDialog.show(
-                        context,
+                        hostContext,
                         liveBucket,
                         liveItem,
                         index,
@@ -784,78 +794,54 @@ class _FeedbackCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          CustomTextField(
-            readOnly: true,
-            maxLines: null,
+          _ReadOnlyFeedbackField(
             label: 'Feedback',
-            controller: TextEditingController(
-              text: feedback.content.feedbackText,
-            ),
-            prefixIcon: Icons.comment_rounded,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w500,
-              color: theme.colorScheme.onSurface,
-            ),
+            text: feedback.content.feedbackText,
+            icon: Icons.comment_rounded,
+            accentColor: theme.colorScheme.onSurface,
             fillColor: theme.colorScheme.surfaceContainerHighest.withValues(
               alpha: 0.2,
             ),
-            borderColor: theme.colorScheme.outline.withValues(alpha: 0.1),
+            borderColor: theme.colorScheme.outline.withValues(alpha: 0.15),
           ),
           if (feedback.aiFeedback != null &&
               feedback.aiFeedback!.isNotEmpty) ...[
             const SizedBox(height: 12),
-            CustomTextField(
-              readOnly: true,
-              maxLines: null,
+            _ReadOnlyFeedbackField(
               label: 'AI Feedback',
-              controller: TextEditingController(text: feedback.aiFeedback!),
-              prefixIcon: Icons.auto_awesome,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.primary,
-                fontWeight: FontWeight.w600,
-              ),
+              text: feedback.aiFeedback!,
+              icon: Icons.auto_awesome,
+              accentColor: theme.colorScheme.primary,
               fillColor: theme.colorScheme.primaryContainer.withValues(
-                alpha: 0.1,
+                alpha: 0.15,
               ),
-              borderColor: theme.colorScheme.primary.withValues(alpha: 0.2),
+              borderColor: theme.colorScheme.primary.withValues(alpha: 0.25),
             ),
           ],
           if (feedback.content.keyLearnings.isNotEmpty) ...[
             const SizedBox(height: 12),
-            CustomTextField(
-              readOnly: true,
-              maxLines: null,
+            _ReadOnlyFeedbackField(
               label: 'Key Learnings',
-              controller: TextEditingController(
-                text: '• ${feedback.content.keyLearnings.join('\n• ')}',
-              ),
-              prefixIcon: Icons.lightbulb_rounded,
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: theme.colorScheme.secondary,
-              ),
-              borderColor: theme.colorScheme.secondary.withValues(alpha: 0.3),
+              text: '• ${feedback.content.keyLearnings.join('\n• ')}',
+              icon: Icons.lightbulb_rounded,
+              accentColor: theme.colorScheme.secondary,
               fillColor: theme.colorScheme.secondaryContainer.withValues(
                 alpha: 0.2,
               ),
+              borderColor: theme.colorScheme.secondary.withValues(alpha: 0.3),
             ),
           ],
           if (feedback.content.challengesFaced.isNotEmpty) ...[
             const SizedBox(height: 10),
-            CustomTextField(
-              readOnly: true,
-              maxLines: null,
+            _ReadOnlyFeedbackField(
               label: 'Challenges Faced',
-              controller: TextEditingController(
-                text: '• ${feedback.content.challengesFaced.join('\n• ')}',
-              ),
-              prefixIcon: Icons.report_problem_rounded,
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: Colors.deepOrange,
-              ),
-              borderColor: Colors.deepOrange.withValues(alpha: 0.3),
+              text: '• ${feedback.content.challengesFaced.join('\n• ')}',
+              icon: Icons.report_problem_rounded,
+              accentColor: isDark
+                  ? const Color(0xFFFF8A65)
+                  : const Color(0xFFBF360C),
               fillColor: Colors.deepOrange.withValues(alpha: 0.12),
+              borderColor: Colors.deepOrange.withValues(alpha: 0.3),
             ),
           ],
           if (mediaUrls.isNotEmpty) ...[
@@ -893,7 +879,6 @@ class _DialogInsightsWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -946,18 +931,13 @@ class _DialogInsightsWidget extends StatelessWidget {
         if (insights.specialRecognition != null &&
             insights.specialRecognition!.isNotEmpty) ...[
           const SizedBox(height: 10),
-          CustomTextField(
-            readOnly: true,
-            maxLines: null,
+          _ReadOnlyFeedbackField(
             label: 'Special Recognition',
-            controller: TextEditingController(
-              text: insights.specialRecognition!,
-            ),
-            prefixIcon: Icons.military_tech_rounded,
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: Colors.blue,
-            ),
+            text: insights.specialRecognition!,
+            icon: Icons.military_tech_rounded,
+            accentColor: isDark
+                ? const Color(0xFF60A5FA)
+                : const Color(0xFF1D4ED8),
             borderColor: Colors.blue.withValues(alpha: 0.3),
             fillColor: Colors.blue.withValues(alpha: 0.1),
           ),
@@ -965,17 +945,13 @@ class _DialogInsightsWidget extends StatelessWidget {
         if (insights.assessment.textQuality.emotion != null &&
             insights.assessment.textQuality.emotion!.isNotEmpty) ...[
           const SizedBox(height: 10),
-          CustomTextField(
-            readOnly: true,
+          _ReadOnlyFeedbackField(
             label: 'Emotion Detected',
-            controller: TextEditingController(
-              text: insights.assessment.textQuality.emotion!,
-            ),
-            prefixIcon: Icons.mood_rounded,
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: Colors.deepOrange,
-            ),
+            text: insights.assessment.textQuality.emotion!,
+            icon: Icons.mood_rounded,
+            accentColor: isDark
+                ? const Color(0xFFFF8A65)
+                : const Color(0xFFBF360C),
             borderColor: Colors.deepOrange.withValues(alpha: 0.3),
             fillColor: Colors.deepOrange.withValues(alpha: 0.1),
           ),
@@ -983,18 +959,13 @@ class _DialogInsightsWidget extends StatelessWidget {
         if (insights.assessment.textQuality.reflectionQuality != null &&
             insights.assessment.textQuality.reflectionQuality!.isNotEmpty) ...[
           const SizedBox(height: 10),
-          CustomTextField(
-            readOnly: true,
-            maxLines: null,
+          _ReadOnlyFeedbackField(
             label: 'Reflection Quality',
-            controller: TextEditingController(
-              text: insights.assessment.textQuality.reflectionQuality!,
-            ),
-            prefixIcon: Icons.psychology_rounded,
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: Colors.indigo,
-            ),
+            text: insights.assessment.textQuality.reflectionQuality!,
+            icon: Icons.psychology_rounded,
+            accentColor: isDark
+                ? const Color(0xFF818CF8)
+                : const Color(0xFF3730A3),
             borderColor: Colors.indigo.withValues(alpha: 0.3),
             fillColor: Colors.indigo.withValues(alpha: 0.1),
           ),
@@ -1002,22 +973,85 @@ class _DialogInsightsWidget extends StatelessWidget {
         if (insights.assessment.textQuality.detailLevel != 'none' &&
             insights.assessment.textQuality.detailLevel.isNotEmpty) ...[
           const SizedBox(height: 10),
-          CustomTextField(
-            readOnly: true,
+          _ReadOnlyFeedbackField(
             label: 'Detail Level',
-            controller: TextEditingController(
-              text: insights.assessment.textQuality.detailLevel,
-            ),
-            prefixIcon: Icons.zoom_in_rounded,
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: Colors.teal,
-            ),
+            text: insights.assessment.textQuality.detailLevel,
+            icon: Icons.zoom_in_rounded,
+            accentColor: isDark
+                ? const Color(0xFF2DD4BF)
+                : const Color(0xFF0F766E),
             borderColor: Colors.teal.withValues(alpha: 0.3),
             fillColor: Colors.teal.withValues(alpha: 0.1),
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Controller-free read-only display container for feedback details.
+class _ReadOnlyFeedbackField extends StatelessWidget {
+  final String label;
+  final String text;
+  final IconData icon;
+  final Color accentColor;
+  final Color fillColor;
+  final Color borderColor;
+
+  const _ReadOnlyFeedbackField({
+    required this.label,
+    required this.text,
+    required this.icon,
+    required this.accentColor,
+    required this.fillColor,
+    required this.borderColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: fillColor,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(icon, size: 18, color: accentColor),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: accentColor,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                SelectableText(
+                  text,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurface,
+                    fontWeight: FontWeight.w600,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1040,6 +1074,14 @@ class _MediaGridState extends State<_MediaGrid> {
   void initState() {
     super.initState();
     _loadMedia();
+  }
+
+  @override
+  void didUpdateWidget(covariant _MediaGrid oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!listEquals(oldWidget.mediaUrls, widget.mediaUrls)) {
+      _loadMedia();
+    }
   }
 
   Future<void> _loadMedia() async {
@@ -1086,22 +1128,51 @@ class _MediaGridState extends State<_MediaGrid> {
       return const SizedBox.shrink();
     }
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
-      child: EnhancedMediaDisplay(
-        mediaFiles: _mediaFiles!,
-        config: MediaDisplayConfig(
-          layoutMode: MediaLayoutMode.grid,
-          gridColumns: 3,
-          mediaBucket: MediaBucket.bucketMedia,
-          borderRadius: 10,
-          spacing: 6,
-          allowDelete: false,
-          showFileName: false,
-          showFileSize: false,
-          showDate: false,
+    final studyNoteFiles = _mediaFiles!
+        .where(
+          (m) =>
+              m.type == MediaFileType.document ||
+              FeedbackNoteDocumentCard.isStudyNotePdf(m.url),
+        )
+        .toList();
+    final visualMediaFiles = _mediaFiles!
+        .where(
+          (m) =>
+              m.type != MediaFileType.document &&
+              !FeedbackNoteDocumentCard.isStudyNotePdf(m.url),
+        )
+        .toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ...studyNoteFiles.map(
+          (noteFile) => FeedbackNoteDocumentCard(
+            documentUrl: noteFile.url,
+            isReadOnly: true,
+          ),
         ),
-      ),
+        if (studyNoteFiles.isNotEmpty && visualMediaFiles.isNotEmpty)
+          const SizedBox(height: 8),
+        if (visualMediaFiles.isNotEmpty)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: EnhancedMediaDisplay(
+              mediaFiles: visualMediaFiles,
+              config: const MediaDisplayConfig(
+                layoutMode: MediaLayoutMode.grid,
+                gridColumns: 3,
+                mediaBucket: MediaBucket.bucketMedia,
+                borderRadius: 10,
+                spacing: 6,
+                allowDelete: false,
+                showFileName: false,
+                showFileSize: false,
+                showDate: false,
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

@@ -513,7 +513,7 @@ class TAOverdueBadge extends StatelessWidget {
       border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.4)),
     ),
     child: const Text(
-      '?? OVERDUE',
+      '⚠ OVERDUE',
       style: TextStyle(
         color: Color(0xFFEF4444),
         fontSize: 9,

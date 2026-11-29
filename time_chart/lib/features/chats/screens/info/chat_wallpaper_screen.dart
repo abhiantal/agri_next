@@ -9,7 +9,8 @@ import 'package:provider/provider.dart';
 import '../../providers/chat_ui_provider.dart';
 import 'package:time_chart/media_utility/universal_media_service.dart';
 import '../../../../media_utility/media_picker.dart';
-import '../../../../widgets/error_handler.dart';
+import '../../../../widgets/app_snackbar.dart';
+import '../../../../widgets/logger.dart';
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 
 class ChatWallpaperScreen extends StatefulWidget {
@@ -35,10 +36,11 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen>
     _animationController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 4),
-    )..repeat(reverse: true);
+    );
 
     _loadWallpapers();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final uiProvider = context.read<ChatUIProvider>();
       uiProvider.setActiveChatId(widget.chatId);
       final current = uiProvider.getWallpaperId(chatId: widget.chatId);
@@ -47,6 +49,16 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen>
         _checkAndAddCustomOption(current);
       });
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _animationController.stop();
+    } else if (!_animationController.isAnimating) {
+      _animationController.repeat(reverse: true);
+    }
   }
 
   void _checkAndAddCustomOption(String? current) {
@@ -178,16 +190,17 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen>
             _wallpapers.insert(0, customOpt);
           });
 
-          ErrorHandler.showSuccessSnackbar('Custom wallpaper ready to apply!');
+          AppSnackbar.success('Custom wallpaper ready to apply!');
         }
       }
     } catch (e, st) {
       if (mounted) setState(() => _isProcessing = false);
-      ErrorHandler.handleError(
-        e,
-        st,
-        'ChatWallpaperScreen.pickCustomWallpaper',
+      logE(
+        'ChatWallpaperScreen.pickCustomWallpaper error',
+        error: e,
+        stackTrace: st,
       );
+      AppSnackbar.error('Could not prepare custom wallpaper.');
     }
   }
 
@@ -204,7 +217,7 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen>
       chatId: widget.chatId,
       global: _applyToAllChats,
     );
-    ErrorHandler.showSuccessSnackbar(
+    AppSnackbar.success(
       _applyToAllChats
           ? 'Wallpaper applied as default for all chats!'
           : 'Wallpaper applied to this chat only!',

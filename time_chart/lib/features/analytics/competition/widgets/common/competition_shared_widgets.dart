@@ -268,6 +268,7 @@ class _PulseAvatarState extends State<PulseAvatar>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _pulseAnimation;
+  late Future<String?> _avatarFuture;
 
   @override
   void initState() {
@@ -280,7 +281,28 @@ class _PulseAvatarState extends State<PulseAvatar>
       begin: 1,
       end: 1.1,
     ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
-    if (widget.showPulse) _controller.repeat(reverse: true);
+    _avatarFuture = _resolveprofileUrl();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (widget.showPulse && !disableAnimations) {
+      if (!_controller.isAnimating) _controller.repeat(reverse: true);
+    } else if (_controller.isAnimating) {
+      _controller.stop();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant PulseAvatar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.imageUrl != widget.imageUrl ||
+        oldWidget.userId != widget.userId) {
+      _avatarFuture = _resolveprofileUrl();
+    }
   }
 
   @override
@@ -309,31 +331,32 @@ class _PulseAvatarState extends State<PulseAvatar>
         children: [
           AnimatedBuilder(
             animation: _pulseAnimation,
+            child: Container(
+              width: widget.size,
+              height: widget.size,
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(colors: activeGradient),
+                boxShadow: [
+                  BoxShadow(
+                    color: activeGradient.first.withValues(alpha: 0.4),
+                    blurRadius: 15,
+                  ),
+                ],
+              ),
+              child: Container(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: colorScheme.surface,
+                ),
+                child: ClipOval(child: _buildAvatarContent(activeGradient)),
+              ),
+            ),
             builder: (context, child) {
               return Transform.scale(
                 scale: widget.showPulse ? _pulseAnimation.value : 1,
-                child: Container(
-                  width: widget.size,
-                  height: widget.size,
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(colors: activeGradient),
-                    boxShadow: [
-                      BoxShadow(
-                        color: activeGradient.first.withValues(alpha: 0.4),
-                        blurRadius: 15,
-                      ),
-                    ],
-                  ),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: colorScheme.surface,
-                    ),
-                    child: ClipOval(child: _buildAvatarContent(activeGradient)),
-                  ),
-                ),
+                child: child,
               );
             },
           ),
@@ -366,7 +389,7 @@ class _PulseAvatarState extends State<PulseAvatar>
 
   Widget _buildAvatarContent(List<Color> activeGradient) {
     return FutureBuilder<String?>(
-      future: _resolveprofileUrl(),
+      future: _avatarFuture,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return _buildFallback(activeGradient);
@@ -755,57 +778,6 @@ class _AnimatedCounterState extends State<AnimatedCounter>
     final formatted =
         widget.format?.call(_displayValue) ?? _displayValue.toString();
     return Text(formatted, style: widget.style);
-  }
-}
-
-// ============================================================
-// SCORE FORMATTER HELPER
-// ============================================================
-class ScoreFormatter {
-  static String format(int score) {
-    if (score >= 1000000) {
-      return '${(score / 1000000).toStringAsFixed(1)}M';
-    }
-    if (score >= 1000) {
-      return '${(score / 1000).toStringAsFixed(1)}K';
-    }
-    return score.toString();
-  }
-
-  static String formatWithSuffix(int score) {
-    if (score >= 1000000) {
-      return '${(score / 1000000).toStringAsFixed(1)}M pts';
-    }
-    if (score >= 1000) {
-      return '${(score / 1000).toStringAsFixed(1)}K pts';
-    }
-    return '$score pts';
-  }
-}
-
-// ============================================================
-// DATE FORMATTER HELPER
-// ============================================================
-class DateFormatter {
-  static String timeAgo(DateTime date) {
-    final now = DateTime.now();
-    final difference = now.difference(date);
-
-    if (difference.inDays > 7) {
-      return '${date.day}/${date.month}/${date.year}';
-    } else if (difference.inDays > 0) {
-      return '${difference.inDays}d ago';
-    } else if (difference.inHours > 0) {
-      return '${difference.inHours}h ago';
-    } else if (difference.inMinutes > 0) {
-      return '${difference.inMinutes}m ago';
-    } else {
-      return 'Just now';
-    }
-  }
-
-  static String formatShort(DateTime date) {
-    return '${date.day}/${date.month}';
   }
 }
 

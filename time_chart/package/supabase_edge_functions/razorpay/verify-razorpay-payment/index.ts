@@ -6,13 +6,45 @@
 // ============================================================
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createHmac } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.0";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
+
+function resolvePlanType(canonicalPlanId: string): string {
+  if (canonicalPlanId === "study_squad") return "study_squad";
+  if (canonicalPlanId.startsWith("pass_")) return "pass";
+  if (canonicalPlanId.startsWith("boost_")) return "boost";
+  return "subscription";
+}
+
+function tierRank(tier: string | null | undefined): number {
+  switch ((tier ?? "free").toLowerCase().trim()) {
+    case "creator_vip":
+    case "vip":
+    case "elite":
+      return 3;
+    case "ultimate":
+    case "squad":
+      return 2;
+    case "pro":
+      return 1;
+    default:
+      return 0;
+  }
+}
+
+async function constantTimeEqual(a: string, b: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const [da, db] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(a)),
+    crypto.subtle.digest("SHA-256", enc.encode(b)),
+  ]);
+  return timingSafeEqual(new Uint8Array(da), new Uint8Array(db));
+}
 
 // Canonical Plan ID Normalizer
 function normalizePlanId(id: string): string {
@@ -99,6 +131,36 @@ serve(async (req) => {
   }
 
   try {
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!supabaseUrl || !serviceRoleKey) {
+      throw new Error("Supabase credentials not configured in edge function environment");
+    }
+    const supabase = createClient(supabaseUrl, serviceRoleKey);
+
+    // 0. Authenticate caller JWT (or service_role key)
+    const authHeader = req.headers.get("authorization") ?? req.headers.get("Authorization") ?? "";
+    const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+    if (!bearerToken) {
+      return new Response(
+        JSON.stringify({ verified: false, error: "Authentication required" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const isServiceCaller = await constantTimeEqual(bearerToken, serviceRoleKey);
+    let authUserId: string | null = null;
+    if (!isServiceCaller) {
+      const { data: userData, error: userErr } = await supabase.auth.getUser(bearerToken);
+      if (userErr || !userData?.user?.id) {
+        return new Response(
+          JSON.stringify({ verified: false, error: "Invalid or expired session token" }),
+          { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+      authUserId = userData.user.id;
+    }
+
     const body = await req.json();
     const {
       razorpay_order_id,
@@ -121,12 +183,12 @@ serve(async (req) => {
       throw new Error("Razorpay credentials not configured in Supabase environment secrets");
     }
 
-    // 1. Cryptographic HMAC-SHA256 signature verification
+    // 1. Constant-time Cryptographic HMAC-SHA256 signature verification
     const expectedSignature = createHmac("sha256", keySecret)
       .update(`${razorpay_order_id}|${razorpay_payment_id}`)
       .digest("hex");
 
-    if (expectedSignature !== razorpay_signature) {
+    if (!(await constantTimeEqual(expectedSignature, razorpay_signature.toString()))) {
       console.error(`Signature mismatch for order: ${razorpay_order_id}`);
       return new Response(
         JSON.stringify({ verified: false, error: "Cryptographic signature mismatch! Payment tampering detected." }),
@@ -134,23 +196,44 @@ serve(async (req) => {
       );
     }
 
-    // 2. ZERO-TRUST: Fetch Order details directly from Razorpay API
-    // Never trust client-supplied plan_id, user_id, or billing_cycle!
-    const authHeader = "Basic " + btoa(`${keyId}:${keySecret}`);
-    const rzpOrderResponse = await fetch(`https://api.razorpay.com/v1/orders/${razorpay_order_id}`, {
-      headers: { Authorization: authHeader },
-    });
+    // 2. ZERO-TRUST: Fetch BOTH Order and Payment details directly from Razorpay API
+    const authHeaderRzp = "Basic " + btoa(`${keyId}:${keySecret}`);
+    const [rzpOrderResponse, rzpPaymentResponse] = await Promise.all([
+      fetch(`https://api.razorpay.com/v1/orders/${razorpay_order_id}`, {
+        headers: { Authorization: authHeaderRzp },
+      }),
+      fetch(`https://api.razorpay.com/v1/payments/${razorpay_payment_id}`, {
+        headers: { Authorization: authHeaderRzp },
+      }),
+    ]);
 
-    if (!rzpOrderResponse.ok) {
-      const errData = await rzpOrderResponse.text();
-      console.error("Razorpay order fetch failed:", errData);
+    if (!rzpOrderResponse.ok || !rzpPaymentResponse.ok) {
+      console.error("Razorpay order/payment fetch failed:", rzpOrderResponse.status, rzpPaymentResponse.status);
       return new Response(
-        JSON.stringify({ verified: false, error: "Unable to verify order with payment gateway." }),
+        JSON.stringify({ verified: false, error: "Unable to verify order or payment with payment gateway." }),
         { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
-    const orderData = await rzpOrderResponse.json();
+    const [orderData, paymentData] = await Promise.all([
+      rzpOrderResponse.json(),
+      rzpPaymentResponse.json(),
+    ]);
+
+    // Verify payment belongs strictly to this order & is captured/authorized in INR
+    if (paymentData.order_id !== razorpay_order_id) {
+      return new Response(
+        JSON.stringify({ verified: false, error: "Payment does not match order reference." }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+    if (!["captured", "authorized"].includes(paymentData.status) || paymentData.currency !== "INR") {
+      return new Response(
+        JSON.stringify({ verified: false, error: `Invalid payment state: ${paymentData.status} (${paymentData.currency})` }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     const notes = orderData.notes || {};
     const rawOrderUserId = notes.user_id;
     const accountIdentifier = notes.account_identifier;
@@ -164,17 +247,17 @@ serve(async (req) => {
       );
     }
 
-    // Setup Supabase admin client
-    const supabaseUrl = Deno.env.get("SUPABASE_URL");
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    if (!supabaseUrl || !serviceRoleKey) {
-      throw new Error("Supabase credentials not configured in edge function environment");
-    }
-    const supabase = createClient(supabaseUrl, serviceRoleKey);
-
     // Resolve order user to canonical UUID
     const orderUserResolution = await resolveCanonicalUser(supabase, rawOrderUserId.toString());
     const canonicalOrderUserId = orderUserResolution.userId || rawOrderUserId;
+
+    // Enforce authenticated caller owns this order
+    if (authUserId && canonicalOrderUserId.toLowerCase() !== authUserId.toLowerCase()) {
+      return new Response(
+        JSON.stringify({ verified: false, error: "Unauthorized: Order does not belong to caller." }),
+        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
 
     // Validate clientUserId against order notes if provided
     if (clientUserId) {
@@ -193,25 +276,27 @@ serve(async (req) => {
     }
 
     const orderUserId = canonicalOrderUserId;
-
     const canonicalPlanId = normalizePlanId(rawPlanId);
 
-    // 3. Verify amount paid matches official catalog
+    // 3. Verify plan exists and paid amount matches official catalog
     const planConfig = EXPECTED_PRICES[canonicalPlanId];
-    if (planConfig) {
-      const expectedAmount = billingCycle === "annual" && planConfig.annual ? planConfig.annual : planConfig.monthly;
-      if (orderData.amount < expectedAmount) {
-        console.error(`Price tampering detected: order amount ${orderData.amount} < expected ${expectedAmount}`);
-        return new Response(
-          JSON.stringify({ verified: false, error: "Payment amount does not match plan catalog." }),
-          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
+    if (!planConfig) {
+      return new Response(
+        JSON.stringify({ verified: false, error: `Unrecognized plan identifier: ${canonicalPlanId}` }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+    const expectedAmount = billingCycle === "annual" && planConfig.annual ? planConfig.annual : planConfig.monthly;
+    const verifiedPaidPaise = Math.min(Number(orderData.amount ?? 0), Number(paymentData.amount ?? 0));
+    if (verifiedPaidPaise < expectedAmount) {
+      console.error(`Price tampering detected: order=${orderData.amount}, payment=${paymentData.amount}, expected=${expectedAmount}`);
+      return new Response(
+        JSON.stringify({ verified: false, error: "Payment amount does not match plan catalog." }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
     }
 
     // 4. Provision Entitlements via Supabase service_role
-
-    // Resolve tier & duration
     let targetTier = "free";
     let daysToAdd = 30;
     let badgeType: string | null = null;
@@ -244,15 +329,13 @@ serve(async (req) => {
         badgeType = "verified_check";
         break;
       default:
-        // Boost packages do not change core membership tier
         targetTier = "";
     }
 
-    // ANTI-REPLAY / DOUBLE-SPEND DEFENSE:
-    // Check if this razorpay_order_id was already processed as success
+    // ANTI-REPLAY / DOUBLE-SPEND DEFENSE
     const { data: existingTx } = await supabase
       .from("payment_transactions")
-      .select("id, status, metadata, user_id")
+      .select("id, status, metadata, squad_members, user_id")
       .eq("razorpay_order_id", razorpay_order_id)
       .maybeSingle();
 
@@ -264,8 +347,10 @@ serve(async (req) => {
           replayed: true,
           order_id: razorpay_order_id,
           payment_id: razorpay_payment_id,
+          plan_id: canonicalPlanId,
           tier: targetTier,
           expires_at: existingTx.metadata?.expires_at,
+          squad_invite_code: existingTx.metadata?.invite_code ?? null,
           message: "Payment already verified and active.",
         }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -273,20 +358,55 @@ serve(async (req) => {
     }
 
     const startedAt = new Date().toISOString();
-    const expiresAt = new Date(Date.now() + daysToAdd * 24 * 60 * 60 * 1000).toISOString();
+    const newExpiryMs = Date.now() + daysToAdd * 24 * 60 * 60 * 1000;
+    const expiresAt = new Date(newExpiryMs).toISOString();
     const isSquad = canonicalPlanId === "study_squad";
-    const planType = isSquad ? "study_squad" : "subscription";
-    const amountINR = (orderData.amount || 0) / 100;
+    const planType = resolvePlanType(canonicalPlanId);
+    const amountINR = verifiedPaidPaise / 100;
 
-    // A. Update user_profiles if tier plan
+    // Fetch existing user_profiles so active higher tier or longer expiry is never downgraded
+    const { data: currentProfile } = await supabase
+      .from("user_profiles")
+      .select("username, display_name, profile_url, subscription_tier, subscription_status, subscription_expires_at, badge_type")
+      .eq("user_id", orderUserId)
+      .maybeSingle();
+
+    let appliedTier = targetTier;
+    let appliedBadge = badgeType;
+    let appliedExpiresAt = expiresAt;
+
     if (targetTier !== "") {
+      const existingActive =
+        currentProfile &&
+        (currentProfile.subscription_status === "active" || currentProfile.subscription_status === "lifetime") &&
+        (!currentProfile.subscription_expires_at ||
+          new Date(currentProfile.subscription_expires_at).getTime() > Date.now());
+
+      if (existingActive && currentProfile) {
+        const existingRank = tierRank(currentProfile.subscription_tier);
+        const targetRank = tierRank(targetTier);
+        const existingExpMs = currentProfile.subscription_expires_at
+          ? new Date(currentProfile.subscription_expires_at).getTime()
+          : null;
+
+        if (existingRank > targetRank) {
+          appliedTier = currentProfile.subscription_tier;
+          appliedBadge = currentProfile.badge_type || badgeType;
+          appliedExpiresAt = existingExpMs === null
+            ? new Date(newExpiryMs).toISOString()
+            : new Date(Math.max(existingExpMs, newExpiryMs)).toISOString();
+        } else if (existingRank === targetRank && existingExpMs !== null) {
+          appliedExpiresAt = new Date(Math.max(existingExpMs, newExpiryMs)).toISOString();
+        }
+      }
+
       const { error: profileError } = await supabase
         .from("user_profiles")
         .update({
-          subscription_tier: targetTier,
-          subscription_expires_at: expiresAt,
+          subscription_tier: appliedTier,
+          subscription_expires_at: appliedExpiresAt,
           subscription_status: "active",
-          badge_type: badgeType,
+          badge_type: appliedBadge,
           updated_at: startedAt,
         })
         .eq("user_id", orderUserId);
@@ -296,57 +416,53 @@ serve(async (req) => {
       }
     }
 
-    // B. Build Squad details if Study Squad plan
-    let squadInviteCode: string | null = null;
-    let squadMembers: any[] = [];
+    // B. Build Squad details if Study Squad plan (preserving existing code/members if webhook created row first)
+    let squadInviteCode: string | null = existingTx?.metadata?.invite_code || null;
+    let squadMembers: any[] = Array.isArray(existingTx?.squad_members) ? existingTx.squad_members : [];
 
     if (isSquad) {
-      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-      let code = "";
-      for (let i = 0; i < 4; i++) {
-        code += chars.charAt(Math.floor(Math.random() * chars.length));
+      if (!squadInviteCode) {
+        const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        const rnd = new Uint32Array(6);
+        crypto.getRandomValues(rnd);
+        let code = "";
+        for (let i = 0; i < 4; i++) {
+          code += chars.charAt(rnd[i] % chars.length);
+        }
+        code += (10 + (rnd[4] % 90)).toString();
+        squadInviteCode = code;
       }
-      code += Math.floor(10 + Math.random() * 90).toString();
-      squadInviteCode = code;
 
-      // Fetch host info
-      const { data: hostProfile } = await supabase
-        .from("user_profiles")
-        .select("username, display_name, profile_url")
-        .eq("user_id", orderUserId)
-        .maybeSingle();
-
-      squadMembers = [
-        {
-          user_id: orderUserId,
-          name: hostProfile?.display_name || "Squad Host",
-          username: hostProfile?.username || "user",
-          avatar_url: hostProfile?.profile_url || null,
-          is_owner: true,
-          role: "owner",
-          joined_at: startedAt,
-          slot_index: 0,
-        },
-      ];
+      if (squadMembers.length === 0) {
+        squadMembers = [
+          {
+            user_id: orderUserId,
+            name: currentProfile?.display_name || "Squad Host",
+            username: currentProfile?.username || "user",
+            avatar_url: currentProfile?.profile_url || null,
+            is_owner: true,
+            role: "owner",
+            joined_at: startedAt,
+            slot_index: 0,
+          },
+        ];
+      }
     }
 
-    // Fetch user profile for transaction audit
-    const { data: userProfile } = await supabase
-      .from("user_profiles")
-      .select("username, display_name, profile_url")
-      .eq("user_id", orderUserId)
-      .maybeSingle();
+    const ownName = currentProfile?.display_name || currentProfile?.username || "Time Chart User";
 
-    const ownName = userProfile?.display_name || userProfile?.username || "Time Chart User";
-
-    // C. Upsert payment_transactions row (idempotent on razorpay_order_id)
     const txMetadata: Record<string, any> = {
+      ...(existingTx?.metadata && typeof existingTx.metadata === "object" ? existingTx.metadata : {}),
       started_at: startedAt,
       expires_at: expiresAt,
       verified_via: "edge_function_verify_zero_trust",
       raw_plan_id: rawPlanId,
       canonical_plan_id: canonicalPlanId,
+      payment_method: paymentData.method ?? null,
     };
+    if (notes.target_post_id) {
+      txMetadata.target_post_id = notes.target_post_id;
+    }
     if (squadInviteCode) {
       txMetadata.invite_code = squadInviteCode;
     }
@@ -374,7 +490,7 @@ serve(async (req) => {
       console.error("Failed to record payment_transactions:", txError);
     }
 
-    console.log(`✅ Verified & provisioned ${canonicalPlanId} (${targetTier}) for user ${orderUserId}`);
+    console.log(`✅ Verified & provisioned ${canonicalPlanId} (${appliedTier || "boost"}) for user ${orderUserId}`);
 
     return new Response(
       JSON.stringify({
@@ -382,9 +498,9 @@ serve(async (req) => {
         order_id: razorpay_order_id,
         payment_id: razorpay_payment_id,
         plan_id: canonicalPlanId,
-        tier: targetTier,
-        expires_at: expiresAt,
-        badge: badgeType,
+        tier: appliedTier,
+        expires_at: targetTier !== "" ? appliedExpiresAt : expiresAt,
+        badge: appliedBadge,
         squad_invite_code: squadInviteCode,
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }

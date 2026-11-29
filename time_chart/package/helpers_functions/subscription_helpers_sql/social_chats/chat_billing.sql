@@ -23,6 +23,11 @@ DECLARE
     v_existing_groups INT := 0;
     v_existing_communities INT := 0;
 BEGIN
+    -- Enforce creator identity when invoked by an authenticated client
+    IF auth.uid() IS NOT NULL AND auth.role() != 'service_role' AND NEW.created_by != auth.uid() THEN
+        RAISE EXCEPTION 'Unauthorized: created_by must match authenticated user.';
+    END IF;
+
     -- 1:1 direct chats are always allowed for all users
     IF NEW.type = 'one_on_one' THEN
         RETURN NEW;
@@ -56,7 +61,7 @@ BEGIN
 
     -- Guard Community Creation:
     -- Free: 0, Pro: 1, Ultimate: 2, VIP: 3
-    IF NEW.type = 'community' THEN
+    IF NEW.type IN ('community', 'community_channel') THEN
         IF v_tier = 'free' OR v_tier IS NULL THEN
             RAISE EXCEPTION 'Billing Gate: Creating communities requires a Pro or Ultimate subscription tier.';
         END IF;
@@ -64,7 +69,7 @@ BEGIN
         SELECT COUNT(*) INTO v_existing_communities
         FROM public.chats
         WHERE created_by = NEW.created_by
-          AND type = 'community'
+          AND type IN ('community', 'community_channel')
           AND id != COALESCE(NEW.id, '00000000-0000-0000-0000-000000000000'::UUID);
 
         IF v_tier = 'pro' AND v_existing_communities >= 1 THEN
@@ -104,12 +109,20 @@ DECLARE
     v_max_members INT := 50;
     v_current_count INT;
 BEGIN
+    -- Only enforce when activating a membership row
+    IF NEW.is_active IS NOT TRUE THEN
+        RETURN NEW;
+    END IF;
+    IF TG_OP = 'UPDATE' AND OLD.is_active IS TRUE THEN
+        RETURN NEW;
+    END IF;
+
     SELECT type, created_by INTO v_chat_type, v_owner_id
     FROM public.chats
     WHERE id = NEW.chat_id;
 
     -- Only apply member limit checks to communities
-    IF v_chat_type = 'community' THEN
+    IF v_chat_type IN ('community', 'community_channel') THEN
         v_owner_tier := internal.fn_get_user_active_tier(v_owner_id);
 
         IF v_owner_tier = 'pro' THEN
@@ -124,7 +137,9 @@ BEGIN
 
         SELECT COUNT(*) INTO v_current_count
         FROM public.chat_members
-        WHERE chat_id = NEW.chat_id AND is_active = true;
+        WHERE chat_id = NEW.chat_id
+          AND is_active = true
+          AND id != COALESCE(NEW.id, '00000000-0000-0000-0000-000000000000'::UUID);
 
         IF v_current_count >= v_max_members THEN
             RAISE EXCEPTION 'Community capacity reached. Maximum % members allowed for this community tier.', v_max_members;
@@ -135,11 +150,19 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-REVOKE EXECUTE ON FUNCTION internal.fn_guard_community_member_capacity() FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION internal.fn_guard_community_member_capacity() TO postgres, service_role, authenticated;
+REVOKE EXECUTE ON FUNCTION internal.fn_guard_community_member_capacity() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION internal.fn_guard_community_member_capacity() TO postgres, service_role;
 
 DROP TRIGGER IF EXISTS trg_guard_community_member_capacity ON public.chat_members;
 CREATE TRIGGER trg_guard_community_member_capacity
-    BEFORE INSERT ON public.chat_members
+    BEFORE INSERT OR UPDATE OF is_active ON public.chat_members
     FOR EACH ROW
     EXECUTE FUNCTION internal.fn_guard_community_member_capacity();
+
+-- ============================================================
+-- VERIFICATION
+-- ============================================================
+DO $$
+BEGIN
+    RAISE NOTICE '✅ chat & community tier billing guard ready';
+END $$;

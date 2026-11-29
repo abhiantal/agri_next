@@ -65,7 +65,8 @@ class MentorshipProvider extends ChangeNotifier {
   StreamSubscription<List<MentorshipConnection>>? _incomingSubscription;
   StreamSubscription<List<MentorshipConnection>>? _outgoingSubscription;
   StreamSubscription<List<MentorshipConnection>>? _pendingOffersSubscription;
-  RealtimeChannel? _supabaseRealtimeChannel;
+  ManagedRealtimeSubscription? _supabaseRealtimeSub;
+  Timer? _realtimeDebounce;
   String? _activeUserId;
 
   // ============================================================
@@ -157,6 +158,18 @@ class MentorshipProvider extends ChangeNotifier {
       return;
     }
 
+    if (_activeUserId != null && _activeUserId != userId) {
+      _stopWatching();
+      _myMentors = [];
+      _myMentees = [];
+      _allIncomingRequests = [];
+      _allOutgoingRequests = [];
+      _pendingOffers = [];
+      _profilesCache.clear();
+      _stats = {};
+      _selectedConnection = null;
+    }
+
     try {
       _setLoading(true);
       _clearError();
@@ -173,9 +186,11 @@ class MentorshipProvider extends ChangeNotifier {
         _loadPendingOffers(userId),
         _loadStats(userId),
       ]);
+      if (_isDisposed || _activeUserId != userId) return;
 
       // Check for expired connections
       await _repository.checkExpiredConnections();
+      if (_isDisposed || _activeUserId != userId) return;
 
       // Start watching real-time streams
       _startWatching(userId);
@@ -355,39 +370,38 @@ class MentorshipProvider extends ChangeNotifier {
   }
 
   void _setupSupabaseRealtime(String userId) {
-    try {
-      final supabase = SupabaseService();
-      if (!supabase.isInitialized) return;
+    final supabase = SupabaseService();
+    if (!supabase.isInitialized) return;
 
-      try {
-        if (_supabaseRealtimeChannel != null) {
-          supabase.client.removeChannel(_supabaseRealtimeChannel!);
-        }
-      } catch (_) {}
-
-      final channelName = 'public:mentorship_connections:$userId';
-      _supabaseRealtimeChannel = supabase.client.channel(channelName);
-
-      _supabaseRealtimeChannel!
+    _supabaseRealtimeSub?.disposeSync();
+    final channelName = 'public:mentorship_connections:$userId';
+    _supabaseRealtimeSub = ManagedRealtimeSubscription(
+      tag: 'MentorshipProvider',
+      clientResolver: () => supabase.isInitialized ? supabase.client : null,
+      buildChannel: (client) => client
+          .channel(channelName)
           .onPostgresChanges(
             event: PostgresChangeEvent.all,
             schema: 'public',
             table: 'mentorship_connections',
             callback: (payload) {
+              if (_isDisposed) return;
               logI(
                 '⚡ [Realtime] mentorship_connections change detected: ${payload.eventType.name}',
               );
-              refreshAll(silent: true);
+              _realtimeDebounce?.cancel();
+              _realtimeDebounce = Timer(const Duration(milliseconds: 350), () {
+                if (!_isDisposed) {
+                  refreshAll(silent: true);
+                }
+              });
             },
-          )
-          .subscribe();
+          ),
+    )..start();
 
-      logI(
-        '✅ Subscribed to Supabase Realtime channel for mentorship_connections',
-      );
-    } catch (e) {
-      logW('Supabase Realtime subscription error: $e');
-    }
+    logI(
+      '✅ Subscribed to Supabase Realtime channel for mentorship_connections',
+    );
   }
 
   void _stopWatching() {
@@ -402,12 +416,8 @@ class MentorshipProvider extends ChangeNotifier {
     _outgoingSubscription = null;
     _pendingOffersSubscription = null;
 
-    if (_supabaseRealtimeChannel != null) {
-      try {
-        SupabaseService().client.removeChannel(_supabaseRealtimeChannel!);
-      } catch (_) {}
-      _supabaseRealtimeChannel = null;
-    }
+    _supabaseRealtimeSub?.disposeSync();
+    _supabaseRealtimeSub = null;
   }
 
   // ============================================================
@@ -609,6 +619,20 @@ class MentorshipProvider extends ChangeNotifier {
 
       unawaited(
         (() async {
+          void rollbackApprove() {
+            if (_isDisposed) return;
+            final curIdx = _allIncomingRequests.indexWhere(
+              (r) => r.id == connectionId,
+            );
+            if (curIdx != -1) {
+              _allIncomingRequests[curIdx] = originalRequest;
+            }
+            if (mentorIndex == -1) {
+              _myMentors.removeWhere((m) => m.id == connectionId);
+            }
+            notifyListeners();
+          }
+
           try {
             final success = await _repository.approveRequest(
               connectionId,
@@ -616,25 +640,17 @@ class MentorshipProvider extends ChangeNotifier {
               customScreens: customScreens,
               responseMessage: responseMessage,
             );
+            if (_isDisposed) return;
 
             if (success) {
               await _loadStats(_repository.currentUserId);
-              notifyListeners();
+              if (!_isDisposed) notifyListeners();
             } else {
-              // Rollback
-              _allIncomingRequests[incomingIndex] = originalRequest;
-              if (mentorIndex == -1) {
-                _myMentors.removeWhere((m) => m.id == connectionId);
-              }
-              notifyListeners();
+              rollbackApprove();
               ErrorHandler.showErrorSnackbar('Failed to approve request');
             }
           } catch (e, stack) {
-            _allIncomingRequests[incomingIndex] = originalRequest;
-            if (mentorIndex == -1) {
-              _myMentors.removeWhere((m) => m.id == connectionId);
-            }
-            notifyListeners();
+            rollbackApprove();
             logE('❌ Failed to approve request', error: e, stackTrace: stack);
           }
         })(),
@@ -672,18 +688,31 @@ class MentorshipProvider extends ChangeNotifier {
               responseMessage: reason,
             );
 
+            if (_isDisposed) return;
+
             if (success) {
               await _loadStats(_repository.currentUserId);
-              notifyListeners();
+              if (!_isDisposed) notifyListeners();
             } else {
-              // Rollback
-              _allIncomingRequests[index] = originalRequest;
+              final curIdx = _allIncomingRequests.indexWhere(
+                (r) => r.id == connectionId,
+              );
+              if (curIdx != -1) {
+                _allIncomingRequests[curIdx] = originalRequest;
+              }
               notifyListeners();
               ErrorHandler.showErrorSnackbar('Failed to reject request');
             }
           } catch (e, stack) {
-            _allIncomingRequests[index] = originalRequest;
-            notifyListeners();
+            if (!_isDisposed) {
+              final curIdx = _allIncomingRequests.indexWhere(
+                (r) => r.id == connectionId,
+              );
+              if (curIdx != -1) {
+                _allIncomingRequests[curIdx] = originalRequest;
+              }
+              notifyListeners();
+            }
             logE('❌ Failed to reject request', error: e, stackTrace: stack);
           }
         })(),
@@ -717,18 +746,30 @@ class MentorshipProvider extends ChangeNotifier {
         (() async {
           try {
             final success = await _repository.cancelRequest(connectionId);
+            if (_isDisposed) return;
             if (success) {
               await _loadStats(_repository.currentUserId);
-              notifyListeners();
+              if (!_isDisposed) notifyListeners();
             } else {
-              // Rollback
-              _allOutgoingRequests[index] = originalRequest;
+              final curIdx = _allOutgoingRequests.indexWhere(
+                (r) => r.id == connectionId,
+              );
+              if (curIdx != -1) {
+                _allOutgoingRequests[curIdx] = originalRequest;
+              }
               notifyListeners();
               ErrorHandler.showErrorSnackbar('Failed to cancel request');
             }
           } catch (e, stack) {
-            _allOutgoingRequests[index] = originalRequest;
-            notifyListeners();
+            if (!_isDisposed) {
+              final curIdx = _allOutgoingRequests.indexWhere(
+                (r) => r.id == connectionId,
+              );
+              if (curIdx != -1) {
+                _allOutgoingRequests[curIdx] = originalRequest;
+              }
+              notifyListeners();
+            }
             logE('❌ Failed to cancel request', error: e, stackTrace: stack);
           }
         })(),
@@ -761,30 +802,37 @@ class MentorshipProvider extends ChangeNotifier {
 
       unawaited(
         (() async {
+          void rollbackRevoke() {
+            if (_isDisposed) return;
+            if (originalMentor != null &&
+                !_myMentors.any((m) => m.id == connectionId)) {
+              _myMentors.insert(
+                mentorIndex.clamp(0, _myMentors.length),
+                originalMentor,
+              );
+            }
+            if (originalMentee != null &&
+                !_myMentees.any((m) => m.id == connectionId)) {
+              _myMentees.insert(
+                menteeIndex.clamp(0, _myMentees.length),
+                originalMentee,
+              );
+            }
+            notifyListeners();
+          }
+
           try {
             final success = await _repository.revokeAccess(connectionId);
+            if (_isDisposed) return;
             if (success) {
               await _loadStats(_repository.currentUserId);
-              notifyListeners();
+              if (!_isDisposed) notifyListeners();
             } else {
-              // Rollback
-              if (originalMentor != null) {
-                _myMentors.insert(mentorIndex, originalMentor);
-              }
-              if (originalMentee != null) {
-                _myMentees.insert(menteeIndex, originalMentee);
-              }
-              notifyListeners();
+              rollbackRevoke();
               ErrorHandler.showErrorSnackbar('Failed to revoke access');
             }
           } catch (e, stack) {
-            if (originalMentor != null) {
-              _myMentors.insert(mentorIndex, originalMentor);
-            }
-            if (originalMentee != null) {
-              _myMentees.insert(menteeIndex, originalMentee);
-            }
-            notifyListeners();
+            rollbackRevoke();
             logE('❌ Failed to revoke access', error: e, stackTrace: stack);
           }
         })(),
@@ -821,30 +869,31 @@ class MentorshipProvider extends ChangeNotifier {
 
       unawaited(
         (() async {
+          void rollbackPause() {
+            if (_isDisposed) return;
+            if (originalMentor != null) {
+              final curM = _myMentors.indexWhere((m) => m.id == connectionId);
+              if (curM != -1) _myMentors[curM] = originalMentor;
+            }
+            if (originalMentee != null) {
+              final curMe = _myMentees.indexWhere((m) => m.id == connectionId);
+              if (curMe != -1) _myMentees[curMe] = originalMentee;
+            }
+            notifyListeners();
+          }
+
           try {
             final success = await _repository.pauseAccess(connectionId);
+            if (_isDisposed) return;
             if (success) {
               await _loadStats(_repository.currentUserId);
-              notifyListeners();
+              if (!_isDisposed) notifyListeners();
             } else {
-              // Rollback
-              if (originalMentor != null) {
-                _myMentors[mentorIndex] = originalMentor;
-              }
-              if (originalMentee != null) {
-                _myMentees[menteeIndex] = originalMentee;
-              }
-              notifyListeners();
+              rollbackPause();
               ErrorHandler.showErrorSnackbar('Failed to pause access');
             }
           } catch (e, stack) {
-            if (originalMentor != null) {
-              _myMentors[mentorIndex] = originalMentor;
-            }
-            if (originalMentee != null) {
-              _myMentees[menteeIndex] = originalMentee;
-            }
-            notifyListeners();
+            rollbackPause();
             logE('❌ Failed to pause access', error: e, stackTrace: stack);
           }
         })(),
@@ -883,28 +932,34 @@ class MentorshipProvider extends ChangeNotifier {
         (() async {
           try {
             final success = await _repository.resumeAccess(connectionId);
+            if (_isDisposed) return;
             if (success) {
               await _loadStats(_repository.currentUserId);
-              notifyListeners();
+              if (!_isDisposed) notifyListeners();
             } else {
-              // Rollback
-              if (originalMentor != null) {
-                _myMentors[mentorIndex] = originalMentor;
+              final curM = _myMentors.indexWhere((m) => m.id == connectionId);
+              if (originalMentor != null && curM != -1) {
+                _myMentors[curM] = originalMentor;
               }
-              if (originalMentee != null) {
-                _myMentees[menteeIndex] = originalMentee;
+              final curMe = _myMentees.indexWhere((m) => m.id == connectionId);
+              if (originalMentee != null && curMe != -1) {
+                _myMentees[curMe] = originalMentee;
               }
               notifyListeners();
               ErrorHandler.showErrorSnackbar('Failed to resume access');
             }
           } catch (e, stack) {
-            if (originalMentor != null) {
-              _myMentors[mentorIndex] = originalMentor;
+            if (!_isDisposed) {
+              final curM = _myMentors.indexWhere((m) => m.id == connectionId);
+              if (originalMentor != null && curM != -1) {
+                _myMentors[curM] = originalMentor;
+              }
+              final curMe = _myMentees.indexWhere((m) => m.id == connectionId);
+              if (originalMentee != null && curMe != -1) {
+                _myMentees[curMe] = originalMentee;
+              }
+              notifyListeners();
             }
-            if (originalMentee != null) {
-              _myMentees[menteeIndex] = originalMentee;
-            }
-            notifyListeners();
             logE('❌ Failed to resume access', error: e, stackTrace: stack);
           }
         })(),
@@ -1238,6 +1293,7 @@ class MentorshipProvider extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
+    _realtimeDebounce?.cancel();
     _stopWatching();
     super.dispose();
   }

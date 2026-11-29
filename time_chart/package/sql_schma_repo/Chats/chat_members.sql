@@ -58,68 +58,10 @@ CREATE INDEX IF NOT EXISTS idx_chat_members_notif_level ON public.chat_members(c
 
 -- ============================================================
 -- ============================================================
--- HELPER FUNCTIONS (SECURITY DEFINER to avoid RLS recursion)
+-- HELPER FUNCTIONS
+-- Note: internal.is_chat_creator(), internal.is_chat_member(), and internal.is_chat_admin_or_owner()
+-- are centrally defined in Chats/chat_shared_functions.sql
 -- ============================================================
-CREATE OR REPLACE FUNCTION internal.is_chat_creator(
-    p_chat_id UUID,
-    p_user_id UUID DEFAULT auth.uid()
-)
-RETURNS BOOLEAN
-SECURITY DEFINER
-SET search_path = public
-LANGUAGE sql
-STABLE
-AS $$
-    SELECT EXISTS (
-        SELECT 1 FROM public.chats
-        WHERE id = p_chat_id
-          AND created_by = p_user_id
-    );
-$$;
-ALTER FUNCTION internal.is_chat_creator(UUID, UUID) OWNER TO postgres;
-
-CREATE OR REPLACE FUNCTION internal.is_chat_member(
-    p_chat_id UUID,
-    p_user_id UUID DEFAULT auth.uid()
-)
-RETURNS BOOLEAN
-SECURITY DEFINER
-SET search_path = public
-LANGUAGE sql
-STABLE
-AS $$
-    SELECT EXISTS (
-        SELECT 1 FROM public.chat_members
-        WHERE chat_id = p_chat_id
-          AND user_id = p_user_id
-          AND is_active = true
-    );
-$$;
-ALTER FUNCTION internal.is_chat_member(UUID, UUID) OWNER TO postgres;
-
-CREATE OR REPLACE FUNCTION internal.is_chat_admin_or_owner(
-    p_chat_id UUID,
-    p_user_id UUID DEFAULT auth.uid()
-)
-RETURNS BOOLEAN
-SECURITY DEFINER
-SET search_path = public
-LANGUAGE sql
-STABLE
-AS $$
-    SELECT EXISTS (
-        SELECT 1 FROM public.chats
-        WHERE id = p_chat_id
-          AND created_by = p_user_id
-    ) OR EXISTS (
-        SELECT 1 FROM public.chat_members
-        WHERE chat_id = p_chat_id
-          AND user_id = p_user_id
-          AND role IN ('owner', 'admin')
-          AND is_active = true
-    );
-$$;
-ALTER FUNCTION internal.is_chat_admin_or_owner(UUID, UUID) OWNER TO postgres;
 
 -- ============================================================
 -- RLS
@@ -134,15 +76,22 @@ BEGIN
     -- However, the above policy FOR ALL includes INSERT.
     -- Let's drop it and recreate explicitly.
     DROP POLICY IF EXISTS "chat_members_own" ON public.chat_members;
+    DROP POLICY IF EXISTS "chat_members_own_select" ON public.chat_members;
+    DROP POLICY IF EXISTS "chat_members_own_update" ON public.chat_members;
+    DROP POLICY IF EXISTS "chat_members_own_delete" ON public.chat_members;
+    DROP POLICY IF EXISTS "chat_members_own_insert" ON public.chat_members;
     
     CREATE POLICY "chat_members_own_select" ON public.chat_members FOR SELECT USING (user_id = auth.uid());
     CREATE POLICY "chat_members_own_update" ON public.chat_members FOR UPDATE USING (user_id = auth.uid()) WITH CHECK (user_id = auth.uid());
     CREATE POLICY "chat_members_own_delete" ON public.chat_members FOR DELETE USING (user_id = auth.uid());
 
-    -- Users can only join public groups and communities on their own
+    -- Users can only join public groups and communities as standard non-blocked active members
     CREATE POLICY "chat_members_own_insert" ON public.chat_members FOR INSERT
         WITH CHECK (
             user_id = auth.uid() AND
+            role = 'member' AND
+            is_active = true AND
+            is_blocked = false AND
             EXISTS (
                 SELECT 1 FROM public.chats
                 WHERE chats.id = chat_members.chat_id
@@ -177,7 +126,7 @@ END $$;
 CREATE OR REPLACE FUNCTION internal.update_chat_member_count()
 RETURNS TRIGGER
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
@@ -216,7 +165,7 @@ CREATE OR REPLACE FUNCTION public.get_chat_member_role(
 )
 RETURNS TEXT
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 STABLE
 AS $$
@@ -247,7 +196,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.get_total_unread_chat_count(p_user_id UUID)
 RETURNS INTEGER
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 STABLE
 AS $$
@@ -283,12 +232,56 @@ $$;
 -- NOTE: Community Member Limits Guard (fn_guard_community_member_capacity)
 -- is modularized in: subscription_helpers_sql/social_chats/chat_billing.sql
 
+-- ============================================================
+-- TRIGGER GUARD: Prevent member self-promotion / self-unban
+-- ============================================================
+CREATE OR REPLACE FUNCTION internal.fn_guard_chat_member_update()
+RETURNS TRIGGER
+SECURITY DEFINER
+SET search_path = public, pg_temp
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF auth.uid() IS NULL OR auth.role() = 'service_role' THEN
+        RETURN NEW;
+    END IF;
+
+    -- Immutable identity keys
+    IF NEW.chat_id IS DISTINCT FROM OLD.chat_id OR NEW.user_id IS DISTINCT FROM OLD.user_id THEN
+        RAISE EXCEPTION 'Unauthorized: Cannot reassign chat member identity';
+    END IF;
+
+    -- Admins/owners may manage roles, moderation, and active state
+    IF internal.is_chat_admin_or_owner(OLD.chat_id, auth.uid()) THEN
+        RETURN NEW;
+    END IF;
+
+    -- Non-admin members cannot alter role, block status, or unban themselves
+    IF NEW.role IS DISTINCT FROM OLD.role THEN
+        RAISE EXCEPTION 'Unauthorized: Only chat admins or owners can change member roles';
+    END IF;
+    IF NEW.is_blocked IS DISTINCT FROM OLD.is_blocked THEN
+        RAISE EXCEPTION 'Unauthorized: Only chat admins or owners can modify block status';
+    END IF;
+    IF OLD.is_blocked = true AND NEW.is_active = true AND OLD.is_active = false THEN
+        RAISE EXCEPTION 'Unauthorized: Blocked users cannot reactivate membership';
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
 DO $$
 BEGIN
     DROP TRIGGER IF EXISTS update_chat_members_updated_at ON public.chat_members;
     CREATE TRIGGER update_chat_members_updated_at
         BEFORE UPDATE ON public.chat_members
         FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+
+    DROP TRIGGER IF EXISTS trg_guard_chat_member_update ON public.chat_members;
+    CREATE TRIGGER trg_guard_chat_member_update
+        BEFORE UPDATE ON public.chat_members
+        FOR EACH ROW EXECUTE FUNCTION internal.fn_guard_chat_member_update();
 
     DROP TRIGGER IF EXISTS trigger_update_member_count ON public.chat_members;
     CREATE TRIGGER trigger_update_member_count

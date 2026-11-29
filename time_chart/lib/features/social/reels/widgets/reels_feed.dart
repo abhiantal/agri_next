@@ -22,20 +22,25 @@ class ReelsFeed extends StatefulWidget {
 
 class _ReelsFeedState extends State<ReelsFeed> {
   late PageController _pageController;
-  late List<FeedPost> _reels;
+  List<FeedPost> _reels = [];
   int _currentIndex = 0;
 
   @override
   void initState() {
     super.initState();
-    _pageController = PageController(initialPage: widget.initialIndex);
     _currentIndex = widget.initialIndex;
 
     if (widget.initialReels != null) {
       _reels = widget.initialReels!;
+      if (_reels.isNotEmpty && _currentIndex >= _reels.length) {
+        _currentIndex = _reels.length - 1;
+      } else if (_reels.isEmpty) {
+        _currentIndex = 0;
+      }
     } else {
       _loadReels();
     }
+    _pageController = PageController(initialPage: _currentIndex);
   }
 
   @override

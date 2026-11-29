@@ -1,4 +1,5 @@
 import '../../../calling/screens/group_call_screen.dart';
+import 'package:time_chart/widgets/app_snackbar.dart';
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -38,6 +39,7 @@ import '../../widgets/conversation/components/chat_typing_indicator.dart';
 import '../../bottom_sheets/chat_info_bottom_sheet.dart';
 import '../../../calling/models/call_model.dart';
 import '../../../calling/providers/call_provider.dart';
+import '../../../../user_profile/create_edit_profile/profile_provider.dart';
 
 class ChatConversationScreen extends StatefulWidget {
   final String chatId;
@@ -323,16 +325,20 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
                       isOneOnOne: chat.isOneOnOne,
                     ),
 
-                    // --- Input or Broadcast Banner ---
-                    if (provider.canSendMessage)
-                      ChatInputContainer(
-                        chatId: widget.chatId,
-                        textController: _textController,
-                        focusNode: _focusNode,
-                        onTyping: _onTyping,
-                      )
-                    else if (chat.isBroadcast)
-                      _buildBroadcastReadOnlyBanner(context, chat),
+                    // --- Input or Broadcast Banner (Guaranteed strictly above bottom navigation bar) ---
+                    if (chat.isBroadcast && !provider.canSendMessage)
+                      _buildBroadcastReadOnlyBanner(context, chat)
+                    else
+                      SafeArea(
+                        top: false,
+                        bottom: true,
+                        child: ChatInputContainer(
+                          chatId: widget.chatId,
+                          textController: _textController,
+                          focusNode: _focusNode,
+                          onTyping: _onTyping,
+                        ),
+                      ),
                   ],
                 ),
               );
@@ -438,79 +444,120 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
 
   void _initiateCall(ChatModel chat, {required bool isVideo}) {
     final currentUserId = Supabase.instance.client.auth.currentUser?.id ?? '';
+    final profileProvider = context.read<ProfileProvider>();
+    final currentProfile = profileProvider.currentProfile;
     final currentUserName =
-        Supabase.instance.client.auth.currentUser?.userMetadata?['full_name']
-            as String? ??
-        Supabase.instance.client.auth.currentUser?.userMetadata?['name']
-            as String? ??
-        'User';
+        (currentProfile != null && currentProfile.displayName.trim().isNotEmpty)
+        ? currentProfile.displayName.trim()
+        : ((currentProfile != null && currentProfile.username.trim().isNotEmpty)
+              ? currentProfile.username.trim()
+              : (Supabase
+                            .instance
+                            .client
+                            .auth
+                            .currentUser
+                            ?.userMetadata?['full_name']
+                        as String? ??
+                    Supabase
+                            .instance
+                            .client
+                            .auth
+                            .currentUser
+                            ?.userMetadata?['name']
+                        as String? ??
+                    'User'));
     final currentUserAvatar =
-        Supabase.instance.client.auth.currentUser?.userMetadata?['avatar_url']
-            as String?;
+        currentProfile?.profileUrl ??
+        (Supabase.instance.client.auth.currentUser?.userMetadata?['avatar_url']
+            as String?);
 
-    // 🚀 WHATSAPP-STYLE: Direct Group / Community call from top AppBar
+    // 🚀 Group / Community call check (Feature Flag: P7)
     if (chat.isGroup) {
-      final provider = context.read<ChatMessageProvider>();
-      final membersSource = provider.members.isNotEmpty ? provider.members : chat.members;
-
-      final List<GroupCallParticipant> participants = [];
-
-      // 1. Current user (Host)
-      participants.add(
-        GroupCallParticipant(
-          id: currentUserId,
-          name: '$currentUserName (Host)',
-          avatar: currentUserAvatar,
-          isSpeaking: false,
-          isMuted: false,
-          isVideoOn: isVideo,
-          spatialPan: 0.0,
-        ),
+      const bool enableGroupCalls = bool.fromEnvironment(
+        'ENABLE_GROUP_CALLS',
+        defaultValue: false,
       );
+      if (enableGroupCalls) {
+        final provider = context.read<ChatMessageProvider>();
+        final membersSource = provider.members.isNotEmpty
+            ? provider.members
+            : chat.members;
 
-      // 2. Real Group Members
-      final otherMembers = membersSource.where((m) => m.userId != currentUserId).toList();
-      for (int i = 0; i < otherMembers.length; i++) {
-        final m = otherMembers[i];
-        final memberName = (m.fullName != null && m.fullName!.isNotEmpty)
-            ? m.fullName!
-            : ((m.username != null && m.username!.isNotEmpty)
-                ? m.username!
-                : 'Member ${i + 1}');
-        final pan = otherMembers.length > 1
-            ? (i / (otherMembers.length - 1)) * 1.8 - 0.9
-            : 0.0;
+        final List<GroupCallParticipant> participants = [];
+
+        // 1. Current user (Host)
         participants.add(
           GroupCallParticipant(
-            id: m.userId,
-            name: memberName,
-            avatar: m.avatarUrl,
+            id: currentUserId,
+            name: '$currentUserName (Host)',
+            avatar: currentUserAvatar,
             isSpeaking: false,
-            isMuted: true,
+            isMuted: false,
             isVideoOn: isVideo,
-            spatialPan: pan,
+            spatialPan: 0.0,
           ),
         );
-      }
 
-      context.pushNamed(
-        'groupCallScreen',
-        extra: {
-          'callTitle': chat.displayName,
-          'channelId': chat.id,
-          'isHost': true,
-          'isVideo': isVideo,
-          'initialParticipants': participants,
-          'currentUserId': currentUserId,
-          'currentUserName': currentUserName,
-          'currentUserAvatar': currentUserAvatar,
-        },
-      );
+        // 2. Real Group Members
+        final otherMembers = membersSource
+            .where((m) => m.userId != currentUserId)
+            .toList();
+        for (int i = 0; i < otherMembers.length; i++) {
+          final m = otherMembers[i];
+          final memberName = (m.fullName != null && m.fullName!.isNotEmpty)
+              ? m.fullName!
+              : ((m.username != null && m.username!.isNotEmpty)
+                    ? m.username!
+                    : 'Member ${i + 1}');
+          final pan = otherMembers.length > 1
+              ? (i / (otherMembers.length - 1)) * 1.8 - 0.9
+              : 0.0;
+          participants.add(
+            GroupCallParticipant(
+              id: m.userId,
+              name: memberName,
+              avatar: m.avatarUrl,
+              isSpeaking: false,
+              isMuted: true,
+              isVideoOn: isVideo,
+              spatialPan: pan,
+            ),
+          );
+        }
+
+        context.pushNamed(
+          'groupCallScreen',
+          extra: {
+            'callTitle': chat.displayName,
+            'channelId': chat.id,
+            'isHost': true,
+            'isVideo': isVideo,
+            'initialParticipants': participants,
+            'currentUserId': currentUserId,
+            'currentUserName': currentUserName,
+            'currentUserAvatar': currentUserAvatar,
+          },
+        );
+      } else {
+        AppSnackbar.info(
+          title: 'Group Calling Coming Soon',
+          message:
+              'Group calling is being upgraded for multi-party video conferencing. 1-on-1 voice & video calls are fully active.',
+        );
+      }
       return;
     }
 
     // Standard 1-on-1 private call
-    final receiverId = chat.isOneOnOne ? (chat.otherUserId ?? '') : '';
+    final receiverId =
+        chat.resolvedOtherUserId ??
+        (chat.isOneOnOne ? (chat.otherUserId ?? '') : '');
+    if (receiverId.isEmpty) {
+      AppSnackbar.warning(
+        'Unable to identify call recipient. Please check contact profile.',
+      );
+      return;
+    }
     final receiverName = chat.displayName;
     final receiverAvatar = chat.isOneOnOne
         ? (chat.otherUserAvatarUrl ?? chat.avatar)

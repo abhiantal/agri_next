@@ -40,6 +40,14 @@ class LongGoalFeedbackAddDialog extends StatefulWidget {
     this.existingFeedback,
   });
 
+  static String? _safeCurrentUserId() {
+    try {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<bool?> show(
     BuildContext context, {
     required String goalId,
@@ -49,7 +57,7 @@ class LongGoalFeedbackAddDialog extends StatefulWidget {
     required String weeklyGoal,
     DailyFeedbackEntry? existingFeedback,
   }) {
-    final currentUid = Supabase.instance.client.auth.currentUser?.id;
+    final currentUid = _safeCurrentUserId();
     try {
       final goal = context.read<LongGoalsProvider>().getGoalById(goalId);
       if (goal != null &&
@@ -109,9 +117,23 @@ class _LongGoalFeedbackAddDialogState extends State<LongGoalFeedbackAddDialog> {
     if (widget.existingFeedback != null) {
       final content = widget.existingFeedback!.content;
       _feedbackController.text = content?.feedbackText ?? '';
-      // We don't have keyLearnings and challengesFaced in DailyFeedbackEntry yet,
-      // but if we did, we'd pre-fill them here.
+      if (content?.keyLearnings != null && content!.keyLearnings!.isNotEmpty) {
+        _keyLearningsController.text = content.keyLearnings!.join('\n');
+      }
+      if (content?.challengesFaced != null &&
+          content!.challengesFaced!.isNotEmpty) {
+        _challengesController.text = content.challengesFaced!.join('\n');
+      }
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final goal = _getGoal();
+      if (goal != null) {
+        setState(() {
+          _missedDates = _getMissedDates(goal);
+        });
+      }
+    });
   }
 
   @override
@@ -129,7 +151,16 @@ class _LongGoalFeedbackAddDialogState extends State<LongGoalFeedbackAddDialog> {
         _selectedDate.day == now.day;
   }
 
-  bool get _isPastDate => _selectedDate.isBefore(DateTime.now());
+  bool get _isPastDate {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final selectedDay = DateTime(
+      _selectedDate.year,
+      _selectedDate.month,
+      _selectedDate.day,
+    );
+    return selectedDay.isBefore(today);
+  }
 
   LongGoalModel? _getGoal() {
     final provider = Provider.of<LongGoalsProvider>(context, listen: false);
@@ -156,27 +187,26 @@ class _LongGoalFeedbackAddDialogState extends State<LongGoalFeedbackAddDialog> {
         return week.weekId ?? 'week_${week.weekNumber}';
       }
     }
-    final start = goal.timeline?.startDate != null
-        ? DateTime.parse(goal.timeline!.startDate!)
-        : DateTime.now();
+    final start =
+        DateTime.tryParse(goal.timeline?.startDate ?? '') ?? DateTime.now();
     final diff = date.difference(start).inDays;
-    final weekNumber = (diff ~/ 7) + 1;
+    final weekNumber = diff < 0 ? 1 : (diff ~/ 7) + 1;
     return 'week_$weekNumber';
   }
 
   List<DateTime> _getMissedDates(LongGoalModel goal) {
     final missed = <DateTime>[];
-    final start = goal.timeline?.startDate != null
-        ? DateTime.parse(goal.timeline!.startDate!)
-        : DateTime.now().subtract(const Duration(days: 30));
-    final end = goal.timeline?.endDate != null
-        ? DateTime.parse(goal.timeline!.endDate!)
-        : DateTime.now();
-    final today = DateTime.now();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final start =
+        LongGoalModel.parseDateOnly(goal.timeline?.startDate) ??
+        today.subtract(const Duration(days: 30));
+    final rawEnd = LongGoalModel.parseDateOnly(goal.timeline?.endDate) ?? today;
+    final limit = rawEnd.isBefore(today) ? rawEnd : today;
     final workingDays = goal.timeline?.workingDays ?? [];
 
     var current = DateTime(start.year, start.month, start.day);
-    while (!current.isAfter(end) && !current.isAfter(today)) {
+    while (!current.isAfter(limit)) {
       final dayName = DateFormat('EEEE').format(current);
       final isScheduled =
           workingDays.isEmpty ||
@@ -187,23 +217,24 @@ class _LongGoalFeedbackAddDialogState extends State<LongGoalFeedbackAddDialog> {
           missed.add(current);
         }
       }
-      current = current.add(const Duration(days: 1));
+      current = DateTime(current.year, current.month, current.day + 1);
     }
     return missed;
   }
 
   bool _hasFeedbackForDate(LongGoalModel goal, DateTime date) {
+    final targetOnly = DateTime(date.year, date.month, date.day);
     final logs = goal.feedback?.weeklyLogs ?? [];
     for (final week in logs) {
       for (final day in week.dailyFeedbacks ?? []) {
-        if (day.feedbackDate != null) {
-          final fbDate = DateTime.tryParse(day.feedbackDate!);
-          if (fbDate != null &&
-              fbDate.year == date.year &&
-              fbDate.month == date.month &&
-              fbDate.day == date.day) {
-            return true;
-          }
+        final dayDate =
+            LongGoalModel.parseDateOnly(day.scheduledDate) ??
+            LongGoalModel.parseDateOnly(day.feedbackDate) ??
+            LongGoalModel.parseDateOnly(day.dayId);
+        if (dayDate != null &&
+            dayDate == targetOnly &&
+            LongGoalModel.hasRealFeedbackContent(day)) {
+          return true;
         }
       }
     }
@@ -217,42 +248,44 @@ class _LongGoalFeedbackAddDialogState extends State<LongGoalFeedbackAddDialog> {
     final bottomPadding = MediaQuery.of(context).viewInsets.bottom;
 
     final goal = _getGoal();
-    if (goal != null && _missedDates.isEmpty) {
-      _missedDates = _getMissedDates(goal);
-    }
 
     // Pick an accent color based on status or progress, for now use a default theme color
     final accentColor = theme.colorScheme.primary;
 
-    return Container(
-      height: screenHeight * 0.9,
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      child: Column(
-        children: [
-          StandardBottomSheetHeader(
-            title: widget.goalTitle.isNotEmpty ? widget.goalTitle : 'Long Goal',
-            subtitle: 'Milestone Progress & Goal Feedback',
-            icon: Icons.flag_rounded,
-            showDragHandle: true,
-          ),
-          Expanded(
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              padding: EdgeInsets.only(bottom: bottomPadding),
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Form(
-                  key: _formKey,
-                  child: _buildContent(theme, accentColor, goal),
+    return Material(
+      color: Colors.transparent,
+      child: Container(
+        height: screenHeight * 0.9,
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        child: Column(
+          children: [
+            StandardBottomSheetHeader(
+              title: widget.goalTitle.isNotEmpty
+                  ? widget.goalTitle
+                  : 'Long Goal',
+              subtitle: 'Milestone Progress & Goal Feedback',
+              icon: Icons.flag_rounded,
+              showDragHandle: true,
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                padding: EdgeInsets.only(bottom: bottomPadding),
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Form(
+                    key: _formKey,
+                    child: _buildContent(theme, accentColor, goal),
+                  ),
                 ),
               ),
             ),
-          ),
-          _buildFooter(theme, accentColor),
-        ],
+            _buildFooter(theme, accentColor),
+          ],
+        ),
       ),
     );
   }
@@ -262,10 +295,91 @@ class _LongGoalFeedbackAddDialogState extends State<LongGoalFeedbackAddDialog> {
     Color accentColor,
     LongGoalModel? goal,
   ) {
+    final dailyTask = goal?.dailyTaskForDate(_selectedDate);
+    final now = DateTime.now();
+    final deadline = LongGoalModel.slotDeadlineForDate(
+      _selectedDate,
+      goal?.timeline?.dailyTimeSlot?.endTime,
+    );
+    final isSelectedOverdue =
+        (_isPastDate || now.isAfter(deadline)) &&
+        (goal == null || !_hasFeedbackForDate(goal, _selectedDate));
+    final overduePenalty = LongGoalModel.calculateDailyOverduePenalty(
+      _selectedDate,
+      referenceNow: now,
+      isGoalEnded: false,
+    );
+    final overdueDays = (overduePenalty ~/ 10).clamp(1, 10);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildDateSelector(theme, goal),
+        if (isSelectedOverdue) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.orange.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.orange.withValues(alpha: 0.35)),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.warning_amber_rounded,
+                  size: 18,
+                  color: Colors.orange,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Overdue ($overdueDays day${overdueDays > 1 ? 's' : ''}) — submitting late feedback completes this day with a -$overduePenalty pts penalty (-10 pts/day, max -100).',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.brightness == Brightness.dark
+                          ? Colors.orange.shade200
+                          : Colors.orange.shade900,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        if (dailyTask != null && dailyTask.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: accentColor.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: accentColor.withValues(alpha: 0.25)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'DAILY TASK (${DateFormat('EEE, MMM d').format(_selectedDate)})',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.6,
+                    color: accentColor,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  dailyTask,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 20),
 
         _SectionHeader(
@@ -339,29 +453,33 @@ class _LongGoalFeedbackAddDialogState extends State<LongGoalFeedbackAddDialog> {
                   : theme.dividerColor.withValues(alpha: 0.2),
             ),
           ),
-          child: SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              'Complete Day Session',
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: _markDayCompleted ? Colors.green : null,
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(16),
+            child: SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                'Complete Day Session',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: _markDayCompleted ? Colors.green : null,
+                ),
               ),
-            ),
-            subtitle: Text(
-              _markDayCompleted
-                  ? 'Finalizing daily session. AI evaluation & Day Insights will run once.'
-                  : 'Logging an intermediate progress checkpoint. Day remains in progress.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                fontSize: 12,
+              subtitle: Text(
+                _markDayCompleted
+                    ? 'Finalizing daily session. AI evaluation & Day Insights will run once.'
+                    : 'Logging an intermediate progress checkpoint. Day remains in progress.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                  fontSize: 12,
+                ),
               ),
+              value: _markDayCompleted,
+              activeTrackColor: Colors.green,
+              onChanged: (val) {
+                setState(() => _markDayCompleted = val);
+              },
             ),
-            value: _markDayCompleted,
-            activeTrackColor: Colors.green,
-            onChanged: (val) {
-              setState(() => _markDayCompleted = val);
-            },
           ),
         ),
 
@@ -568,11 +686,15 @@ class _LongGoalFeedbackAddDialogState extends State<LongGoalFeedbackAddDialog> {
                       size: 28,
                     ),
                     const SizedBox(width: 12),
-                    Text(
-                      'Add Images or Videos',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: accentColor,
+                    Flexible(
+                      child: Text(
+                        'Add Images or Videos',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: accentColor,
+                        ),
                       ),
                     ),
                   ],
@@ -617,7 +739,11 @@ class _LongGoalFeedbackAddDialogState extends State<LongGoalFeedbackAddDialog> {
               child: OutlinedButton.icon(
                 onPressed: _pickMedia,
                 icon: const Icon(Icons.add_photo_alternate_rounded, size: 18),
-                label: Text(_selectedFiles.isEmpty ? 'Add Media' : 'Add More'),
+                label: Text(
+                  _selectedFiles.isEmpty ? 'Add Media' : 'Add More',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   shape: RoundedRectangleBorder(
@@ -631,7 +757,11 @@ class _LongGoalFeedbackAddDialogState extends State<LongGoalFeedbackAddDialog> {
               child: OutlinedButton.icon(
                 onPressed: _attachStudyNote,
                 icon: const Icon(Icons.menu_book_rounded, size: 18),
-                label: const Text('Attach Study Note'),
+                label: const Text(
+                  'Attach Study Note',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: const Color(0xFF6366F1),
                   side: BorderSide(
@@ -704,6 +834,8 @@ class _LongGoalFeedbackAddDialogState extends State<LongGoalFeedbackAddDialog> {
                       : (widget.existingFeedback != null
                             ? 'Update Feedback'
                             : 'Save Feedback'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: accentColor,
@@ -738,13 +870,15 @@ class _LongGoalFeedbackAddDialogState extends State<LongGoalFeedbackAddDialog> {
         ),
         maxFiles: 10 - _selectedFiles.length,
       );
-      if (newFiles.isNotEmpty) {
+      if (newFiles.isNotEmpty && mounted) {
         setState(() {
           _selectedFiles.addAll(newFiles.map((x) => File(x.path)));
         });
       }
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to pick media');
+      if (mounted) {
+        AppSnackbar.error('Media Error', description: 'Failed to pick media');
+      }
     }
   }
 
@@ -761,16 +895,18 @@ class _LongGoalFeedbackAddDialogState extends State<LongGoalFeedbackAddDialog> {
       }
     } catch (e) {
       logE('Error attaching study note', error: e);
-      ErrorHandler.showErrorSnackbar('Failed to attach note');
+      if (mounted) {
+        AppSnackbar.error('Note Error', description: 'Failed to attach note');
+      }
     }
   }
 
   Future<void> _saveAndComplete() async {
     if (!_formKey.currentState!.validate()) return;
     if (!_isToday && !_isPastDate) {
-      ErrorHandler.showErrorSnackbar(
-        'You can only add feedback for today or past dates',
-        title: 'Invalid Date',
+      AppSnackbar.error(
+        'Invalid Date',
+        description: 'You can only add feedback for today or past dates',
       );
       return;
     }
@@ -784,7 +920,7 @@ class _LongGoalFeedbackAddDialogState extends State<LongGoalFeedbackAddDialog> {
 
       Map<File, String> uploadMap = {};
       List<MediaUrl> mediaObjects = [];
-      final userId = Supabase.instance.client.auth.currentUser?.id;
+      final userId = LongGoalFeedbackAddDialog._safeCurrentUserId();
 
       if (_selectedFiles.isNotEmpty && userId != null) {
         int feedbackCount = 0;
@@ -807,7 +943,16 @@ class _LongGoalFeedbackAddDialogState extends State<LongGoalFeedbackAddDialog> {
         for (final entry in entries) {
           uploadMap[entry.key] = entry.value;
           _mediaService.primeLocalCache(entry.value, entry.key.path);
-          mediaObjects.add(MediaUrl(type: 'image', url: entry.value));
+          final detectedType = EnhancedMediaFile.detectMediaType(
+            entry.key.path,
+          );
+          final typeStr = switch (detectedType) {
+            MediaFileType.video => 'video',
+            MediaFileType.audio => 'audio',
+            MediaFileType.document => 'document',
+            _ => 'image',
+          };
+          mediaObjects.add(MediaUrl(type: typeStr, url: entry.value));
         }
       }
 
@@ -829,8 +974,17 @@ class _LongGoalFeedbackAddDialogState extends State<LongGoalFeedbackAddDialog> {
       }
 
       for (final note in _attachedNotes) {
-        if (note.documentUrl != null && note.documentUrl!.isNotEmpty) {
-          mediaObjects.add(MediaUrl(type: 'document', url: note.documentUrl!));
+        final docUrl =
+            (note.documentUrl != null && note.documentUrl!.isNotEmpty)
+            ? note.documentUrl!
+            : '${note.userId.isNotEmpty ? note.userId : (userId ?? "")}/${note.id}/notes-media/${note.id}.pdf';
+        mediaObjects.add(MediaUrl(type: 'document', url: docUrl));
+        if (combinedFeedback.trim().isEmpty) {
+          final noteTitle = note.title.isNotEmpty ? note.title : 'Study Note';
+          final noteSummary = note.content.isNotEmpty
+              ? ': ${note.content}'
+              : '';
+          combinedFeedback = 'Attached Note: $noteTitle$noteSummary';
         }
       }
 
@@ -845,6 +999,8 @@ class _LongGoalFeedbackAddDialogState extends State<LongGoalFeedbackAddDialog> {
             : 0,
         content: FeedbackContent(
           feedbackText: combinedFeedback,
+          keyLearnings: keyLearnings.isNotEmpty ? [keyLearnings] : const [],
+          challengesFaced: challenges.isNotEmpty ? [challenges] : const [],
           mediaUrls: mediaObjects,
         ),
         metrics: DailyMetrics(
@@ -880,7 +1036,7 @@ class _LongGoalFeedbackAddDialogState extends State<LongGoalFeedbackAddDialog> {
       }
     } catch (e, st) {
       ErrorHandler.handleError(e, st, 'Submit failed');
-      ErrorHandler.showErrorSnackbar('Failed to save feedback');
+      AppSnackbar.error('Error', description: 'Failed to save feedback');
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
@@ -912,11 +1068,15 @@ class _SectionHeader extends StatelessWidget {
           child: Icon(icon, size: 18, color: accentColor),
         ),
         const SizedBox(width: 10),
-        Text(
-          title,
-          style: theme.textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.3,
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.3,
+            ),
           ),
         ),
       ],

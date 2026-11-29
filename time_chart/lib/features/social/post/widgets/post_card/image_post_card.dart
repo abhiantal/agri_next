@@ -13,9 +13,10 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../../../media_utility/media_display.dart';
 import '../../models/post_model.dart';
+import '../../providers/post_provider.dart';
 import '../base_post_card.dart';
 import '../helper/post_caption.dart';
-import '../helper/original_owner_watermark.dart';
+import '../../../reactions/models/reactions_model.dart';
 import '../../../reactions/providers/reaction_provider.dart';
 
 class ImagePostCard extends StatefulWidget {
@@ -86,7 +87,7 @@ class _ImagePostCardState extends State<ImagePostCard>
     ]).animate(_heartController);
 
     _heartController.addStatusListener((status) {
-      if (status == AnimationStatus.completed) {
+      if (status == AnimationStatus.completed && mounted) {
         setState(() => _showHeartAnimation = false);
       }
     });
@@ -98,16 +99,35 @@ class _ImagePostCardState extends State<ImagePostCard>
     super.dispose();
   }
 
-  void _handleDoubleTapLike() {
+  Future<void> _handleDoubleTapLike() async {
     HapticFeedback.mediumImpact();
     setState(() => _showHeartAnimation = true);
     _heartController.forward(from: 0.0);
 
-    // Trigger like via ReactionProvider if not already liked
+    // Trigger like via ReactionProvider if not already reacted
     final reactionProvider = context.read<ReactionProvider>();
-    final currentReaction = widget.post.userReaction;
-    if (currentReaction == null || currentReaction.isEmpty) {
-      reactionProvider.togglePostLike(widget.post.post.id);
+    final liveState = reactionProvider.getReactionState(
+      ReactionTargetType.post,
+      widget.post.post.id,
+    );
+    final hasActive =
+        liveState.currentReaction != null ||
+        (widget.post.userReaction?.isNotEmpty == true);
+    if (!hasActive) {
+      final res = await reactionProvider.togglePostLike(widget.post.post.id);
+      if (mounted && res != null && res.success) {
+        try {
+          final updated = reactionProvider.getReactionState(
+            ReactionTargetType.post,
+            widget.post.post.id,
+          );
+          context.read<PostProvider>().syncPostReaction(
+            postId: widget.post.post.id,
+            userReaction: updated.currentReaction?.name,
+            reactionsCount: updated.counts,
+          );
+        } catch (_) {}
+      }
     }
   }
 
@@ -170,45 +190,6 @@ class _ImagePostCardState extends State<ImagePostCard>
                       ),
                     ),
                   ),
-
-                  // Carousel Page Count Badge (e.g. 1/3)
-                  if (mediaFiles.length > 1)
-                    Positioned(
-                      top: 12,
-                      right: 12,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.65),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.photo_library_rounded,
-                              size: 11,
-                              color: Colors.white,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              '${mediaFiles.length}',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                  // Real Owner Watermark for Reposts
-                  OriginalOwnerWatermark.fromFeedPost(post: widget.post),
 
                   // Double Tap Heart Animation
                   if (_showHeartAnimation)

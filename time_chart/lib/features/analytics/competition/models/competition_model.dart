@@ -301,7 +301,7 @@ class CompetitionOverviewData {
   }
 
   Map<String, dynamic> toJson() => {
-    'currentUser': currentUser,
+    'currentUser': currentUser.toJson(),
     'competitors': competitors.map((c) => c.toJson()).toList(),
     'lastUpdated': lastUpdated.toIso8601String(),
   };
@@ -931,7 +931,7 @@ class BattleMemberProfile {
 
 class DiaryMood {
   final String emoji;
-  DiaryMood({this.emoji = '??'});
+  DiaryMood({this.emoji = '😐'});
 }
 
 class DiaryStatsMock {
@@ -1015,26 +1015,26 @@ class BattleMemberStats {
     final summaryJson = overviewJson['summary'] as Map<String, dynamic>? ?? {};
 
     return BattleMemberStats(
-      totalScore: summaryJson['total_points'] as int? ?? 0,
-      totalPoints: summaryJson['total_points'] as int? ?? 0,
+      totalScore: (summaryJson['total_points'] as num?)?.toInt() ?? 0,
+      totalPoints: (summaryJson['total_points'] as num?)?.toInt() ?? 0,
       displayName: (profileJson['display_name'] as String?)?.isNotEmpty == true
           ? profileJson['display_name'] as String
           : 'Competitor',
       profileUrl: profileJson['profile_url'] as String? ?? '',
       progressAverage: (summaryJson['average_progress'] as num?)?.toInt() ?? 0,
       profile: BattleMemberProfile(
-        id: profileJson['id'] as String? ?? 'mock',
+        id: profileJson['id'] as String? ?? '',
         name: (profileJson['display_name'] as String?)?.isNotEmpty == true
             ? profileJson['display_name'] as String
             : 'Competitor',
         profileUrl: profileJson['profile_url'] as String?,
       ),
-      globalRank: summaryJson['global_rank'] as int? ?? 0,
-      currentStreak: summaryJson['current_streak'] as int? ?? 0,
-      longestStreak: summaryJson['longest_streak'] as int? ?? 0,
+      globalRank: (summaryJson['global_rank'] as num?)?.toInt() ?? 0,
+      currentStreak: (summaryJson['current_streak'] as num?)?.toInt() ?? 0,
+      longestStreak: (summaryJson['longest_streak'] as num?)?.toInt() ?? 0,
       completionRate:
           (summaryJson['completion_rate_all'] as num?)?.toDouble() ?? 0.0,
-      totalRewards: summaryJson['total_rewards'] as int? ?? 0,
+      totalRewards: (summaryJson['total_rewards'] as num?)?.toInt() ?? 0,
       diaryStats: DiaryStatsMock(),
     );
   }
@@ -1146,12 +1146,22 @@ class BattleChallenge {
         if (data.isEmpty) return null;
         try {
           final decoded = jsonDecode(data);
-          return BattleMemberStats.fromJson(decoded as Map<String, dynamic>);
+          if (decoded is Map<String, dynamic>) {
+            return BattleMemberStats.fromJson(decoded);
+          }
+          if (decoded is Map) {
+            return BattleMemberStats.fromJson(
+              Map<String, dynamic>.from(decoded),
+            );
+          }
+          return null;
         } catch (_) {
           return null;
         }
       } else if (data is Map<String, dynamic>) {
         return BattleMemberStats.fromJson(data);
+      } else if (data is Map) {
+        return BattleMemberStats.fromJson(Map<String, dynamic>.from(data));
       }
       return null;
     }
@@ -1163,34 +1173,62 @@ class BattleChallenge {
     final m4Stats = parseStat(json['member4_stats']);
     final m5Stats = parseStat(json['member5_stats']);
 
-    if (uStats != null) parsedStats[uStats.profile.id] = uStats;
-    if (m1Stats != null) parsedStats[m1Stats.profile.id] = m1Stats;
-    if (m2Stats != null) parsedStats[m2Stats.profile.id] = m2Stats;
-    if (m3Stats != null) parsedStats[m3Stats.profile.id] = m3Stats;
-    if (m4Stats != null) parsedStats[m4Stats.profile.id] = m4Stats;
-    if (m5Stats != null) parsedStats[m5Stats.profile.id] = m5Stats;
+    final ownerId = json['user_id'] as String? ?? '';
+    final m1Id = json['member1_id'] as String?;
+    final m2Id = json['member2_id'] as String?;
+    final m3Id = json['member3_id'] as String?;
+    final m4Id = json['member4_id'] as String?;
+    final m5Id = json['member5_id'] as String?;
+
+    void addStats(String? fallbackId, BattleMemberStats? s) {
+      if (s == null) return;
+      final key = s.profile.id.isNotEmpty ? s.profile.id : (fallbackId ?? '');
+      if (key.isNotEmpty) {
+        parsedStats[key] = s;
+      }
+    }
+
+    addStats(ownerId, uStats);
+    addStats(m1Id, m1Stats);
+    addStats(m2Id, m2Stats);
+    addStats(m3Id, m3Stats);
+    addStats(m4Id, m4Stats);
+    addStats(m5Id, m5Stats);
+
+    final parsedMembers = <BattleMemberProfile>[];
+    void addMember(String? id, BattleMemberStats? s) {
+      if (s != null && s.profile.id.isNotEmpty) {
+        parsedMembers.add(s.profile);
+      } else if (id != null && id.isNotEmpty) {
+        parsedMembers.add(BattleMemberProfile(id: id, name: 'Competitor'));
+      }
+    }
+
+    addMember(m1Id, m1Stats);
+    addMember(m2Id, m2Stats);
+    addMember(m3Id, m3Stats);
+    addMember(m4Id, m4Stats);
+    addMember(m5Id, m5Stats);
+
+    DateTime? parseDate(dynamic raw) =>
+        raw != null ? DateTime.tryParse(raw.toString()) : null;
 
     return BattleChallenge(
       id: json['id'] as String? ?? '',
-      userId: json['user_id'] as String? ?? '',
+      userId: ownerId,
       title: json['title'] as String? ?? 'Battle',
       description: json['description'] as String?,
       status: BattleStatus.fromString(json['status'] as String? ?? 'active'),
-      startsAt: json['starts_at'] != null
-          ? DateTime.parse(json['starts_at'])
-          : DateTime.now(),
-      endsAt: json['ends_at'] != null ? DateTime.parse(json['ends_at']) : null,
-      createdAt: json['created_at'] != null
-          ? DateTime.parse(json['created_at'])
-          : null,
-      updatedAt: json['updated_at'] != null
-          ? DateTime.parse(json['updated_at'])
-          : null,
-      member1Id: json['member1_id'] as String?,
-      member2Id: json['member2_id'] as String?,
-      member3Id: json['member3_id'] as String?,
-      member4Id: json['member4_id'] as String?,
-      member5Id: json['member5_id'] as String?,
+      startsAt: parseDate(json['starts_at']) ?? DateTime.now(),
+      endsAt: parseDate(json['ends_at']),
+      createdAt: parseDate(json['created_at']),
+      updatedAt: parseDate(json['updated_at']),
+      member1Id: m1Id,
+      member2Id: m2Id,
+      member3Id: m3Id,
+      member4Id: m4Id,
+      member5Id: m5Id,
+      members: parsedMembers,
       userStats: uStats,
       member1Stats: m1Stats,
       member2Stats: m2Stats,

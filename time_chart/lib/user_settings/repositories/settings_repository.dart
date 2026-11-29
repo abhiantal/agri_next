@@ -1,4 +1,4 @@
-﻿// lib/repositories/settings_repository.dart
+// lib/repositories/settings_repository.dart
 
 import 'dart:async';
 import 'dart:convert';
@@ -315,6 +315,12 @@ class SettingsRepository {
         return false;
       }
 
+      final uid = currentUserId;
+      if (uid == null || uid.isEmpty) {
+        ErrorHandler.showErrorSnackbar('User not authenticated');
+        return false;
+      }
+
       logD('Updating all settings');
 
       final data = _settingsToDbMap(settings);
@@ -323,11 +329,11 @@ class SettingsRepository {
       // Find existing row ID if exists to preserve SQLite PK
       final existing = await _powerSync.querySingle(
         'SELECT id FROM $_tableName WHERE user_id = ? OR id = ? LIMIT 1',
-        parameters: [currentUserId!, currentUserId!],
+        parameters: [uid, uid],
       );
-      final rowId = existing?['id'] as String? ?? currentUserId!;
+      final rowId = existing?['id'] as String? ?? uid;
       data['id'] = rowId;
-      data['user_id'] = currentUserId!;
+      data['user_id'] = uid;
 
       await _powerSync.put(_tableName, data);
 
@@ -487,13 +493,26 @@ class SettingsRepository {
   Future<bool> updateChatSettings(
     ChatSettings chat, {
     bool showSnackbar = false,
-  }) {
-    return _updateSection(
+  }) async {
+    final result = await _updateSection(
       sectionName: 'chat',
       section: chat,
       copyWith: (current, section) => current.copyWith(chat: section),
       showSnackbar: showSnackbar,
     );
+
+    final uid = _supabase.currentUserId;
+    if (result && uid != null) {
+      try {
+        await _supabase.client
+            .from('user_profiles')
+            .update({'open_to_chat': chat.openToChat})
+            .eq('user_id', uid);
+      } catch (e) {
+        logW('Failed to sync open_to_chat to user_profiles: $e');
+      }
+    }
+    return result;
   }
 
   /// Update social settings
@@ -1022,9 +1041,12 @@ class SettingsRepository {
         return current.copyWith(notifications: defaults.notifications);
       case 'privacy':
         return current.copyWith(privacy: defaults.privacy);
+      case 'tasks':
+        return current.copyWith(tasks: defaults.tasks);
       case 'goals':
         return current.copyWith(goals: defaults.goals);
       case 'bucketList':
+      case 'bucket_list':
         return current.copyWith(bucketList: defaults.bucketList);
       case 'diary':
         return current.copyWith(diary: defaults.diary);
@@ -1039,6 +1061,7 @@ class SettingsRepository {
       case 'security':
         return current.copyWith(security: defaults.security);
       case 'dataStorage':
+      case 'data_storage':
         return current.copyWith(dataStorage: defaults.dataStorage);
       case 'localization':
         return current.copyWith(localization: defaults.localization);
@@ -1048,7 +1071,8 @@ class SettingsRepository {
         return current.copyWith(experimental: defaults.experimental);
       case 'widgets':
         return current.copyWith(widgets: defaults.widgets);
-
+      case 'mentoring':
+        return current.copyWith(mentoring: defaults.mentoring);
       case 'integrations':
         return current.copyWith(integrations: defaults.integrations);
       default:
@@ -1112,9 +1136,16 @@ class SettingsRepository {
         return false;
       }
 
+      final uid = currentUserId;
+      if (uid == null || uid.isEmpty) {
+        ErrorHandler.hideLoading();
+        ErrorHandler.showErrorSnackbar('User not authenticated');
+        return false;
+      }
+
       // Update with current user ID
-      settingsData['user_id'] = currentUserId;
-      settingsData['id'] = currentUserId;
+      settingsData['user_id'] = uid;
+      settingsData['id'] = uid;
 
       final settings = UserSettings.fromJson(settingsData);
       final success = await updateSettings(settings);
@@ -1314,6 +1345,7 @@ class SettingsRepository {
 
   /// Clear cache (useful for logout)
   void clearCache() {
+    _stopWatching();
     _cachedSettings = null;
     _isInitialized = false;
     _initCompleter = null;

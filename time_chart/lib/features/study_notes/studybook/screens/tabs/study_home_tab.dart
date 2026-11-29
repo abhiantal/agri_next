@@ -6,6 +6,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:time_chart/subscription/services/entitlement_guard.dart';
 import '../../providers/study_library_provider.dart';
 import '../../widgets/study_stat_banner.dart';
 import '../../widgets/subject_card.dart';
@@ -134,7 +135,15 @@ class StudyHomeTab extends StatelessWidget {
                     ElevatedButton.icon(
                       icon: const Icon(Icons.add_rounded),
                       label: const Text('Add Subject'),
-                      onPressed: () => AddEditSubjectSheet.show(context),
+                      onPressed: () {
+                        if (!EntitlementGuard.canCreateSubject(
+                          context: context,
+                          currentSubjectCount: subjects.length,
+                        )) {
+                          return;
+                        }
+                        AddEditSubjectSheet.show(context);
+                      },
                     ),
                   ],
                 ),
@@ -143,29 +152,38 @@ class StudyHomeTab extends StatelessWidget {
           else
             SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              sliver: SliverGrid(
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  childAspectRatio: 0.95,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
-                ),
-                delegate: SliverChildBuilderDelegate((context, index) {
-                  final subject = subjects[index];
-                  return SubjectCard(
-                    subject: subject,
-                    onTap: () {
-                      libraryProvider.selectSubject(subject);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (ctx) =>
-                              SubjectDetailScreen(subjectId: subject.id),
-                        ),
+              sliver: SliverLayoutBuilder(
+                builder: (context, constraints) {
+                  final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+                  final aspectRatio =
+                      (constraints.crossAxisExtent < 360 || textScale > 1.2)
+                      ? 0.72
+                      : 0.90;
+                  return SliverGrid(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      childAspectRatio: aspectRatio,
+                      crossAxisSpacing: 12,
+                      mainAxisSpacing: 12,
+                    ),
+                    delegate: SliverChildBuilderDelegate((context, index) {
+                      final subject = subjects[index];
+                      return SubjectCard(
+                        subject: subject,
+                        onTap: () {
+                          libraryProvider.selectSubject(subject);
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (ctx) =>
+                                  SubjectDetailScreen(subjectId: subject.id),
+                            ),
+                          );
+                        },
                       );
-                    },
+                    }, childCount: subjects.take(4).length),
                   );
-                }, childCount: subjects.take(4).length),
+                },
               ),
             ),
 
@@ -212,6 +230,8 @@ class StudyHomeTab extends StatelessWidget {
                 children: [
                   Text(
                     title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: isDark ? Colors.white : const Color(0xFF0F172A),
                       fontSize: 14,
@@ -220,6 +240,8 @@ class StudyHomeTab extends StatelessWidget {
                   ),
                   Text(
                     subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: isDark ? Colors.white60 : Colors.black54,
                       fontSize: 11,

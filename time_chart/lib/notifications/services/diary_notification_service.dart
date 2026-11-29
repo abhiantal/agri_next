@@ -59,16 +59,22 @@ class DiaryNotificationService {
   }
 
   Future<void> scheduleReminders(String userId, [String? timezone]) async {
+    if (userId.trim().isEmpty) return;
     try {
       logI(
         '🔔 Scheduling daily diary reminders for user: $userId (tz: $timezone)',
       );
 
       final todayStr = DateTime.now().toIso8601String().split('T')[0];
-      final entry = await PowerSyncService().db.getOptional(
-        'SELECT id FROM diary_entries WHERE user_id = ? AND entry_date = ?',
-        [userId, todayStr],
-      );
+      Map<String, dynamic>? entry;
+      try {
+        entry = await PowerSyncService().db.getOptional(
+          'SELECT id FROM diary_entries WHERE user_id = ? AND entry_date = ?',
+          [userId, todayStr],
+        );
+      } catch (dbErr) {
+        logW('⚠️ PowerSync unavailable while checking today diary: $dbErr');
+      }
 
       if (entry != null) {
         logI(
@@ -105,6 +111,7 @@ class DiaryNotificationService {
   }
 
   Future<void> cancelTodayReminders(String userId, [String? timezone]) async {
+    if (userId.trim().isEmpty) return;
     try {
       logI('🗑️ Creating entry today: rescheduling reminders to tomorrow');
 
@@ -150,6 +157,7 @@ class DiaryNotificationService {
   }
 
   Future<void> triggerStreakNotification(String userId, int streakCount) async {
+    if (userId.trim().isEmpty || streakCount <= 0) return;
     try {
       logI(
         '🔥 Triggering streak milestone notification for user: $userId with streak: $streakCount',
@@ -196,6 +204,7 @@ class DiaryNotificationService {
   }
 
   Future<void> cancelAllNotifications(String userId) async {
+    if (userId.trim().isEmpty) return;
     try {
       logW('🗑️ Cancelling all diary notifications for user: $userId');
       await AlarmController.cancelAlert(

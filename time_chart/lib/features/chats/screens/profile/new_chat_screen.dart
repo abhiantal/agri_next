@@ -15,8 +15,8 @@ import '../../../social/follow/providers/follow_provider.dart';
 import '../../providers/chat_provider.dart';
 import '../../widgets/chat_list/chat_avatar_with_status.dart';
 import '../../../../widgets/app_snackbar.dart';
-import '../../../../widgets/error_handler.dart';
 import '../../../../widgets/logger.dart';
+import '../../../../services/powersync_service.dart';
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 
 class NewChatScreen extends StatefulWidget {
@@ -78,6 +78,31 @@ class _NewChatScreenState extends State<NewChatScreen>
         if (_searchController.text.isNotEmpty) return;
 
         final followingList = followProvider.currentFollowing?.users ?? [];
+        final userIds = followingList
+            .map((f) => f.userId)
+            .where((id) => id.isNotEmpty)
+            .toList();
+        final openToChatMap = <String, bool>{};
+
+        if (userIds.isNotEmpty) {
+          try {
+            final placeholders = List.filled(userIds.length, '?').join(',');
+            final profiles = await PowerSyncService().db.getAll(
+              'SELECT user_id, open_to_chat FROM user_profiles WHERE user_id IN ($placeholders)',
+              userIds,
+            );
+            for (final row in profiles) {
+              final uid = row['user_id'] as String?;
+              final val = row['open_to_chat'];
+              if (uid != null) {
+                openToChatMap[uid] =
+                    val == 1 || val == true || val == '1' || val == 'true';
+              }
+            }
+          } catch (e) {
+            logW('Could not query local user_profiles for open_to_chat: $e');
+          }
+        }
 
         if (mounted) {
           setState(() {
@@ -88,11 +113,9 @@ class _NewChatScreenState extends State<NewChatScreen>
                     name: f.displayName,
                     username: f.username,
                     avatar: f.profileUrl,
-                    isOnline:
-                        false, // Presence status populated via realtime subscription
+                    isOnline: false,
                     status: f.bio ?? '',
-                    openToChats:
-                        true, // Following list assumes true or fetch from elsewhere
+                    openToChats: openToChatMap[f.userId] ?? true,
                   ),
                 )
                 .toList();
@@ -136,7 +159,12 @@ class _NewChatScreenState extends State<NewChatScreen>
                 avatar: r.avatarUrl,
                 isOnline: false,
                 status: '', // r.description ?? '',
-                openToChats: r.metadata?['open_to_chat'] == true,
+                openToChats:
+                    r.metadata?['open_to_chat'] == null ||
+                    r.metadata?['open_to_chat'] == true ||
+                    r.metadata?['open_to_chat'] == 1 ||
+                    r.metadata?['open_to_chat'] == 'true' ||
+                    r.metadata?['open_to_chat'] == '1',
               ),
             )
             .toList();
@@ -155,12 +183,7 @@ class _NewChatScreenState extends State<NewChatScreen>
           _isLoading = false;
         });
 
-        // Show error to user (likely network issue)
-        // Show error to user (likely network issue)
-        ErrorHandler.showErrorSnackbar(
-          'Search failed. Check your connection.',
-          context: context,
-        );
+        AppSnackbar.error('Search failed. Check your connection.');
       }
     }
   }
@@ -170,7 +193,10 @@ class _NewChatScreenState extends State<NewChatScreen>
     HapticFeedback.mediumImpact();
 
     if (!contact.openToChats) {
-      AppSnackbar.info(title: 'User not allowing public chats');
+      AppSnackbar.info(
+        title: 'Direct Chats Disabled',
+        message: '${contact.name} has direct chats turned off.',
+      );
       return;
     }
 
@@ -194,19 +220,13 @@ class _NewChatScreenState extends State<NewChatScreen>
         );
       } else {
         if (mounted) {
-          ErrorHandler.showErrorSnackbar(
-            result.error ?? 'Failed to start chat',
-            context: context,
-          );
+          AppSnackbar.error(result.error ?? 'Failed to start chat');
         }
       }
     } catch (e, st) {
-      ErrorHandler.handleError(e, st, 'NewChatScreen.startChat');
+      logE('NewChatScreen.startChat error', error: e, stackTrace: st);
       if (mounted) {
-        ErrorHandler.showErrorSnackbar(
-          'Failed to start chat',
-          context: context,
-        );
+        AppSnackbar.error('Failed to start chat');
       }
     } finally {
       if (mounted) {

@@ -1519,6 +1519,14 @@ class UniversalMediaService {
     _uploadQueueRunning = true;
 
     try {
+      if (!_powerSync.isReady) {
+        await _powerSync.waitForReady(timeout: const Duration(seconds: 15));
+      }
+      if (!_powerSync.isReady) {
+        _uploadQueueRunning = false;
+        return;
+      }
+
       while (true) {
         List<Map<String, dynamic>> pending = [];
         try {
@@ -1527,8 +1535,9 @@ class UniversalMediaService {
           );
         } catch (e) {
           if (e.toString().contains('ClosedException') ||
-              e.toString().contains('Database is closed')) {
-            logI('Media queue processor stopped: Database is closed');
+              e.toString().contains('Database is closed') ||
+              e.toString().contains('not initialized')) {
+            logI('Media queue processor paused: Database not ready or closed');
             break;
           }
           logE('Error fetching media_sync_queue: $e');
@@ -2078,6 +2087,11 @@ class UniversalMediaService {
   /// so the next resolution fetches a fresh signed URL instead.
   Future<void> _purgeStaleCacheEntries() async {
     try {
+      if (!_powerSync.isReady) {
+        await _powerSync.waitForReady(timeout: const Duration(seconds: 15));
+      }
+      if (!_powerSync.isReady) return;
+
       final rows = await _powerSync.executeQuery(
         'SELECT storage_path, local_path FROM media_cache_index WHERE local_path IS NOT NULL',
       );
@@ -2266,7 +2280,8 @@ class UniversalMediaService {
   }
 
   String _ensureUserIdPrefix(String path, String userId) {
-    if (path.startsWith(userId)) return path;
+    if (userId.isEmpty) return path;
+    if (path == userId || path.startsWith('$userId/')) return path;
     final clean = path.replaceAll(RegExp(r'^/'), '');
     return '$userId/$clean';
   }
@@ -2320,6 +2335,10 @@ class UniversalMediaService {
 
     if (storagePath.contains('/diary-media/')) {
       return MediaBucket.diaryMedia;
+    }
+
+    if (storagePath.contains('/notes-media/')) {
+      return MediaBucket.notesMedia;
     }
 
     return null;

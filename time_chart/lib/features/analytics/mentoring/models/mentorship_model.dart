@@ -712,7 +712,10 @@ enum AccessibleScreen {
     final screens = <AccessibleScreen>[];
     for (final e in rawList) {
       if (e == null) continue;
-      screens.add(AccessibleScreen.fromString(e));
+      final parsed = AccessibleScreen.fromString(e);
+      if (!screens.contains(parsed)) {
+        screens.add(parsed);
+      }
     }
 
     if (screens.isEmpty) {
@@ -1471,7 +1474,7 @@ class MentorshipConnection {
   }
 
   bool get hasAllScreens =>
-      allowedScreens.length >= AccessibleScreen.values.length;
+      allowedScreens.screens.toSet().length >= AccessibleScreen.values.length;
 
   bool canViewScreen(AccessibleScreen screen) {
     if (hasAllScreens) return true;
@@ -1508,9 +1511,9 @@ class MentorshipConnection {
 
   String get screensLabel {
     if (hasAllScreens) return 'All Screens';
-    if (allowedScreens.isEmpty) return 'No create_post_screens';
+    if (allowedScreens.isEmpty) return 'No screens';
     if (allowedScreens.length == 1) return allowedScreens.first.label;
-    return '${allowedScreens.length} screen';
+    return '${allowedScreens.length} screens';
   }
 
   String get lastViewedLabel {

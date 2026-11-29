@@ -3,13 +3,17 @@
 // Screen shown after user taps the reset link in their email
 // ============================================================
 
+import 'dart:async';
+
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../widgets/app_snackbar.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/logger.dart';
+import '../provider/auth_provider.dart';
 
 class NewPasswordScreen extends StatefulWidget {
   const NewPasswordScreen({super.key});
@@ -39,9 +43,17 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
     try {
       // User is already authenticated via the recovery session.
       // Call updateUser with the new password.
-      final response = await Supabase.instance.client.auth.updateUser(
-        UserAttributes(password: _passwordController.text.trim()),
-      );
+      final response = await Supabase.instance.client.auth
+          .updateUser(
+            UserAttributes(password: _passwordController.text.trim()),
+          )
+          .timeout(
+            const Duration(seconds: 15),
+            onTimeout: () => throw const AuthException(
+              'Request timed out. Please check your internet connection and try again.',
+              statusCode: '408',
+            ),
+          );
 
       if (response.user != null) {
         logI('Password updated successfully for: ${response.user!.id}');
@@ -52,8 +64,12 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
             description: 'Please sign in with your new password.',
           );
 
-          // Sign out the recovery session
-          await Supabase.instance.client.auth.signOut();
+          // Sign out the recovery session via AuthProvider
+          try {
+            await context.read<AuthProvider>().signOut();
+          } catch (_) {
+            await Supabase.instance.client.auth.signOut();
+          }
 
           // Navigate back to sign in screen
           if (mounted) {

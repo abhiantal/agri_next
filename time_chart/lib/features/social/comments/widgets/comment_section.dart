@@ -52,9 +52,11 @@ class _CommentSectionState extends State<CommentSection>
   }
 
   Future<void> _loadComments({bool refresh = false}) async {
+    if (!mounted) return;
     setState(() => _isLoading = true);
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
       await context.read<CommentProvider>().loadComments(
         postId: widget.postId,
         sortBy: _currentSort,
@@ -170,7 +172,8 @@ class _CommentSectionState extends State<CommentSection>
                           commentId: comment.id,
                           postId: widget.postId,
                         )
-                        .then((_) {
+                        .then((success) {
+                          if (!mounted || !success) return;
                           setState(() => _showPinnedComment = false);
                         });
                   },

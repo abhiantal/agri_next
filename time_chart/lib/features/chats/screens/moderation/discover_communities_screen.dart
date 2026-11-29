@@ -9,7 +9,7 @@ import 'package:time_chart/media_utility/media_display.dart';
 import 'package:time_chart/media_utility/universal_media_service.dart';
 import '../../../../widgets/app_snackbar.dart';
 import '../../../../widgets/custom_text_field.dart';
-import '../../../../widgets/error_handler.dart';
+import '../../../../widgets/logger.dart';
 import '../../../../widgets/feature_info_widgets.dart';
 import '../../../../widgets/futuristic_loading_indicator.dart';
 import '../../../personal/category_model/models/category_model.dart';
@@ -104,13 +104,14 @@ class _DiscoverCommunitiesScreenState extends State<DiscoverCommunitiesScreen>
         });
       }
     } catch (e, st) {
-      ErrorHandler.handleError(
-        e,
-        st,
-        'DiscoverCommunitiesScreen.loadInitialData',
+      logE(
+        'DiscoverCommunitiesScreen.loadInitialData error',
+        error: e,
+        stackTrace: st,
       );
       if (mounted) {
         setState(() => _isLoading = false);
+        AppSnackbar.error('Could not load communities.');
       }
     }
   }
@@ -134,6 +135,7 @@ class _DiscoverCommunitiesScreenState extends State<DiscoverCommunitiesScreen>
       return;
     }
 
+    if (!mounted) return;
     setState(() {
       _searchQuery = query;
       _isSearching = true;
@@ -154,8 +156,11 @@ class _DiscoverCommunitiesScreenState extends State<DiscoverCommunitiesScreen>
         });
       }
     } catch (e, st) {
-      ErrorHandler.handleError(e, st, 'DiscoverCommunitiesScreen.search');
-      if (mounted) setState(() => _isSearching = false);
+      logE('DiscoverCommunitiesScreen.search error', error: e, stackTrace: st);
+      if (mounted) {
+        setState(() => _isSearching = false);
+        AppSnackbar.error('Community search failed.');
+      }
     }
   }
 
@@ -190,13 +195,14 @@ class _DiscoverCommunitiesScreenState extends State<DiscoverCommunitiesScreen>
         });
       }
     } catch (e, st) {
-      ErrorHandler.handleError(
-        e,
-        st,
-        'DiscoverCommunitiesScreen.loadCategoryCommunities',
+      logE(
+        'DiscoverCommunitiesScreen.loadCategoryCommunities error',
+        error: e,
+        stackTrace: st,
       );
       if (mounted) {
         setState(() => _isLoadingCategory = false);
+        AppSnackbar.error('Failed to load category communities.');
       }
     }
   }

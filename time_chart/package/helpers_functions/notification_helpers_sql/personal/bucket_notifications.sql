@@ -19,60 +19,13 @@
 
 CREATE SCHEMA IF NOT EXISTS internal;
 
--- ============================================================
--- 0. TIMEZONE UTILITY FUNCTION (Idempotent fallback)
--- ============================================================
-CREATE OR REPLACE FUNCTION internal.fn_get_user_tz(p_user_id UUID)
-RETURNS TEXT AS $$
-DECLARE
-    v_tz TEXT;
-BEGIN
-    IF p_user_id IS NULL THEN
-        RETURN 'Asia/Kolkata';
-    END IF;
-
-    -- 1. Try public.user_profiles.timezone (primary source updated by app)
-    BEGIN
-        SELECT NULLIF(TRIM(timezone), '') INTO v_tz
-        FROM public.user_profiles
-        WHERE user_id = p_user_id;
-
-        IF v_tz IS NOT NULL AND v_tz <> '' AND v_tz <> 'auto' AND v_tz <> 'UTC' THEN
-            IF EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = v_tz) THEN
-                RETURN v_tz;
-            END IF;
-        END IF;
-    EXCEPTION WHEN OTHERS THEN
-        NULL;
-    END;
-
-    -- 2. Try public.user_settings.localization->>'timezone'
-    BEGIN
-        SELECT NULLIF(TRIM(localization->>'timezone'), 'auto') INTO v_tz
-        FROM public.user_settings
-        WHERE user_id = p_user_id;
-
-        IF v_tz IS NOT NULL AND v_tz <> '' AND v_tz <> 'auto' AND v_tz <> 'UTC' THEN
-            IF EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = v_tz) THEN
-                RETURN v_tz;
-            END IF;
-        END IF;
-    EXCEPTION WHEN OTHERS THEN
-        NULL;
-    END;
-
-    -- Standard application default is Asia/Kolkata
-    RETURN 'Asia/Kolkata';
-EXCEPTION WHEN OTHERS THEN
-    RETURN 'Asia/Kolkata';
-END;
-$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
+-- Note: internal.fn_get_user_tz() is centrally defined in Data/global_shared_functions.sql
 
 -- ============================================================
 -- 1. bucket_morning_reminder (Daily at 7:00 AM local time)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_notify_bucket_morning()
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_bucket RECORD;
     v_count INT := 0;
@@ -85,11 +38,12 @@ BEGIN
     FOR v_bucket IN
         SELECT b.id, b.user_id, b.title
         FROM public.bucket_models b
-        WHERE (b.metadata->>'status') NOT IN ('completed', 'missed')
+        WHERE COALESCE(b.metadata->>'status', '') NOT IN ('completed', 'missed', 'cancelled')
           AND NOT EXISTS (
               SELECT 1 FROM public.notification_queue q
               WHERE q.user_id = b.user_id
                 AND q.type = 'bucket_morning_reminder'
+                AND (q.data->>'bucket_id' = b.id::text OR q.data->>'target_id' = b.id::text)
                 AND q.created_at >= (NOW() - INTERVAL '12 hours')
           )
     LOOP
@@ -130,7 +84,7 @@ $$ LANGUAGE plpgsql;
 -- 2. bucket_deadline (7d/3d/1d at 7:00 PM local time)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_notify_bucket_deadlines()
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_bucket RECORD;
     v_count INT := 0;
@@ -143,10 +97,19 @@ DECLARE
     v_expires_at TIMESTAMPTZ;
 BEGIN
     FOR v_bucket IN
-        SELECT id, user_id, title, (timeline->>'dueDate')::date as due_date, COALESCE(metadata, '{}'::jsonb) as metadata
+        SELECT
+            id,
+            user_id,
+            title,
+            CASE
+                WHEN COALESCE(NULLIF(timeline->>'due_date', ''), NULLIF(timeline->>'dueDate', ''), '') ~ '^\d{4}-\d{2}-\d{2}'
+                THEN (SUBSTRING(COALESCE(NULLIF(timeline->>'due_date', ''), NULLIF(timeline->>'dueDate', '')) FROM 1 FOR 10))::date
+                ELSE NULL
+            END AS due_date,
+            COALESCE(metadata, '{}'::jsonb) AS metadata
         FROM public.bucket_models
-        WHERE (metadata->>'status') NOT IN ('completed', 'missed')
-          AND (timeline->>'dueDate') IS NOT NULL
+        WHERE COALESCE(metadata->>'status', '') NOT IN ('completed', 'missed', 'cancelled')
+          AND COALESCE(NULLIF(timeline->>'due_date', ''), NULLIF(timeline->>'dueDate', ''), '') ~ '^\d{4}-\d{2}-\d{2}'
     LOOP
         v_tz := internal.fn_get_user_tz(v_bucket.user_id);
         v_local_now := NOW() AT TIME ZONE v_tz;
@@ -196,7 +159,7 @@ $$ LANGUAGE plpgsql;
 -- 3. bucket_milestone (25/50/75/100%)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.trg_notify_bucket_milestones()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_total INT := 0;
     v_completed INT := 0;
@@ -204,11 +167,21 @@ DECLARE
     v_milestone INT;
     v_label TEXT;
 BEGIN
-    v_total := COALESCE(jsonb_array_length(NEW.checklist), 0);
+    IF NEW.checklist IS NOT NULL AND jsonb_typeof(NEW.checklist) = 'array' THEN
+        v_total := jsonb_array_length(NEW.checklist);
+    ELSIF NEW.checklist IS NOT NULL AND jsonb_typeof(NEW.checklist) = 'object' AND NEW.checklist ? 'items' AND jsonb_typeof(NEW.checklist->'items') = 'array' THEN
+        v_total := jsonb_array_length(NEW.checklist->'items');
+    END IF;
+
     IF v_total > 0 THEN
         SELECT COUNT(*) INTO v_completed
-        FROM jsonb_array_elements(NEW.checklist) AS item
-        WHERE (item->>'done')::boolean = true;
+        FROM jsonb_array_elements(
+            CASE
+                WHEN jsonb_typeof(NEW.checklist) = 'object' AND NEW.checklist ? 'items' THEN NEW.checklist->'items'
+                ELSE NEW.checklist
+            END
+        ) AS item
+        WHERE COALESCE((item->>'done')::boolean, false) = true;
         v_progress := (v_completed * 100) / v_total;
     ELSE
         v_progress := 0;
@@ -269,7 +242,7 @@ CREATE TRIGGER trg_notify_bucket_milestones
 -- 4. bucket_status (on due_date at 7:00 PM local time once)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_notify_bucket_status()
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_bucket RECORD;
     v_count INT := 0;
@@ -281,9 +254,19 @@ DECLARE
     v_expires_at TIMESTAMPTZ;
 BEGIN
     FOR v_bucket IN
-        SELECT id, user_id, title, (timeline->>'dueDate')::date as due_date, checklist, COALESCE(metadata, '{}'::jsonb) as metadata
+        SELECT
+            id,
+            user_id,
+            title,
+            CASE
+                WHEN COALESCE(NULLIF(timeline->>'due_date', ''), NULLIF(timeline->>'dueDate', ''), '') ~ '^\d{4}-\d{2}-\d{2}'
+                THEN (SUBSTRING(COALESCE(NULLIF(timeline->>'due_date', ''), NULLIF(timeline->>'dueDate', '')) FROM 1 FOR 10))::date
+                ELSE NULL
+            END AS due_date,
+            checklist,
+            COALESCE(metadata, '{}'::jsonb) AS metadata
         FROM public.bucket_models
-        WHERE (timeline->>'dueDate') IS NOT NULL
+        WHERE COALESCE(NULLIF(timeline->>'due_date', ''), NULLIF(timeline->>'dueDate', ''), '') ~ '^\d{4}-\d{2}-\d{2}'
           AND NOT (COALESCE(metadata, '{}'::jsonb) ? 'status_notified')
     LOOP
         v_tz := internal.fn_get_user_tz(v_bucket.user_id);
@@ -304,8 +287,14 @@ BEGIN
                   AND (n.notification_info->'data'->>'bucket_id' = v_bucket.id::text OR n.notification_info->'data'->>'target_id' = v_bucket.id::text)
                   AND n.created_at >= NOW() - INTERVAL '1 day'
             ) THEN
-                SELECT bool_and((item->>'done')::boolean) INTO v_completed
-                FROM jsonb_array_elements(v_bucket.checklist) AS item;
+                SELECT bool_and(COALESCE((item->>'done')::boolean, false)) INTO v_completed
+                FROM jsonb_array_elements(
+                    CASE
+                        WHEN jsonb_typeof(v_bucket.checklist) = 'object' AND v_bucket.checklist ? 'items' THEN v_bucket.checklist->'items'
+                        WHEN jsonb_typeof(v_bucket.checklist) = 'array' THEN v_bucket.checklist
+                        ELSE '[]'::jsonb
+                    END
+                ) AS item;
 
                 v_expires_at := (v_local_now::DATE + INTERVAL '23 hours 59 minutes')::TIMESTAMP AT TIME ZONE v_tz;
 
@@ -347,24 +336,24 @@ $$ LANGUAGE plpgsql;
 -- 5. bucket_reward_tier_earned
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.trg_notify_bucket_reward_tier()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_old_earned BOOLEAN := COALESCE(
-        (OLD.metadata->'weekly_reward'->>'earned')::boolean,
+        (COALESCE(OLD.metadata->'weekly_reward', OLD.metadata->'reward_package')->>'earned')::boolean,
         false
     );
     v_new_earned BOOLEAN := COALESCE(
-        (NEW.metadata->'weekly_reward'->>'earned')::boolean,
+        (COALESCE(NEW.metadata->'weekly_reward', NEW.metadata->'reward_package')->>'earned')::boolean,
         false
     );
     v_old_tier TEXT := COALESCE(
-        OLD.metadata->'weekly_reward'->>'tagName',
-        OLD.metadata->'weekly_reward'->>'tier',
+        COALESCE(OLD.metadata->'weekly_reward', OLD.metadata->'reward_package')->>'tagName',
+        COALESCE(OLD.metadata->'weekly_reward', OLD.metadata->'reward_package')->>'tier',
         OLD.metadata->'rewards_summary'->>'highest_tier_achieved'
     );
     v_new_tier TEXT := COALESCE(
-        NEW.metadata->'weekly_reward'->>'tagName',
-        NEW.metadata->'weekly_reward'->>'tier',
+        COALESCE(NEW.metadata->'weekly_reward', NEW.metadata->'reward_package')->>'tagName',
+        COALESCE(NEW.metadata->'weekly_reward', NEW.metadata->'reward_package')->>'tier',
         NEW.metadata->'rewards_summary'->>'highest_tier_achieved'
     );
     v_latest_tier TEXT;
@@ -408,7 +397,7 @@ CREATE TRIGGER trg_notify_bucket_reward_tier
 -- 6. bucket_completed (immediately when bucket is completed)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.trg_notify_bucket_completed()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 BEGIN
     IF (NEW.metadata->>'status' = 'completed') 
        AND (COALESCE(OLD.metadata->>'status', '') <> 'completed')
@@ -448,7 +437,7 @@ CREATE TRIGGER trg_notify_bucket_completed
 -- 7. bucket_overdue_evening (Evening reminder if open past due date)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_notify_bucket_overdue_evening()
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_bucket RECORD;
     v_count INT := 0;
@@ -459,10 +448,19 @@ DECLARE
     v_expires_at TIMESTAMPTZ;
 BEGIN
     FOR v_bucket IN
-        SELECT id, user_id, title, (timeline->>'dueDate')::date as due_date, COALESCE(metadata, '{}'::jsonb) as metadata
+        SELECT
+            id,
+            user_id,
+            title,
+            CASE
+                WHEN COALESCE(NULLIF(timeline->>'due_date', ''), NULLIF(timeline->>'dueDate', ''), '') ~ '^\d{4}-\d{2}-\d{2}'
+                THEN (SUBSTRING(COALESCE(NULLIF(timeline->>'due_date', ''), NULLIF(timeline->>'dueDate', '')) FROM 1 FOR 10))::date
+                ELSE NULL
+            END AS due_date,
+            COALESCE(metadata, '{}'::jsonb) AS metadata
         FROM public.bucket_models
-        WHERE (metadata->>'status') NOT IN ('completed', 'missed')
-          AND (timeline->>'dueDate') IS NOT NULL
+        WHERE COALESCE(metadata->>'status', '') NOT IN ('completed', 'missed', 'cancelled')
+          AND COALESCE(NULLIF(timeline->>'due_date', ''), NULLIF(timeline->>'dueDate', ''), '') ~ '^\d{4}-\d{2}-\d{2}'
     LOOP
         v_tz := internal.fn_get_user_tz(v_bucket.user_id);
         v_local_now := NOW() AT TIME ZONE v_tz;
@@ -514,7 +512,7 @@ $$ LANGUAGE plpgsql;
 -- 8. bucket_missed_year (End-of-year sweep for uncompleted buckets)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_notify_bucket_missed_year()
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_bucket RECORD;
     v_count INT := 0;
@@ -525,10 +523,19 @@ DECLARE
     v_expires_at TIMESTAMPTZ;
 BEGIN
     FOR v_bucket IN
-        SELECT id, user_id, title, (timeline->>'dueDate')::date as due_date, COALESCE(metadata, '{}'::jsonb) as metadata
+        SELECT
+            id,
+            user_id,
+            title,
+            CASE
+                WHEN COALESCE(NULLIF(timeline->>'due_date', ''), NULLIF(timeline->>'dueDate', ''), '') ~ '^\d{4}-\d{2}-\d{2}'
+                THEN (SUBSTRING(COALESCE(NULLIF(timeline->>'due_date', ''), NULLIF(timeline->>'dueDate', '')) FROM 1 FOR 10))::date
+                ELSE NULL
+            END AS due_date,
+            COALESCE(metadata, '{}'::jsonb) AS metadata
         FROM public.bucket_models
-        WHERE (metadata->>'status') NOT IN ('completed', 'missed')
-          AND (timeline->>'dueDate') IS NOT NULL
+        WHERE COALESCE(metadata->>'status', '') NOT IN ('completed', 'missed', 'cancelled')
+          AND COALESCE(NULLIF(timeline->>'due_date', ''), NULLIF(timeline->>'dueDate', ''), '') ~ '^\d{4}-\d{2}-\d{2}'
     LOOP
         v_tz := internal.fn_get_user_tz(v_bucket.user_id);
         v_local_now := NOW() AT TIME ZONE v_tz;
@@ -577,7 +584,7 @@ $$ LANGUAGE plpgsql;
 -- 9. bucket_reminder (General periodic step reminder)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_notify_bucket_reminder()
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_bucket RECORD;
     v_count INT := 0;
@@ -590,11 +597,12 @@ BEGIN
     FOR v_bucket IN
         SELECT b.id, b.user_id, b.title, COALESCE(b.metadata, '{}'::jsonb) as metadata
         FROM public.bucket_models b
-        WHERE (b.metadata->>'status') NOT IN ('completed', 'missed')
+        WHERE COALESCE(b.metadata->>'status', '') NOT IN ('completed', 'missed', 'cancelled')
           AND NOT EXISTS (
               SELECT 1 FROM public.notification_queue q
               WHERE q.user_id = b.user_id
                 AND q.type IN ('bucket_reminder', 'bucket_morning_reminder')
+                AND (q.data->>'bucket_id' = b.id::text OR q.data->>'target_id' = b.id::text)
                 AND q.created_at >= (NOW() - INTERVAL '3 days')
           )
     LOOP
@@ -649,4 +657,12 @@ REVOKE EXECUTE ON FUNCTION internal.fn_notify_bucket_reminder() FROM public, ano
 DO $$
 BEGIN
     RAISE NOTICE '🛡️ Bucket Notifications: pure-event triggers with zero hardcoded copy';
+END $$;
+
+-- ============================================================
+-- VERIFICATION
+-- ============================================================
+DO $$
+BEGIN
+    RAISE NOTICE '✅ bucket notifications engine ready';
 END $$;

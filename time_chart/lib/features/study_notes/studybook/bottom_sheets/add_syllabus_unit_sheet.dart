@@ -55,7 +55,6 @@ class _AddSyllabusUnitSheetState extends State<AddSyllabusUnitSheet> {
   final List<String> _topics = [];
   bool _isSaving = false;
 
-
   @override
   void initState() {
     super.initState();
@@ -208,7 +207,8 @@ class _AddSyllabusUnitSheetState extends State<AddSyllabusUnitSheet> {
     try {
       final topics = _topics.map((name) {
         SyllabusTopic? oldTopic;
-        if (widget.existingUnit != null && widget.existingUnit!.chapters.isNotEmpty) {
+        if (widget.existingUnit != null &&
+            widget.existingUnit!.chapters.isNotEmpty) {
           try {
             oldTopic = widget.existingUnit!.chapters.first.topics.firstWhere(
               (t) => t.name.toLowerCase() == name.toLowerCase(),
@@ -224,7 +224,9 @@ class _AddSyllabusUnitSheetState extends State<AddSyllabusUnitSheet> {
             );
       }).toList();
 
-      final existingChapter = (widget.existingUnit != null && widget.existingUnit!.chapters.isNotEmpty)
+      final existingChapter =
+          (widget.existingUnit != null &&
+              widget.existingUnit!.chapters.isNotEmpty)
           ? widget.existingUnit!.chapters.first
           : null;
 
@@ -293,8 +295,12 @@ class _AddSyllabusUnitSheetState extends State<AddSyllabusUnitSheet> {
               child: Column(
                 children: [
                   StandardBottomSheetHeader(
-                    title: widget.existingUnit != null ? 'Edit Syllabus Unit' : 'Add Syllabus Unit',
-                    subtitle: widget.existingUnit != null ? 'Modify unit title, chapters, and pointed topics' : 'Add unit, chapter & topics in pointed format',
+                    title: widget.existingUnit != null
+                        ? 'Edit Syllabus Unit'
+                        : 'Add Syllabus Unit',
+                    subtitle: widget.existingUnit != null
+                        ? 'Modify unit title, chapters, and pointed topics'
+                        : 'Add unit, chapter & topics in pointed format',
                     icon: Icons.format_list_bulleted_rounded,
                     iconColor: const Color(0xFF3B82F6),
                     showDragHandle: true,
@@ -319,7 +325,7 @@ class _AddSyllabusUnitSheetState extends State<AddSyllabusUnitSheet> {
                         Row(
                           children: [
                             Expanded(
-                              flex: 3,
+                              flex: 5,
                               child: CustomTextField(
                                 controller: _chapterController,
                                 label: 'Chapter Title',
@@ -327,9 +333,9 @@ class _AddSyllabusUnitSheetState extends State<AddSyllabusUnitSheet> {
                                 prefixIcon: Icons.menu_book_rounded,
                               ),
                             ),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: 10),
                             Expanded(
-                              flex: 1,
+                              flex: 3,
                               child: CustomTextField(
                                 controller: _weightageController,
                                 label: 'Marks',
@@ -345,31 +351,37 @@ class _AddSyllabusUnitSheetState extends State<AddSyllabusUnitSheet> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(6),
-                                  decoration: BoxDecoration(
-                                    color: const Color(
-                                      0xFF3B82F6,
-                                    ).withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(8),
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(6),
+                                    decoration: BoxDecoration(
+                                      color: const Color(
+                                        0xFF3B82F6,
+                                      ).withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: const Icon(
+                                      Icons.format_list_bulleted_rounded,
+                                      color: Color(0xFF3B82F6),
+                                      size: 16,
+                                    ),
                                   ),
-                                  child: const Icon(
-                                    Icons.format_list_bulleted_rounded,
-                                    color: Color(0xFF3B82F6),
-                                    size: 16,
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      'Topics (${_topics.length} Points)',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  'Topics (${_topics.length} Points)',
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                             TextButton.icon(
                               onPressed: _showPasteTopicsDialog,
@@ -617,7 +629,9 @@ class _AddSyllabusUnitSheetState extends State<AddSyllabusUnitSheet> {
                                 : Text(
                                     widget.existingUnit != null
                                         ? 'Save Unit Changes'
-                                        : (_topics.isEmpty ? 'Add Unit to Syllabus' : 'Add Unit with ${_topics.length} Points'),
+                                        : (_topics.isEmpty
+                                              ? 'Add Unit to Syllabus'
+                                              : 'Add Unit with ${_topics.length} Points'),
                                     style: const TextStyle(
                                       fontSize: 16,
                                       fontWeight: FontWeight.bold,

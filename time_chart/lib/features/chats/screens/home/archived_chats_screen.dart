@@ -1,7 +1,8 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../widgets/app_snackbar.dart';
 import '../../providers/chat_provider.dart';
 import '../../widgets/chat_list/chat_list_tile.dart';
 import '../../widgets/common/empty_state_illustration.dart';
@@ -36,21 +37,77 @@ class _ArchivedChatsScreenState extends State<ArchivedChatsScreen> {
     });
   }
 
+  Future<void> _unarchiveSelected(ChatProvider provider) async {
+    final ids = List<String>.from(_selectedChatIds);
+    for (final id in ids) {
+      await provider.toggleArchive(id, false);
+    }
+    if (!mounted) return;
+    setState(() {
+      _selectedChatIds.clear();
+      _isMultiSelectMode = false;
+    });
+    AppSnackbar.success(
+      'Unarchived ${ids.length} ${ids.length == 1 ? 'chat' : 'chats'}',
+    );
+  }
+
+  Future<void> _deleteSelected(ChatProvider provider) async {
+    final ids = List<String>.from(_selectedChatIds);
+    for (final id in ids) {
+      await provider.deleteChat(id);
+    }
+    if (!mounted) return;
+    setState(() {
+      _selectedChatIds.clear();
+      _isMultiSelectMode = false;
+    });
+    AppSnackbar.success(
+      'Removed ${ids.length} ${ids.length == 1 ? 'chat' : 'chats'}',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final provider = context.read<ChatProvider>();
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: Theme.of(context).colorScheme.surface,
         elevation: 0,
-
         title: Text(
           _isMultiSelectMode
               ? '${_selectedChatIds.length} selected'
               : 'Archived Chats',
         ),
+        actions: _isMultiSelectMode
+            ? [
+                IconButton(
+                  tooltip: 'Unarchive Selected',
+                  icon: const Icon(Icons.unarchive_rounded),
+                  onPressed: _selectedChatIds.isEmpty
+                      ? null
+                      : () => _unarchiveSelected(provider),
+                ),
+                IconButton(
+                  tooltip: 'Delete Selected',
+                  icon: Icon(
+                    Icons.delete_outline_rounded,
+                    color: theme.colorScheme.error,
+                  ),
+                  onPressed: _selectedChatIds.isEmpty
+                      ? null
+                      : () => _deleteSelected(provider),
+                ),
+                IconButton(
+                  tooltip: 'Cancel selection',
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: _toggleMultiSelectMode,
+                ),
+              ]
+            : null,
       ),
       body: Consumer<ChatProvider>(
         builder: (context, provider, _) {
@@ -78,13 +135,23 @@ class _ArchivedChatsScreenState extends State<ArchivedChatsScreen> {
                     _toggleChatSelection(chat.id);
                   } else {
                     provider.markChatAsRead(chat.id);
+                    final routeName = chat.isCommunity
+                        ? 'communityChatScreen'
+                        : (chat.isGroup
+                              ? 'groupChatScreen'
+                              : 'personalChatScreen');
                     context.pushNamed(
-                      chat.isGroup ? 'groupChatScreen' : 'personalChatScreen',
+                      routeName,
                       pathParameters: {'chatId': chat.id},
                     );
                   }
                 },
-                onLongPress: _toggleMultiSelectMode,
+                onLongPress: () {
+                  if (!_isMultiSelectMode) {
+                    _toggleMultiSelectMode();
+                  }
+                  _toggleChatSelection(chat.id);
+                },
                 onArchive: () => provider.toggleArchive(chat.id, false),
                 onDelete: () => provider.deleteChat(chat.id),
               );

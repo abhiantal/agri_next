@@ -232,22 +232,24 @@ class DayTaskCard extends StatelessWidget {
                           Row(
                             children: [
                               const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.all(8),
-                                decoration: BoxDecoration(
-                                  color: chipBg,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: GestureDetector(
+                              Material(
+                                color: chipBg,
+                                shape: const CircleBorder(),
+                                clipBehavior: Clip.antiAlias,
+                                child: InkWell(
+                                  customBorder: const CircleBorder(),
                                   onTapDown: (details) => showTaskOptionsMenu(
                                     context,
                                     task,
                                     position: details.globalPosition,
                                   ),
-                                  child: Icon(
-                                    Icons.more_vert_rounded,
-                                    color: cardTextColor,
-                                    size: 20,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(8),
+                                    child: Icon(
+                                      Icons.more_vert_rounded,
+                                      color: cardTextColor,
+                                      size: 20,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -419,29 +421,27 @@ class DayTaskCard extends StatelessWidget {
                               vertical: 8,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(
-                                0xFFF44336,
-                              ).withValues(alpha: 0.08),
+                              color: colorScheme.error.withValues(alpha: 0.08),
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(
-                                color: const Color(
-                                  0xFFF44336,
-                                ).withValues(alpha: 0.25),
+                                color: colorScheme.error.withValues(
+                                  alpha: 0.25,
+                                ),
                               ),
                             ),
                             child: Row(
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.warning_amber_rounded,
-                                  color: Color(0xFFF44336),
+                                  color: colorScheme.error,
                                   size: 14,
                                 ),
                                 const SizedBox(width: 6),
                                 Expanded(
                                   child: Text(
                                     '−${task.metadata.penaltyPoints} pts penalty applied',
-                                    style: const TextStyle(
-                                      color: Color(0xFFF44336),
+                                    style: TextStyle(
+                                      color: colorScheme.error,
                                       fontWeight: FontWeight.w700,
                                       fontSize: 11,
                                     ),
@@ -531,7 +531,7 @@ class DayTaskCard extends StatelessWidget {
       for (var url in task.feedback.mediaItems[i].mediaUrls) {
         allMedia.add(
           EnhancedMediaFile.fromUrl(
-            id: 'feedback_media_${i}_${DateTime.now().millisecondsSinceEpoch}',
+            id: 'feedback_media_${i}_${url.hashCode}',
             url: url,
           ),
         );

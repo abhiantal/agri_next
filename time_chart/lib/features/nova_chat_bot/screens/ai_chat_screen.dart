@@ -274,25 +274,32 @@ class _AiChatScreenState extends State<AiChatScreen> {
         : promptText;
 
     // Call free unlimited online / local router
-    final reply = await _chatService.sendMessage(
-      prompt: queryForAi,
-      enableMemPalace: _memPalaceActive,
-      mediaPath: mediaPath,
-      mediaType: mediaType,
-    );
-
-    if (mounted) {
-      setState(() {
-        _messages.add(reply);
-        _isLoading = false;
-      });
-      _scrollToBottom();
-
-      // Persist AI reply locally
-      await _historyService.saveMessage(
-        sessionId: _currentSessionId!,
-        message: reply,
+    try {
+      final reply = await _chatService.sendMessage(
+        prompt: queryForAi,
+        enableMemPalace: _memPalaceActive,
+        mediaPath: mediaPath,
+        mediaType: mediaType,
       );
+
+      if (mounted) {
+        setState(() {
+          _messages.add(reply);
+          _isLoading = false;
+        });
+        _scrollToBottom();
+
+        // Persist AI reply locally
+        await _historyService.saveMessage(
+          sessionId: _currentSessionId!,
+          message: reply,
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+        AppSnackbar.error('Unable to get AI response. Please try again.');
+      }
     }
   }
 
@@ -348,25 +355,32 @@ class _AiChatScreenState extends State<AiChatScreen> {
     }
 
     // Call free unlimited online AI router
-    final reply = await _chatService.sendMessage(
-      prompt: newText,
-      enableMemPalace: _memPalaceActive,
-      mediaPath: updatedMsg.mediaPath,
-      mediaType: updatedMsg.mediaType,
-    );
+    try {
+      final reply = await _chatService.sendMessage(
+        prompt: newText,
+        enableMemPalace: _memPalaceActive,
+        mediaPath: updatedMsg.mediaPath,
+        mediaType: updatedMsg.mediaType,
+      );
 
-    if (mounted) {
-      setState(() {
-        _messages.add(reply);
-        _isLoading = false;
-      });
-      _scrollToBottom();
+      if (mounted) {
+        setState(() {
+          _messages.add(reply);
+          _isLoading = false;
+        });
+        _scrollToBottom();
 
-      if (_currentSessionId != null) {
-        await _historyService.saveMessage(
-          sessionId: _currentSessionId!,
-          message: reply,
-        );
+        if (_currentSessionId != null) {
+          await _historyService.saveMessage(
+            sessionId: _currentSessionId!,
+            message: reply,
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+        AppSnackbar.error('Unable to regenerate response. Please try again.');
       }
     }
   }
@@ -469,7 +483,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
       }
     } catch (e) {
       logE('Error picking media with EnhancedMediaPicker: $e');
-      AppSnackbar.error('Could not attach media: $e');
+      AppSnackbar.error('Could not attach selected media. Please try again.');
     }
   }
 
@@ -535,6 +549,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
@@ -565,38 +580,16 @@ class _AiChatScreenState extends State<AiChatScreen> {
           ),
           title: Row(
             children: [
-              // ── AI Glow Icon Button (Identical to _AiChatBtn in chat_hub_screen.dart) ──
+              // ── AI Glow Icon Button ──
               _AiGlowIcon(colorScheme: colorScheme),
               const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'NOVA AI',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 16.5,
-                        letterSpacing: -0.2,
-                        color: colorScheme.onSurface,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(
-                      _currentSessionTitle,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
-                        color: colorScheme.onSurfaceVariant.withValues(
-                          alpha: 0.75,
-                        ),
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
+              Text(
+                'NOVA AI',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16.5,
+                  letterSpacing: -0.2,
+                  color: colorScheme.onSurface,
                 ),
               ),
             ],
@@ -745,7 +738,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
                                           fontSize: 11,
                                           fontWeight: FontWeight.w600,
                                           color: _memPalaceActive
-                                              ? const Color(0xFF00F2FE)
+                                              ? (isDark
+                                                    ? const Color(0xFF00F2FE)
+                                                    : const Color(0xFF0369A1))
                                               : colorScheme.onSurfaceVariant,
                                         ),
                                       ),
@@ -760,12 +755,14 @@ class _AiChatScreenState extends State<AiChatScreen> {
                                       scale: 0.75,
                                       child: Switch(
                                         value: _memPalaceActive,
-                                        activeThumbColor: const Color(
-                                          0xFF00F2FE,
-                                        ),
-                                        activeTrackColor: const Color(
-                                          0xFF00F2FE,
-                                        ).withValues(alpha: 0.35),
+                                        activeThumbColor: isDark
+                                            ? const Color(0xFF00F2FE)
+                                            : const Color(0xFF0284C7),
+                                        activeTrackColor:
+                                            (isDark
+                                                    ? const Color(0xFF00F2FE)
+                                                    : const Color(0xFF0284C7))
+                                                .withValues(alpha: 0.35),
                                         inactiveThumbColor: colorScheme
                                             .onSurfaceVariant
                                             .withValues(alpha: 0.6),
@@ -787,17 +784,19 @@ class _AiChatScreenState extends State<AiChatScreen> {
                               padding: const EdgeInsets.all(9),
                               decoration: BoxDecoration(
                                 color: _memPalaceActive
-                                    ? const Color(
-                                        0xFF00F2FE,
-                                      ).withValues(alpha: 0.08)
+                                    ? (isDark
+                                              ? const Color(0xFF00F2FE)
+                                              : const Color(0xFF0284C7))
+                                          .withValues(alpha: 0.08)
                                     : colorScheme.surfaceContainerHighest
                                           .withValues(alpha: 0.5),
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(
                                   color: _memPalaceActive
-                                      ? const Color(
-                                          0xFF00F2FE,
-                                        ).withValues(alpha: 0.3)
+                                      ? (isDark
+                                                ? const Color(0xFF00F2FE)
+                                                : const Color(0xFF0284C7))
+                                            .withValues(alpha: 0.3)
                                       : colorScheme.outlineVariant.withValues(
                                           alpha: 0.2,
                                         ),
@@ -812,7 +811,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
                                         Icons.info_outline_rounded,
                                         size: 13,
                                         color: _memPalaceActive
-                                            ? const Color(0xFF00F2FE)
+                                            ? (isDark
+                                                  ? const Color(0xFF00F2FE)
+                                                  : const Color(0xFF0369A1))
                                             : colorScheme.onSurfaceVariant,
                                       ),
                                       const SizedBox(width: 4),
@@ -822,7 +823,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
                                           fontSize: 11,
                                           fontWeight: FontWeight.w700,
                                           color: _memPalaceActive
-                                              ? const Color(0xFF00F2FE)
+                                              ? (isDark
+                                                    ? const Color(0xFF00F2FE)
+                                                    : const Color(0xFF0369A1))
                                               : colorScheme.onSurface,
                                         ),
                                       ),
@@ -1029,28 +1032,38 @@ class _AiChatScreenState extends State<AiChatScreen> {
                   alpha: 0.65,
                 ),
                 borderRadius: BorderRadius.circular(12),
-                border: const Border(
-                  left: BorderSide(color: Color(0xFF00F2FE), width: 3),
+                border: Border(
+                  left: BorderSide(
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? const Color(0xFF00F2FE)
+                        : const Color(0xFF0284C7),
+                    width: 3,
+                  ),
                 ),
               ),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.reply_rounded,
                     size: 16,
-                    color: Color(0xFF00F2FE),
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? const Color(0xFF00F2FE)
+                        : const Color(0xFF0284C7),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'Replying to NOVA AI',
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF00F2FE),
+                            color:
+                                Theme.of(context).brightness == Brightness.dark
+                                ? const Color(0xFF00F2FE)
+                                : const Color(0xFF0369A1),
                           ),
                         ),
                         const SizedBox(height: 2),

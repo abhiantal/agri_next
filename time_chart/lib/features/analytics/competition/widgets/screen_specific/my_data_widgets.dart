@@ -376,17 +376,16 @@ class MetricsTable extends StatelessWidget {
   }
 
   Widget _buildHeaderCell(CompetitorData participant, bool isDark) {
+    final isMe = participant.isOwner || participant.id == 'user';
     return Container(
       width: 70,
       alignment: Alignment.center,
       child: Text(
-        participant.id == 'user' ? 'You' : participant.name.split(' ').first,
+        isMe ? 'You' : participant.name.split(' ').first,
         style: TextStyle(
           fontSize: 11,
-          fontWeight: participant.id == 'user'
-              ? FontWeight.bold
-              : FontWeight.w600,
-          color: participant.id == 'user'
+          fontWeight: isMe ? FontWeight.bold : FontWeight.w600,
+          color: isMe
               ? const Color(0xFF8B5CF6)
               : (isDark ? Colors.white70 : Colors.black54),
         ),
@@ -498,7 +497,7 @@ class MetricsTable extends StatelessWidget {
                 .map(
                   (p) => _MetricValue(
                     text: ScoreHelper.format(p.totalScore),
-                    isUser: p.id == 'user',
+                    isUser: p.isOwner || p.id == 'user',
                     isHighest:
                         p.totalScore ==
                         participants
@@ -515,7 +514,7 @@ class MetricsTable extends StatelessWidget {
                 .map(
                   (p) => _MetricValue(
                     text: p.totalRewards.toString(),
-                    isUser: p.id == 'user',
+                    isUser: p.isOwner || p.id == 'user',
                     isHighest:
                         p.totalRewards ==
                         participants
@@ -532,7 +531,7 @@ class MetricsTable extends StatelessWidget {
                 .map(
                   (p) => _MetricValue(
                     text: '${p.completionRate.toStringAsFixed(0)}%',
-                    isUser: p.id == 'user',
+                    isUser: p.isOwner || p.id == 'user',
                     isHighest:
                         p.completionRate ==
                         participants
@@ -553,7 +552,7 @@ class MetricsTable extends StatelessWidget {
                 .map(
                   (p) => _MetricValue(
                     text: '${p.dailyTasksCompleted}/${p.dailyTasksTotal}',
-                    isUser: p.id == 'user',
+                    isUser: p.isOwner || p.id == 'user',
                     isHighest:
                         p.dailyCompletionRate ==
                         participants
@@ -570,7 +569,7 @@ class MetricsTable extends StatelessWidget {
                 .map(
                   (p) => _MetricValue(
                     text: '${p.weeklyTasksCompleted}/${p.weeklyTasksTotal}',
-                    isUser: p.id == 'user',
+                    isUser: p.isOwner || p.id == 'user',
                     isHighest:
                         p.weeklyCompletionRate ==
                         participants
@@ -591,7 +590,7 @@ class MetricsTable extends StatelessWidget {
                 .map(
                   (p) => _MetricValue(
                     text: p.activeGoals.toString(),
-                    isUser: p.id == 'user',
+                    isUser: p.isOwner || p.id == 'user',
                     isHighest:
                         p.activeGoals ==
                         participants
@@ -608,7 +607,7 @@ class MetricsTable extends StatelessWidget {
                 .map(
                   (p) => _MetricValue(
                     text: p.completedGoals.toString(),
-                    isUser: p.id == 'user',
+                    isUser: p.isOwner || p.id == 'user',
                     isHighest:
                         p.completedGoals ==
                         participants
@@ -625,7 +624,7 @@ class MetricsTable extends StatelessWidget {
                 .map(
                   (p) => _MetricValue(
                     text: '${p.goalsProgress.toStringAsFixed(0)}%',
-                    isUser: p.id == 'user',
+                    isUser: p.isOwner || p.id == 'user',
                     isHighest:
                         p.goalsProgress ==
                         participants
@@ -646,7 +645,7 @@ class MetricsTable extends StatelessWidget {
                 .map(
                   (p) => _MetricValue(
                     text: p.bucketsCompleted.toString(),
-                    isUser: p.id == 'user',
+                    isUser: p.isOwner || p.id == 'user',
                     isHighest:
                         p.bucketsCompleted ==
                         participants
@@ -663,7 +662,7 @@ class MetricsTable extends StatelessWidget {
                 .map(
                   (p) => _MetricValue(
                     text: '${p.bucketCompletionRate.toStringAsFixed(0)}%',
-                    isUser: p.id == 'user',
+                    isUser: p.isOwner || p.id == 'user',
                     isHighest:
                         p.bucketCompletionRate ==
                         participants
@@ -684,7 +683,7 @@ class MetricsTable extends StatelessWidget {
                 .map(
                   (p) => _MetricValue(
                     text: p.diaryEntries.toString(),
-                    isUser: p.id == 'user',
+                    isUser: p.isOwner || p.id == 'user',
                     isHighest:
                         p.diaryEntries ==
                         participants
@@ -701,7 +700,7 @@ class MetricsTable extends StatelessWidget {
                 .map(
                   (p) => _MetricValue(
                     text: p.moodAverage.toStringAsFixed(1),
-                    isUser: p.id == 'user',
+                    isUser: p.isOwner || p.id == 'user',
                     isHighest:
                         p.moodAverage ==
                         participants
@@ -722,7 +721,7 @@ class MetricsTable extends StatelessWidget {
                 .map(
                   (p) => _MetricValue(
                     text: '${p.currentStreak}d',
-                    isUser: p.id == 'user',
+                    isUser: p.isOwner || p.id == 'user',
                     isHighest:
                         p.currentStreak ==
                         participants
@@ -739,7 +738,7 @@ class MetricsTable extends StatelessWidget {
                 .map(
                   (p) => _MetricValue(
                     text: '${p.longestStreak}d',
-                    isUser: p.id == 'user',
+                    isUser: p.isOwner || p.id == 'user',
                     isHighest:
                         p.longestStreak ==
                         participants

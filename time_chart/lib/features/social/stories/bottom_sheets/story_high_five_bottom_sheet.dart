@@ -90,15 +90,19 @@ class _StoryHighFiveBottomSheetState extends State<StoryHighFiveBottomSheet> {
         content: trimmed,
       );
 
-      AppSnackbar.success(
-        '🚀 High-five & whisper beamed to @${widget.group.username}!',
-      );
       if (mounted) {
-        Navigator.of(context).pop();
+        AppSnackbar.success(
+          '🚀 High-five & whisper beamed to @${widget.group.username}!',
+        );
+        if (Navigator.canPop(context)) {
+          Navigator.of(context).pop();
+        }
       }
     } catch (e) {
       logW('Failed to send story whisper: $e');
-      AppSnackbar.error('Could not beam whisper');
+      if (mounted) {
+        AppSnackbar.error('Could not beam whisper');
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -287,34 +291,40 @@ class _StoryHighFiveBottomSheetState extends State<StoryHighFiveBottomSheet> {
                                       style: TextStyle(fontSize: 26),
                                     ),
                                     const SizedBox(width: 12),
-                                    Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          _highFiveCount == 0
-                                              ? 'TAP TO SEND HIGH-FIVE!'
-                                              : 'HIGH-FIVE ENERGY: x$_highFiveCount 🔥',
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.w900,
-                                            fontSize: 14,
-                                            letterSpacing: 0.6,
-                                          ),
-                                        ),
-                                        Text(
-                                          _highFiveCount == 0
-                                              ? 'Multi-tap to charge energy resonance'
-                                              : 'Overcharging quantum vibes!',
-                                          style: TextStyle(
-                                            color: Colors.white.withValues(
-                                              alpha: 0.85,
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            _highFiveCount == 0
+                                                ? 'TAP TO SEND HIGH-FIVE!'
+                                                : 'HIGH-FIVE ENERGY: x$_highFiveCount 🔥',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.w900,
+                                              fontSize: 14,
+                                              letterSpacing: 0.6,
                                             ),
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w500,
                                           ),
-                                        ),
-                                      ],
+                                          Text(
+                                            _highFiveCount == 0
+                                                ? 'Multi-tap to charge energy resonance'
+                                                : 'Overcharging quantum vibes!',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: Colors.white.withValues(
+                                                alpha: 0.85,
+                                              ),
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ],
                                 ),

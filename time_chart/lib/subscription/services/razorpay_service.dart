@@ -100,11 +100,10 @@ class RazorpayService {
     logI(
       'Razorpay Payment Success: paymentId=${response.paymentId}, orderId=${response.orderId}',
     );
-    if (_currentCheckoutCompleter != null &&
-        !_currentCheckoutCompleter!.isCompleted) {
-      _currentCheckoutCompleter!.complete(
-        RazorpayCheckoutResult.success(response),
-      );
+    final completer = _currentCheckoutCompleter;
+    _currentCheckoutCompleter = null;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete(RazorpayCheckoutResult.success(response));
     }
   }
 
@@ -112,21 +111,19 @@ class RazorpayService {
     logW(
       'Razorpay Payment Failure: code=${response.code}, message=${response.message}',
     );
-    if (_currentCheckoutCompleter != null &&
-        !_currentCheckoutCompleter!.isCompleted) {
-      _currentCheckoutCompleter!.complete(
-        RazorpayCheckoutResult.error(response),
-      );
+    final completer = _currentCheckoutCompleter;
+    _currentCheckoutCompleter = null;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete(RazorpayCheckoutResult.error(response));
     }
   }
 
   void _handleExternalWallet(ExternalWalletResponse response) {
     logI('Razorpay External Wallet: ${response.walletName}');
-    if (_currentCheckoutCompleter != null &&
-        !_currentCheckoutCompleter!.isCompleted) {
-      _currentCheckoutCompleter!.complete(
-        RazorpayCheckoutResult.externalWallet(response),
-      );
+    final completer = _currentCheckoutCompleter;
+    _currentCheckoutCompleter = null;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete(RazorpayCheckoutResult.externalWallet(response));
     }
   }
 
@@ -153,7 +150,19 @@ class RazorpayService {
       );
     }
 
-    _currentCheckoutCompleter = Completer<RazorpayCheckoutResult>();
+    if (_currentCheckoutCompleter != null &&
+        !_currentCheckoutCompleter!.isCompleted) {
+      _currentCheckoutCompleter!.complete(
+        const RazorpayCheckoutResult(
+          isSuccess: false,
+          isCancelled: true,
+          errorMessage: 'Previous checkout superseded.',
+        ),
+      );
+    }
+
+    final completer = Completer<RazorpayCheckoutResult>();
+    _currentCheckoutCompleter = completer;
 
     final options = {
       'key': key,
@@ -180,6 +189,7 @@ class RazorpayService {
       );
       _razorpay!.open(options);
     } catch (e, stack) {
+      _currentCheckoutCompleter = null;
       logE('Error opening Razorpay checkout: $e', error: e, stackTrace: stack);
       return RazorpayCheckoutResult(
         isSuccess: false,
@@ -187,11 +197,22 @@ class RazorpayService {
       );
     }
 
-    return _currentCheckoutCompleter!.future;
+    return completer.future;
   }
 
   /// Clean up listeners when done
   void dispose() {
+    if (_currentCheckoutCompleter != null &&
+        !_currentCheckoutCompleter!.isCompleted) {
+      _currentCheckoutCompleter!.complete(
+        const RazorpayCheckoutResult(
+          isSuccess: false,
+          isCancelled: true,
+          errorMessage: 'Payment service disposed.',
+        ),
+      );
+    }
+    _currentCheckoutCompleter = null;
     _razorpay?.clear();
     _razorpay = null;
     logI('RazorpayService disposed');

@@ -10,19 +10,28 @@ import '../../../../../../widgets/logger.dart';
 import '../../../../../../widgets/app_snackbar.dart';
 import '../models/day_task_model.dart';
 import '../bottom_sheets/add_feedback_bottom_sheet.dart';
-import '../screens/day_task_detail_screen.dart';
 import '../screens/add_edit_day_task_screen.dart';
 import '../../../../chats/bottom_sheets/chat_picker_bottom_sheet.dart';
 import '../../../../../../features/social/post/repositories/post_repository.dart';
 import '../../../../../../widgets/feature_info_widgets.dart';
+import '../../../shared_widgets/media_gallery/item_media_gallery_sheet.dart';
+
+String? _safeCurrentUserId() {
+  try {
+    return Supabase.instance.client.auth.currentUser?.id;
+  } catch (_) {
+    return null;
+  }
+}
 
 /// Show popup menu for a task (matches weekly menu style)
 Future<void> showTaskOptionsMenu(
   BuildContext context,
   DayTaskModel task, {
   Offset? position,
+  bool popScreenOnDelete = false,
 }) async {
-  final currentUserId = Supabase.instance.client.auth.currentUser?.id;
+  final currentUserId = _safeCurrentUserId();
   if (currentUserId == null || task.userId != currentUserId) {
     return; // Only owner can access task options menu
   }
@@ -60,9 +69,8 @@ Future<void> showTaskOptionsMenu(
 
   if (!context.mounted) return;
 
-  final authUserId = Supabase.instance.client.auth.currentUser?.id;
-  final isOwner =
-      task.userId.isEmpty || task.userId == authUserId;
+  final authUserId = _safeCurrentUserId();
+  final isOwner = task.userId.isEmpty || task.userId == authUserId;
 
   final updatedTask = task.copyWith(
     socialInfo: task.socialInfo.copyWith(isPosted: isPostedRaw),
@@ -113,6 +121,13 @@ Future<void> showTaskOptionsMenu(
         'View Analysis',
         theme.colorScheme.primary,
       ),
+      if (FeedbackMediaExtractor.extractFromDayTask(updatedTask).isNotEmpty)
+        _popupItem(
+          'gallery',
+          Icons.photo_library_outlined,
+          'Media & Notes Gallery',
+          Colors.purpleAccent,
+        ),
       if (isOwner && _canAddFeedback(updatedTask))
         _popupItem(
           'feedback',
@@ -176,20 +191,20 @@ Future<void> showTaskOptionsMenu(
   if (!context.mounted || value == null) return;
   switch (value) {
     case 'analysis':
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => DayTaskDetailScreen(task: updatedTask),
-        ),
+      context.pushNamed(
+        'dayTaskDetailScreen',
+        pathParameters: {'taskId': updatedTask.id},
+        extra: updatedTask,
       );
+      break;
+    case 'gallery':
+      await ItemMediaGallerySheet.show(context, dayTask: updatedTask);
       break;
     case 'feedback':
       await DayTaskFeedbackAddDialog.show(
         context,
         task: updatedTask,
-        selectedDate:
-            DateTime.tryParse(updatedTask.timeline.taskDate) ??
-            updatedTask.timeline.startingTime,
+        selectedDate: updatedTask.scheduledDate,
       );
       if (context.mounted) {
         Provider.of<DayTaskProvider>(context, listen: false).loadTasks();
@@ -201,7 +216,7 @@ Future<void> showTaskOptionsMenu(
         listen: false,
       ).completeTaskManually(updatedTask.id);
       if (context.mounted && success) {
-        snackbarService.showSuccess(
+        AppSnackbar.success(
           'Task Completed',
           description: 'Session finished and AI evaluation scheduled.',
         );
@@ -226,7 +241,11 @@ Future<void> showTaskOptionsMenu(
       await _editTask(context, updatedTask);
       break;
     case 'delete':
-      _handleDeleteTask(context, updatedTask);
+      _handleDeleteTask(
+        context,
+        updatedTask,
+        popScreenOnDelete: popScreenOnDelete,
+      );
       break;
     case 'how_it_works':
       FeatureInfoCard.showEliteDialog(context, EliteFeatures.dayTasks);
@@ -262,12 +281,16 @@ PopupMenuItem<String> _popupItem(
           child: Icon(icon, color: enabled ? iconColor : Colors.grey, size: 18),
         ),
         const SizedBox(width: 12),
-        Text(
-          label,
-          style: TextStyle(
-            color: enabled ? textColor : Colors.grey,
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: enabled ? textColor : Colors.grey,
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+            ),
           ),
         ),
       ],
@@ -290,8 +313,7 @@ bool _canAddFeedback(DayTaskModel task) {
 
   final now = DateTime.now();
   final start = task.timeline.startingTime.toLocal();
-  final taskDate =
-      DateTime.tryParse(task.timeline.taskDate)?.toLocal() ?? start;
+  final taskDate = task.scheduledDate;
   final endOfDay = DateTime(
     taskDate.year,
     taskDate.month,
@@ -321,7 +343,7 @@ bool _canAddFeedback(DayTaskModel task) {
 // HANDLE POST
 // ============================================================
 Future<void> _handlePost(BuildContext context, DayTaskModel task) async {
-  final currentUserId = Supabase.instance.client.auth.currentUser?.id;
+  final currentUserId = _safeCurrentUserId();
   if (currentUserId == null) {
     AppSnackbar.error('Login required to post');
     return;
@@ -342,7 +364,7 @@ Future<void> _handlePost(BuildContext context, DayTaskModel task) async {
 
 Future<void> _handleViewPost(BuildContext context, DayTaskModel task) async {
   String? postId = task.socialInfo.postId;
-  final currentUserId = Supabase.instance.client.auth.currentUser?.id;
+  final currentUserId = _safeCurrentUserId();
   if (currentUserId == null) {
     AppSnackbar.error('User not authenticated');
     return;
@@ -438,10 +460,7 @@ Future<void> _editTask(BuildContext context, DayTaskModel task) async {
   } catch (e, stack) {
     ErrorHandler.handleError(e, stack, 'Edit Task');
     if (context.mounted) {
-      ErrorHandler.showErrorSnackbar(
-        'Failed to open edit form. Please try again.',
-        context: context,
-      );
+      AppSnackbar.error('Failed to open edit form. Please try again.');
     }
   }
 }
@@ -449,7 +468,11 @@ Future<void> _editTask(BuildContext context, DayTaskModel task) async {
 // ============================================================
 // DELETE TASK
 // ============================================================
-Future<void> _handleDeleteTask(BuildContext context, DayTaskModel task) async {
+Future<void> _handleDeleteTask(
+  BuildContext context,
+  DayTaskModel task, {
+  bool popScreenOnDelete = false,
+}) async {
   final confirmed = await ErrorHandler.showConfirmationDialog(
     context,
     title: 'Delete Task',
@@ -464,11 +487,8 @@ Future<void> _handleDeleteTask(BuildContext context, DayTaskModel task) async {
     if (context.mounted) {
       if (success) {
         AppSnackbar.success('Task deleted successfully');
-        // If we are currently on the detail screen for this task, pop it
-        if (ModalRoute.of(context)?.settings.name != null ||
-            Navigator.canPop(context)) {
-          // It's safer to pop until the route is not a detail screen, but just pop once if possible
-          Navigator.popUntil(context, (route) => route.isFirst);
+        if (popScreenOnDelete && Navigator.canPop(context)) {
+          Navigator.pop(context);
         }
       } else {
         AppSnackbar.error('Failed to delete task');
@@ -496,7 +516,7 @@ Future<void> _handleSkipTask(BuildContext context, DayTaskModel task) async {
             child: const Icon(Icons.skip_next_rounded, color: Colors.blueGrey),
           ),
           const SizedBox(width: 12),
-          const Text('Skip Task'),
+          const Flexible(child: Text('Skip Task')),
         ],
       ),
       content: const Text(
@@ -528,7 +548,7 @@ Future<void> _handleSkipTask(BuildContext context, DayTaskModel task) async {
       listen: false,
     ).skipTask(task.id);
     if (context.mounted && success) {
-      snackbarService.showSuccess(
+      AppSnackbar.success(
         'Task Skipped',
         description: 'Task skipped without calculation penalty.',
       );

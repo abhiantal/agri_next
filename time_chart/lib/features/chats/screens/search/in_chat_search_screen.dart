@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import '../../../../widgets/error_handler.dart';
+import '../../../../widgets/app_snackbar.dart';
+import '../../../../widgets/logger.dart';
 import '../../providers/chat_provider.dart';
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import '../../widgets/common/empty_state_illustration.dart';
@@ -100,11 +101,19 @@ class _InChatSearchScreenState extends State<InChatSearchScreen> {
     try {
       _searchProvider.setActiveChatId(widget.chatId);
     } catch (e, st) {
-      ErrorHandler.handleError(e, st, 'InChatSearchScreen.initializeSearch');
+      logE(
+        'InChatSearchScreen.initializeSearch error',
+        error: e,
+        stackTrace: st,
+      );
+      if (mounted) {
+        AppSnackbar.error('Unable to initialize search.');
+      }
     }
   }
 
   void _onSearchChanged(String query) {
+    if (mounted) setState(() {});
     _debounceTimer?.cancel();
     _debounceTimer = Timer(const Duration(milliseconds: 300), () {
       if (mounted) {
@@ -117,13 +126,18 @@ class _InChatSearchScreenState extends State<InChatSearchScreen> {
     try {
       _searchProvider.searchInChat(query);
     } catch (e, st) {
-      ErrorHandler.handleError(e, st, 'InChatSearchScreen.performSearch');
+      logE('InChatSearchScreen.performSearch error', error: e, stackTrace: st);
+      if (mounted) {
+        AppSnackbar.error('Search failed.');
+      }
     }
   }
 
   void _clearSearch() {
     HapticFeedback.lightImpact();
-    _searchController.clear();
+    setState(() {
+      _searchController.clear();
+    });
     _searchProvider.clearAll();
   }
 

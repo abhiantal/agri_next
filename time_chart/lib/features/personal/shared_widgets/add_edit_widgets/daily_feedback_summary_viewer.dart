@@ -1,4 +1,4 @@
-﻿import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
+import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -9,7 +9,6 @@ import '../../../../media_utility/universal_media_service.dart';
 import '../../task_model/week_task/models/week_task_model.dart' as week_model;
 import '../../../../reward_tags/reward_scratch_card.dart';
 import '../../../../widgets/metric_indicators.dart';
-import '../../../../widgets/custom_text_field.dart';
 
 // ---------------------------------------------------------------------------
 // DATA MODEL (unchanged public API)
@@ -97,7 +96,10 @@ class DailyFeedbackSummaryData {
     required Map<String, dynamic> statusData,
     required VoidCallback? onAddFeedback,
   }) {
-    final parsedDate = DateFormat('dd-MM-yyyy').parse(dailyProgress.taskDate);
+    final parsedDate =
+        DateFormat('dd-MM-yyyy').tryParse(dailyProgress.taskDate) ??
+        DateTime.tryParse(dailyProgress.taskDate) ??
+        DateTime.now();
     final isToday = _isSameDay(parsedDate, DateTime.now());
     final isMissed =
         !(dailyProgress.dailyMetrics.isComplete ?? false) &&
@@ -258,7 +260,7 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
     _pulseCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1000),
-    )..repeat(reverse: true);
+    );
     _pulseAnim = Tween<double>(
       begin: 0.96,
       end: 1.04,
@@ -267,9 +269,34 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
     _rotateCtrl = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 6),
-    )..repeat();
+    );
+  }
 
-    _entryCtrl.forward().then((_) => _progressCtrl.forward());
+  bool _animationsStarted = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnims = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnims) {
+      _pulseCtrl.stop();
+      _rotateCtrl.stop();
+      _entryCtrl.value = 1.0;
+      _progressCtrl.value = 1.0;
+      _animationsStarted = true;
+      return;
+    }
+    if (!_animationsStarted) {
+      _animationsStarted = true;
+      _pulseCtrl.repeat(reverse: true);
+      _rotateCtrl.repeat();
+      _entryCtrl.forward().then((_) {
+        if (mounted) _progressCtrl.forward();
+      });
+    } else {
+      if (!_pulseCtrl.isAnimating) _pulseCtrl.repeat(reverse: true);
+      if (!_rotateCtrl.isAnimating) _rotateCtrl.repeat();
+    }
   }
 
   @override
@@ -395,7 +422,7 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
 
   Widget _buildHeader() {
     return Container(
-      height: 156,
+      constraints: const BoxConstraints(minHeight: 140),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
@@ -409,6 +436,7 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
         ),
       ),
       child: Stack(
+        clipBehavior: Clip.hardEdge,
         children: [
           // Glow orb top-left
           Positioned(
@@ -562,12 +590,16 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
                 size: 13,
               ),
               const SizedBox(width: 5),
-              Text(
-                d.taskType,
-                style: TextStyle(
-                  color: _statusColor,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
+              Flexible(
+                child: Text(
+                  d.taskType,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: _statusColor,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ],
@@ -590,7 +622,7 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
           Text(
             d.dayName!,
             style: const TextStyle(
-              color: Colors.white38,
+              color: Colors.white70,
               fontSize: 12,
               fontWeight: FontWeight.w500,
             ),
@@ -670,7 +702,7 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
                 Text(
                   DateFormat('EEE, MMM d · h:mm a').format(d.date),
                   style: const TextStyle(
-                    color: Colors.white38,
+                    color: Colors.white70,
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
                   ),
@@ -734,7 +766,9 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
         }
         return TweenAnimationBuilder<double>(
           tween: Tween(begin: 0.0, end: 1.0),
-          duration: Duration(milliseconds: 350 + i * 70),
+          duration: (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+              ? Duration.zero
+              : Duration(milliseconds: 350 + i * 70),
           curve: Curves.elasticOut,
           builder: (_, v, child) => Transform.scale(scale: v, child: child),
           child: Icon(
@@ -824,7 +858,7 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
                         Text(
                           'done',
                           style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.4),
+                            color: Colors.white.withValues(alpha: 0.72),
                             fontSize: 10,
                             fontWeight: FontWeight.w600,
                           ),
@@ -991,8 +1025,9 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
           subtitle: 'Outstanding performance! Top-tier submission.',
         );
       case 'excellent':
+      case 'strong':
         return _QualityMeta(
-          label: 'EXCELLENT',
+          label: q == 'strong' ? 'STRONG' : 'EXCELLENT',
           emoji: '✦',
           icon: Icons.auto_awesome_rounded,
           color: const Color(0xFF00C897),
@@ -1060,9 +1095,12 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
   Widget _buildQualityCard() {
     final q = d.submissionQuality!;
     final meta = _qualityMeta(q);
+    final disableAnims = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0.0, end: 1.0),
-      duration: const Duration(milliseconds: 600),
+      duration: disableAnims
+          ? Duration.zero
+          : const Duration(milliseconds: 600),
       curve: Curves.easeOutBack,
       builder: (_, v, child) => Transform.scale(
         scale: 0.92 + 0.08 * v,
@@ -1117,13 +1155,17 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
                 children: [
                   Row(
                     children: [
-                      Text(
-                        'SUBMISSION QUALITY',
-                        style: TextStyle(
-                          color: meta.color.withValues(alpha: 0.75),
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.2,
+                      Flexible(
+                        child: Text(
+                          'SUBMISSION QUALITY',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: meta.color.withValues(alpha: 0.85),
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.2,
+                          ),
                         ),
                       ),
                     ],
@@ -1133,13 +1175,17 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
                     children: [
                       Text(meta.emoji, style: const TextStyle(fontSize: 16)),
                       const SizedBox(width: 6),
-                      Text(
-                        meta.label,
-                        style: TextStyle(
-                          color: meta.color,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.3,
+                      Flexible(
+                        child: Text(
+                          meta.label,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: meta.color,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.3,
+                          ),
                         ),
                       ),
                     ],
@@ -1149,7 +1195,7 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
                     Text(
                       meta.subtitle,
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.5),
+                        color: Colors.white.withValues(alpha: 0.75),
                         fontSize: 11,
                         fontWeight: FontWeight.w500,
                         height: 1.35,
@@ -1191,6 +1237,7 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
       case 'exceptional':
         return 'T6';
       case 'excellent':
+      case 'strong':
         return 'T5';
       case 'good':
         return 'T4';
@@ -1212,9 +1259,12 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
   // -- REWARD (gold gradient) ------------------------------------------------
 
   Widget _buildRewardCard() {
+    final disableAnims = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0.0, end: 1.0),
-      duration: const Duration(milliseconds: 700),
+      duration: disableAnims
+          ? Duration.zero
+          : const Duration(milliseconds: 700),
       curve: Curves.elasticOut,
       builder: (_, v, child) => Transform.scale(scale: v, child: child),
       child: Container(
@@ -1320,6 +1370,7 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
   // -- NOTES (teal accent) ---------------------------------------------------
 
   Widget _buildNotesCard() {
+    final disableAnims = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: _cardDecor(accentColor: _Palette.notesAcc),
@@ -1328,12 +1379,17 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
         children: [
           Row(
             children: [
-              _SectionHeader(label: 'NOTES', color: _Palette.notesAcc),
-              const Spacer(),
-              _Pill(
-                icon: Icons.notes_rounded,
-                label: '${d.feedbackTexts.length}',
-                color: _Palette.notesAcc,
+              Expanded(
+                child: _SectionHeader(label: 'NOTES', color: _Palette.notesAcc),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                flex: 0,
+                child: _Pill(
+                  icon: Icons.notes_rounded,
+                  label: '${d.feedbackTexts.length}',
+                  color: _Palette.notesAcc,
+                ),
               ),
             ],
           ),
@@ -1341,26 +1397,21 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
           ...d.feedbackTexts.asMap().entries.map((e) {
             return TweenAnimationBuilder<double>(
               tween: Tween(begin: 0.0, end: 1.0),
-              duration: Duration(milliseconds: 250 + e.key * 80),
+              duration: disableAnims
+                  ? Duration.zero
+                  : Duration(milliseconds: 250 + e.key * 80),
               curve: Curves.easeOut,
               builder: (_, v, child) => Opacity(opacity: v, child: child),
               child: Padding(
                 padding: EdgeInsets.only(
                   bottom: e.key < d.feedbackTexts.length - 1 ? 8.0 : 0,
                 ),
-                child: CustomTextField(
-                  readOnly: true,
-                  maxLines: null,
+                child: _ReadOnlyNoteCard(
                   label: 'Feedback ${e.key + 1}',
-                  controller: TextEditingController(text: e.value),
-                  prefixIcon: Icons.notes_rounded,
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 13,
-                    height: 1.45,
-                  ),
-                  fillColor: _Palette.notesAcc.withValues(alpha: 0.06),
-                  borderColor: _Palette.notesAcc.withValues(alpha: 0.2),
+                  text: e.value,
+                  icon: Icons.notes_rounded,
+                  accentColor: _Palette.notesAcc,
+                  textColor: Colors.white70,
                 ),
               ),
             );
@@ -1374,6 +1425,7 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
 
   Widget _buildTimelineCard() {
     final items = d.hourlyBreakdown!;
+    final disableAnims = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: _cardDecor(accentColor: _Palette.timelineAcc),
@@ -1391,7 +1443,9 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
             final isLast = i == items.length - 1;
             return TweenAnimationBuilder<double>(
               tween: Tween(begin: 0.0, end: 1.0),
-              duration: Duration(milliseconds: 200 + i * 80),
+              duration: disableAnims
+                  ? Duration.zero
+                  : Duration(milliseconds: 200 + i * 80),
               curve: Curves.easeOut,
               builder: (_, v, child) => Opacity(
                 opacity: v,
@@ -1447,7 +1501,7 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  item['time'],
+                                  (item['time'] ?? '').toString(),
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w700,
@@ -1455,19 +1509,19 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
                                   ),
                                 ),
                                 const SizedBox(height: 4),
-                                Row(
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
                                   children: [
                                     _SmallChip(
-                                      label: '+${item['points']} pts',
+                                      label: '+${item['points'] ?? 0} pts',
                                       color: _Palette.pointsAcc,
                                     ),
-                                    if (item['hasMedia'] == true) ...[
-                                      const SizedBox(width: 6),
+                                    if (item['hasMedia'] == true)
                                       _SmallChip(
                                         label: '📷 Media',
                                         color: _Palette.mediaAcc,
                                       ),
-                                    ],
                                   ],
                                 ),
                               ],
@@ -1495,66 +1549,36 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [_SectionHeader(label: 'INSIGHTS', color: Colors.amber)],
-          ),
+          _SectionHeader(label: 'INSIGHTS', color: Colors.amber),
           const SizedBox(height: 12),
           if (d.strengths?.isNotEmpty ?? false) ...[
-            CustomTextField(
-              readOnly: true,
-              maxLines: null,
+            _ReadOnlyNoteCard(
               label: 'Strengths',
-              controller: TextEditingController(
-                text: '• ${d.strengths!.join('\n• ')}',
-              ),
-              prefixIcon: Icons.fitness_center_rounded,
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                color: Colors.green,
-                fontSize: 12,
-              ),
-              borderColor: Colors.green.withValues(alpha: 0.3),
-              fillColor: Colors.green.withValues(alpha: 0.1),
+              text: '• ${d.strengths!.join('\n• ')}',
+              icon: Icons.fitness_center_rounded,
+              accentColor: Colors.green,
+              textColor: Colors.green.shade300,
             ),
             const SizedBox(height: 12),
           ],
           if (d.areasForImprovement?.isNotEmpty ?? false) ...[
-            CustomTextField(
-              readOnly: true,
-              maxLines: null,
+            _ReadOnlyNoteCard(
               label: 'Areas for Improvement',
-              controller: TextEditingController(
-                text: '• ${d.areasForImprovement!.join('\n• ')}',
-              ),
-              prefixIcon: Icons.trending_up_rounded,
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                color: Colors.orange,
-                fontSize: 12,
-              ),
-              borderColor: Colors.orange.withValues(alpha: 0.3),
-              fillColor: Colors.orange.withValues(alpha: 0.1),
+              text: '• ${d.areasForImprovement!.join('\n• ')}',
+              icon: Icons.trending_up_rounded,
+              accentColor: Colors.orange,
+              textColor: Colors.orange.shade300,
             ),
             const SizedBox(height: 12),
           ],
-          if (d.recommendations?.isNotEmpty ?? false) ...[
-            CustomTextField(
-              readOnly: true,
-              maxLines: null,
+          if (d.recommendations?.isNotEmpty ?? false)
+            _ReadOnlyNoteCard(
               label: 'Recommendations',
-              controller: TextEditingController(
-                text: '• ${d.recommendations!.join('\n• ')}',
-              ),
-              prefixIcon: Icons.lightbulb_outline_rounded,
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                color: Colors.blue,
-                fontSize: 12,
-              ),
-              borderColor: Colors.blue.withValues(alpha: 0.3),
-              fillColor: Colors.blue.withValues(alpha: 0.1),
+              text: '• ${d.recommendations!.join('\n• ')}',
+              icon: Icons.lightbulb_outline_rounded,
+              accentColor: Colors.blue,
+              textColor: Colors.blue.shade200,
             ),
-          ],
         ],
       ),
     );
@@ -1571,12 +1595,17 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
         children: [
           Row(
             children: [
-              _SectionHeader(label: 'MEDIA', color: _Palette.mediaAcc),
-              const Spacer(),
-              _Pill(
-                icon: Icons.photo_library_rounded,
-                label: '${d.mediaFiles.length}',
-                color: _Palette.mediaAcc,
+              Expanded(
+                child: _SectionHeader(label: 'MEDIA', color: _Palette.mediaAcc),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                flex: 0,
+                child: _Pill(
+                  icon: Icons.photo_library_rounded,
+                  label: '${d.mediaFiles.length}',
+                  color: _Palette.mediaAcc,
+                ),
               ),
             ],
           ),
@@ -1596,7 +1625,10 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
                 );
                 return TweenAnimationBuilder<double>(
                   tween: Tween(begin: 0.0, end: 1.0),
-                  duration: Duration(milliseconds: 300 + i * 70),
+                  duration:
+                      (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+                      ? Duration.zero
+                      : Duration(milliseconds: 300 + i * 70),
                   curve: Curves.easeOutBack,
                   builder: (_, v, child) =>
                       Transform.scale(scale: v, child: child),
@@ -1711,7 +1743,7 @@ class _DailyFeedbackSummaryDialogState extends State<DailyFeedbackSummaryDialog>
           child: _OutlineBtn(
             icon: Icons.close_rounded,
             label: 'CLOSE',
-            color: Colors.white30,
+            color: Colors.white70,
             onTap: () => Navigator.pop(context),
           ),
         ),
@@ -1801,13 +1833,17 @@ class _StatCard extends StatelessWidget {
                   child: Icon(icon, color: accentColor, size: 16),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: accentColor.withValues(alpha: 0.8),
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.8,
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: accentColor.withValues(alpha: 0.9),
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.8,
+                    ),
                   ),
                 ),
               ],
@@ -1817,15 +1853,22 @@ class _StatCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.baseline,
               textBaseline: TextBaseline.alphabetic,
               children: [
-                Text(
-                  value,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w900,
+                Flexible(
+                  child: Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w900,
+                    ),
                   ),
                 ),
-                if (suffix != null) ...[const SizedBox(width: 8), suffix!],
+                if (suffix != null) ...[
+                  const SizedBox(width: 8),
+                  Flexible(flex: 0, child: suffix!),
+                ],
               ],
             ),
           ],
@@ -1905,6 +1948,7 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Container(
           width: 3,
@@ -1915,13 +1959,17 @@ class _SectionHeader extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        Text(
-          label,
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.9),
-            fontSize: 12,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 1.1,
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.9),
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.1,
+            ),
           ),
         ),
       ],
@@ -1957,17 +2005,79 @@ class _OutlineBtn extends StatelessWidget {
           children: [
             Icon(icon, color: Colors.white70, size: 18),
             const SizedBox(width: 8),
-            Text(
-              label,
-              style: const TextStyle(
-                color: Colors.white70,
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.5,
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.5,
+                ),
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ReadOnlyNoteCard extends StatelessWidget {
+  final String label;
+  final String text;
+  final IconData icon;
+  final Color accentColor;
+  final Color textColor;
+
+  const _ReadOnlyNoteCard({
+    required this.label,
+    required this.text,
+    required this.icon,
+    required this.accentColor,
+    required this.textColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: accentColor.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: accentColor.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 15, color: accentColor),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: accentColor,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.4,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          SelectableText(
+            text,
+            style: TextStyle(color: textColor, fontSize: 12.5, height: 1.45),
+          ),
+        ],
       ),
     );
   }

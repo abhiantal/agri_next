@@ -410,6 +410,7 @@ class SettingsDropdownTile<T> extends StatelessWidget {
             const SizedBox(width: 16),
           ],
           Expanded(
+            flex: 5,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -418,6 +419,8 @@ class SettingsDropdownTile<T> extends StatelessWidget {
                   style: theme.textTheme.bodyLarge?.copyWith(
                     fontWeight: FontWeight.w500,
                   ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
                 if (subtitle != null)
                   Text(
@@ -425,28 +428,39 @@ class SettingsDropdownTile<T> extends StatelessWidget {
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                     ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
               ],
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: DropdownButton<T>(
-              value: value,
-              items: items,
-              onChanged: enabled ? onChanged : null,
-              underline: const SizedBox(),
-              isDense: true,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colorScheme.onSurface,
+          const SizedBox(width: 8),
+          Flexible(
+            flex: 4,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(8),
               ),
-              icon: Icon(
-                Icons.arrow_drop_down,
-                color: colorScheme.onSurfaceVariant,
+              child: DefaultTextStyle.merge(
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                child: DropdownButton<T>(
+                  value: value,
+                  items: items,
+                  isExpanded: true,
+                  onChanged: enabled ? onChanged : null,
+                  underline: const SizedBox(),
+                  isDense: true,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colorScheme.onSurface,
+                  ),
+                  icon: Icon(
+                    Icons.arrow_drop_down,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
               ),
             ),
           ),

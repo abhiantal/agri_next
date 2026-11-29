@@ -4,8 +4,11 @@
 // Only accessible by the owner (person being monitored)
 // ============================================================
 
+import 'dart:math' as math;
+
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../models/mentorship_model.dart';
@@ -163,7 +166,7 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
       return _connection.relationshipLabel!;
     }
 
-    return '${_connection.relationshipType.mentorLabel} (${_connection.mentorId.substring(0, 6)})';
+    return '${_connection.relationshipType.mentorLabel} (${_connection.mentorId.substring(0, math.min(6, _connection.mentorId.length))})';
   }
 
   Widget _buildHeaderCard(
@@ -847,7 +850,9 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
       } else {
         success = await provider.pauseAccess(_connection.id);
       }
-      setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
 
       if (success && mounted) {
         _showSuccessSnackbar(isPaused ? 'Access resumed' : 'Access paused');
@@ -868,7 +873,11 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
     );
 
     if (confirmed == true && mounted) {
-      Navigator.pop(context); // Close settings screen
+      if (GoRouter.maybeOf(context) != null) {
+        context.pop();
+      } else {
+        Navigator.maybePop(context);
+      }
       AppSnackbar.success('Access revoked successfully');
     }
   }

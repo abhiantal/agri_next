@@ -55,6 +55,7 @@ class _StudioAudioLabState extends State<StudioAudioLab>
 
   late AnimationController _pulseController;
   late Animation<double> _pulseAnim;
+  StreamSubscription<PlayerState>? _playerStateSub;
 
   final List<StudioAudioTrack> _importedTracks = [];
 
@@ -72,7 +73,7 @@ class _StudioAudioLabState extends State<StudioAudioLab>
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
 
-    _previewPlayer.onPlayerStateChanged.listen((state) {
+    _playerStateSub = _previewPlayer.onPlayerStateChanged.listen((state) {
       if (!mounted) return;
       if (state == PlayerState.completed || state == PlayerState.stopped) {
         setState(() {
@@ -86,6 +87,7 @@ class _StudioAudioLabState extends State<StudioAudioLab>
   @override
   void dispose() {
     _recordTimer?.cancel();
+    _playerStateSub?.cancel();
     _recorder.dispose();
     _previewPlayer.dispose();
     _pulseController.dispose();
@@ -113,8 +115,21 @@ class _StudioAudioLabState extends State<StudioAudioLab>
           ),
           path: filePath,
         );
+        if (!mounted) return;
 
-        _pulseController.repeat(reverse: true);
+        final disableAnimations =
+            context
+                .getInheritedWidgetOfExactType<MediaQuery>()
+                ?.data
+                .disableAnimations ??
+            WidgetsBinding
+                .instance
+                .platformDispatcher
+                .accessibilityFeatures
+                .disableAnimations;
+        if (!disableAnimations) {
+          _pulseController.repeat(reverse: true);
+        }
         setState(() {
           _isRecording = true;
           _recordDuration = Duration.zero;
@@ -126,14 +141,19 @@ class _StudioAudioLabState extends State<StudioAudioLab>
             _recordDuration = Duration(seconds: timer.tick);
           });
         });
-      } else {
+      } else if (mounted) {
         AppSnackbar.warning(
           'Microphone Permission Required',
-          description: 'Please grant microphone permission to record voiceover.',
+          description:
+              'Please grant microphone permission to record voiceover.',
         );
       }
     } catch (e) {
-      AppSnackbar.error('Failed to start voice recording: $e');
+      if (mounted) {
+        AppSnackbar.error(
+          'Unable to start voice recording. Please verify audio permissions and try again.',
+        );
+      }
     }
   }
 
@@ -145,6 +165,7 @@ class _StudioAudioLabState extends State<StudioAudioLab>
 
     try {
       final path = await _recorder.stop();
+      if (!mounted) return;
       setState(() => _isRecording = false);
 
       if (path != null && File(path).existsSync()) {
@@ -157,28 +178,39 @@ class _StudioAudioLabState extends State<StudioAudioLab>
         );
       }
     } catch (e) {
-      setState(() => _isRecording = false);
-      AppSnackbar.error(
-        'Recording Error',
-        description: 'Could not finalize audio file.',
-      );
+      if (mounted) {
+        setState(() => _isRecording = false);
+        AppSnackbar.error(
+          'Recording Error',
+          description: 'Could not finalize audio file.',
+        );
+      }
     }
   }
 
   Future<void> _toggleVoiceoverPlayback() async {
-    if (widget.voiceoverFile == null) return;
+    final voiceover = widget.voiceoverFile;
+    if (voiceover == null) return;
     HapticFeedback.selectionClick();
 
     if (_isPlayingVoiceover) {
       await _previewPlayer.stop();
-      setState(() => _isPlayingVoiceover = false);
+      if (mounted) setState(() => _isPlayingVoiceover = false);
     } else {
       await _previewPlayer.stop();
+      if (!mounted) return;
       setState(() {
         _isPlayingVoiceover = true;
         _previewingTrackId = null;
       });
-      await _previewPlayer.play(DeviceFileSource(widget.voiceoverFile!.path));
+      try {
+        await _previewPlayer.play(DeviceFileSource(voiceover.path));
+      } catch (_) {
+        if (mounted) {
+          setState(() => _isPlayingVoiceover = false);
+          AppSnackbar.error('Could not play voiceover');
+        }
+      }
     }
   }
 
@@ -186,14 +218,14 @@ class _StudioAudioLabState extends State<StudioAudioLab>
   Future<void> _pickDeviceAudio() async {
     HapticFeedback.mediumImpact();
     try {
-      final result = await FilePicker.pickFiles(
-        type: FileType.audio,
-      );
+      final result = await FilePicker.pickFiles(type: FileType.audio);
 
-      if (result.isNotEmpty && result.first.path != null) {
+      if (result.isNotEmpty && result.first.path != null && mounted) {
         final file = File(result.first.path!);
-        final trackName =
-            result.first.name.replaceAll(RegExp(r'\.[a-zA-Z0-9]+$'), '');
+        final trackName = result.first.name.replaceAll(
+          RegExp(r'\.[a-zA-Z0-9]+$'),
+          '',
+        );
         final track = StudioAudioTrack(
           id: 'custom_${DateTime.now().millisecondsSinceEpoch}',
           title: trackName.isNotEmpty ? trackName : 'Imported Track',
@@ -213,7 +245,7 @@ class _StudioAudioLabState extends State<StudioAudioLab>
         AppSnackbar.success('Track Attached', description: track.title);
       }
     } catch (e) {
-      AppSnackbar.error('Could not load audio file');
+      if (mounted) AppSnackbar.error('Could not load audio file');
     }
   }
 
@@ -221,9 +253,10 @@ class _StudioAudioLabState extends State<StudioAudioLab>
     HapticFeedback.selectionClick();
     if (_previewingTrackId == track.id) {
       await _previewPlayer.stop();
-      setState(() => _previewingTrackId = null);
+      if (mounted) setState(() => _previewingTrackId = null);
     } else {
       await _previewPlayer.stop();
+      if (!mounted) return;
       setState(() {
         _previewingTrackId = track.id;
         _isPlayingVoiceover = false;
@@ -236,7 +269,10 @@ class _StudioAudioLabState extends State<StudioAudioLab>
           await _previewPlayer.play(UrlSource(track.pathOrUrl));
         }
       } catch (e) {
-        AppSnackbar.info(title: 'Previewing Track', message: track.title);
+        if (mounted) {
+          setState(() => _previewingTrackId = null);
+          AppSnackbar.info(title: 'Previewing Track', message: track.title);
+        }
       }
     }
   }
@@ -274,9 +310,7 @@ class _StudioAudioLabState extends State<StudioAudioLab>
               ),
               boxShadow: [
                 BoxShadow(
-                  color: (_isRecording
-                          ? colorScheme.error
-                          : colorScheme.shadow)
+                  color: (_isRecording ? colorScheme.error : colorScheme.shadow)
                       .withValues(alpha: isDark ? 0.25 : 0.04),
                   blurRadius: 10,
                   offset: const Offset(0, 3),
@@ -296,8 +330,11 @@ class _StudioAudioLabState extends State<StudioAudioLab>
                             color: colorScheme.primaryContainer,
                             shape: BoxShape.circle,
                           ),
-                          child: Icon(Icons.mic_rounded,
-                              size: 16, color: colorScheme.primary),
+                          child: Icon(
+                            Icons.mic_rounded,
+                            size: 16,
+                            color: colorScheme.primary,
+                          ),
                         ),
                         const SizedBox(width: 8),
                         Text(
@@ -317,15 +354,20 @@ class _StudioAudioLabState extends State<StudioAudioLab>
                         },
                         child: Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
                           decoration: BoxDecoration(
                             color: colorScheme.error.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Row(
                             children: [
-                              Icon(Icons.delete_outline_rounded,
-                                  size: 13, color: colorScheme.error),
+                              Icon(
+                                Icons.delete_outline_rounded,
+                                size: 13,
+                                color: colorScheme.error,
+                              ),
                               const SizedBox(width: 3),
                               Text(
                                 'Remove',
@@ -383,10 +425,11 @@ class _StudioAudioLabState extends State<StudioAudioLab>
                                 : colorScheme.primary,
                             boxShadow: [
                               BoxShadow(
-                                color: (_isRecording
-                                        ? colorScheme.error
-                                        : colorScheme.primary)
-                                    .withValues(alpha: 0.35),
+                                color:
+                                    (_isRecording
+                                            ? colorScheme.error
+                                            : colorScheme.primary)
+                                        .withValues(alpha: 0.35),
                                 blurRadius: 10,
                                 spreadRadius: 1,
                               ),
@@ -432,8 +475,11 @@ class _StudioAudioLabState extends State<StudioAudioLab>
             children: [
               Row(
                 children: [
-                  Icon(Icons.music_note_rounded,
-                      size: 16, color: colorScheme.primary),
+                  Icon(
+                    Icons.music_note_rounded,
+                    size: 16,
+                    color: colorScheme.primary,
+                  ),
                   const SizedBox(width: 6),
                   Text(
                     'Soundtracks & Mood Beats',
@@ -452,15 +498,20 @@ class _StudioAudioLabState extends State<StudioAudioLab>
                     color: colorScheme.primary.withValues(alpha: 0.7),
                     width: 1.0,
                   ),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   visualDensity: VisualDensity.compact,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
                   ),
                 ),
                 icon: const Icon(Icons.upload_file_rounded, size: 13),
-                label: const Text('Import File', style: TextStyle(fontSize: 11)),
+                label: const Text(
+                  'Import File',
+                  style: TextStyle(fontSize: 11),
+                ),
               ),
             ],
           ),
@@ -509,7 +560,9 @@ class _StudioAudioLabState extends State<StudioAudioLab>
                       backgroundColor: colorScheme.primary,
                       foregroundColor: colorScheme.onPrimary,
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 7),
+                        horizontal: 14,
+                        vertical: 7,
+                      ),
                       visualDensity: VisualDensity.compact,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(8),
@@ -615,7 +668,9 @@ class _StudioAudioLabState extends State<StudioAudioLab>
                               ? colorScheme.onPrimary
                               : colorScheme.onSurface,
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 6),
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
                           visualDensity: VisualDensity.compact,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(8),
@@ -681,15 +736,17 @@ class _StudioAudioLabState extends State<StudioAudioLab>
                             data: SliderTheme.of(context).copyWith(
                               trackHeight: 3,
                               thumbShape: const RoundSliderThumbShape(
-                                  enabledThumbRadius: 6),
+                                enabledThumbRadius: 6,
+                              ),
                             ),
                             child: Slider(
                               value: widget.voiceoverVolume,
                               min: 0.0,
                               max: 1.0,
                               activeColor: colorScheme.primary,
-                              inactiveColor:
-                                  colorScheme.outline.withValues(alpha: 0.2),
+                              inactiveColor: colorScheme.outline.withValues(
+                                alpha: 0.2,
+                              ),
                               onChanged: widget.onVoiceoverVolumeChanged,
                             ),
                           ),
@@ -712,8 +769,11 @@ class _StudioAudioLabState extends State<StudioAudioLab>
                     const SizedBox(height: 4),
                     Row(
                       children: [
-                        Icon(Icons.music_note,
-                            size: 14, color: colorScheme.secondary),
+                        Icon(
+                          Icons.music_note,
+                          size: 14,
+                          color: colorScheme.secondary,
+                        ),
                         const SizedBox(width: 6),
                         SizedBox(
                           width: 64,
@@ -730,15 +790,17 @@ class _StudioAudioLabState extends State<StudioAudioLab>
                             data: SliderTheme.of(context).copyWith(
                               trackHeight: 3,
                               thumbShape: const RoundSliderThumbShape(
-                                  enabledThumbRadius: 6),
+                                enabledThumbRadius: 6,
+                              ),
                             ),
                             child: Slider(
                               value: widget.musicVolume,
                               min: 0.0,
                               max: 1.0,
                               activeColor: colorScheme.secondary,
-                              inactiveColor:
-                                  colorScheme.outline.withValues(alpha: 0.2),
+                              inactiveColor: colorScheme.outline.withValues(
+                                alpha: 0.2,
+                              ),
                               onChanged: widget.onMusicVolumeChanged,
                             ),
                           ),

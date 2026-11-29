@@ -14,6 +14,7 @@ import '../../../Authentication/provider/auth_provider.dart';
 import '../models/notification_model.dart';
 import '../repository/notification_repository.dart';
 import '../../core/notification_types.dart';
+import '../../core/notification_content_builder.dart';
 import '../../notification_setup.dart';
 import '../../core/firebase_notification_core.dart';
 
@@ -43,6 +44,38 @@ class NotificationProvider extends ChangeNotifier {
   bool get hasUnread => unreadCount > 0;
 
   // ── Init ──────────────────────────────────────────────────────
+  List<NotificationModel> _deduplicate(List<NotificationModel> items) {
+    if (items.isEmpty) return items;
+    final List<NotificationModel> result = [];
+    final Set<String> seenIds = {};
+    final Set<String> seenSemantics = {};
+
+    for (final notif in items) {
+      if (seenIds.contains(notif.id)) continue;
+      seenIds.add(notif.id);
+
+      final rawTitle = notif.title.trim();
+      final resolvedTitle = (rawTitle.isNotEmpty && rawTitle.contains('·'))
+          ? rawTitle
+          : NotificationContentBuilder.build(
+              typeValue: notif.type,
+              itemName: rawTitle.isNotEmpty && rawTitle.toLowerCase() != 'notification' ? rawTitle : '',
+              extra: notif.payload,
+            ).title;
+
+      // Group near-simultaneous duplicate broadcasts within 30 minutes of each other
+      final timeBucket = notif.createdAt.millisecondsSinceEpoch ~/ (1000 * 60 * 30);
+      final target = notif.targetId ?? notif.payload['id'] ?? '';
+      final semanticKey = '${notif.type}_${resolvedTitle.toLowerCase()}_${target}_$timeBucket';
+
+      if (!seenSemantics.contains(semanticKey)) {
+        seenSemantics.add(semanticKey);
+        result.add(notif);
+      }
+    }
+    return result;
+  }
+
   void _init() {
     try {
       final user = Supabase.instance.client.auth.currentUser;
@@ -83,6 +116,9 @@ class NotificationProvider extends ChangeNotifier {
   }
 
   void _subscribeToNotifications(String userId) {
+    // Purge transient VoIP calling signals from local inbox
+    _repository.purgeTransientCallNotifications();
+
     if (_notifications.isEmpty) {
       _isLoading = true;
       _error = null;
@@ -94,7 +130,7 @@ class NotificationProvider extends ChangeNotifier {
         .getNotifications(userId)
         .then((items) {
           if (!_isDisposed && _currentUserId == userId) {
-            _notifications = items;
+            _notifications = _deduplicate(items);
             _isLoading = false;
             _error = null;
             _safeNotifyListeners();
@@ -108,11 +144,11 @@ class NotificationProvider extends ChangeNotifier {
         .listen(
           (data) {
             if (!_isDisposed && _currentUserId == userId) {
-              _notifications = data;
+              _notifications = _deduplicate(data);
               _isLoading = false;
               _error = null;
               _safeNotifyListeners();
-              logI('✅ Notifications: ${data.length} items');
+              logI('✅ Notifications: ${_notifications.length} items');
             }
           },
           onError: (e, st) {
@@ -213,11 +249,20 @@ class NotificationProvider extends ChangeNotifier {
     final index = _notifications.indexWhere((n) => n.id == notificationId);
     if (index == -1) return;
 
+    final targetNotif = _notifications[index];
     _notifications.removeAt(index);
     _safeNotifyListeners();
 
     try {
       await _repository.deleteNotification(notificationId);
+      final uid = _currentUserId ?? Supabase.instance.client.auth.currentUser?.id;
+      if (uid != null) {
+        _repository
+            .deleteDuplicateNotifications(uid, targetNotif.type, targetNotif.createdAt)
+            .catchError((e) {
+              logW('⚠️ Failed to clean duplicate notifications: $e');
+            });
+      }
       FirebaseNotificationCore().updateBadgeCount();
     } catch (e) {
       logE('❌ deleteNotification error: $e');
@@ -320,6 +365,7 @@ class NotificationProvider extends ChangeNotifier {
     final uid = _currentUserId ?? Supabase.instance.client.auth.currentUser?.id;
     if (uid != null) {
       _currentUserId = uid;
+      await _repository.purgeTransientCallNotifications();
       if (_notifications.isEmpty) {
         _isLoading = true;
         _safeNotifyListeners();
@@ -331,7 +377,7 @@ class NotificationProvider extends ChangeNotifier {
           forceRemote: true,
         );
         if (!_isDisposed && _currentUserId == uid) {
-          _notifications = remoteItems;
+          _notifications = _deduplicate(remoteItems);
           _isLoading = false;
           _error = null;
           _safeNotifyListeners();

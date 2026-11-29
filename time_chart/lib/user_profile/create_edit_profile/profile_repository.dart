@@ -17,6 +17,7 @@ import '../../media_utility/universal_media_service.dart';
 import '../../services/powersync_service.dart';
 import '../../services/supabase_service.dart';
 import '../../widgets/logger.dart';
+import '../../Authentication/widgets/auth_navigation_helper.dart';
 import 'profile_models.dart';
 
 class ProfileRepository {
@@ -55,10 +56,11 @@ class ProfileRepository {
   // GETTERS
   // ============================================================
 
-  String? get currentUserId => _supabase.currentUserId;
+  String? get currentUserId =>
+      _supabase.currentUserId ?? AuthNavigationHelper.activeUserIdOrCached;
   String? get currentEmail => _supabase.currentUser?.email;
   User? get currentUser => _supabase.currentUser;
-  bool get isLoggedIn => currentUserId != null;
+  bool get isLoggedIn => currentUserId != null && currentUserId!.isNotEmpty;
 
   // ============================================================
   // CREATE
@@ -135,6 +137,7 @@ class ProfileRepository {
       displayName: displayName,
       profileUrl: sanitizedUrl,
       address: data['address'] as String?,
+      affiliationType: data['affiliation_type'] as String?,
       organizationName: data['organization_name'] as String?,
       organizationLocation: data['organization_location'] as String?,
       organizationRole: data['organization_role'] as String?,
@@ -218,6 +221,7 @@ class ProfileRepository {
 
   /// Get profile by ID (local-first, then remote)
   Future<UserProfile?> getProfileById(String userId) async {
+    if (userId.trim().isEmpty) return null;
     try {
       // Try local first — check both id and user_id columns
       final localResult = await _powerSync.querySingle(
@@ -238,13 +242,27 @@ class ProfileRepository {
     }
   }
 
+  String _escapeLike(String input) => input
+      .replaceAll('\\', r'\\')
+      .replaceAll('%', r'\%')
+      .replaceAll('_', r'\_');
+
+  String _sanitizePostgrestFilterTerm(String input) {
+    final cleaned = input
+        .replaceAll(RegExp(r'[,().*]'), ' ')
+        .trim();
+    return _escapeLike(cleaned);
+  }
+
   /// Get profile by username (local-first, then remote)
   Future<UserProfile?> getProfileByUsername(String username) async {
+    final cleanUsername = username.trim();
+    if (cleanUsername.isEmpty) return null;
     try {
       // Try local first
       final result = await _powerSync.querySingle(
         'SELECT * FROM $_table WHERE LOWER(username) = ? LIMIT 1',
-        parameters: [username.toLowerCase()],
+        parameters: [cleanUsername.toLowerCase()],
       ).timeout(const Duration(seconds: 2), onTimeout: () => null);
 
       if (result != null) {
@@ -252,11 +270,11 @@ class ProfileRepository {
         return await _refreshAvatarUrl(profile);
       }
 
-      // Fallback to remote Supabase
+      // Fallback to remote Supabase (escape LIKE wildcards so _ does not match arbitrary chars)
       final response = await _supabase.client
           .from(_table)
           .select()
-          .ilike('username', username)
+          .ilike('username', _escapeLike(cleanUsername))
           .maybeSingle()
           .timeout(const Duration(seconds: 8), onTimeout: () => null);
 
@@ -306,7 +324,7 @@ class ProfileRepository {
         final remote = await _supabase.client
             .from(_table)
             .select('user_id')
-            .ilike('username', clean)
+            .ilike('username', _escapeLike(clean))
             .maybeSingle()
             .timeout(const Duration(seconds: 4), onTimeout: () => null);
 
@@ -440,27 +458,32 @@ class ProfileRepository {
     }
   }
 
-  /// Search profiles by username or email
+  /// Search public profiles by username or display name
   Future<List<UserProfile>> searchProfiles(
     String query, {
     int limit = 20,
   }) async {
-    if (query.isEmpty) return [];
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return [];
+
+    final escapedRemote = _sanitizePostgrestFilterTerm(trimmed);
+    if (escapedRemote.isEmpty) return [];
+    final safeLimit = limit.clamp(1, 50);
 
     try {
       final connectivity = await Connectivity().checkConnectivity();
       final hasInternet = connectivity.any((r) => r != ConnectivityResult.none);
       if (!hasInternet) throw Exception('Offline, bypassing remote search');
 
-      // Try remote first for latest results
+      // Try remote first for latest results (exclude email so search cannot enumerate private emails)
       final response = await _supabase.client
           .from(_table)
           .select('*')
           .or(
-            'username.ilike.%$query%,email.ilike.%$query%,display_name.ilike.%$query%',
+            'username.ilike.%$escapedRemote%,display_name.ilike.%$escapedRemote%',
           )
           .eq('is_profile_public', true)
-          .limit(limit);
+          .limit(safeLimit);
 
       return await _parseProfileList(response as List);
     } catch (remoteError) {
@@ -468,20 +491,19 @@ class ProfileRepository {
 
       // Fallback to local
       try {
-        final lowerQuery = query.toLowerCase();
+        final escapedLocal = _escapeLike(trimmed.toLowerCase());
         final results = await _powerSync.executeQuery(
           '''
           SELECT * FROM $_table 
-          WHERE (LOWER(username) LIKE ? OR LOWER(email) LIKE ? OR LOWER(display_name) LIKE ?)
+          WHERE (LOWER(username) LIKE ? ESCAPE '\\' OR LOWER(display_name) LIKE ? ESCAPE '\\')
           AND is_profile_public = 1
           ORDER BY username ASC
           LIMIT ?
           ''',
           parameters: [
-            '%$lowerQuery%',
-            '%$lowerQuery%',
-            '%$lowerQuery%',
-            limit,
+            '%$escapedLocal%',
+            '%$escapedLocal%',
+            safeLimit,
           ],
         );
 
@@ -571,6 +593,7 @@ class ProfileRepository {
         displayName: updates.displayName,
         profileUrl: updates.profileUrl,
         address: updates.address,
+        affiliationType: updates.affiliationType,
         organizationName: updates.orgName,
         organizationLocation: updates.orgLocation,
         organizationRole: updates.orgRole,
@@ -824,6 +847,7 @@ class ProfileRepository {
   }
 
   Future<UserProfile?> _getProfileFromRemote(String userId) async {
+    if (userId.trim().isEmpty) return null;
     try {
       var response = await _supabase.client
           .from(_table)

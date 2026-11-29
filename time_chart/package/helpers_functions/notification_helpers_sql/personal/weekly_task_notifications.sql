@@ -16,79 +16,13 @@
 
 CREATE SCHEMA IF NOT EXISTS internal;
 
--- ============================================================
--- 0. TIMEZONE UTILITY FUNCTION (Idempotent fallback)
--- ============================================================
-CREATE OR REPLACE FUNCTION internal.fn_get_user_tz(p_user_id UUID)
-RETURNS TEXT AS $$
-DECLARE
-    v_tz TEXT;
-BEGIN
-    IF p_user_id IS NULL THEN
-        RETURN 'Asia/Kolkata';
-    END IF;
-
-    -- 1. Try public.user_profiles.timezone (primary source updated by app)
-    BEGIN
-        SELECT NULLIF(TRIM(timezone), '') INTO v_tz
-        FROM public.user_profiles
-        WHERE user_id = p_user_id;
-
-        IF v_tz IS NOT NULL AND v_tz <> '' AND v_tz <> 'auto' AND v_tz <> 'UTC' THEN
-            IF EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = v_tz) THEN
-                RETURN v_tz;
-            END IF;
-        END IF;
-    EXCEPTION WHEN OTHERS THEN
-        NULL;
-    END;
-
-    -- 2. Try public.user_settings.localization->>'timezone'
-    BEGIN
-        SELECT NULLIF(TRIM(localization->>'timezone'), 'auto') INTO v_tz
-        FROM public.user_settings
-        WHERE user_id = p_user_id;
-
-        IF v_tz IS NOT NULL AND v_tz <> '' AND v_tz <> 'auto' AND v_tz <> 'UTC' THEN
-            IF EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = v_tz) THEN
-                RETURN v_tz;
-            END IF;
-        END IF;
-    EXCEPTION WHEN OTHERS THEN
-        NULL;
-    END;
-
-    -- Standard application default is Asia/Kolkata
-    RETURN 'Asia/Kolkata';
-EXCEPTION WHEN OTHERS THEN
-    RETURN 'Asia/Kolkata';
-END;
-$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
-
-CREATE OR REPLACE FUNCTION internal.fn_cast_to_timestamptz(p_time_str TEXT, p_user_id UUID DEFAULT NULL)
-RETURNS TIMESTAMPTZ AS $$
-DECLARE
-    v_tz TEXT;
-BEGIN
-    IF p_time_str IS NULL OR p_time_str = '' THEN
-        RETURN NULL;
-    END IF;
-    v_tz := internal.fn_get_user_tz(p_user_id);
-    IF p_time_str ~ 'Z$' OR p_time_str ~ '[+-]\d{2}(:?\d{2})?$' THEN
-        RETURN p_time_str::TIMESTAMPTZ;
-    ELSE
-        RETURN (p_time_str::TIMESTAMP) AT TIME ZONE v_tz;
-    END IF;
-EXCEPTION WHEN OTHERS THEN
-    RETURN p_time_str::TIMESTAMPTZ;
-END;
-$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
+-- Note: internal.fn_get_user_tz() and internal.fn_cast_to_timestamptz() are centrally defined in Data/global_shared_functions.sql
 
 -- ============================================================
 -- 1. weekly_task_reminder + weekly_task_started
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_process_weekly_task_reminders()
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_task RECORD;
     v_count INT := 0;
@@ -98,21 +32,25 @@ DECLARE
     v_local_today DATE;
     v_date_suffix TEXT;
     v_slot_time TEXT;
+    v_start_d DATE;
+    v_end_d DATE;
 BEGIN
     FOR v_task IN
         SELECT id, user_id, about_task->>'task_name' as name, metadata, timeline
         FROM public.weekly_tasks
-        WHERE (indicators->>'status') != 'completed'
-          AND (timeline->>'start_date') IS NOT NULL
-          AND (timeline->>'end_date') IS NOT NULL
+        WHERE LOWER(COALESCE(indicators->>'status', 'pending')) NOT IN ('completed', 'cancelled', 'missed', 'failed')
+          AND COALESCE(timeline->>'start_date', '') ~ '^\d{4}-\d{2}-\d{2}'
+          AND COALESCE(timeline->>'end_date', '') ~ '^\d{4}-\d{2}-\d{2}'
     LOOP
         v_tz := internal.fn_get_user_tz(v_task.user_id);
         v_local_today := (v_now AT TIME ZONE v_tz)::DATE;
         v_date_suffix := '_' || TO_CHAR(v_local_today, 'YYYY_MM_DD');
 
+        v_start_d := (SUBSTRING(v_task.timeline->>'start_date' FROM 1 FOR 10))::date;
+        v_end_d := (SUBSTRING(v_task.timeline->>'end_date' FROM 1 FOR 10))::date;
+
         -- Check if today is within task start_date and end_date
-        IF v_local_today < (v_task.timeline->>'start_date')::date
-           OR v_local_today > (v_task.timeline->>'end_date')::date THEN
+        IF v_local_today < v_start_d OR v_local_today > v_end_d THEN
             CONTINUE;
         END IF;
 
@@ -125,10 +63,10 @@ BEGIN
         END IF;
 
         v_slot_time := COALESCE(
-            v_task.timeline->'daily_time_slot'->>'startTime',
-            v_task.timeline->'daily_time_slot'->>'start_time'
+            NULLIF(TRIM(v_task.timeline->'daily_time_slot'->>'start_time'), ''),
+            NULLIF(TRIM(v_task.timeline->'daily_time_slot'->>'startTime'), '')
         );
-        IF v_slot_time IS NULL OR v_slot_time = '' THEN
+        IF v_slot_time IS NULL OR NOT (v_slot_time ~ '^\d{1,2}:\d{2}(:\d{2})?$') THEN
             CONTINUE;
         END IF;
 
@@ -205,21 +143,94 @@ $$ LANGUAGE plpgsql;
 -- 2. weekly_task_feedback (every 20 min during the slot)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_notify_weekly_task_feedback()
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_task RECORD;
     v_count INT := 0;
     v_now TIMESTAMPTZ := NOW();
+    v_tz TEXT;
+    v_local_now TIMESTAMP;
+    v_local_today DATE;
+    v_local_time TIME;
+    v_start_d DATE;
+    v_end_d DATE;
+    v_slot_start TEXT;
+    v_slot_end TEXT;
+    v_day_done BOOLEAN;
 BEGIN
     FOR v_task IN
-        SELECT id, user_id, about_task->>'task_name' as name, metadata
+        SELECT id, user_id, about_task->>'task_name' as name, metadata, timeline, feedback
         FROM public.weekly_tasks
-        WHERE (indicators->>'status') = 'inprogress'
+        WHERE LOWER(COALESCE(indicators->>'status', '')) IN ('inprogress', 'in_progress', 'active')
+          AND COALESCE(timeline->>'start_date', '') ~ '^\d{4}-\d{2}-\d{2}'
+          AND COALESCE(timeline->>'end_date', '') ~ '^\d{4}-\d{2}-\d{2}'
           AND (
             COALESCE(metadata, '{}'::jsonb)->>'last_feedback_at' IS NULL
             OR internal.fn_cast_to_timestamptz(metadata->>'last_feedback_at', user_id) < v_now - INTERVAL '20 minutes'
           )
     LOOP
+        v_tz := internal.fn_get_user_tz(v_task.user_id);
+        v_local_now := v_now AT TIME ZONE v_tz;
+        v_local_today := v_local_now::DATE;
+        v_local_time := v_local_now::TIME;
+
+        v_start_d := (SUBSTRING(v_task.timeline->>'start_date' FROM 1 FOR 10))::date;
+        v_end_d := (SUBSTRING(v_task.timeline->>'end_date' FROM 1 FOR 10))::date;
+
+        IF v_local_today < v_start_d OR v_local_today > v_end_d THEN
+            CONTINUE;
+        END IF;
+
+        IF NOT (
+            LOWER(COALESCE(v_task.timeline->>'working_days', '')) LIKE '%' || TRIM(LOWER(TO_CHAR(v_local_today, 'day'))) || '%'
+            OR LOWER(COALESCE(v_task.timeline->>'working_days', '')) LIKE '%' || TRIM(LOWER(TO_CHAR(v_local_today, 'dy'))) || '%'
+        ) THEN
+            CONTINUE;
+        END IF;
+
+        v_slot_start := COALESCE(
+            NULLIF(TRIM(v_task.timeline->'daily_time_slot'->>'start_time'), ''),
+            NULLIF(TRIM(v_task.timeline->'daily_time_slot'->>'startTime'), ''),
+            NULLIF(TRIM(v_task.timeline->>'starting_time'), '')
+        );
+        v_slot_end := COALESCE(
+            NULLIF(TRIM(v_task.timeline->'daily_time_slot'->>'end_time'), ''),
+            NULLIF(TRIM(v_task.timeline->'daily_time_slot'->>'endTime'), ''),
+            NULLIF(TRIM(v_task.timeline->>'ending_time'), '')
+        );
+
+        IF v_slot_start IS NULL OR v_slot_end IS NULL
+           OR NOT (v_slot_start ~ '^\d{1,2}:\d{2}(:\d{2})?$')
+           OR NOT (v_slot_end ~ '^\d{1,2}:\d{2}(:\d{2})?$') THEN
+            CONTINUE;
+        END IF;
+
+        IF v_local_time < v_slot_start::time OR v_local_time >= v_slot_end::time THEN
+            CONTINUE;
+        END IF;
+
+        v_day_done := EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements(
+                CASE
+                    WHEN jsonb_typeof(v_task.feedback->'daily_progress_list'->'daily_feedbacks') = 'array'
+                    THEN v_task.feedback->'daily_progress_list'->'daily_feedbacks'
+                    ELSE '[]'::jsonb
+                END
+            ) AS elem
+            WHERE (
+                elem->>'scheduled_date' = TO_CHAR(v_local_today, 'YYYY-MM-DD')
+                OR elem->>'scheduled_date' LIKE TO_CHAR(v_local_today, 'YYYY-MM-DD') || '%'
+            )
+            AND (
+                COALESCE((elem->'metrics'->>'is_complete')::boolean, false) = true
+                OR LOWER(COALESCE(elem->'metrics'->>'status', '')) IN ('completed', 'skipped')
+            )
+        );
+        IF v_day_done THEN
+            CONTINUE;
+        END IF;
+
         INSERT INTO public.notification_queue (user_id, type, data, expires_at)
         VALUES (
             v_task.user_id,
@@ -245,82 +256,44 @@ $$ LANGUAGE plpgsql;
 -- 3. weekly_task_deadline (7d / 1d / 0d, at 7:00 PM local)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_notify_weekly_task_deadlines()
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_task RECORD;
     v_count INT := 0;
     v_now TIMESTAMPTZ := NOW();
+    v_tz TEXT;
+    v_local_today DATE;
+    v_end_d DATE;
+    v_days_left INT;
     v_seven_pm TIMESTAMPTZ;
+    v_flag_key TEXT;
 BEGIN
-    -- 7 days warning
     FOR v_task IN
-        SELECT id, user_id, about_task->>'task_name' as name, metadata
+        SELECT id, user_id, about_task->>'task_name' as name, metadata, timeline
         FROM public.weekly_tasks
-        WHERE (indicators->>'status') != 'completed'
-          AND (timeline->>'end_date')::date = (CURRENT_DATE + INTERVAL '7 days')::date
-          AND NOT (COALESCE(metadata, '{}'::jsonb) ? 'deadline_7d_notified')
+        WHERE LOWER(COALESCE(indicators->>'status', 'pending')) NOT IN ('completed', 'cancelled', 'missed', 'failed')
+          AND COALESCE(timeline->>'end_date', '') ~ '^\d{4}-\d{2}-\d{2}'
     LOOP
-        v_seven_pm := internal.fn_cast_to_timestamptz((CURRENT_DATE + '19:00:00'::time)::text, v_task.user_id);
-        IF v_now >= v_seven_pm AND v_now < v_seven_pm + INTERVAL '1 minute' THEN
-            INSERT INTO public.notification_queue (user_id, type, data, expires_at)
-            VALUES (
-                v_task.user_id,
-                'weekly_task_deadline',
-                jsonb_build_object(
-                    'task_id', v_task.id,
-                    'days_left', 7,
-                    'screen', 'weeklyTasks',
-                    'target_id', v_task.id,
-                    'title', v_task.name,
-                    'item_name', v_task.name,
-                    'task_name', v_task.name
-                ),
-                v_now + INTERVAL '12 hours'
-            );
-            UPDATE public.weekly_tasks SET metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('deadline_7d_notified', true) WHERE id = v_task.id;
-            v_count := v_count + 1;
-        END IF;
-    END LOOP;
+        v_tz := internal.fn_get_user_tz(v_task.user_id);
+        v_local_today := (v_now AT TIME ZONE v_tz)::DATE;
+        v_end_d := (SUBSTRING(v_task.timeline->>'end_date' FROM 1 FOR 10))::date;
+        v_days_left := v_end_d - v_local_today;
 
-    -- 1 day warning
-    FOR v_task IN
-        SELECT id, user_id, about_task->>'task_name' as name, metadata
-        FROM public.weekly_tasks
-        WHERE (indicators->>'status') != 'completed'
-          AND (timeline->>'end_date')::date = (CURRENT_DATE + INTERVAL '1 day')::date
-          AND NOT (COALESCE(metadata, '{}'::jsonb) ? 'deadline_1d_notified')
-    LOOP
-        v_seven_pm := internal.fn_cast_to_timestamptz((CURRENT_DATE + '19:00:00'::time)::text, v_task.user_id);
-        IF v_now >= v_seven_pm AND v_now < v_seven_pm + INTERVAL '1 minute' THEN
-            INSERT INTO public.notification_queue (user_id, type, data, expires_at)
-            VALUES (
-                v_task.user_id,
-                'weekly_task_deadline',
-                jsonb_build_object(
-                    'task_id', v_task.id,
-                    'days_left', 1,
-                    'screen', 'weeklyTasks',
-                    'target_id', v_task.id,
-                    'title', v_task.name,
-                    'item_name', v_task.name,
-                    'task_name', v_task.name
-                ),
-                v_now + INTERVAL '12 hours'
-            );
-            UPDATE public.weekly_tasks SET metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('deadline_1d_notified', true) WHERE id = v_task.id;
-            v_count := v_count + 1;
+        IF v_days_left NOT IN (7, 1, 0) THEN
+            CONTINUE;
         END IF;
-    END LOOP;
 
-    -- 0 days warning
-    FOR v_task IN
-        SELECT id, user_id, about_task->>'task_name' as name, metadata
-        FROM public.weekly_tasks
-        WHERE (indicators->>'status') != 'completed'
-          AND (timeline->>'end_date')::date = CURRENT_DATE
-          AND NOT (COALESCE(metadata, '{}'::jsonb) ? 'deadline_0d_notified')
-    LOOP
-        v_seven_pm := internal.fn_cast_to_timestamptz((CURRENT_DATE + '19:00:00'::time)::text, v_task.user_id);
+        v_flag_key := CASE v_days_left
+            WHEN 7 THEN 'deadline_7d_notified'
+            WHEN 1 THEN 'deadline_1d_notified'
+            ELSE 'deadline_0d_notified'
+        END;
+
+        IF COALESCE(v_task.metadata, '{}'::jsonb) ? v_flag_key THEN
+            CONTINUE;
+        END IF;
+
+        v_seven_pm := (v_local_today + '19:00:00'::time)::TIMESTAMP AT TIME ZONE v_tz;
         IF v_now >= v_seven_pm AND v_now < v_seven_pm + INTERVAL '1 minute' THEN
             INSERT INTO public.notification_queue (user_id, type, data, expires_at)
             VALUES (
@@ -328,7 +301,7 @@ BEGIN
                 'weekly_task_deadline',
                 jsonb_build_object(
                     'task_id', v_task.id,
-                    'days_left', 0,
+                    'days_left', v_days_left,
                     'screen', 'weeklyTasks',
                     'target_id', v_task.id,
                     'title', v_task.name,
@@ -337,7 +310,9 @@ BEGIN
                 ),
                 v_now + INTERVAL '12 hours'
             );
-            UPDATE public.weekly_tasks SET metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('deadline_0d_notified', true) WHERE id = v_task.id;
+            UPDATE public.weekly_tasks
+            SET metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object(v_flag_key, true)
+            WHERE id = v_task.id;
             v_count := v_count + 1;
         END IF;
     END LOOP;
@@ -350,40 +325,75 @@ $$ LANGUAGE plpgsql;
 -- 4. weekly_task_status (per day, at dailyTimeSlot.endTime)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_notify_weekly_task_status()
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_task RECORD;
     v_count INT := 0;
     v_now TIMESTAMPTZ := NOW();
+    v_tz TEXT;
+    v_local_today DATE;
+    v_date_suffix TEXT;
+    v_start_d DATE;
+    v_end_d DATE;
+    v_end_str TEXT;
     v_end_t TIMESTAMPTZ;
-    v_date_suffix TEXT := '_' || TO_CHAR(CURRENT_DATE, 'YYYY_MM_DD');
     v_has_feedback BOOLEAN;
     v_day_status TEXT;
 BEGIN
     FOR v_task IN
-        SELECT id, user_id, about_task->>'task_name' as name, indicators, metadata, feedback,
-               internal.fn_cast_to_timestamptz((CURRENT_DATE + ((timeline->'daily_time_slot'->>'endTime')::time))::text, user_id) as end_t
+        SELECT id, user_id, about_task->>'task_name' as name, indicators, metadata, feedback, timeline
         FROM public.weekly_tasks
-        WHERE (timeline->>'start_date') IS NOT NULL
-          AND (timeline->>'end_date') IS NOT NULL
-          AND CURRENT_DATE >= (timeline->>'start_date')::date
-          AND CURRENT_DATE <= (timeline->>'end_date')::date
-          AND (
-            LOWER(COALESCE(timeline->>'working_days', '')) LIKE '%' || TRIM(LOWER(TO_CHAR(CURRENT_DATE, 'day'))) || '%'
-            OR LOWER(COALESCE(timeline->>'working_days', '')) LIKE '%' || TRIM(LOWER(TO_CHAR(CURRENT_DATE, 'dy'))) || '%'
-          )
-          AND NOT (COALESCE(metadata, '{}'::jsonb) ? ('status_notified' || v_date_suffix))
+        WHERE LOWER(COALESCE(indicators->>'status', 'pending')) NOT IN ('completed', 'cancelled')
+          AND COALESCE(timeline->>'start_date', '') ~ '^\d{4}-\d{2}-\d{2}'
+          AND COALESCE(timeline->>'end_date', '') ~ '^\d{4}-\d{2}-\d{2}'
     LOOP
-        v_end_t := v_task.end_t;
+        v_tz := internal.fn_get_user_tz(v_task.user_id);
+        v_local_today := (v_now AT TIME ZONE v_tz)::DATE;
+        v_date_suffix := '_' || TO_CHAR(v_local_today, 'YYYY_MM_DD');
+
+        IF COALESCE(v_task.metadata, '{}'::jsonb) ? ('status_notified' || v_date_suffix) THEN
+            CONTINUE;
+        END IF;
+
+        v_start_d := (SUBSTRING(v_task.timeline->>'start_date' FROM 1 FOR 10))::date;
+        v_end_d := (SUBSTRING(v_task.timeline->>'end_date' FROM 1 FOR 10))::date;
+
+        IF v_local_today < v_start_d OR v_local_today > v_end_d THEN
+            CONTINUE;
+        END IF;
+
+        IF NOT (
+            LOWER(COALESCE(v_task.timeline->>'working_days', '')) LIKE '%' || TRIM(LOWER(TO_CHAR(v_local_today, 'day'))) || '%'
+            OR LOWER(COALESCE(v_task.timeline->>'working_days', '')) LIKE '%' || TRIM(LOWER(TO_CHAR(v_local_today, 'dy'))) || '%'
+        ) THEN
+            CONTINUE;
+        END IF;
+
+        v_end_str := COALESCE(
+            NULLIF(TRIM(v_task.timeline->'daily_time_slot'->>'end_time'), ''),
+            NULLIF(TRIM(v_task.timeline->'daily_time_slot'->>'endTime'), ''),
+            NULLIF(TRIM(v_task.timeline->>'ending_time'), '')
+        );
+        IF v_end_str IS NULL OR NOT (v_end_str ~ '^\d{1,2}:\d{2}(:\d{2})?$') THEN
+            CONTINUE;
+        END IF;
+
+        v_end_t := (v_local_today + (v_end_str::time))::TIMESTAMP AT TIME ZONE v_tz;
         IF v_end_t IS NOT NULL AND v_now >= v_end_t AND v_now < v_end_t + INTERVAL '1 minute' THEN
             v_has_feedback := EXISTS (
                 SELECT 1
-                FROM jsonb_array_elements(COALESCE(v_task.feedback->'daily_progress_list'->'daily_feedbacks', '[]'::jsonb)) AS elem
+                FROM jsonb_array_elements(
+                    CASE
+                        WHEN jsonb_typeof(v_task.feedback->'daily_progress_list'->'daily_feedbacks') = 'array'
+                        THEN v_task.feedback->'daily_progress_list'->'daily_feedbacks'
+                        ELSE '[]'::jsonb
+                    END
+                ) AS elem
                 WHERE (
-                    elem->>'scheduled_date' = TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD')
-                    OR elem->>'scheduled_date' = TO_CHAR(CURRENT_DATE, 'DD-MM-YYYY')
-                    OR elem->>'scheduled_date' = TO_CHAR(CURRENT_DATE, 'FMDD-FMMM-YYYY')
-                    OR elem->>'scheduled_date' LIKE TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD') || '%'
+                    elem->>'scheduled_date' = TO_CHAR(v_local_today, 'YYYY-MM-DD')
+                    OR elem->>'scheduled_date' = TO_CHAR(v_local_today, 'DD-MM-YYYY')
+                    OR elem->>'scheduled_date' = TO_CHAR(v_local_today, 'FMDD-FMMM-YYYY')
+                    OR elem->>'scheduled_date' LIKE TO_CHAR(v_local_today, 'YYYY-MM-DD') || '%'
                 )
                 AND (
                     COALESCE((elem->>'feedback_count')::int, 0) >= 1
@@ -428,7 +438,7 @@ $$ LANGUAGE plpgsql;
 -- 5. weekly_task_week_complete
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_notify_weekly_task_completion()
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_task RECORD;
     v_count INT := 0;
@@ -436,7 +446,7 @@ BEGIN
     FOR v_task IN
         SELECT id, user_id, about_task->>'task_name' as name, metadata
         FROM public.weekly_tasks
-        WHERE (indicators->>'status') = 'completed'
+        WHERE LOWER(COALESCE(indicators->>'status', '')) = 'completed'
           AND NOT (COALESCE(metadata, '{}'::jsonb) ? 'week_complete_notified')
     LOOP
         INSERT INTO public.notification_queue (user_id, type, data, expires_at)
@@ -474,4 +484,12 @@ REVOKE EXECUTE ON FUNCTION internal.fn_notify_weekly_task_completion() FROM publ
 DO $$
 BEGIN
     RAISE NOTICE '🛡️ Weekly Task Notifications: pure-event triggers with zero hardcoded copy';
+END $$;
+
+-- ============================================================
+-- VERIFICATION
+-- ============================================================
+DO $$
+BEGIN
+    RAISE NOTICE '✅ weekly task notifications engine ready';
 END $$;

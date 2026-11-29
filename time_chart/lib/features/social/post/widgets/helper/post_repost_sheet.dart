@@ -66,11 +66,17 @@ class PostRepostSheet {
                             onTap: () async {
                               Navigator.pop(sheetContext);
                               HapticFeedback.mediumImpact();
-                              await postProvider.toggleRepost(currentPost.id);
-                              AppSnackbar.info(
-                                title: 'Repost Removed',
-                                message: 'Removed from your Action Timeline.',
+                              final ok = await postProvider.toggleRepost(
+                                currentPost.id,
                               );
+                              if (ok) {
+                                AppSnackbar.info(
+                                  title: 'Repost Removed',
+                                  message: 'Removed from your Action Timeline.',
+                                );
+                              } else {
+                                AppSnackbar.error('Could not remove repost');
+                              }
                             },
                           ),
                           const SizedBox(height: 8),
@@ -108,12 +114,18 @@ class PostRepostSheet {
                             onTap: () async {
                               Navigator.pop(sheetContext);
                               HapticFeedback.mediumImpact();
-                              await postProvider.toggleRepost(currentPost.id);
-                              AppSnackbar.success(
-                                'Reposted to Timeline',
-                                description:
-                                    'Shared with your followers and network.',
+                              final ok = await postProvider.toggleRepost(
+                                currentPost.id,
                               );
+                              if (ok) {
+                                AppSnackbar.success(
+                                  'Reposted to Timeline',
+                                  description:
+                                      'Shared with your followers and network.',
+                                );
+                              } else {
+                                AppSnackbar.error('Could not repost');
+                              }
                             },
                           ),
                           const SizedBox(height: 8),

@@ -137,7 +137,9 @@ class MessageBubbleBase extends StatelessWidget {
           children: [
             Padding(
               padding: EdgeInsets.only(
-                bottom: (showTime || (showStatus && isMe)) && !isMedia ? 13 : 0,
+                bottom: (showTime || (showStatus && isMe)) && !isMedia
+                    ? MediaQuery.textScalerOf(context).scale(14.0)
+                    : 0.0,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

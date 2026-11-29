@@ -40,74 +40,95 @@ Deno.serve(async (req: Request) => {
     targetId = queryRef;
   }
 
+  // Strip control characters and URI delimiter fragments to prevent header/Intent injection
+  const sanitizeSegment = (val: string): string =>
+    val.replace(/[\r\n\0#?;\s]/g, "").trim();
+
+  targetType = sanitizeSegment(targetType);
+  targetId = sanitizeSegment(targetId);
+
   // Construct target app scheme
+  let normalizedType = targetType.toLowerCase();
   let deepLink = "timechart://";
   const userAgent = req.headers.get("user-agent") || "";
   const isAndroid = /android/i.test(userAgent);
+  const safeId = encodeURIComponent(targetId);
 
-  switch (targetType.toLowerCase()) {
+  switch (normalizedType) {
     case "profile":
-      deepLink = `timechart://profile/${targetId}`;
+      normalizedType = "profile";
+      deepLink = `timechart://profile/${safeId}`;
       break;
 
     case "post":
-      deepLink = `timechart://post/${targetId}`;
+      normalizedType = "post";
+      deepLink = `timechart://post/${safeId}`;
       break;
 
     case "story":
-      deepLink = `timechart://story/${targetId}`;
+      normalizedType = "story";
+      deepLink = `timechart://story/${safeId}`;
       break;
 
     case "task":
     case "day_task":
     case "weekly_task":
-      deepLink = `timechart://task/${targetId}`;
+      normalizedType = "task";
+      deepLink = `timechart://task/${safeId}`;
       break;
 
     case "goal":
     case "long_goal":
-      deepLink = `timechart://goal/${targetId}`;
+      normalizedType = "goal";
+      deepLink = `timechart://goal/${safeId}`;
       break;
 
     case "bucket":
     case "bucket_model":
-      deepLink = `timechart://bucket/${targetId}`;
+      normalizedType = "bucket";
+      deepLink = `timechart://bucket/${safeId}`;
       break;
 
     case "diary":
     case "diary_entry":
-      deepLink = `timechart://diary/${targetId}`;
+      normalizedType = "diary";
+      deepLink = `timechart://diary/${safeId}`;
       break;
 
     case "join":
     case "chat":
-      deepLink = `timechart://join/${targetId}`;
+      normalizedType = "join";
+      deepLink = `timechart://join/${safeId}`;
       break;
 
     case "squad":
-      deepLink = `timechart://squad/${targetId}`;
+      normalizedType = "squad";
+      deepLink = `timechart://squad/${safeId}`;
       break;
 
     case "verify":
-      deepLink = `timechart://verify/${targetId}`;
+      normalizedType = "verify";
+      deepLink = `timechart://verify/${safeId}`;
       break;
 
     case "download":
-      deepLink = `timechart://download?ref=${targetId}`;
+      normalizedType = "download";
+      deepLink = safeId ? `timechart://download?ref=${safeId}` : "timechart://download";
       break;
 
     default:
       if (targetType) {
-        deepLink = targetId ? `timechart://${targetType}/${targetId}` : `timechart://${targetType}`;
+        deepLink = safeId ? `timechart://${normalizedType}/${safeId}` : `timechart://${normalizedType}`;
       }
       break;
   }
 
-  // For Android browsers, use the standard intent URI so it launches the app
-  // or falls back to Play Store automatically if not installed
+  // For Android browsers, use the standard intent URI derived from normalized deepLink
+  // so legacy aliases (e.g. long_goal, day_task, chat) match AndroidManifest & GoRouter.
   let redirectLocation = deepLink;
   if (isAndroid && targetType) {
-    redirectLocation = `intent://${targetType}/${targetId}#Intent;scheme=timechart;package=com.timechart.app;S.browser_fallback_url=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dcom.timechart.app;end`;
+    const intentPath = deepLink.replace(/^timechart:\/\//, "");
+    redirectLocation = `intent://${intentPath}#Intent;scheme=timechart;package=com.timechart.app;S.browser_fallback_url=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dcom.timechart.app;end`;
   }
 
   return new Response(null, {

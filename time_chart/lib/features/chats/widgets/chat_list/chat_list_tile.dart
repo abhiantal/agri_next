@@ -524,8 +524,8 @@ class _ChatListTileState extends State<ChatListTile>
       child: Center(
         child: Text(
           label,
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: colorScheme.onPrimary,
             fontSize: 11,
             fontWeight: FontWeight.w700,
             height: 1.2,
@@ -589,6 +589,7 @@ class _TypingDotsAnimationState extends State<_TypingDotsAnimation>
     with TickerProviderStateMixin {
   late List<AnimationController> _controllers;
   late List<Animation<double>> _animations;
+  bool _animating = false;
 
   @override
   void initState() {
@@ -608,19 +609,34 @@ class _TypingDotsAnimationState extends State<_TypingDotsAnimation>
           ).animate(CurvedAnimation(parent: c, curve: Curves.easeInOut)),
         )
         .toList();
-    _animate();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    if (disableAnimations) {
+      _animating = false;
+      for (final c in _controllers) {
+        c.stop();
+        c.value = 0.5;
+      }
+    } else if (!_animating) {
+      _animating = true;
+      _animate();
+    }
   }
 
   void _animate() async {
-    while (mounted) {
+    while (mounted && _animating) {
       for (int i = 0; i < 3; i++) {
-        if (!mounted) return;
+        if (!mounted || !_animating) return;
         _controllers[i].forward();
         await Future.delayed(const Duration(milliseconds: 120));
       }
       await Future.delayed(const Duration(milliseconds: 250));
       for (int i = 0; i < 3; i++) {
-        if (!mounted) return;
+        if (!mounted || !_animating) return;
         _controllers[i].reverse();
       }
       await Future.delayed(const Duration(milliseconds: 300));

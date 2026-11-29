@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:alarm/alarm.dart';
 import 'package:flutter/material.dart';
@@ -16,6 +17,7 @@ import 'package:time_chart/features/time_promo/Timekeeper/services/timekeeper_al
 class AlarmManagerService {
   static bool _isShowingAlarm = false;
   static AlarmSettings? _pendingAlarmSettings;
+  static StreamSubscription<AlarmSettings>? _ringSubscription;
   static final Set<int> _dismissedAlarmIds = <int>{};
   static final ValueNotifier<bool> isAlarmActiveNotifier = ValueNotifier<bool>(
     false,
@@ -101,8 +103,9 @@ class AlarmManagerService {
   static Future<void> init() async {
     await Alarm.init();
 
+    await _ringSubscription?.cancel();
     // ignore: deprecated_member_use
-    Alarm.ringStream.stream.listen((alarmSettings) {
+    _ringSubscription = Alarm.ringStream.stream.listen((alarmSettings) {
       _presentAlarmScreen(alarmSettings);
     });
 
@@ -204,7 +207,10 @@ class AlarmManagerService {
     if (isPomodoro) {
       _pendingAlarmSettings = alarmSettings;
       isAlarmActiveNotifier.value = true;
-      bringAppToForeground().ignore();
+      bringAppToForeground().catchError((e) {
+        logW('⚠️ bringAppToForeground failed for pomodoro alarm: $e');
+        return false;
+      });
       if (!_isShowingAlarm) {
         _pushAlarmScreen(isPomodoro: true, typeValue: typeValue);
       }
@@ -227,19 +233,25 @@ class AlarmManagerService {
     final isCoreModule = AlarmController.coreOfflineModules.contains(module);
     final isModuleEnabled = settings.alarmModules.contains(module);
 
+    final bool inQuietHours = SettingsProvider().isInQuietHours;
     final bool shouldShowAlarm =
-        isEnabled && useAlarmGlobal && isCoreModule && isModuleEnabled;
+        isEnabled &&
+        !inQuietHours &&
+        useAlarmGlobal &&
+        isCoreModule &&
+        isModuleEnabled;
 
     if (!shouldShowAlarm) {
       logI(
-        '🛑 AlarmScreen presentation suppressed: useAlarm is false or module not enabled '
-        '(module: $module, globalAlarm: $useAlarmGlobal, moduleEnabled: $isModuleEnabled).',
+        '🛑 AlarmScreen presentation suppressed: '
+        'useAlarm is false, quiet hours active, or module not enabled '
+        '(module: $module, globalAlarm: $useAlarmGlobal, moduleEnabled: $isModuleEnabled, quietHours: $inQuietHours).',
       );
       try {
         Alarm.stop(alarmSettings.id);
       } catch (_) {}
 
-      if (isEnabled) {
+      if (isEnabled && !inQuietHours) {
         _showFallbackStandardNotification(alarmSettings, typeValue);
       }
       return;
@@ -250,7 +262,10 @@ class AlarmManagerService {
     isAlarmActiveNotifier.value = true;
 
     // Aggressively request native Android to bring MainActivity to foreground over lockscreen/other apps
-    bringAppToForeground().ignore();
+    bringAppToForeground().catchError((e) {
+      logW('⚠️ bringAppToForeground failed: $e');
+      return false;
+    });
 
     if (_isShowingAlarm) return;
     _pushAlarmScreen(isPomodoro: false, typeValue: typeValue);
@@ -272,7 +287,10 @@ class AlarmManagerService {
       if (context != null && context.mounted) {
         _isShowingAlarm = true;
         isAlarmActiveNotifier.value = true;
-        bringAppToForeground().ignore();
+        bringAppToForeground().catchError((e) {
+          logW('⚠️ bringAppToForeground failed during push: $e');
+          return false;
+        });
         final targetAlarm = _pendingAlarmSettings!;
         _pendingAlarmSettings = null;
 
@@ -395,15 +413,17 @@ class AlarmManagerService {
           );
           final isModuleEnabled = settings.alarmModules.contains(module);
 
+          final bool inQuietHours = SettingsProvider().isInQuietHours;
           final bool shouldShowAlarm =
               settings.enabled &&
+              !inQuietHours &&
               settings.useAlarm &&
               isCoreModule &&
               isModuleEnabled;
 
           if (!shouldShowAlarm) {
             await Alarm.stop(alarm.id);
-            if (settings.enabled) {
+            if (settings.enabled && !inQuietHours) {
               await _showFallbackStandardNotification(alarm, typeValue);
             }
           } else {
@@ -427,7 +447,20 @@ class AlarmManagerService {
     if (isTimekeeper) return;
 
     try {
-      final currentUserId = Supabase.instance.client.auth.currentUser?.id;
+      if (!SettingsProvider().isInitialized) {
+        await SettingsProvider().initialize();
+      }
+      if (!SettingsProvider().notificationsEnabled ||
+          SettingsProvider().isInQuietHours) {
+        return;
+      }
+      var currentUserId =
+          AuthNavigationHelper.activeUserIdOrCached ??
+          Supabase.instance.client.auth.currentUser?.id;
+      if (currentUserId == null || currentUserId.isEmpty) {
+        final cached = await AuthNavigationHelper.getCachedLoginState();
+        currentUserId = cached?['uid'];
+      }
       if (currentUserId == null || currentUserId.isEmpty) return;
 
       if (alarmSettings.payload != null && alarmSettings.payload!.isNotEmpty) {
@@ -497,10 +530,10 @@ class AlarmManagerService {
     }
   }
 
-  static void _saveTriggeredAlarmToInbox(
+  static Future<void> _saveTriggeredAlarmToInbox(
     AlarmSettings alarmSettings,
     String typeValue,
-  ) {
+  ) async {
     // Timekeeper alarms should never be stored in the social/notification inbox
     final bool isTimekeeper =
         (alarmSettings.id >= 500000 && alarmSettings.id < 900000) ||
@@ -509,7 +542,13 @@ class AlarmManagerService {
     if (isTimekeeper) return;
 
     try {
-      final userId = Supabase.instance.client.auth.currentUser?.id;
+      var userId =
+          AuthNavigationHelper.activeUserIdOrCached ??
+          Supabase.instance.client.auth.currentUser?.id;
+      if (userId == null || userId.isEmpty) {
+        final cached = await AuthNavigationHelper.getCachedLoginState();
+        userId = cached?['uid'];
+      }
       if (userId == null || userId.isEmpty) return;
 
       Map<String, dynamic> payloadMap = {};
@@ -522,6 +561,18 @@ class AlarmManagerService {
         } catch (_) {}
       }
 
+      final notifTarget = (payloadMap['target_id'] ??
+              payloadMap['targetId'] ??
+              payloadMap['taskId'] ??
+              payloadMap['goal_id'] ??
+              payloadMap['bucket_id'] ??
+              payloadMap['diary_id'] ??
+              '')
+          .toString();
+      final deterministicInboxId = notifTarget.isNotEmpty
+          ? '${typeValue}_$notifTarget'
+          : '${typeValue}_${alarmSettings.id}';
+
       NotificationRepository()
           .saveToInbox(
             userId: userId,
@@ -529,9 +580,14 @@ class AlarmManagerService {
             title: alarmSettings.notificationSettings.title,
             body: alarmSettings.notificationSettings.body,
             data: payloadMap,
+            id: deterministicInboxId,
           )
-          .ignore();
-    } catch (_) {}
+          .catchError((e) {
+            logW('⚠️ Failed to save alarm notification to inbox: $e');
+          });
+    } catch (e) {
+      logW('⚠️ Error preparing alarm notification inbox write: $e');
+    }
   }
 
   /// Triggers an immediate alarm for online FCM interception of core modules

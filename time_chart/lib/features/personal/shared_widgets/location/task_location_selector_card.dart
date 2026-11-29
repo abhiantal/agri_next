@@ -87,15 +87,32 @@ class TaskLocationSelectorCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           if (!hasLocation)
-            OutlinedButton.icon(
+            OutlinedButton(
               onPressed: () => _pickLocation(context),
-              icon: const Icon(Icons.add_location_alt_rounded),
-              label: const Text('Add Venue / Location (5m–50m Geofence)'),
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(double.infinity, 48),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
+              ),
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.add_location_alt_rounded),
+                  SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'Add Venue / Location (5m–50m Geofence)',
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
               ),
             )
           else
@@ -133,6 +150,8 @@ class TaskLocationSelectorCard extends StatelessWidget {
                           location!.name.isNotEmpty
                               ? location!.name
                               : 'Pinned Location',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 14,

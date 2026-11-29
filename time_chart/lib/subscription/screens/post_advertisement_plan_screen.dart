@@ -98,11 +98,26 @@ class _PostAdvertisementPlanScreenState
     _shimmerController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2400),
-    )..repeat();
+    );
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1800),
-    )..repeat(reverse: true);
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    if (disableAnimations) {
+      if (_shimmerController.isAnimating) _shimmerController.stop();
+      if (_pulseController.isAnimating) _pulseController.stop();
+      _shimmerController.value = 0.0;
+      _pulseController.value = 0.0;
+    } else {
+      if (!_shimmerController.isAnimating) _shimmerController.repeat();
+      if (!_pulseController.isAnimating) _pulseController.repeat(reverse: true);
+    }
   }
 
   @override

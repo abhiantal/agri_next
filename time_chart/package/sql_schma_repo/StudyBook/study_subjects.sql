@@ -55,6 +55,22 @@ CREATE TABLE IF NOT EXISTS public.study_subjects (
     updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Ensure legacy/partial deployments converge all columns before indexes/policies
+ALTER TABLE public.study_subjects ADD COLUMN IF NOT EXISTS course_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE public.study_subjects ADD COLUMN IF NOT EXISTS semester TEXT NOT NULL DEFAULT '';
+ALTER TABLE public.study_subjects ADD COLUMN IF NOT EXISTS name TEXT NOT NULL DEFAULT '';
+ALTER TABLE public.study_subjects ADD COLUMN IF NOT EXISTS code TEXT NOT NULL DEFAULT '';
+ALTER TABLE public.study_subjects ADD COLUMN IF NOT EXISTS color_hex TEXT NOT NULL DEFAULT '#3B82F6';
+ALTER TABLE public.study_subjects ADD COLUMN IF NOT EXISTS icon TEXT NOT NULL DEFAULT 'school';
+ALTER TABLE public.study_subjects ADD COLUMN IF NOT EXISTS syllabus_tree JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.study_subjects ADD COLUMN IF NOT EXISTS total_study_minutes INT NOT NULL DEFAULT 0;
+ALTER TABLE public.study_subjects ADD COLUMN IF NOT EXISTS completed_topics_count INT NOT NULL DEFAULT 0;
+ALTER TABLE public.study_subjects ADD COLUMN IF NOT EXISTS total_topics_count INT NOT NULL DEFAULT 0;
+ALTER TABLE public.study_subjects ADD COLUMN IF NOT EXISTS target_completion_date TIMESTAMPTZ;
+ALTER TABLE public.study_subjects ADD COLUMN IF NOT EXISTS metadata JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE public.study_subjects ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE public.study_subjects ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
 -- ============================================================
 -- INDEXES
 -- ============================================================
@@ -66,32 +82,62 @@ CREATE INDEX IF NOT EXISTS idx_study_subjects_course ON public.study_subjects (u
 -- ============================================================
 ALTER TABLE public.study_subjects ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Users can view their own study subjects" ON public.study_subjects;
 CREATE POLICY "Users can view their own study subjects"
     ON public.study_subjects
     FOR SELECT
+    TO authenticated
     USING (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can insert their own study subjects" ON public.study_subjects;
 CREATE POLICY "Users can insert their own study subjects"
     ON public.study_subjects
     FOR INSERT
+    TO authenticated
     WITH CHECK (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can update their own study subjects" ON public.study_subjects;
 CREATE POLICY "Users can update their own study subjects"
     ON public.study_subjects
     FOR UPDATE
-    USING (auth.uid() = user_id);
+    TO authenticated
+    USING (auth.uid() = user_id)
+    WITH CHECK (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can delete their own study subjects" ON public.study_subjects;
 CREATE POLICY "Users can delete their own study subjects"
     ON public.study_subjects
     FOR DELETE
+    TO authenticated
     USING (auth.uid() = user_id);
 
 -- ============================================================
--- GRANTS
+-- GRANTS (Least Privilege — NO anon access)
 -- ============================================================
-GRANT ALL ON public.study_subjects TO authenticated;
+REVOKE ALL ON public.study_subjects FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.study_subjects TO authenticated;
 GRANT ALL ON public.study_subjects TO service_role;
-GRANT SELECT ON public.study_subjects TO anon;
+
+-- ============================================================
+-- AUTO-UPDATE TIMESTAMP TRIGGER
+-- ============================================================
+CREATE OR REPLACE FUNCTION public.handle_study_subjects_updated_at()
+RETURNS TRIGGER
+SECURITY INVOKER
+SET search_path = public, pg_temp
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    NEW.updated_at = NOW();
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_study_subjects_updated_at ON public.study_subjects;
+CREATE TRIGGER trg_study_subjects_updated_at
+    BEFORE UPDATE ON public.study_subjects
+    FOR EACH ROW
+    EXECUTE FUNCTION public.handle_study_subjects_updated_at();
 
 -- ============================================================
 -- VERIFICATION

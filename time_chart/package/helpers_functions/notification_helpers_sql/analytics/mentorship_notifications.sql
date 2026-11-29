@@ -23,7 +23,7 @@ CREATE SCHEMA IF NOT EXISTS internal;
 -- 1. mentorship_request
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_notify_mentorship_request()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_recipient_id UUID;
     v_sender_id UUID;
@@ -94,7 +94,7 @@ CREATE TRIGGER trg_notify_mentorship_request
 -- 2. mentorship_response
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_notify_mentorship_response()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_recipient_id UUID;
     v_sender_id UUID;
@@ -149,7 +149,7 @@ CREATE TRIGGER trg_notify_mentorship_response
 -- 3. mentorship_encouragement
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_notify_mentorship_encouragement()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_mentor_name TEXT;
     v_sender_avatar TEXT;
@@ -194,7 +194,7 @@ CREATE TRIGGER trg_notify_mentorship_encouragement
 -- 4. mentee_milestone
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_notify_mentor_on_mentee_milestone()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_mentor_conn RECORD;
     v_mentee_name TEXT;
@@ -251,7 +251,7 @@ CREATE TRIGGER trg_notify_mentor_on_mentee_milestone
 -- 5. expiry_warning + 6. expired (scheduled sweep)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_process_mentorship_expirations()
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_conn RECORD;
     v_mentor_name TEXT;
@@ -384,4 +384,12 @@ REVOKE EXECUTE ON FUNCTION internal.fn_process_mentorship_expirations() FROM pub
 DO $$
 BEGIN
     RAISE NOTICE '🛡️ Mentorship Notifications: all 6 types wired and working';
+END $$;
+
+-- ============================================================
+-- VERIFICATION
+-- ============================================================
+DO $$
+BEGIN
+    RAISE NOTICE '✅ mentorship notifications engine ready';
 END $$;

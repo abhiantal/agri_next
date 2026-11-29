@@ -61,9 +61,22 @@ class _AlarmScreenState extends State<AlarmScreen>
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2200),
-    )..repeat();
+    );
 
     _triggerTtsIfNeeded();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      if (_pulseController.isAnimating) {
+        _pulseController.stop();
+        _pulseController.value = 0.0;
+      }
+    } else if (!_pulseController.isAnimating) {
+      _pulseController.repeat();
+    }
   }
 
   @override
@@ -367,10 +380,18 @@ class _AlarmScreenState extends State<AlarmScreen>
     );
   }
 
+  bool _isValidHttpUrl(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return false;
+    final uri = Uri.tryParse(raw.trim());
+    return uri != null &&
+        uri.hasScheme &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.isNotEmpty;
+  }
+
   Widget _buildAvatarOrIcon(Size screenSize) {
     final double dimension = screenSize.width * 0.42;
-    final bool showAvatar =
-        _avatarUrl != null && _avatarUrl!.isNotEmpty && !_avatarFailed;
+    final bool showAvatar = _isValidHttpUrl(_avatarUrl) && !_avatarFailed;
 
     return AnimatedBuilder(
       animation: _pulseController,

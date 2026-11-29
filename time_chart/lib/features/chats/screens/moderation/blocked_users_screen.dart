@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import '../../../../widgets/error_handler.dart';
+import '../../../../widgets/app_snackbar.dart';
+import '../../../../widgets/logger.dart';
 import '../../widgets/common/empty_state_illustration.dart';
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import '../../widgets/common/user_avatar_cached.dart';
@@ -80,7 +81,10 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
         }
       }
     } catch (e, st) {
-      ErrorHandler.handleError(e, st, 'BlockedUsersScreen.loadUsers');
+      logE('BlockedUsersScreen.loadUsers error', error: e, stackTrace: st);
+      if (mounted) {
+        AppSnackbar.error('Could not load blocked users.');
+      }
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -92,23 +96,42 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
 
   Future<void> _unblockUser(BannedUserViewData user) async {
     if (_isLocalMode && !_isAdmin) {
-      ErrorHandler.showErrorSnackbar('Only admins can unban users');
+      AppSnackbar.error('Only admins can unban users');
       return;
     }
     try {
       final actionWord = _isLocalMode ? 'unban' : 'unblock';
-      final confirmed = await ErrorHandler.showConfirmationDialog(
-        context,
-        title: '${_capitalize(actionWord)} User',
-        message: 'Are you sure you want to $actionWord ${user.displayName}?',
-        confirmText: _capitalize(actionWord),
-        isDangerous: false,
-      );
+      final colorScheme = Theme.of(context).colorScheme;
+      final confirmed =
+          await showDialog<bool>(
+            context: context,
+            builder: (dialogCtx) => AlertDialog(
+              title: Text('${_capitalize(actionWord)} User'),
+              content: Text(
+                'Are you sure you want to $actionWord ${user.displayName}?',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogCtx, false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialogCtx, true),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: colorScheme.primary,
+                    foregroundColor: colorScheme.onPrimary,
+                  ),
+                  child: Text(_capitalize(actionWord)),
+                ),
+              ],
+            ),
+          ) ??
+          false;
 
       if (confirmed) {
         if (!mounted) return;
         HapticFeedback.mediumImpact();
-        ErrorHandler.showLoading('${_capitalize(actionWord)}ing...');
+        AppSnackbar.loading(title: '${_capitalize(actionWord)}ing...');
 
         if (_isLocalMode) {
           await context.read<ChatRepository>().unbanUser(
@@ -119,19 +142,22 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
           await context.read<FollowProvider>().unblockUser(user.userId);
         }
 
-        if (!mounted) return;
+        if (!mounted) {
+          AppSnackbar.hideLoading();
+          return;
+        }
         await _loadUsers();
 
-        ErrorHandler.hideLoading();
-        ErrorHandler.showSuccessSnackbar(
+        AppSnackbar.hideLoading();
+        AppSnackbar.success(
           '${user.displayName} $actionWord'
           'ed',
         );
       }
     } catch (e, st) {
-      ErrorHandler.hideLoading();
-      ErrorHandler.handleError(e, st, 'BlockedUsersScreen.unblockUser');
-      ErrorHandler.showErrorSnackbar('Failed to action user');
+      AppSnackbar.hideLoading();
+      logE('BlockedUsersScreen.unblockUser error', error: e, stackTrace: st);
+      AppSnackbar.error('Failed to action user');
     }
   }
 
@@ -193,31 +219,31 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
                   _bannedUsers.length + (!_isAdmin && _isLocalMode ? 1 : 0),
               itemBuilder: (context, index) {
                 if (!_isAdmin && _isLocalMode && index == 0) {
+                  final isDark = theme.brightness == Brightness.dark;
+                  final warnFg = isDark
+                      ? const Color(0xFFFBBF24)
+                      : const Color(0xFF92400E);
                   return Container(
                     margin: const EdgeInsets.only(bottom: 16),
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: Colors.amber.withValues(alpha: 0.12),
+                      color: const Color(0xFFF59E0B).withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: Colors.amber.withValues(alpha: 0.4),
+                        color: const Color(0xFFF59E0B).withValues(alpha: 0.4),
                       ),
                     ),
                     child: Row(
                       children: [
-                        const Icon(
-                          Icons.lock_rounded,
-                          color: Colors.amber,
-                          size: 20,
-                        ),
+                        Icon(Icons.lock_rounded, color: warnFg, size: 20),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             'Read-Only View: ${_communityOrGroup()} members can view banned users, but only admins can unban.',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
-                              color: Colors.amber,
+                              color: warnFg,
                             ),
                           ),
                         ),

@@ -28,12 +28,20 @@ class DayTaskFeedbackAddDialog extends StatefulWidget {
     required this.selectedDate,
   });
 
+  static String? _safeCurrentUserId() {
+    try {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<bool?> show(
     BuildContext context, {
     required DayTaskModel task,
     required DateTime selectedDate,
   }) {
-    final currentUid = Supabase.instance.client.auth.currentUser?.id;
+    final currentUid = _safeCurrentUserId();
     if (task.userId.isNotEmpty &&
         currentUid != null &&
         task.userId != currentUid) {
@@ -89,7 +97,7 @@ class _DayTaskFeedbackAddDialogState extends State<DayTaskFeedbackAddDialog> {
 
     final now = DateTime.now();
     final start = widget.task.timeline.startingTime;
-    final taskDate = DateTime.tryParse(widget.task.timeline.taskDate) ?? start;
+    final taskDate = widget.task.scheduledDate;
     final endOfDay = DateTime(
       taskDate.year,
       taskDate.month,
@@ -286,10 +294,11 @@ class _DayTaskFeedbackAddDialogState extends State<DayTaskFeedbackAddDialog> {
 
     final now = DateTime.now();
     final start = widget.task.timeline.startingTime;
+    final scheduledDate = widget.task.scheduledDate;
     final endOfDay = DateTime(
-      DateTime.parse(widget.task.timeline.taskDate).year,
-      DateTime.parse(widget.task.timeline.taskDate).month,
-      DateTime.parse(widget.task.timeline.taskDate).day,
+      scheduledDate.year,
+      scheduledDate.month,
+      scheduledDate.day,
       23,
       59,
       59,
@@ -598,6 +607,7 @@ class _DayTaskFeedbackAddDialogState extends State<DayTaskFeedbackAddDialog> {
         ),
         maxFiles: 10 - _selectedFiles.length,
       );
+      if (!mounted) return;
       if (newFiles.isNotEmpty) {
         setState(() {
           _selectedFiles.addAll(newFiles.map((x) => File(x.path)));
@@ -605,7 +615,9 @@ class _DayTaskFeedbackAddDialogState extends State<DayTaskFeedbackAddDialog> {
       }
     } catch (e) {
       logE('Error picking media', error: e);
-      snackbarService.showError('Failed to pick media');
+      if (mounted) {
+        AppSnackbar.error('Failed to pick media');
+      }
     }
   }
 
@@ -622,14 +634,16 @@ class _DayTaskFeedbackAddDialogState extends State<DayTaskFeedbackAddDialog> {
       }
     } catch (e) {
       logE('Error attaching study note', error: e);
-      snackbarService.showError('Failed to attach note');
+      if (mounted) {
+        AppSnackbar.error('Failed to attach note');
+      }
     }
   }
 
   Future<void> _submitFeedback() async {
     if (!_formKey.currentState!.validate()) return;
     if (!_isSubmissionAllowed) {
-      snackbarService.showWarning(
+      AppSnackbar.warning(
         'Feedback locked',
         description: 'You cannot submit feedback right now.',
       );
@@ -652,7 +666,7 @@ class _DayTaskFeedbackAddDialogState extends State<DayTaskFeedbackAddDialog> {
       }
 
       final provider = context.read<DayTaskProvider>();
-      final userId = Supabase.instance.client.auth.currentUser?.id;
+      final userId = DayTaskFeedbackAddDialog._safeCurrentUserId();
 
       final currentCount = widget.task.feedbackCount;
       final feedbackNumber = (currentCount + 1).toString();
@@ -696,8 +710,8 @@ class _DayTaskFeedbackAddDialogState extends State<DayTaskFeedbackAddDialog> {
         Navigator.pop(context, true);
         unawaited(provider.loadTasks());
 
-        snackbarService.showSuccess(
-          '✅ Feedback Added!',
+        AppSnackbar.success(
+          'Feedback Added!',
           description: 'Feedback saved successfully',
         );
 
@@ -715,7 +729,7 @@ class _DayTaskFeedbackAddDialogState extends State<DayTaskFeedbackAddDialog> {
       } else {
         final errorMsg = provider.error ?? 'Database update failed';
         if (errorMsg.contains('Please wait')) {
-          snackbarService.showWarning('Media Cooldown', description: errorMsg);
+          AppSnackbar.warning('Media Cooldown', description: errorMsg);
         } else {
           throw Exception(errorMsg);
         }
@@ -723,8 +737,7 @@ class _DayTaskFeedbackAddDialogState extends State<DayTaskFeedbackAddDialog> {
     } catch (e, stack) {
       logE('❌ Feedback submission failed', error: e, stackTrace: stack);
       if (mounted) {
-        snackbarService.hideLoading();
-        snackbarService.showError(
+        AppSnackbar.error(
           'Failed to Save Feedback',
           description: 'An error occurred while generating feedback.',
         );
@@ -762,11 +775,15 @@ class _SectionHeader extends StatelessWidget {
           child: Icon(icon, size: 18, color: accentColor),
         ),
         const SizedBox(width: 10),
-        Text(
-          title,
-          style: theme.textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.3,
+        Flexible(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.3,
+            ),
           ),
         ),
       ],

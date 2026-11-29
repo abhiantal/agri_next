@@ -4,17 +4,13 @@
 // MODULE: Cross-Module Feedback & StudyBook Learning Ecosystem
 // ============================================================
 
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:printing/printing.dart';
+import 'package:time_chart/features/personal/shared_widgets/personal_widgets/study_note_read_only_viewer.dart';
 import 'package:time_chart/features/study_notes/notebook/models/note_model.dart';
 import 'package:time_chart/features/study_notes/notebook/repositories/note_repository.dart';
-import 'package:time_chart/features/study_notes/studybook/screens/academic_note_editor_screen.dart';
 import 'package:time_chart/features/study_notes/notebook/screens/note_editor_screen.dart';
-import 'package:time_chart/features/study_notes/studybook/services/study_note_pdf_service.dart';
-import 'package:time_chart/media_utility/universal_media_service.dart';
-import 'package:time_chart/widgets/app_snackbar.dart';
+import 'package:time_chart/features/study_notes/studybook/screens/academic_note_editor_screen.dart';
 import 'package:time_chart/widgets/logger.dart';
 
 class FeedbackNoteDocumentCard extends StatefulWidget {
@@ -30,29 +26,14 @@ class FeedbackNoteDocumentCard extends StatefulWidget {
   });
 
   /// Check if a given media URL is a study note A4 PDF
-  static bool isStudyNotePdf(String url) {
-    final lower = url.toLowerCase();
-    return lower.contains('notes-media') ||
-        (lower.endsWith('.pdf') &&
-            (lower.contains('note') || lower.contains('canvas')));
-  }
+  static bool isStudyNotePdf(String url) =>
+      StudyNoteMediaHelper.isStudyNotePdf(url);
 
-  /// Extract Note ID from a canonical storage path
-  /// Format: {userId}/{noteId}/notes-media/{noteId}.pdf
-  static String? extractNoteId(String url) {
-    try {
-      final uriParts = url.split('/');
-      final notesMediaIdx = uriParts.indexOf('notes-media');
-      if (notesMediaIdx > 0) {
-        return uriParts[notesMediaIdx - 1];
-      }
-      final fileName = uriParts.last;
-      if (fileName.endsWith('.pdf')) {
-        return fileName.replaceAll('.pdf', '');
-      }
-    } catch (_) {}
-    return null;
-  }
+  static String? extractNoteId(String url) =>
+      StudyNoteMediaHelper.extractNoteId(url);
+
+  static String? extractOwnerUserId(String url) =>
+      StudyNoteMediaHelper.extractOwnerUserId(url);
 
   @override
   State<FeedbackNoteDocumentCard> createState() =>
@@ -70,6 +51,18 @@ class _FeedbackNoteDocumentCardState extends State<FeedbackNoteDocumentCard> {
     _fetchNoteDetails();
   }
 
+  @override
+  void didUpdateWidget(covariant FeedbackNoteDocumentCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.documentUrl != widget.documentUrl) {
+      setState(() {
+        _note = null;
+        _isLoading = true;
+      });
+      _fetchNoteDetails();
+    }
+  }
+
   Future<void> _fetchNoteDetails() async {
     final noteId = FeedbackNoteDocumentCard.extractNoteId(widget.documentUrl);
     if (noteId == null || noteId.isEmpty) {
@@ -78,9 +71,12 @@ class _FeedbackNoteDocumentCardState extends State<FeedbackNoteDocumentCard> {
     }
 
     try {
-      final repo = NoteRepository();
-      final notes = await repo.getNotes(repo.currentUserId);
-      final match = notes.where((n) => n.id == noteId).firstOrNull;
+      final ownerUserId =
+          FeedbackNoteDocumentCard.extractOwnerUserId(widget.documentUrl);
+      final match = await NoteRepository().getNoteById(
+        noteId,
+        userId: ownerUserId,
+      );
 
       if (mounted) {
         setState(() {
@@ -96,46 +92,30 @@ class _FeedbackNoteDocumentCardState extends State<FeedbackNoteDocumentCard> {
 
   Future<void> _openPdf() async {
     HapticFeedback.lightImpact();
+    if (_isOpeningPdf) return;
     setState(() => _isOpeningPdf = true);
 
     try {
-      // 1. Check local cache first
-      final resolved = await UniversalMediaService().resolveUrl(
-        widget.documentUrl,
-        MediaBucket.notesMedia,
+      await StudyNoteReadOnlyViewerScreen.show(
+        context,
+        documentUrl: widget.documentUrl,
+        initialNote: _note,
+        title: _note?.title,
       );
-
-      Uint8List? pdfBytes;
-      if (resolved != null && File(resolved).existsSync()) {
-        pdfBytes = await File(resolved).readAsBytes();
-      } else if (_note != null) {
-        pdfBytes = await StudyNotePdfService.generateNotePdf(note: _note!);
-      }
-
-      if (pdfBytes != null && pdfBytes.isNotEmpty) {
-        final title = _note?.title ?? 'Study_Note';
-        final safeName = '${title.replaceAll(RegExp(r'[^\w\s-]'), '_')}.pdf';
-        await Printing.sharePdf(bytes: pdfBytes, filename: safeName);
-      } else {
-        snackbarService.showWarning(
-          'PDF unavailable',
-          description: 'Could not load the note PDF file.',
-        );
-      }
     } catch (e) {
-      logE('Error viewing note PDF: $e');
-      snackbarService.showError(
-        'Failed to open PDF',
-        description: 'Could not open the document viewer. Please try again.',
-      );
+      logE('Error opening study note viewer: $e');
     } finally {
       if (mounted) setState(() => _isOpeningPdf = false);
     }
   }
 
   void _navigateToStudyBook() {
+    if (widget.isReadOnly) {
+      _openPdf();
+      return;
+    }
     if (_note == null) {
-      snackbarService.showInfo('Opening note details...');
+      _openPdf();
       return;
     }
 
@@ -143,35 +123,39 @@ class _FeedbackNoteDocumentCardState extends State<FeedbackNoteDocumentCard> {
     if (_note!.noteType == 'canvas') {
       Navigator.of(context).push(
         MaterialPageRoute(
-          builder: (_) => AcademicNoteEditorScreen(note: _note),
+          builder: (_) => AcademicNoteEditorScreen(note: _note, isReadOnly: true),
         ),
       );
     } else {
-      Navigator.of(
-        context,
-      ).push(MaterialPageRoute(builder: (_) => NoteEditorScreen(note: _note)));
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => NoteEditorScreen(
+            note: _note,
+            initialViewMode: true,
+            isReadOnly: true,
+          ),
+        ),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    const primaryIndigo = Color(0xFF6366F1);
-    const skyCyan = Color(0xFF0284C7);
+    final colorScheme = theme.colorScheme;
+    final primaryIndigo = colorScheme.primary;
+    final skyCyan = colorScheme.secondary;
 
     if (_isLoading) {
       return Container(
         height: 72,
         margin: const EdgeInsets.symmetric(vertical: 6),
         decoration: BoxDecoration(
-          color: isDark
-              ? const Color(0xFF1E293B).withValues(alpha: 0.6)
-              : const Color(0xFFF1F5F9),
+          color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: primaryIndigo.withValues(alpha: 0.15)),
+          border: Border.all(color: colorScheme.outlineVariant),
         ),
-        child: const Center(
+        child: Center(
           child: SizedBox(
             width: 18,
             height: 18,
@@ -198,104 +182,117 @@ class _FeedbackNoteDocumentCardState extends State<FeedbackNoteDocumentCard> {
       margin: const EdgeInsets.symmetric(vertical: 6),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: isDark
-              ? [
-                  const Color(0xFF1E1B4B).withValues(alpha: 0.65),
-                  const Color(0xFF0F172A),
-                ]
-              : [const Color(0xFFEEF2FF), Colors.white],
+          colors: [
+            colorScheme.surface,
+            colorScheme.surfaceContainerHighest,
+          ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: primaryIndigo.withValues(alpha: isDark ? 0.35 : 0.25),
+          color: colorScheme.outlineVariant,
           width: 1.2,
         ),
         boxShadow: [
           BoxShadow(
-            color: primaryIndigo.withValues(alpha: 0.08),
-            blurRadius: 14,
+            color: colorScheme.shadow.withValues(alpha: 0.14),
+            blurRadius: 12,
             offset: const Offset(0, 4),
           ),
         ],
       ),
       child: Material(
         color: Colors.transparent,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Top Bar: Badge & Remove (if editable)
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [primaryIndigo, skyCyan],
-                      ),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.picture_as_pdf_rounded,
-                          size: 12,
-                          color: Colors.white,
-                        ),
-                        SizedBox(width: 4),
-                        Text(
-                          'A4 STUDY NOTE',
-                          style: TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.5,
-                            color: Colors.white,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: _openPdf,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Top Bar: Badge & Remove (if editable)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [primaryIndigo, skyCyan],
+                              ),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.picture_as_pdf_rounded,
+                                  size: 12,
+                                  color: colorScheme.onPrimary,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'A4 STUDY NOTE',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 0.5,
+                                    color: colorScheme.onPrimary,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF10B981).withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(
-                        color: const Color(0xFF10B981).withValues(alpha: 0.3),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colorScheme.secondaryContainer,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: colorScheme.secondary.withValues(
+                                  alpha: 0.35,
+                                ),
+                              ),
+                            ),
+                            child: Text(
+                              widget.isReadOnly ? 'READ ONLY' : 'PREVIEW',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                fontSize: 8.5,
+                                fontWeight: FontWeight.w700,
+                                color: colorScheme.onSecondaryContainer,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    child: const Text(
-                      'ZERO-DUPLICATE',
-                      style: TextStyle(
-                        fontSize: 8.5,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF10B981),
+                    if (!widget.isReadOnly && widget.onRemove != null) ...[
+                      const SizedBox(width: 6),
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        onPressed: widget.onRemove,
+                        tooltip: 'Remove Note Attachment',
                       ),
-                    ),
-                  ),
-                  const Spacer(),
-                  if (!widget.isReadOnly && widget.onRemove != null)
-                    IconButton(
-                      icon: const Icon(Icons.close_rounded, size: 18),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                      onPressed: widget.onRemove,
-                      tooltip: 'Remove Note Attachment',
-                    ),
-                ],
-              ),
-              const SizedBox(height: 10),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 10),
               // Main Content Info
               Row(
                 children: [
@@ -304,15 +301,15 @@ class _FeedbackNoteDocumentCardState extends State<FeedbackNoteDocumentCard> {
                     width: 42,
                     height: 52,
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                      color: colorScheme.surface,
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: primaryIndigo.withValues(alpha: 0.3),
+                        color: primaryIndigo.withValues(alpha: 0.35),
                         width: 1,
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.06),
+                          color: colorScheme.shadow.withValues(alpha: 0.1),
                           blurRadius: 4,
                           offset: const Offset(1, 2),
                         ),
@@ -324,13 +321,13 @@ class _FeedbackNoteDocumentCardState extends State<FeedbackNoteDocumentCard> {
                         Icon(
                           Icons.article_rounded,
                           size: 22,
-                          color: primaryIndigo.withValues(alpha: 0.85),
+                          color: primaryIndigo,
                         ),
                         const SizedBox(height: 2),
                         Container(
                           width: 24,
                           height: 2,
-                          color: primaryIndigo.withValues(alpha: 0.25),
+                          color: primaryIndigo.withValues(alpha: 0.3),
                         ),
                       ],
                     ),
@@ -355,23 +352,21 @@ class _FeedbackNoteDocumentCardState extends State<FeedbackNoteDocumentCard> {
                             subtitle,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
+                            style: theme.textTheme.labelSmall?.copyWith(
                               fontSize: 11,
-                              color: primaryIndigo.withValues(alpha: 0.9),
+                              color: primaryIndigo,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
                         const SizedBox(height: 3),
                         Text(
-                          'Canonical Path: ${widget.documentUrl.split('/').last}',
+                          'File: ${StudyNoteMediaHelper.cleanMediaPath(widget.documentUrl).split(RegExp(r'[/\\]')).last}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
+                          style: theme.textTheme.labelSmall?.copyWith(
                             fontSize: 10,
                             fontFamily: 'monospace',
-                            color: theme.colorScheme.onSurface.withValues(
-                              alpha: 0.4,
-                            ),
+                            color: colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -380,63 +375,85 @@ class _FeedbackNoteDocumentCardState extends State<FeedbackNoteDocumentCard> {
                 ],
               ),
               const SizedBox(height: 12),
-              // Action Buttons Row
+              // Action Buttons Row (Strict Read-Only in view screens)
               Row(
                 children: [
                   Expanded(
                     child: ElevatedButton.icon(
                       onPressed: _isOpeningPdf ? null : _openPdf,
                       icon: _isOpeningPdf
-                          ? const SizedBox(
+                          ? SizedBox(
                               width: 14,
                               height: 14,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                color: Colors.white,
+                                color: colorScheme.onPrimary,
                               ),
                             )
                           : const Icon(Icons.visibility_rounded, size: 15),
-                      label: Text(_isOpeningPdf ? 'Opening...' : 'View A4 PDF'),
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          _isOpeningPdf
+                              ? 'Opening...'
+                              : 'View Note (Read-Only)',
+                          maxLines: 1,
+                        ),
+                      ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: primaryIndigo,
-                        foregroundColor: Colors.white,
+                        foregroundColor: colorScheme.onPrimary,
                         elevation: 0,
                         visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        minimumSize: const Size(0, 38),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        textStyle: const TextStyle(
-                          fontSize: 12,
+                        textStyle: theme.textTheme.labelMedium?.copyWith(
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _navigateToStudyBook,
-                      icon: const Icon(Icons.edit_note_rounded, size: 16),
-                      label: const Text('Open in StudyBook'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: primaryIndigo,
-                        side: BorderSide(
-                          color: primaryIndigo.withValues(alpha: 0.4),
+                  if (!widget.isReadOnly && _note != null) ...[
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _navigateToStudyBook,
+                        icon: const Icon(Icons.article_outlined, size: 16),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('Read Sheet', maxLines: 1),
                         ),
-                        visualDensity: VisualDensity.compact,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        textStyle: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: primaryIndigo,
+                          side: BorderSide(
+                            color: primaryIndigo.withValues(alpha: 0.45),
+                          ),
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          minimumSize: const Size(0, 38),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          textStyle: theme.textTheme.labelMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
               ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

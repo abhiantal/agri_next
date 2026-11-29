@@ -267,12 +267,13 @@ streams:
   # ============================================================
   # 💬 CHAT: Chats user belongs to
   # ============================================================
-  # LOCAL: Syncs chat metadata for chats where the user is an active member.
+  # LOCAL: Syncs chat metadata for chats where the user is an active member or direct 1:1 participant.
   user_chats:
     auto_subscribe: true
     query: |
       SELECT * FROM chats 
-      WHERE id IN (SELECT chat_id FROM chat_members WHERE user_id = auth.user_id() AND is_active = true)
+      WHERE id IN (SELECT chat_id FROM chat_members WHERE user_id = auth.user_id() AND (is_active = true OR is_active IS NULL))
+         OR (type = 'one_on_one' AND (created_by = auth.user_id() OR metadata->>'user1_id' = auth.user_id()::text OR metadata->>'user2_id' = auth.user_id()::text OR metadata->>'other_user_id' = auth.user_id()::text))
 
   # ============================================================
   # 💬 CHAT: All members of user's chats
@@ -282,7 +283,11 @@ streams:
     auto_subscribe: true
     query: |
       SELECT * FROM chat_members 
-      WHERE chat_id IN (SELECT chat_id FROM chat_members WHERE user_id = auth.user_id() AND is_active = true)
+      WHERE chat_id IN (
+        SELECT id FROM chats 
+        WHERE id IN (SELECT chat_id FROM chat_members WHERE user_id = auth.user_id() AND (is_active = true OR is_active IS NULL))
+           OR (type = 'one_on_one' AND (created_by = auth.user_id() OR metadata->>'user1_id' = auth.user_id()::text OR metadata->>'user2_id' = auth.user_id()::text OR metadata->>'other_user_id' = auth.user_id()::text))
+      )
 
   # ============================================================
   # 💬 CHAT: Messages in user's chats
@@ -292,7 +297,11 @@ streams:
     auto_subscribe: true
     query: |
       SELECT * FROM chat_messages 
-      WHERE chat_id IN (SELECT chat_id FROM chat_members WHERE user_id = auth.user_id() AND is_active = true)
+      WHERE chat_id IN (
+        SELECT id FROM chats 
+        WHERE id IN (SELECT chat_id FROM chat_members WHERE user_id = auth.user_id() AND (is_active = true OR is_active IS NULL))
+           OR (type = 'one_on_one' AND (created_by = auth.user_id() OR metadata->>'user1_id' = auth.user_id()::text OR metadata->>'user2_id' = auth.user_id()::text OR metadata->>'other_user_id' = auth.user_id()::text))
+      )
 
   # ============================================================
   # 💬 CHAT: Attachments in user's chats

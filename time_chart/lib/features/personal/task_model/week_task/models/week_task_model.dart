@@ -100,11 +100,19 @@ class WeekTaskModel {
   bool get isCompleted => indicators?.status == 'completed';
 
   bool isTaskLocked() {
+    final status = indicators?.status?.toLowerCase();
+    if (status == 'completed' ||
+        status == 'missed' ||
+        status == 'failed' ||
+        status == 'cancelled') {
+      return true;
+    }
     final end = timeline?.endDate != null
         ? DateTime.tryParse(timeline!.endDate!)
         : null;
     if (end == null) return false;
-    return DateTime.now().isAfter(end);
+    final deadline = DateTime(end.year, end.month, end.day, 23, 59, 59, 999);
+    return DateTime.now().isAfter(deadline);
   }
 
   bool isEndDatePassed() {
@@ -648,8 +656,9 @@ class Timeline {
 
     if (normDate.isBefore(normStart) || normDate.isAfter(normEnd)) return false;
 
-    final weekdayStr = DateFormat('EEEE').format(date);
-    return workingDays?.contains(weekdayStr) ?? false;
+    final weekdayStr = DateFormat('EEEE').format(date).toLowerCase();
+    return workingDays?.any((d) => d.trim().toLowerCase() == weekdayStr) ??
+        false;
   }
 
   DateTime get startingDate => startDate != null
@@ -706,21 +715,25 @@ class Timeline {
     );
   }
 
-  factory Timeline.fromJson(Map<String, dynamic> json) => Timeline(
-    isUnspecified: json['is_unspecified'] as bool?,
-    workingDays: (json['working_days'] as List?)
-        ?.map((e) => e.toString())
-        .toList(),
-    hoursPerDay: (json['hours_per_day'] as num?)?.toInt(),
-    startDate: json['start_date']?.toString(),
-    endDate: json['end_date']?.toString(),
-    dailyTimeSlot: json['daily_time_slot'] != null
-        ? DailyTimeSlot.fromJson(_parseJsonb(json['daily_time_slot']))
-        : null,
-    totalWeeks: (json['total_weeks'] as num?)?.toInt(),
-    totalDays: (json['total_days'] as num?)?.toInt(),
-    timezone: json['timezone']?.toString(),
-  );
+  factory Timeline.fromJson(Map<String, dynamic> json) {
+    final rawWorkingDays = json['working_days'] ?? json['workingDays'];
+    final rawDailySlot = json['daily_time_slot'] ?? json['dailyTimeSlot'];
+    return Timeline(
+      isUnspecified: (json['is_unspecified'] ?? json['isUnspecified']) as bool?,
+      workingDays: (rawWorkingDays as List?)?.map((e) => e.toString()).toList(),
+      hoursPerDay: ((json['hours_per_day'] ?? json['hoursPerDay']) as num?)
+          ?.toInt(),
+      startDate: (json['start_date'] ?? json['startDate'])?.toString(),
+      endDate: (json['end_date'] ?? json['endDate'])?.toString(),
+      dailyTimeSlot: rawDailySlot != null
+          ? DailyTimeSlot.fromJson(_parseJsonb(rawDailySlot))
+          : null,
+      totalWeeks: ((json['total_weeks'] ?? json['totalWeeks']) as num?)
+          ?.toInt(),
+      totalDays: ((json['total_days'] ?? json['totalDays']) as num?)?.toInt(),
+      timezone: json['timezone']?.toString(),
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     'is_unspecified': isUnspecified,
@@ -742,8 +755,8 @@ class DailyTimeSlot {
   const DailyTimeSlot({this.startTime, this.endTime});
 
   factory DailyTimeSlot.fromJson(Map<String, dynamic> json) => DailyTimeSlot(
-    startTime: json['start_time']?.toString(),
-    endTime: json['end_time']?.toString(),
+    startTime: (json['start_time'] ?? json['startTime'])?.toString(),
+    endTime: (json['end_time'] ?? json['endTime'])?.toString(),
   );
 
   Map<String, dynamic> toJson() => {
@@ -1367,6 +1380,7 @@ class Metadata {
     String? worstDay,
     String? status,
     RewardPackage? rewardPackage,
+    bool clearRewardPackage = false,
     RewardsSummary? rewardsSummary,
     TaskInsights? taskInsights,
   }) {
@@ -1385,7 +1399,9 @@ class Metadata {
       bestDay: bestDay ?? this.bestDay,
       worstDay: worstDay ?? this.worstDay,
       status: status ?? this.status,
-      rewardPackage: rewardPackage ?? this.rewardPackage,
+      rewardPackage: clearRewardPackage
+          ? null
+          : (rewardPackage ?? this.rewardPackage),
       rewardsSummary: rewardsSummary ?? this.rewardsSummary,
       taskInsights: taskInsights ?? this.taskInsights,
     );
@@ -2153,7 +2169,8 @@ class SharedWithUser {
       displayName: json['display_name']?.toString() ?? '',
       profileImage: json['profile_image']?.toString(),
       sharedAt: json['shared_at'] != null
-          ? DateTime.parse(json['shared_at'].toString()).toLocal()
+          ? (DateTime.tryParse(json['shared_at'].toString()) ?? DateTime.now())
+                .toLocal()
           : DateTime.now(),
       shareDuration: json['share_duration']?.toString() ?? 'always',
       isRevoked: json['is_revoked'] == true || json['is_revoked'] == 1,

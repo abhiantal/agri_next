@@ -8,9 +8,10 @@
 // ============================================================
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:time_chart/core/theme/app_layout.dart';
-import 'package:time_chart/Authentication/provider/auth_provider.dart';
+import '../../../../services/supabase_service.dart';
 import '../../../../widgets/feature_info_widgets.dart';
 
 import '../../../../reward_tags/reward_manager.dart';
@@ -45,7 +46,6 @@ import 'today_detail_screen.dart';
 import 'weekly_history_detail_screen.dart';
 import '../../../../subscription/services/entitlement_guard.dart';
 import '../../../../user_settings/screens/all_plans_screen.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:time_chart/widgets/circular_progress_indicator.dart';
 import 'package:time_chart/widgets/bar_progress_indicator.dart';
 import '../../mentoring/models/mentorship_model.dart';
@@ -90,10 +90,13 @@ class _DashboardHomeScreenState extends State<DashboardHomeScreen>
     ).animate(CurvedAnimation(parent: _headerCtrl, curve: Curves.easeOut));
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       if (!widget.isMenteeView) {
-        context.read<AuthProvider>();
         final provider = context.read<UserDashboardProvider>();
-        final userId = Supabase.instance.client.auth.currentUser?.id;
+        final supabase = SupabaseService();
+        final userId = supabase.isInitialized
+            ? supabase.client.auth.currentUser?.id
+            : null;
         if (userId != null && !provider.isInitialised) {
           provider.initialize(userId);
         }
@@ -544,6 +547,24 @@ class _DashboardHomeScreenState extends State<DashboardHomeScreen>
       return;
     }
 
+    const routeNames = <String, String>{
+      'overview': 'overviewDetail',
+      'today': 'todayDetail',
+      'active_items': 'activeItemsDetail',
+      'progress_history': 'progressDetail',
+      'weekly_history': 'weeklyHistoryDetail',
+      'category_stats': 'categoryStatsDetail',
+      'rewards': 'rewardsDetail',
+      'mood': 'moodDetail',
+      'streaks': 'streaksDetail',
+      'recent_activity': 'recentActivityDetail',
+    };
+    final routeName = routeNames[type];
+    if (routeName != null && GoRouter.maybeOf(context) != null) {
+      context.pushNamed(routeName);
+      return;
+    }
+
     Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
   }
 
@@ -916,11 +937,15 @@ class _DHeroHeader extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 4),
-                          Text(
-                            'Updated $lastUpdated',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: theme.colorScheme.onSurface.withValues(
-                                alpha: 0.55,
+                          Expanded(
+                            child: Text(
+                              'Updated $lastUpdated',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: theme.colorScheme.onSurface.withValues(
+                                  alpha: 0.55,
+                                ),
                               ),
                             ),
                           ),
@@ -1020,10 +1045,16 @@ class _DHeroHeader extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  "Today's Completion",
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.65),
+                Expanded(
+                  child: Text(
+                    "Today's Completion",
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurface.withValues(
+                        alpha: 0.65,
+                      ),
+                    ),
                   ),
                 ),
                 Text(
@@ -1062,7 +1093,7 @@ class _DHeroHeader extends StatelessWidget {
     );
   }
 
-  static String _fmt(String tier) => tier == 'none'
+  static String _fmt(String tier) => (tier.isEmpty || tier == 'none')
       ? 'None'
       : '${tier[0].toUpperCase()}${tier.substring(1).toLowerCase()}';
 }
@@ -1095,11 +1126,17 @@ class _BigMetricCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(emoji, style: const TextStyle(fontSize: 18)),
-              Text(
-                sub,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.65),
-                  fontWeight: FontWeight.w600,
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  sub,
+                  textAlign: TextAlign.end,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.65),
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
@@ -1211,7 +1248,7 @@ class _ClockCard extends StatelessWidget {
               tasks: taskSegments,
               dailyProgress: dailyProgress,
               isDarkMode: isDark,
-              size: w - 96,
+              size: (w - 96).clamp(180.0, 340.0),
               onTaskSelected: (task) => onTap(),
               tier: tier,
             ),
@@ -1759,7 +1796,7 @@ class _RewardsCard extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        bestTier == 'none'
+                        (bestTier.isEmpty || bestTier == 'none')
                             ? 'None Yet'
                             : '${bestTier[0].toUpperCase()}${bestTier.substring(1)}',
                         style: theme.textTheme.titleMedium?.copyWith(

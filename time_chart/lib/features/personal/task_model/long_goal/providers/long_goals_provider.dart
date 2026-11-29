@@ -26,9 +26,38 @@ import 'package:time_chart/Authentication/provider/auth_provider.dart';
 /// Handles loading, creating, updating, deleting, posting to feed, and sharing via chat.
 class LongGoalsProvider extends ChangeNotifier {
   final LongGoalsRepository _repository;
+  final ChatRepository? _chatRepository;
+  final UniversalMediaService? _mediaService;
+  final SupabaseClient? _supabaseClient;
+  bool _isDisposed = false;
 
-  LongGoalsProvider({LongGoalsRepository? repository})
-    : _repository = repository ?? LongGoalsRepository();
+  LongGoalsProvider({
+    LongGoalsRepository? repository,
+    ChatRepository? chatRepository,
+    UniversalMediaService? mediaService,
+    SupabaseClient? supabaseClient,
+  }) : _repository = repository ?? LongGoalsRepository(),
+       _chatRepository = chatRepository,
+       _mediaService = mediaService,
+       _supabaseClient = supabaseClient;
+
+  ChatRepository get _chats => _chatRepository ?? ChatRepository();
+  UniversalMediaService get _media => _mediaService ?? UniversalMediaService();
+
+  SupabaseClient? _trySupabase() {
+    if (_supabaseClient != null) return _supabaseClient;
+    try {
+      return Supabase.instance.client;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  void notifyListeners() {
+    if (_isDisposed) return;
+    super.notifyListeners();
+  }
 
   // ──────────────────────────────────────────────────────────────────────────
   // State
@@ -98,9 +127,9 @@ class LongGoalsProvider extends ChangeNotifier {
   void updateAuth(AuthProvider auth) {
     final isAuthenticated = auth.isAuthenticated;
     final newUserId =
-        auth.currentUser?.id ?? Supabase.instance.client.auth.currentUser?.id;
+        auth.currentUser?.id ?? _trySupabase()?.auth.currentUser?.id;
 
-    if (!isAuthenticated || newUserId == null) {
+    if (!isAuthenticated || newUserId == null || newUserId.trim().isEmpty) {
       if (_userId != null) {
         clear();
       }
@@ -115,8 +144,16 @@ class LongGoalsProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> initialize(String userId) async {
-    _userId = userId;
+  Future<void> initialize(String userId, {bool forceRefresh = false}) async {
+    final normalized = userId.trim();
+    if (normalized.isEmpty) return;
+    if (!forceRefresh &&
+        _userId == normalized &&
+        _goalsSubscription != null &&
+        _error == null) {
+      return;
+    }
+    _userId = normalized;
     await _subscribeToGoals();
   }
 
@@ -129,12 +166,14 @@ class LongGoalsProvider extends ChangeNotifier {
         .watchUserGoals(userId: _userId!)
         .listen(
           (goals) {
-            _goals = goals;
+            if (_isDisposed) return;
+            _goals = List<LongGoalModel>.from(goals);
             logI('📡 Goals stream updated: ${goals.length} goals');
             _setLoading(false);
             notifyListeners();
           },
           onError: (e, stack) {
+            if (_isDisposed) return;
             ErrorHandler.handleError(e, stack, 'Goals stream error');
             _setError('Failed to load goals');
             _setLoading(false);
@@ -149,7 +188,9 @@ class LongGoalsProvider extends ChangeNotifier {
     try {
       _setLoading(true);
       _clearError();
-      _goals = await _repository.getUserGoals(userId: _userId!);
+      _goals = List<LongGoalModel>.from(
+        await _repository.getUserGoals(userId: _userId!),
+      );
       logI('✅ Loaded ${_goals.length} goals');
       notifyListeners();
     } catch (e, stack) {
@@ -290,7 +331,7 @@ class LongGoalsProvider extends ChangeNotifier {
         // Rollback
         _goals.removeWhere((g) => g.id == newGoalId);
         if (_currentGoal?.id == newGoalId) _currentGoal = null;
-        notifyListeners();
+        _setError(_repository.lastErrorMessage ?? 'Failed to create goal');
       }
       return created;
     } catch (e, stack) {
@@ -350,20 +391,6 @@ class LongGoalsProvider extends ChangeNotifier {
         throw Exception('Goal period has ended. No further updates allowed.');
       }
 
-      // Check if media was removed or replaced
-      final oldMediaUrl = existing.description?.mediaUrl;
-      final newMediaUrl = updatedGoal.description?.mediaUrl;
-      if (oldMediaUrl != null && oldMediaUrl != newMediaUrl) {
-        try {
-          final mediaService = UniversalMediaService();
-          await mediaService.deleteSingle(
-            mediaUrl: oldMediaUrl,
-            bucket: MediaBucket.longGoalsMedia,
-          );
-          logI('🗑️ Automatically deleted old media for goal: $goalId');
-        } catch (_) {}
-      }
-
       // Optimistic update
       final previousGoal = existing;
       _updateGoalInLists(updatedGoal);
@@ -371,13 +398,27 @@ class LongGoalsProvider extends ChangeNotifier {
 
       final saved = await _repository.updateGoal(goal: updatedGoal);
       if (saved != null) {
+        // Only remove old media after the DB update succeeds
+        final oldMediaUrl = existing.description?.mediaUrl;
+        final newMediaUrl = saved.description?.mediaUrl;
+        if (oldMediaUrl != null &&
+            oldMediaUrl.isNotEmpty &&
+            oldMediaUrl != newMediaUrl) {
+          try {
+            await _media.deleteSingle(
+              mediaUrl: oldMediaUrl,
+              bucket: MediaBucket.longGoalsMedia,
+            );
+            logI('🗑️ Deleted superseded media for goal: $goalId');
+          } catch (_) {}
+        }
         _updateGoalInLists(saved);
         notifyListeners();
       } else {
         // Rollback
         _updateGoalInLists(previousGoal);
         notifyListeners();
-        _setError('Failed to update goal');
+        _setError(_repository.lastErrorMessage ?? 'Failed to update goal');
       }
       return saved;
     } catch (e, stack) {
@@ -396,10 +437,9 @@ class LongGoalsProvider extends ChangeNotifier {
 
   Future<LongGoalModel?> updateGoal(LongGoalModel goal) async {
     try {
-      _setLoading(true);
       _clearError();
 
-      // Optimistic update
+      // Instant optimistic update (0ms latency)
       final existing = goal.id != null ? getGoalById(goal.id!) : null;
       if (existing != null) {
         _updateGoalInLists(goal);
@@ -425,8 +465,6 @@ class LongGoalsProvider extends ChangeNotifier {
       ErrorHandler.handleError(e, stack, 'Error updating goal');
       _setError('Failed to update goal');
       return null;
-    } finally {
-      _setLoading(false);
     }
   }
 
@@ -732,14 +770,17 @@ class LongGoalsProvider extends ChangeNotifier {
         return false;
       }
 
-      final chatRepo = ChatRepository();
-      await chatRepo.sendSharedContent(
+      final result = await _chats.sendSharedContent(
         chatId: chatId,
         contentType: SharedContentType.longGoal,
         contentId: goalId,
         caption: messageText,
         metadata: goal.toShareSnapshot(),
       );
+      if (!result.isSuccess) {
+        _setError(result.error ?? 'Failed to share goal via chat');
+        return false;
+      }
 
       final currentShareInfo = goal.shareInfo ?? const LongGoalShareInfo();
       final currentSharedUsers = List<SharedWithUser>.from(
@@ -861,49 +902,68 @@ class LongGoalsProvider extends ChangeNotifier {
           ? _goals[index]
           : await _repository.getGoalById(id: goalId);
 
-      // Delete associated media files if found
-      if (goal != null) {
-        final mediaService = UniversalMediaService();
+      // Instant optimistic UI removal (0ms latency)
+      LongGoalModel? removedGoal;
+      final previousCurrentGoal = _currentGoal;
+      if (index != -1) {
+        removedGoal = _goals.removeAt(index);
+      }
+      if (_currentGoal?.id == goalId) {
+        _currentGoal = null;
+      }
+      if (index != -1 || previousCurrentGoal?.id == goalId) {
+        notifyListeners();
+      }
 
-        // Main goal media
-        if (goal.description?.mediaUrl != null &&
-            goal.description!.mediaUrl!.isNotEmpty) {
-          await mediaService.deleteSingle(
-            mediaUrl: goal.description!.mediaUrl!,
-            bucket: MediaBucket.longGoalsMedia,
-          );
-        }
-
-        // Feedback media
-        if (goal.feedback?.weeklyLogs != null) {
-          for (final weekLog in goal.feedback!.weeklyLogs!) {
-            if (weekLog.dailyFeedbacks != null) {
-              for (final daily in weekLog.dailyFeedbacks!) {
-                if (daily.content?.mediaUrls != null) {
-                  for (final media in daily.content!.mediaUrls!) {
-                    if (media.url != null && media.url!.isNotEmpty) {
-                      await mediaService.deleteSingle(
-                        mediaUrl: media.url!,
-                        bucket: MediaBucket.longGoalsMedia,
-                      );
+      // Delete from local/remote DB first so failed deletes do not orphan or purge media
+      final success = await _repository.deleteGoal(goalId);
+      if (success) {
+        if (goal != null) {
+          unawaited(() async {
+            try {
+              if (goal.description?.mediaUrl != null &&
+                  goal.description!.mediaUrl!.isNotEmpty) {
+                await _media
+                    .deleteSingle(
+                      mediaUrl: goal.description!.mediaUrl!,
+                      bucket: MediaBucket.longGoalsMedia,
+                    )
+                    .catchError((_) => false);
+              }
+              if (goal.feedback?.weeklyLogs != null) {
+                for (final weekLog in goal.feedback!.weeklyLogs!) {
+                  for (final daily
+                      in weekLog.dailyFeedbacks ??
+                          const <DailyFeedbackEntry>[]) {
+                    for (final media
+                        in daily.content?.mediaUrls ?? const <MediaUrl>[]) {
+                      if (media.url != null && media.url!.isNotEmpty) {
+                        await _media
+                            .deleteSingle(
+                              mediaUrl: media.url!,
+                              bucket: MediaBucket.longGoalsMedia,
+                            )
+                            .catchError((_) => false);
+                      }
                     }
                   }
                 }
               }
-            }
-          }
+            } catch (_) {}
+          }());
         }
+        return true;
       }
 
-      // Delete from local/remote DB with full cascade
-      final success = await _repository.deleteGoal(goalId);
-      if (success) {
-        if (index != -1) {
-          _goals.removeAt(index);
-        }
-        if (_currentGoal?.id == goalId) _currentGoal = null;
+      // Rollback on genuine failure
+      if (removedGoal != null) {
+        _goals.insert(index.clamp(0, _goals.length), removedGoal);
+      }
+      if (previousCurrentGoal?.id == goalId) {
+        _currentGoal = previousCurrentGoal;
+      }
+      if (removedGoal != null || previousCurrentGoal?.id == goalId) {
         notifyListeners();
-        return true;
       }
       return false;
     } catch (e, stack) {
@@ -946,11 +1006,12 @@ class LongGoalsProvider extends ChangeNotifier {
   }
 
   int _calculateTotalWeeks(DateTime start, DateTime end) {
-    return (end.difference(start).inDays / 7).ceil();
+    return (end.difference(start).inDays / 7).ceil().clamp(1, 520);
   }
 
   @override
   void dispose() {
+    _isDisposed = true;
     _goalsSubscription?.cancel();
     logI('🛑 LongGoalsProvider disposed');
     super.dispose();

@@ -142,6 +142,8 @@ class _SocialNavState extends State<SocialNav> {
 
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
     return PopScope(
       canPop: false,
@@ -156,7 +158,9 @@ class _SocialNavState extends State<SocialNav> {
         child: Scaffold(
           extendBody: true,
           body: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 400),
+            duration: disableAnimations
+                ? Duration.zero
+                : const Duration(milliseconds: 400),
             switchInCurve: Curves.easeOutCubic,
             switchOutCurve: Curves.easeInCubic,
             transitionBuilder: (child, animation) {
@@ -169,7 +173,9 @@ class _SocialNavState extends State<SocialNav> {
             buttonBackgroundColor: _navColors[_currentIndex],
             backgroundColor: Colors.transparent,
             animationCurve: Curves.easeInOutCubic,
-            animationDuration: const Duration(milliseconds: 500),
+            animationDuration: disableAnimations
+                ? Duration.zero
+                : const Duration(milliseconds: 500),
             index: _currentIndex,
             items: _buildIcons(isDark),
             onTap: (index) {

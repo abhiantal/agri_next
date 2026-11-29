@@ -73,45 +73,77 @@ CREATE INDEX IF NOT EXISTS idx_long_goals_share            ON public.long_goals(
 -- ============================================================
 ALTER TABLE public.long_goals ENABLE ROW LEVEL SECURITY;
 
+-- Active non-terminal long goal index + share index
+CREATE INDEX IF NOT EXISTS idx_long_goals_is_shared
+    ON public.long_goals((share_info->>'is_shared'));
+
+-- ============================================================
+-- POLICIES (Unconditional drop + recreate for deterministic RLS)
+-- ============================================================
+ALTER TABLE public.long_goals ENABLE ROW LEVEL SECURITY;
+
 DO $$
 BEGIN
     -- Own data policies
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'long_goals' AND policyname = 'long_goals_select_own') THEN
-        CREATE POLICY "long_goals_select_own" ON public.long_goals
-            FOR SELECT USING (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "long_goals_select_own" ON public.long_goals;
+    CREATE POLICY "long_goals_select_own" ON public.long_goals
+        FOR SELECT USING (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'long_goals' AND policyname = 'long_goals_insert_own') THEN
-        CREATE POLICY "long_goals_insert_own" ON public.long_goals
-            FOR INSERT WITH CHECK (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "long_goals_insert_own" ON public.long_goals;
+    CREATE POLICY "long_goals_insert_own" ON public.long_goals
+        FOR INSERT WITH CHECK (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'long_goals' AND policyname = 'long_goals_update_own') THEN
-        CREATE POLICY "long_goals_update_own" ON public.long_goals
-            FOR UPDATE USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "long_goals_update_own" ON public.long_goals;
+    CREATE POLICY "long_goals_update_own" ON public.long_goals
+        FOR UPDATE USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'long_goals' AND policyname = 'long_goals_delete_own') THEN
-        CREATE POLICY "long_goals_delete_own" ON public.long_goals
-            FOR DELETE USING (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "long_goals_delete_own" ON public.long_goals;
+    CREATE POLICY "long_goals_delete_own" ON public.long_goals
+        FOR DELETE USING (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'long_goals' AND policyname = 'long_goals_shared_read') THEN
-        CREATE POLICY "long_goals_shared_read" ON public.long_goals
-            FOR SELECT USING (
-                EXISTS (SELECT 1 FROM public.posts WHERE source_id = long_goals.id)
-                OR internal.is_shared_in_my_chats(id, 'long_goal')
-            );
-    END IF;
+    DROP POLICY IF EXISTS "long_goals_shared_read" ON public.long_goals;
+    CREATE POLICY "long_goals_shared_read" ON public.long_goals
+        FOR SELECT USING (
+            EXISTS (
+                SELECT 1
+                FROM public.posts p
+                WHERE p.source_id = long_goals.id
+                  AND p.source_type = 'long_goal'
+                  AND COALESCE(p.visibility, 'public') IN ('public', 'followers')
+            )
+            OR internal.is_shared_in_my_chats(id, 'long_goal')
+        );
 
-    -- Shared goals policy
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'long_goals' AND policyname = 'long_goals_select_shared') THEN
-        CREATE POLICY "long_goals_select_shared" ON public.long_goals
-            FOR SELECT USING (
-                (share_info->>'is_shared')::boolean = true
-                AND share_info->'shared_with' @> jsonb_build_array(auth.uid()::text)
-            );
-    END IF;
+    -- Shared goals policy (supports Dart share_analytics.shared_with_users and legacy shared_with / posted.with_id)
+    DROP POLICY IF EXISTS "long_goals_select_shared" ON public.long_goals;
+    CREATE POLICY "long_goals_select_shared" ON public.long_goals
+        FOR SELECT USING (
+            (
+                share_info->>'is_shared' = 'true'
+                AND (
+                    EXISTS (
+                        SELECT 1
+                        FROM jsonb_array_elements(
+                            CASE
+                                WHEN jsonb_typeof(share_info->'share_analytics'->'shared_with_users') = 'array'
+                                THEN share_info->'share_analytics'->'shared_with_users'
+                                ELSE '[]'::jsonb
+                            END
+                        ) AS recipient
+                        WHERE recipient->>'user_id' = auth.uid()::text
+                          AND COALESCE((recipient->>'is_revoked')::boolean, false) = false
+                    )
+                    OR (
+                        jsonb_typeof(share_info->'shared_with') = 'array'
+                        AND share_info->'shared_with' @> to_jsonb(auth.uid()::text)
+                    )
+                )
+            )
+            OR (
+                share_info->>'is_share' = 'true'
+                AND share_info->'posted'->>'with_id' = auth.uid()::text
+            )
+        );
 END $$;
 
 -- ============================================================
@@ -138,15 +170,15 @@ GRANT ALL ON TABLE public.long_goals TO authenticated;
 -- GRANT USAGE ON SEQUENCE IF EXISTS long_goals_id_seq TO authenticated;  -- if using serial in future
 
 -- ============================================================
--- VERIFICATION MESSAGE
+-- VERIFICATION
 -- ============================================================
 DO $$
 BEGIN
     RAISE NOTICE '✅ public.long_goals table successfully updated (v2.0)';
     RAISE NOTICE '   → Architecture: Embedded 3-layer reward system';
     RAISE NOTICE '   → Columns: weekly_info, metadata, feedback (with embedded RewardPackage)';
-    RAISE NOTICE '   → Indexes: 14 total (optimized for JSONB paths)';
-    RAISE NOTICE '   → RLS: 5 policies (own + shared goals)';
+    RAISE NOTICE '   → Indexes: 15 total (optimized for JSONB paths)';
+    RAISE NOTICE '   → RLS: 6 policies (own + feed/chat/direct shared goals)';
     RAISE NOTICE '   → Trigger: update_long_goals_updated_at';
     RAISE NOTICE '   → Ready for production with RewardManager integration';
 END $$;

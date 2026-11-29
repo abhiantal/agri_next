@@ -16,73 +16,7 @@
 
 CREATE SCHEMA IF NOT EXISTS internal;
 
--- ============================================================
--- 0. TIMEZONE UTILITY FUNCTION (Idempotent fallback)
--- ============================================================
-CREATE OR REPLACE FUNCTION internal.fn_get_user_tz(p_user_id UUID)
-RETURNS TEXT AS $$
-DECLARE
-    v_tz TEXT;
-BEGIN
-    IF p_user_id IS NULL THEN
-        RETURN 'Asia/Kolkata';
-    END IF;
-
-    -- 1. Try public.user_profiles.timezone (primary source updated by app)
-    BEGIN
-        SELECT NULLIF(TRIM(timezone), '') INTO v_tz
-        FROM public.user_profiles
-        WHERE user_id = p_user_id;
-
-        IF v_tz IS NOT NULL AND v_tz <> '' AND v_tz <> 'auto' AND v_tz <> 'UTC' THEN
-            IF EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = v_tz) THEN
-                RETURN v_tz;
-            END IF;
-        END IF;
-    EXCEPTION WHEN OTHERS THEN
-        NULL;
-    END;
-
-    -- 2. Try public.user_settings.localization->>'timezone'
-    BEGIN
-        SELECT NULLIF(TRIM(localization->>'timezone'), 'auto') INTO v_tz
-        FROM public.user_settings
-        WHERE user_id = p_user_id;
-
-        IF v_tz IS NOT NULL AND v_tz <> '' AND v_tz <> 'auto' AND v_tz <> 'UTC' THEN
-            IF EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = v_tz) THEN
-                RETURN v_tz;
-            END IF;
-        END IF;
-    EXCEPTION WHEN OTHERS THEN
-        NULL;
-    END;
-
-    -- Standard application default is Asia/Kolkata
-    RETURN 'Asia/Kolkata';
-EXCEPTION WHEN OTHERS THEN
-    RETURN 'Asia/Kolkata';
-END;
-$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
-
-CREATE OR REPLACE FUNCTION internal.fn_cast_to_timestamptz(p_time_str TEXT, p_user_id UUID DEFAULT NULL)
-RETURNS TIMESTAMPTZ AS $$
-DECLARE
-    v_tz TEXT;
-BEGIN
-    IF p_time_str IS NULL OR p_time_str = '' THEN
-        RETURN NULL;
-    END IF;
-    v_tz := internal.fn_get_user_tz(p_user_id);
-    IF p_time_str ~ 'Z$' OR p_time_str ~ '[+-]\d{2}(:?\d{2})?$' THEN
-        RETURN p_time_str::TIMESTAMPTZ;
-    ELSE
-        RETURN (p_time_str::TIMESTAMP) AT TIME ZONE v_tz;
-    END IF;
-EXCEPTION WHEN OTHERS THEN
-    RETURN p_time_str::TIMESTAMPTZ;
-END;
-$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
+-- Note: internal.fn_get_user_tz() and internal.fn_cast_to_timestamptz() are centrally defined in Data/global_shared_functions.sql
 
 -- ============================================================
 -- 1. competition_added_as_member
@@ -92,50 +26,54 @@ $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
 -- 3. competition_added_as_member
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.trg_notify_competition_added()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_owner_name TEXT;
     v_sender_avatar TEXT;
+    v_old_members UUID[];
+    v_new_members UUID[];
     v_target_id UUID;
+    v_notified UUID[] := ARRAY[]::UUID[];
+    i INT;
 BEGIN
     IF NEW.status != 'active' THEN
         RETURN NEW;
     END IF;
 
-    v_target_id := NULL;
-    IF NEW.member1_id IS NOT NULL AND (OLD.member1_id IS NULL OR OLD.member1_id != NEW.member1_id) THEN
-        v_target_id := NEW.member1_id;
-    ELSIF NEW.member2_id IS NOT NULL AND (OLD.member2_id IS NULL OR OLD.member2_id != NEW.member2_id) THEN
-        v_target_id := NEW.member2_id;
-    ELSIF NEW.member3_id IS NOT NULL AND (OLD.member3_id IS NULL OR OLD.member3_id != NEW.member3_id) THEN
-        v_target_id := NEW.member3_id;
-    ELSIF NEW.member4_id IS NOT NULL AND (OLD.member4_id IS NULL OR OLD.member4_id != NEW.member4_id) THEN
-        v_target_id := NEW.member4_id;
-    ELSIF NEW.member5_id IS NOT NULL AND (OLD.member5_id IS NULL OR OLD.member5_id != NEW.member5_id) THEN
-        v_target_id := NEW.member5_id;
-    END IF;
+    v_old_members := ARRAY[OLD.member1_id, OLD.member2_id, OLD.member3_id, OLD.member4_id, OLD.member5_id];
+    v_new_members := ARRAY[NEW.member1_id, NEW.member2_id, NEW.member3_id, NEW.member4_id, NEW.member5_id];
 
-    IF v_target_id IS NOT NULL THEN
-        SELECT COALESCE(display_name, username, 'Someone'), profile_url INTO v_owner_name, v_sender_avatar
-        FROM public.user_profiles WHERE user_id = NEW.user_id;
+    FOR i IN 1..5 LOOP
+        v_target_id := v_new_members[i];
+        IF v_target_id IS NOT NULL
+           AND v_target_id IS DISTINCT FROM v_old_members[i]
+           AND NOT (v_target_id = ANY(v_notified)) THEN
+            IF v_owner_name IS NULL THEN
+                SELECT COALESCE(display_name, username, 'Someone'), profile_url
+                INTO v_owner_name, v_sender_avatar
+                FROM public.user_profiles WHERE user_id = NEW.user_id;
+            END IF;
 
-        INSERT INTO public.notification_queue (user_id, type, data, expires_at)
-        VALUES (
-            v_target_id,
-            'competition_added_as_member',
-            jsonb_build_object(
-                'battle_id', NEW.id,
-                'owner_id', NEW.user_id,
-                'screen', 'competitions',
-                'sender_avatar', v_sender_avatar,
-                'sender_name', v_owner_name,
-                'actor_name', v_owner_name,
-                'target_id', NEW.id,
-                'title', COALESCE(NEW.title, 'a competition')
-            ),
-            NOW() + INTERVAL '7 days'
-        );
-    END IF;
+            INSERT INTO public.notification_queue (user_id, type, data, expires_at)
+            VALUES (
+                v_target_id,
+                'competition_added_as_member',
+                jsonb_build_object(
+                    'battle_id', NEW.id,
+                    'owner_id', NEW.user_id,
+                    'screen', 'competitions',
+                    'sender_avatar', v_sender_avatar,
+                    'sender_name', COALESCE(v_owner_name, 'Someone'),
+                    'actor_name', COALESCE(v_owner_name, 'Someone'),
+                    'target_id', NEW.id,
+                    'title', COALESCE(NEW.title, 'a competition')
+                ),
+                NOW() + INTERVAL '7 days'
+            );
+
+            v_notified := array_append(v_notified, v_target_id);
+        END IF;
+    END LOOP;
 
     RETURN NEW;
 END;
@@ -151,7 +89,7 @@ CREATE TRIGGER trg_notify_competition_added
 -- 4. competition_no_opponents (7:00 PM local)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_notify_competition_no_opponents()
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_battle RECORD;
     v_count INT := 0;
@@ -164,7 +102,14 @@ BEGIN
           AND member1_id IS NULL AND member2_id IS NULL
           AND member3_id IS NULL AND member4_id IS NULL
           AND member5_id IS NULL
-          AND (metadata->>'last_no_opponents_notified_date' IS NULL OR (metadata->>'last_no_opponents_notified_date')::date < CURRENT_DATE)
+          AND (
+              metadata->>'last_no_opponents_notified_date' IS NULL
+              OR CASE
+                   WHEN COALESCE(metadata->>'last_no_opponents_notified_date', '') ~ '^\d{4}-\d{2}-\d{2}'
+                   THEN (SUBSTRING(metadata->>'last_no_opponents_notified_date' FROM 1 FOR 10))::date
+                   ELSE NULL
+                 END < CURRENT_DATE
+          )
     LOOP
         v_seven_pm := internal.fn_cast_to_timestamptz((CURRENT_DATE + '19:00:00'::time)::text, v_battle.user_id);
         IF v_now >= v_seven_pm THEN
@@ -192,7 +137,7 @@ $$ LANGUAGE plpgsql;
 -- 5. competition_empty_slots (7:00 PM local)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_notify_competition_empty_slots()
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_battle RECORD;
     v_count INT := 0;
@@ -204,7 +149,14 @@ BEGIN
         SELECT * FROM public.battle_challenges
         WHERE status = 'active'
           AND internal.fn_get_user_active_tier(user_id) IN ('ultimate', 'creator_vip', 'vip')
-          AND (metadata->>'last_empty_slots_notified_date' IS NULL OR (metadata->>'last_empty_slots_notified_date')::date < CURRENT_DATE)
+          AND (
+              metadata->>'last_empty_slots_notified_date' IS NULL
+              OR CASE
+                   WHEN COALESCE(metadata->>'last_empty_slots_notified_date', '') ~ '^\d{4}-\d{2}-\d{2}'
+                   THEN (SUBSTRING(metadata->>'last_empty_slots_notified_date' FROM 1 FOR 10))::date
+                   ELSE NULL
+                 END < CURRENT_DATE
+          )
     LOOP
         v_members_count := 0;
         IF v_battle.member1_id IS NOT NULL THEN v_members_count := v_members_count + 1; END IF;
@@ -241,7 +193,7 @@ $$ LANGUAGE plpgsql;
 -- 6. competition_going_to_lose (real-time rank drop)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.trg_notify_competition_rank_changed()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_slots TEXT[] := ARRAY['user', 'member1', 'member2', 'member3', 'member4', 'member5'];
     v_slot TEXT;
@@ -315,7 +267,7 @@ CREATE TRIGGER trg_notify_competition_rank_changed
 -- 7. competition_won / 8. competition_lost (once at 7:00 PM on ends_at)
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.fn_notify_competition_outcomes()
-RETURNS JSONB SECURITY DEFINER SET search_path = public AS $$
+RETURNS JSONB SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_battle RECORD;
     v_count INT := 0;
@@ -397,4 +349,12 @@ REVOKE EXECUTE ON FUNCTION internal.fn_notify_competition_outcomes() FROM public
 DO $$
 BEGIN
     RAISE NOTICE '🛡️ Competition Notifications: pure-event triggers with zero hardcoded copy';
+END $$;
+
+-- ============================================================
+-- VERIFICATION
+-- ============================================================
+DO $$
+BEGIN
+    RAISE NOTICE '✅ competition notifications engine ready';
 END $$;

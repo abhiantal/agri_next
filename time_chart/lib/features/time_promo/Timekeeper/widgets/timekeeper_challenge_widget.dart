@@ -100,12 +100,16 @@ class _TimekeeperMathChallengeWidgetState
                 size: 24,
               ),
               const SizedBox(width: 8),
-              Text(
-                'Solve to Wake Up!',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                  color: colorScheme.onSurface,
+              Flexible(
+                child: Text(
+                  'Solve to Wake Up!',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                    color: colorScheme.onSurface,
+                  ),
                 ),
               ),
             ],
@@ -119,13 +123,16 @@ class _TimekeeperMathChallengeWidgetState
               color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
               borderRadius: BorderRadius.circular(16),
             ),
-            child: Text(
-              _problem.question,
-              style: TextStyle(
-                fontSize: 32,
-                fontWeight: FontWeight.w900,
-                color: colorScheme.onSurface,
-                letterSpacing: 2,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                _problem.question,
+                style: TextStyle(
+                  fontSize: 32,
+                  fontWeight: FontWeight.w900,
+                  color: colorScheme.onSurface,
+                  letterSpacing: 2,
+                ),
               ),
             ),
           ),
@@ -166,33 +173,39 @@ class _TimekeeperMathChallengeWidgetState
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  _buildButton(
-                    child: const Icon(Icons.backspace_outlined, size: 20),
-                    onTap: _onDelete,
-                    colorScheme: colorScheme,
+                  Flexible(
+                    child: _buildButton(
+                      child: const Icon(Icons.backspace_outlined, size: 20),
+                      onTap: _onDelete,
+                      colorScheme: colorScheme,
+                    ),
                   ),
                   const SizedBox(width: 8),
-                  _buildButton(
-                    child: const Text(
-                      '0',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
+                  Flexible(
+                    child: _buildButton(
+                      child: const Text(
+                        '0',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
+                      onTap: () => _onKeyPress('0'),
+                      colorScheme: colorScheme,
                     ),
-                    onTap: () => _onKeyPress('0'),
-                    colorScheme: colorScheme,
                   ),
                   const SizedBox(width: 8),
-                  _buildButton(
-                    child: Icon(
-                      Icons.check_rounded,
-                      color: colorScheme.onPrimary,
-                      size: 24,
+                  Flexible(
+                    child: _buildButton(
+                      child: Icon(
+                        Icons.check_rounded,
+                        color: colorScheme.onPrimary,
+                        size: 24,
+                      ),
+                      onTap: _onSubmit,
+                      colorScheme: colorScheme,
+                      isAction: true,
                     ),
-                    onTap: _onSubmit,
-                    colorScheme: colorScheme,
-                    isAction: true,
                   ),
                 ],
               ),
@@ -207,15 +220,20 @@ class _TimekeeperMathChallengeWidgetState
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: keys.map((k) {
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: _buildButton(
-            child: Text(
-              k,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+        return Flexible(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: _buildButton(
+              child: Text(
+                k,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              onTap: () => _onKeyPress(k),
+              colorScheme: colorScheme,
             ),
-            onTap: () => _onKeyPress(k),
-            colorScheme: colorScheme,
           ),
         );
       }).toList(),
@@ -228,20 +246,23 @@ class _TimekeeperMathChallengeWidgetState
     required ColorScheme colorScheme,
     bool isAction = false,
   }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        width: 72,
-        height: 52,
-        decoration: BoxDecoration(
-          color: isAction
-              ? colorScheme.primary
-              : colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
-          borderRadius: BorderRadius.circular(14),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 72),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          width: double.infinity,
+          height: 52,
+          decoration: BoxDecoration(
+            color: isAction
+                ? colorScheme.primary
+                : colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          alignment: Alignment.center,
+          child: child,
         ),
-        alignment: Alignment.center,
-        child: child,
       ),
     );
   }
@@ -311,6 +332,7 @@ class _TimekeeperShakeChallengeWidgetState
           const SizedBox(height: 12),
           Text(
             'Shake Device to Stop Alarm!',
+            textAlign: TextAlign.center,
             style: TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 18,
@@ -351,6 +373,8 @@ class _TimekeeperShakeChallengeWidgetState
             icon: const Icon(Icons.waves_rounded),
             label: const Text(
               'Shake / Tap Phone',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
           ),

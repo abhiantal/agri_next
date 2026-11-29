@@ -12,8 +12,8 @@ DROP FUNCTION IF EXISTS internal.delete_storage_object(TEXT, TEXT);
 CREATE OR REPLACE FUNCTION internal.delete_storage_object(p_bucket_id TEXT, p_path_or_url TEXT)
 RETURNS VOID
 LANGUAGE plpgsql
-SECURITY INVOKER
-SET search_path = ''
+SECURITY DEFINER
+SET search_path = storage, public, pg_temp
 AS $$
 DECLARE
     v_path TEXT;
@@ -25,29 +25,33 @@ BEGIN
     -- Extract path from URL if necessary
     -- Format: .../storage/v1/object/public/[bucket]/[path]
     -- Or: .../storage/v1/object/sign/[bucket]/[path]?token=...
-    IF p_path_or_url ~ '^http' THEN
+    IF p_path_or_url ~ '^https?://' THEN
         v_path := substring(p_path_or_url from '/storage/v1/object/(?:public|sign)/[^/]+/(.+?)(?:\?|$)');
     ELSE
         v_path := p_path_or_url;
     END IF;
 
-    IF v_path IS NOT NULL THEN
-        -- NOTE: Direct deletion from storage.objects is forbidden by Supabase.
-        -- Storage cleanup must be handled via the Storage API in the client application.
-        /*
+    -- If path still starts with bucket name e.g. "social-media/...", strip bucket prefix
+    IF v_path IS NOT NULL AND p_bucket_id IS NOT NULL AND v_path LIKE p_bucket_id || '/%' THEN
+        v_path := substring(v_path from length(p_bucket_id) + 2);
+    END IF;
+
+    IF v_path IS NOT NULL AND v_path <> '' THEN
         DELETE FROM storage.objects 
         WHERE bucket_id = p_bucket_id 
-        AND name = v_path;
-        */
+          AND name = v_path;
     END IF;
+EXCEPTION
+    WHEN OTHERS THEN
+        RAISE WARNING 'Notice in delete_storage_object (% / %): %', p_bucket_id, p_path_or_url, SQLERRM;
 END;
 $$;
 
 CREATE OR REPLACE FUNCTION public.delete_storage_object(p_bucket_id TEXT, p_path_or_url TEXT)
 RETURNS VOID
 LANGUAGE plpgsql
-SECURITY INVOKER
-SET search_path = ''
+SECURITY DEFINER
+SET search_path = storage, public, pg_temp
 AS $$
 BEGIN
     PERFORM internal.delete_storage_object(p_bucket_id, p_path_or_url);
@@ -58,8 +62,8 @@ $$;
 CREATE OR REPLACE FUNCTION public.handle_post_media_cleanup()
 RETURNS TRIGGER
 LANGUAGE plpgsql
-SECURITY INVOKER
-SET search_path = ''
+SECURITY DEFINER
+SET search_path = storage, public, pg_temp
 AS $$
 DECLARE
     v_item JSONB;
@@ -358,9 +362,12 @@ CREATE TRIGGER cleanup_chat_attachment_trigger
 -- ============================================================
 -- GRANTS
 -- ============================================================
--- REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.delete_storage_object(TEXT, TEXT) TO authenticated, service_role;
-GRANT EXECUTE ON FUNCTION internal.delete_storage_object(TEXT, TEXT) TO authenticated, service_role;
+-- NOTE: delete_storage_object is SECURITY DEFINER and mutates storage.objects;
+-- never grant EXECUTE to PUBLIC, anon, or authenticated (only triggers/service_role).
+REVOKE ALL ON FUNCTION public.delete_storage_object(TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION internal.delete_storage_object(TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.delete_storage_object(TEXT, TEXT) TO postgres, service_role;
+GRANT EXECUTE ON FUNCTION internal.delete_storage_object(TEXT, TEXT) TO postgres, service_role;
 GRANT EXECUTE ON FUNCTION public.handle_post_media_cleanup() TO postgres, service_role;
 GRANT EXECUTE ON FUNCTION public.handle_task_media_cleanup() TO postgres, service_role;
 GRANT EXECUTE ON FUNCTION public.handle_user_profile_cleanup() TO postgres, service_role;

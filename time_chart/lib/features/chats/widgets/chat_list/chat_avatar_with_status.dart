@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // FILE: lib/features/chat/widgets/chat_list/chat_avatar_with_status.dart
 // PURPOSE: Avatar with online status, story rings, and pulse animation
 // STYLE: WhatsApp + Snapchat Hybrid
@@ -68,25 +68,35 @@ class _ChatAvatarWithStatusState extends State<ChatAvatarWithStatus>
     _pulseAnimation = Tween<double>(begin: 1.0, end: 1.2).animate(
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
+  }
 
-    if (widget.showPulseAnimation &&
-        (widget.isOnline ||
-            widget.storyStatus == AvatarStoryStatus.uploading)) {
-      _pulseController.repeat(reverse: true);
+  void _syncPulseAnimation() {
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final shouldPulse =
+        !disableAnimations &&
+        widget.showPulseAnimation &&
+        (widget.isOnline || widget.storyStatus == AvatarStoryStatus.uploading);
+    if (shouldPulse) {
+      if (!_pulseController.isAnimating) {
+        _pulseController.repeat(reverse: true);
+      }
+    } else if (_pulseController.isAnimating) {
+      _pulseController.stop();
+      _pulseController.reset();
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncPulseAnimation();
   }
 
   @override
   void didUpdateWidget(ChatAvatarWithStatus oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.showPulseAnimation &&
-        (widget.isOnline ||
-            widget.storyStatus == AvatarStoryStatus.uploading)) {
-      _pulseController.repeat(reverse: true);
-    } else {
-      _pulseController.stop();
-      _pulseController.reset();
-    }
+    _syncPulseAnimation();
   }
 
   @override

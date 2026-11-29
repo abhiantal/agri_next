@@ -127,107 +127,179 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
 
   Future<void> _saveNote({bool popOnFinish = true}) async {
     if (_isSaving) return;
+    final isDarkTheme = Theme.of(context).brightness == Brightness.dark;
     _isSaving = true;
 
-    final title = _titleController.text.trim();
-    final content = _contentController.text.trim();
+    try {
+      final title = _titleController.text.trim();
+      final content = _contentController.text.trim();
 
-    if (title.isEmpty &&
-        content.isEmpty &&
-        _checklist.isEmpty &&
-        _mediaUrls.isEmpty) {
+      if (title.isEmpty &&
+          content.isEmpty &&
+          _checklist.isEmpty &&
+          _mediaUrls.isEmpty) {
+        if (popOnFinish && mounted) {
+          Navigator.of(context).pop();
+        }
+        return;
+      }
+
+      NoteProvider provider;
+      try {
+        provider = context.read<NoteProvider>();
+      } catch (_) {
+        provider = NoteProvider();
+      }
+      final now = DateTime.now();
+      final noteId = widget.note?.id ?? const Uuid().v4();
+
+      // Upload local media attachments and sketches to notes-media bucket
+      final List<String> canonicalMediaUrls = [];
+      for (final mediaItem in _mediaUrls) {
+        final file = File(mediaItem);
+        if (file.existsSync()) {
+          try {
+            final remotePath = await UniversalMediaService().uploadSingle(
+              file: file,
+              bucket: MediaBucket.notesMedia,
+              customPath: noteId,
+            );
+            if (remotePath != null) {
+              UniversalMediaService().primeLocalCache(remotePath, file.path);
+              canonicalMediaUrls.add(remotePath);
+            } else {
+              canonicalMediaUrls.add(mediaItem);
+            }
+          } catch (_) {
+            canonicalMediaUrls.add(mediaItem);
+          }
+        } else {
+          canonicalMediaUrls.add(mediaItem);
+        }
+      }
+
+      String? canonicalAudioUrl = _audioUrl;
+      if (_audioUrl != null) {
+        final audioFile = File(_audioUrl!);
+        if (audioFile.existsSync()) {
+          try {
+            final remoteAudio = await UniversalMediaService().uploadSingle(
+              file: audioFile,
+              bucket: MediaBucket.notesMedia,
+              customPath: noteId,
+            );
+            if (remoteAudio != null) {
+              UniversalMediaService().primeLocalCache(
+                remoteAudio,
+                audioFile.path,
+              );
+              canonicalAudioUrl = remoteAudio;
+              canonicalMediaUrls.add(remoteAudio);
+            }
+          } catch (_) {}
+        }
+      }
+
+      final savedMeta = <String, dynamic>{
+        ...?widget.note?.academicMeta,
+        'app_theme': isDarkTheme ? 'dark' : 'light',
+      };
+
+      if (widget.note == null) {
+        final isAcademicNote =
+            _isStudyBook ||
+            (_selectedSubjectId != null && _selectedSubjectId!.isNotEmpty) ||
+            _chapterTitle.isNotEmpty ||
+            _topicTitle.isNotEmpty;
+        final targetSubjectId = isAcademicNote ? _selectedSubjectId : null;
+        final targetChapter = isAcademicNote ? _chapterTitle : '';
+        final targetTopic = isAcademicNote ? _topicTitle : '';
+        final targetType = isAcademicNote
+            ? 'academic'
+            : (widget.note?.noteType ?? 'general');
+
+        final newNote = NoteModel(
+          id: noteId,
+          title: title.isEmpty ? 'Untitled Note' : title,
+          content: content,
+          colorHex: _selectedColor,
+          isPinned: _isPinned,
+          tags: _tags,
+          checklist: _checklist,
+          mediaUrls: canonicalMediaUrls.toSet().toList(),
+          audioUrl: canonicalAudioUrl,
+          subjectId: targetSubjectId,
+          chapterTitle: targetChapter,
+          topicTitle: targetTopic,
+          noteType: targetType,
+          academicMeta: savedMeta,
+          createdAt: now,
+          updatedAt: now,
+        );
+        await provider.addNote(newNote);
+        await StudyNotePdfService.ensureLocalPdf(
+          note: newNote,
+          isDarkTheme: isDarkTheme,
+          forceRegenerate: true,
+        );
+        if (!mounted) return;
+        snackbarService.showSuccess(
+          'Note Created',
+          description: title.isEmpty
+              ? 'Untitled Note saved'
+              : '"$title" saved successfully',
+        );
+      } else {
+        final isAcademicNote =
+            _isStudyBook ||
+            (_selectedSubjectId != null && _selectedSubjectId!.isNotEmpty) ||
+            _chapterTitle.isNotEmpty ||
+            _topicTitle.isNotEmpty;
+        final targetSubjectId = isAcademicNote ? _selectedSubjectId : null;
+        final targetChapter = isAcademicNote ? _chapterTitle : '';
+        final targetTopic = isAcademicNote ? _topicTitle : '';
+        final targetType = isAcademicNote
+            ? 'academic'
+            : (widget.note?.noteType ?? 'general');
+
+        final updated = widget.note!.copyWith(
+          title: title.isEmpty ? 'Untitled Note' : title,
+          content: content,
+          colorHex: _selectedColor,
+          isPinned: _isPinned,
+          tags: _tags,
+          checklist: _checklist,
+          mediaUrls: canonicalMediaUrls.toSet().toList(),
+          audioUrl: canonicalAudioUrl,
+          subjectId: targetSubjectId,
+          chapterTitle: targetChapter,
+          topicTitle: targetTopic,
+          noteType: targetType,
+          academicMeta: savedMeta,
+          updatedAt: now,
+        );
+        await provider.updateNote(updated);
+        await StudyNotePdfService.ensureLocalPdf(
+          note: updated,
+          isDarkTheme: isDarkTheme,
+          forceRegenerate: true,
+        );
+        if (!mounted) return;
+        snackbarService.showSuccess(
+          'Note Saved',
+          description: title.isEmpty
+              ? 'Untitled Note updated'
+              : '"$title" updated successfully',
+        );
+      }
+
+      HapticFeedback.lightImpact();
+
       if (popOnFinish && mounted) {
         Navigator.of(context).pop();
       }
+    } finally {
       _isSaving = false;
-      return;
-    }
-
-    NoteProvider provider;
-    try {
-      provider = context.read<NoteProvider>();
-    } catch (_) {
-      provider = NoteProvider();
-    }
-    final now = DateTime.now();
-
-    if (widget.note == null) {
-      final isAcademicNote = _isStudyBook ||
-          (_selectedSubjectId != null && _selectedSubjectId!.isNotEmpty) ||
-          _chapterTitle.isNotEmpty ||
-          _topicTitle.isNotEmpty;
-      final targetSubjectId = isAcademicNote ? _selectedSubjectId : null;
-      final targetChapter = isAcademicNote ? _chapterTitle : '';
-      final targetTopic = isAcademicNote ? _topicTitle : '';
-      final targetType = isAcademicNote
-          ? 'academic'
-          : (widget.note?.noteType ?? 'general');
-
-      final newNote = NoteModel(
-        id: const Uuid().v4(),
-        title: title.isEmpty ? 'Untitled Note' : title,
-        content: content,
-        colorHex: _selectedColor,
-        isPinned: _isPinned,
-        tags: _tags,
-        checklist: _checklist,
-        mediaUrls: _mediaUrls,
-        audioUrl: _audioUrl,
-        subjectId: targetSubjectId,
-        chapterTitle: targetChapter,
-        topicTitle: targetTopic,
-        noteType: targetType,
-        createdAt: now,
-        updatedAt: now,
-      );
-      await provider.addNote(newNote);
-      snackbarService.showSuccess(
-        'Note Created',
-        description: title.isEmpty
-            ? 'Untitled Note saved'
-            : '"$title" saved successfully',
-      );
-    } else {
-      final isAcademicNote = _isStudyBook ||
-          (_selectedSubjectId != null && _selectedSubjectId!.isNotEmpty) ||
-          _chapterTitle.isNotEmpty ||
-          _topicTitle.isNotEmpty;
-      final targetSubjectId = isAcademicNote ? _selectedSubjectId : null;
-      final targetChapter = isAcademicNote ? _chapterTitle : '';
-      final targetTopic = isAcademicNote ? _topicTitle : '';
-      final targetType = isAcademicNote
-          ? 'academic'
-          : (widget.note?.noteType ?? 'general');
-
-      final updated = widget.note!.copyWith(
-        title: title.isEmpty ? 'Untitled Note' : title,
-        content: content,
-        colorHex: _selectedColor,
-        isPinned: _isPinned,
-        tags: _tags,
-        checklist: _checklist,
-        mediaUrls: _mediaUrls,
-        audioUrl: _audioUrl,
-        subjectId: targetSubjectId,
-        chapterTitle: targetChapter,
-        topicTitle: targetTopic,
-        noteType: targetType,
-        updatedAt: now,
-      );
-      await provider.updateNote(updated);
-      snackbarService.showSuccess(
-        'Note Saved',
-        description: title.isEmpty
-            ? 'Untitled Note updated'
-            : '"$title" updated successfully',
-      );
-    }
-
-    HapticFeedback.lightImpact();
-    _isSaving = false;
-
-    if (popOnFinish && mounted) {
-      Navigator.of(context).pop();
     }
   }
 
@@ -267,7 +339,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
         );
       }
     } catch (_) {
-      snackbarService.showError('Could not attach media');
+      if (mounted) {
+        snackbarService.showError('Could not attach media');
+      }
     }
   }
 
@@ -281,10 +355,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
 
   List<EnhancedMediaFile> _buildEnhancedMediaFiles() {
     return _mediaUrls.map((pathOrUrl) {
-      final isLocal =
-          !pathOrUrl.startsWith('http://') && !pathOrUrl.startsWith('https://');
-      if (isLocal) {
-        return EnhancedMediaFile.fromFile(file: File(pathOrUrl), id: pathOrUrl);
+      final file = File(pathOrUrl);
+      if (file.existsSync()) {
+        return EnhancedMediaFile.fromFile(file: file, id: pathOrUrl);
       } else {
         return EnhancedMediaFile.fromUrl(id: pathOrUrl, url: pathOrUrl);
       }
@@ -435,7 +508,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
         }
       }
     } catch (_) {
-      snackbarService.showError('AI Request Failed');
+      if (mounted) {
+        snackbarService.showError('AI Request Failed');
+      }
     } finally {
       snackbarService.hideLoading();
     }
@@ -839,85 +914,96 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Top Meta row: Accent Tag + Pinned Badge + Date
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 9,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: activeAccent.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Container(
-                            width: 7,
-                            height: 7,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4,
+                            ),
                             decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: activeAccent,
+                              color: activeAccent.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 7,
+                                  height: 7,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: activeAccent,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Active Note',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: activeAccent,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Active Note',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: activeAccent,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (_isPinned) ...[
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(
-                            0xFFF59E0B,
-                          ).withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.push_pin_rounded,
-                              size: 11,
-                              color: Color(0xFFF59E0B),
-                            ),
-                            SizedBox(width: 4),
-                            Text(
-                              'Pinned',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFFF59E0B),
+                          if (_isPinned)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(
+                                  0xFFF59E0B,
+                                ).withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.push_pin_rounded,
+                                    size: 11,
+                                    color: Color(0xFFF59E0B),
+                                  ),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    'Pinned',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFFF59E0B),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ],
+                        ],
+                      ),
+                      Text(
+                        DateFormat(
+                          'MMM d, yyyy • h:mm a',
+                        ).format(widget.note?.updatedAt ?? DateTime.now()),
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: isDark ? Colors.white54 : Colors.black54,
                         ),
                       ),
                     ],
-                    const Spacer(),
-                    Text(
-                      DateFormat(
-                        'MMM d, yyyy • h:mm a',
-                      ).format(widget.note?.updatedAt ?? DateTime.now()),
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: isDark ? Colors.white54 : Colors.black54,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
                 const SizedBox(height: 14),
 
@@ -1043,6 +1129,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                       config: const MediaDisplayConfig(
                         layoutMode: MediaLayoutMode.carousel,
                         allowDelete: false,
+                        mediaBucket: MediaBucket.notesMedia,
                       ),
                     ),
                   ),
@@ -1155,7 +1242,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                     baseHeight: 8,
                     progressColor: activeAccent,
                     gradientColors: [activeAccent, const Color(0xFF10B981)],
-                    backgroundColor: Colors.white.withValues(alpha: 0.1),
+                    backgroundColor: isDark
+                        ? Colors.white.withValues(alpha: 0.1)
+                        : colorScheme.outlineVariant.withValues(alpha: 0.35),
                     borderRadius: 8,
                     animated: true,
                   ),
@@ -1491,6 +1580,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                       config: const MediaDisplayConfig(
                         layoutMode: MediaLayoutMode.carousel,
                         allowDelete: true,
+                        mediaBucket: MediaBucket.notesMedia,
                       ),
                       onDelete: _removeMedia,
                       onAddMedia: _openMediaPicker,
@@ -1729,131 +1819,148 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
               ),
             ],
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              // 1. Media Picker with badge
-              _buildDockButton(
-                icon: Icons.perm_media_outlined,
-                activeIcon: Icons.perm_media_rounded,
-                tooltip: 'Attach Media',
-                count: _mediaUrls.length,
-                activeColor: activeAccent,
-                onTap: _openMediaPicker,
-                isDark: isDark,
-              ),
-
-              // 2. Sketch & Draw Canvas
-              _buildDockButton(
-                icon: Icons.draw_outlined,
-                activeIcon: Icons.draw_rounded,
-                tooltip: 'Sketch & Draw',
-                count: 0,
-                activeColor: activeAccent,
-                onTap: _openSketchCanvas,
-                isDark: isDark,
-              ),
-
-              // 3. Checklist with badge
-              _buildDockButton(
-                icon: Icons.check_box_outlined,
-                activeIcon: Icons.check_box_rounded,
-                tooltip: 'Checklist',
-                count: _checklist.length,
-                activeColor: activeAccent,
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  _addChecklistItem();
-                },
-                isDark: isDark,
-              ),
-
-              // 4. Tags with badge
-              _buildDockButton(
-                icon: Icons.tag_rounded,
-                activeIcon: Icons.tag_rounded,
-                tooltip: 'Tags',
-                count: _tags.length,
-                activeColor: activeAccent,
-                onTap: _openTagsManager,
-                isDark: isDark,
-              ),
-
-              // 5. Palette Theme with active color dot
-              InkWell(
-                onTap: _openColorPicker,
-                borderRadius: BorderRadius.circular(20),
-                child: Tooltip(
-                  message: 'Note Theme & Color',
-                  child: Container(
-                    padding: const EdgeInsets.all(9),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: activeAccent.withValues(alpha: 0.14),
-                      border: Border.all(
-                        color: activeAccent.withValues(alpha: 0.5),
-                        width: 1.5,
-                      ),
-                    ),
-                    child: Container(
-                      width: 18,
-                      height: 18,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: activeAccent,
-                        boxShadow: [
-                          BoxShadow(
-                            color: activeAccent.withValues(alpha: 0.5),
-                            blurRadius: 6,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
-              // 6. Nova AI Pill Button with Gradient
-              InkWell(
-                onTap: _openNovaAiCopilot,
-                borderRadius: BorderRadius.circular(22),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF00F2FE), Color(0xFF8B5CF6)],
-                    ),
-                    borderRadius: BorderRadius.circular(22),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF00F2FE).withValues(alpha: 0.35),
-                        blurRadius: 10,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      Icon(Icons.auto_awesome, color: Colors.white, size: 16),
-                      SizedBox(width: 6),
-                      Text(
-                        'Nova AI',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 12,
-                          letterSpacing: 0.3,
+                      // 1. Media Picker with badge
+                      _buildDockButton(
+                        icon: Icons.perm_media_outlined,
+                        activeIcon: Icons.perm_media_rounded,
+                        tooltip: 'Attach Media',
+                        count: _mediaUrls.length,
+                        activeColor: activeAccent,
+                        onTap: _openMediaPicker,
+                        isDark: isDark,
+                      ),
+
+                      // 2. Sketch & Draw Canvas
+                      _buildDockButton(
+                        icon: Icons.draw_outlined,
+                        activeIcon: Icons.draw_rounded,
+                        tooltip: 'Sketch & Draw',
+                        count: 0,
+                        activeColor: activeAccent,
+                        onTap: _openSketchCanvas,
+                        isDark: isDark,
+                      ),
+
+                      // 3. Checklist with badge
+                      _buildDockButton(
+                        icon: Icons.check_box_outlined,
+                        activeIcon: Icons.check_box_rounded,
+                        tooltip: 'Checklist',
+                        count: _checklist.length,
+                        activeColor: activeAccent,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          _addChecklistItem();
+                        },
+                        isDark: isDark,
+                      ),
+
+                      // 4. Tags with badge
+                      _buildDockButton(
+                        icon: Icons.tag_rounded,
+                        activeIcon: Icons.tag_rounded,
+                        tooltip: 'Tags',
+                        count: _tags.length,
+                        activeColor: activeAccent,
+                        onTap: _openTagsManager,
+                        isDark: isDark,
+                      ),
+
+                      // 5. Palette Theme with active color dot
+                      InkWell(
+                        onTap: _openColorPicker,
+                        borderRadius: BorderRadius.circular(20),
+                        child: Tooltip(
+                          message: 'Note Theme & Color',
+                          child: Container(
+                            padding: const EdgeInsets.all(9),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: activeAccent.withValues(alpha: 0.14),
+                              border: Border.all(
+                                color: activeAccent.withValues(alpha: 0.5),
+                                width: 1.5,
+                              ),
+                            ),
+                            child: Container(
+                              width: 18,
+                              height: 18,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: activeAccent,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: activeAccent.withValues(alpha: 0.5),
+                                    blurRadius: 6,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+
+                      // 6. Nova AI Pill Button with Gradient
+                      InkWell(
+                        onTap: _openNovaAiCopilot,
+                        borderRadius: BorderRadius.circular(22),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF00F2FE), Color(0xFF8B5CF6)],
+                            ),
+                            borderRadius: BorderRadius.circular(22),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(
+                                  0xFF00F2FE,
+                                ).withValues(alpha: 0.35),
+                                blurRadius: 10,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.auto_awesome,
+                                color: Colors.white,
+                                size: 16,
+                              ),
+                              SizedBox(width: 6),
+                              Text(
+                                'Nova AI',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 12,
+                                  letterSpacing: 0.3,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
-              ),
-            ],
+              );
+            },
           ),
         ),
       ),
@@ -2154,18 +2261,17 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       initialTopicTitle: _topicTitle,
     );
 
-    if (result != null) {
-      setState(() {
-        if (result.isCleared) {
-          _selectedSubjectId = null;
-          _chapterTitle = '';
-          _topicTitle = '';
-        } else {
-          _selectedSubjectId = result.subjectId;
-          _chapterTitle = result.chapterTitle ?? '';
-          _topicTitle = result.topicTitle ?? '';
-        }
-      });
-    }
+    if (!mounted || result == null) return;
+    setState(() {
+      if (result.isCleared) {
+        _selectedSubjectId = null;
+        _chapterTitle = '';
+        _topicTitle = '';
+      } else {
+        _selectedSubjectId = result.subjectId;
+        _chapterTitle = result.chapterTitle ?? '';
+        _topicTitle = result.topicTitle ?? '';
+      }
+    });
   }
 }

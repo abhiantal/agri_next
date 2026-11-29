@@ -489,7 +489,7 @@ class _PHSparklineChartState extends State<PHSparklineChart>
                 final localPos = box.globalToLocal(d.globalPosition);
                 final chartWidth = box.size.width;
                 final n = widget.values.length;
-                if (n < 2) return;
+                if (chartWidth <= 0 || n < 2) return;
                 final idx = ((localPos.dx / chartWidth) * (n - 1))
                     .round()
                     .clamp(0, n - 1);
@@ -752,7 +752,10 @@ class _SparklinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SparklinePainter old) =>
-      old.progress != progress || old.hoveredIndex != hoveredIndex;
+      old.values != values ||
+      old.progress != progress ||
+      old.hoveredIndex != hoveredIndex ||
+      old.lineColor != lineColor;
 }
 
 // ============================================================

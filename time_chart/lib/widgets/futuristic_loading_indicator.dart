@@ -41,6 +41,17 @@ class _FuturisticLoadingIndicatorState extends State<FuturisticLoadingIndicator>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnims = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnims && _controller.isAnimating) {
+      _controller.stop();
+    } else if (!disableAnims && !_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
+
+  @override
   void dispose() {
     _controller.dispose();
     super.dispose();
@@ -52,22 +63,27 @@ class _FuturisticLoadingIndicatorState extends State<FuturisticLoadingIndicator>
         widget.valueColor?.value ??
         widget.color ??
         Theme.of(context).colorScheme.primary;
+    final safeValue = widget.value == null
+        ? null
+        : (widget.value!.isFinite ? widget.value!.clamp(0.0, 1.0) : 0.0);
 
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        return CustomPaint(
-          size: Size.square(widget.radius * 2),
-          painter: _GlowingRingPainter(
-            progress: _controller.value,
-            value: widget.value,
-            color: themeColor,
-            backgroundColor: widget.backgroundColor,
-            strokeWidth: widget.strokeWidth,
-            strokeCap: widget.strokeCap,
-          ),
-        );
-      },
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, child) {
+          return CustomPaint(
+            size: Size.square(widget.radius * 2),
+            painter: _GlowingRingPainter(
+              progress: _controller.value,
+              value: safeValue,
+              color: themeColor,
+              backgroundColor: widget.backgroundColor,
+              strokeWidth: widget.strokeWidth,
+              strokeCap: widget.strokeCap,
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -225,6 +241,17 @@ class _FuturisticLinearLoadingIndicatorState
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnims = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnims && _controller.isAnimating) {
+      _controller.stop();
+    } else if (!disableAnims && !_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
+
+  @override
   void dispose() {
     _controller.dispose();
     super.dispose();
@@ -237,22 +264,27 @@ class _FuturisticLinearLoadingIndicatorState
         widget.color ??
         Theme.of(context).colorScheme.primary;
     final bgColor = widget.backgroundColor ?? themeColor.withValues(alpha: 0.2);
+    final safeValue = widget.value == null
+        ? null
+        : (widget.value!.isFinite ? widget.value!.clamp(0.0, 1.0) : 0.0);
 
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        return CustomPaint(
-          size: Size(double.infinity, widget.minHeight),
-          painter: _GlowingBarPainter(
-            progress: _controller.value,
-            value: widget.value,
-            color: themeColor,
-            backgroundColor: bgColor,
-            height: widget.minHeight,
-            borderRadius: widget.borderRadius,
-          ),
-        );
-      },
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, child) {
+          return CustomPaint(
+            size: Size(double.infinity, widget.minHeight),
+            painter: _GlowingBarPainter(
+              progress: _controller.value,
+              value: safeValue,
+              color: themeColor,
+              backgroundColor: bgColor,
+              height: widget.minHeight,
+              borderRadius: widget.borderRadius,
+            ),
+          );
+        },
+      ),
     );
   }
 }

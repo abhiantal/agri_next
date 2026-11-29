@@ -6,6 +6,7 @@
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'dart:math' as math;
 
@@ -35,7 +36,6 @@ class MyCompetitionDataScreen extends StatefulWidget {
 class _MyCompetitionDataScreenState extends State<MyCompetitionDataScreen>
     with TickerProviderStateMixin, CompetitionAnimationMixin {
   late AnimationController _bgController;
-  late AnimationController _barController;
 
   ComparisonCategory _selectedCategory = ComparisonCategory.overall;
   final Set<String> _expandedSections = {'leaderboard', 'tasks'};
@@ -46,24 +46,26 @@ class _MyCompetitionDataScreenState extends State<MyCompetitionDataScreen>
     _bgController = AnimationController(
       duration: const Duration(seconds: 20),
       vsync: this,
-    )..repeat();
-
-    _barController = AnimationController(
-      duration: const Duration(milliseconds: 2000),
-      vsync: this,
     );
 
     initCompetitionAnimations(enableFloat: true, enableGlow: true);
+  }
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _barController.forward();
-    });
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      if (_bgController.isAnimating) _bgController.stop();
+    } else if (!_bgController.isAnimating) {
+      _bgController.repeat();
+    }
   }
 
   @override
   void dispose() {
     _bgController.dispose();
-    _barController.dispose();
     disposeCompetitionAnimations();
     super.dispose();
   }
@@ -74,6 +76,14 @@ class _MyCompetitionDataScreenState extends State<MyCompetitionDataScreen>
   }
 
   void _navigateToDetail(String competitorId, String competitorName) {
+    if (GoRouter.maybeOf(context) != null) {
+      context.pushNamed(
+        'competitionDetailScreen',
+        pathParameters: {'competitorId': competitorId},
+        extra: {'competitorName': competitorName},
+      );
+      return;
+    }
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -391,9 +401,9 @@ class _MyCompetitionDataScreenState extends State<MyCompetitionDataScreen>
 
   Widget _buildBarChart(bool isDark, MyCompetitionData data) {
     final barData = data.getBarChartData(_selectedCategory);
-    final maxValue = barData
-        .map((d) => d.value)
-        .reduce((a, b) => a > b ? a : b);
+    final maxValue = barData.isEmpty
+        ? 0.0
+        : barData.map((d) => d.value).reduce((a, b) => a > b ? a : b);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),

@@ -14,7 +14,6 @@ import '../../models/post_model.dart';
 import '../base_post_card.dart';
 import '../helper/nova_media_summary_sheet.dart';
 import '../helper/post_caption.dart';
-import '../helper/original_owner_watermark.dart';
 
 class VideoPostCard extends StatefulWidget {
   final FeedPost post;
@@ -121,7 +120,7 @@ class _VideoPostCardState extends State<VideoPostCard> {
                 // Single Elegant Nova Intel Action Badge (Floating Top Right)
                 if (isVideo || primaryUrl.isNotEmpty)
                   Positioned(
-                    top: 12,
+                    top: mediaFiles.length > 1 ? 44 : 12,
                     right: 12,
                     child: GestureDetector(
                       onTap: () => _openNovaMediaIntel(primaryUrl),
@@ -205,8 +204,6 @@ class _VideoPostCardState extends State<VideoPostCard> {
                     ),
                   ),
                 ),
-                // Real Owner Watermark for Reposts
-                OriginalOwnerWatermark.fromFeedPost(post: widget.post),
               ],
             ),
         ],

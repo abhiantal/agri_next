@@ -12,9 +12,12 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import '../../media_utility/media_picker.dart';
 import '../../media_utility/universal_media_service.dart';
+import '../../services/supabase_service.dart';
+import '../../Authentication/widgets/auth_navigation_helper.dart';
 import '../../widgets/app_snackbar.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/logger.dart';
@@ -121,6 +124,7 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
   bool _isSaving = false;
 
   // Profile Data
+  String _affiliationType = 'organization';
   XFile? _selectedImage;
   String? _existingImageUrl;
   bool _isProfilePublic = true;
@@ -241,7 +245,15 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
       ),
     );
 
-    _progressAnimationController.forward();
+    if (WidgetsBinding
+        .instance
+        .platformDispatcher
+        .accessibilityFeatures
+        .disableAnimations) {
+      _progressAnimationController.value = 1.0;
+    } else {
+      _progressAnimationController.forward();
+    }
   }
 
   void _loadExistingProfile() {
@@ -288,6 +300,14 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
     _usernameController.text = profile.username;
     _displayNameController.text = profile.displayName;
     _addressController.text = profile.address ?? '';
+    _affiliationType = profile.affiliationType ??
+        ((profile.organizationName != null &&
+                profile.organizationName!.isNotEmpty)
+            ? 'organization'
+            : (profile.organizationRole != null &&
+                    profile.organizationRole!.isNotEmpty
+                ? 'freelance'
+                : 'individual'));
     _orgNameController.text = profile.organizationName ?? '';
     _orgLocationController.text = profile.organizationLocation ?? '';
     _orgRoleController.text = profile.organizationRole ?? '';
@@ -371,12 +391,24 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
           ),
         );
 
-    _progressAnimationController.forward(from: 0);
+    if (WidgetsBinding
+        .instance
+        .platformDispatcher
+        .accessibilityFeatures
+        .disableAnimations) {
+      _progressAnimationController.value = 1.0;
+    } else {
+      _progressAnimationController.forward(from: 0);
+    }
   }
 
   void _handleBack() {
     if (_isEditMode) {
-      context.pop();
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.goNamed('personalNav');
+      }
     } else {
       // Show confirmation for create mode
       _showExitConfirmation();
@@ -823,14 +855,16 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
         }
       }
 
+      final isInd = _affiliationType == 'individual';
       final Map<String, dynamic> profileData = {
         'address': _addressController.text.trim().isNotEmpty
             ? _addressController.text.trim()
             : null,
-        'organization_name': _orgNameController.text.trim().isNotEmpty
+        'affiliation_type': _affiliationType,
+        'organization_name': (!isInd && _orgNameController.text.trim().isNotEmpty)
             ? _orgNameController.text.trim()
             : null,
-        'organization_location': _orgLocationController.text.trim().isNotEmpty
+        'organization_location': (!isInd && _orgLocationController.text.trim().isNotEmpty)
             ? _orgLocationController.text.trim()
             : null,
         'organization_role': _orgRoleController.text.trim().isNotEmpty
@@ -868,9 +902,12 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
           }
         }
       } else {
-        // Update mode - handle avatar if changed
+        // Update mode - handle avatar upload or explicit removal
         if (_selectedImage != null) {
           await provider.uploadAvatar(_selectedImage!);
+        } else if ((_existingImageUrl == null || _existingImageUrl!.isEmpty) &&
+            (widget.existingProfile?.profileUrl?.isNotEmpty ?? false)) {
+          await provider.deleteAvatar();
         }
 
         success = await provider.updateProfile(
@@ -878,6 +915,7 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
             username: _usernameController.text.trim(),
             displayName: _displayNameController.text.trim(),
             address: profileData['address'],
+            affiliationType: profileData['affiliation_type'],
             orgName: profileData['organization_name'],
             orgLocation: profileData['organization_location'],
             orgRole: profileData['organization_role'],
@@ -896,6 +934,14 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
       AppSnackbar.hideLoading();
 
       if (success && mounted) {
+        final currentUid = SupabaseService().currentUserId ?? AuthNavigationHelper.activeUserIdOrCached;
+        if (currentUid != null && currentUid.isNotEmpty) {
+          AuthNavigationHelper.saveLoginSession(currentUid, onboardingCompleted: true).ignore();
+          SharedPreferences.getInstance().then((prefs) {
+            prefs.setBool('onboarding_completed_$currentUid', true);
+          }).ignore();
+        }
+
         HapticFeedback.mediumImpact();
         AppSnackbar.success(
           _isEditMode ? 'Profile updated! ✨' : 'Welcome aboard! 🎉',
@@ -907,7 +953,11 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
           if (!mounted) return;
           widget.onComplete!();
         } else if (_isEditMode) {
-          context.pop();
+          if (context.canPop()) {
+            context.pop();
+          } else {
+            context.goNamed('personalNav');
+          }
         } else {
           // First time signup / onboarding completion: Always set and navigate to Personal Nav
           final settingsProvider = context.read<SettingsProvider>();
@@ -1139,10 +1189,12 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
         children: [
           const SizedBox(height: 40),
 
-          // Animated icon
+          // Animated icon (respects reduced motion)
           TweenAnimationBuilder<double>(
             tween: Tween(begin: 0, end: 1),
-            duration: const Duration(milliseconds: 800),
+            duration: MediaQuery.maybeDisableAnimationsOf(context) == true
+                ? Duration.zero
+                : const Duration(milliseconds: 800),
             curve: Curves.elasticOut,
             builder: (context, value, child) {
               return Transform.scale(scale: value, child: child);
@@ -1350,79 +1402,307 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
 
             const SizedBox(height: 24),
 
-            // Section: Organization
+            // Section: Work & Affiliation
             const SectionHeader(
-              title: 'Organization',
-              subtitle: 'Where do you work or study?',
+              title: 'Work & Affiliation',
+              subtitle: 'Select your status and organizational affiliation',
             ),
+            const SizedBox(height: 16),
+
+            // Affiliation Choice Chips
+            _buildAffiliationSelector(theme),
             const SizedBox(height: 20),
 
-            // Organization Name
-            CustomTextField.singleline(
-              controller: _orgNameController,
-              label: 'Organization Name',
-              hint: 'Company, University, School...',
-              prefixIcon: Icons.business_rounded,
-              maxLength: ProfileConstants.maxOrgNameLength,
-            ),
-
-            const SizedBox(height: 16),
-
-            // Org Location
-            CustomTextField(
-              controller: _orgLocationController,
-              label: 'Organization Location',
-              hint: 'City, Country or pin on map',
-              prefixIcon: Icons.location_on_rounded,
-              suffixIcon: Icons.map_rounded,
-              onSuffixIconTap: () => _pickLocationOnMap(forOrganization: true),
-              maxLines: 1,
-              maxLength: ProfileConstants.maxOrgLocationLength,
-            ),
-            const SizedBox(height: 4),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: () => _pickLocationOnMap(forOrganization: true),
-                icon: Icon(
-                  Icons.pin_drop_rounded,
-                  size: 16,
-                  color: theme.colorScheme.primary,
-                ),
-                label: Text(
-                  'Pin on Live Map',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.primary,
-                  ),
-                ),
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
-            // Role
-            CustomTextField.singleline(
-              controller: _orgRoleController,
-              label: 'Your Role',
-              hint: 'Student, Developer, Manager...',
-              prefixIcon: Icons.badge_rounded,
-              maxLength: ProfileConstants.maxOrgRoleLength,
-            ),
+            // Dynamic fields based on affiliation
+            ..._buildAffiliationFields(theme),
 
             const SizedBox(height: 40),
           ],
         ),
       ),
     );
+  }
+
+  /// Builds the modern affiliation type selector chips
+  Widget _buildAffiliationSelector(ThemeData theme) {
+    final types = [
+      (code: 'organization', label: 'Company / School', icon: Icons.business_rounded),
+      (code: 'freelance', label: 'Freelancer', icon: Icons.work_outline_rounded),
+      (code: 'creator', label: 'Solo Creator', icon: Icons.rocket_launch_rounded),
+      (code: 'student', label: 'Student', icon: Icons.school_rounded),
+      (code: 'individual', label: 'Independent / Personal', icon: Icons.person_outline_rounded),
+    ];
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: types.map((item) {
+        final isSelected = _affiliationType == item.code;
+        return Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () {
+              setState(() {
+                _affiliationType = item.code;
+              });
+            },
+            borderRadius: BorderRadius.circular(12),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? theme.colorScheme.primary.withValues(alpha: 0.12)
+                    : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isSelected
+                      ? theme.colorScheme.primary
+                      : theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                  width: isSelected ? 1.5 : 1.0,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    item.icon,
+                    size: 16,
+                    color: isSelected
+                        ? theme.colorScheme.primary
+                        : theme.colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    item.label,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                      color: isSelected
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.onSurface,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  /// Helper to render the location field with map pin button
+  Widget _buildOrgLocationField(
+    ThemeData theme, {
+    required String label,
+    required String hint,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        CustomTextField(
+          controller: _orgLocationController,
+          label: label,
+          hint: hint,
+          prefixIcon: Icons.location_on_rounded,
+          suffixIcon: Icons.map_rounded,
+          onSuffixIconTap: () => _pickLocationOnMap(forOrganization: true),
+          maxLines: 1,
+          maxLength: ProfileConstants.maxOrgLocationLength,
+        ),
+        const SizedBox(height: 4),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: () => _pickLocationOnMap(forOrganization: true),
+            icon: Icon(
+              Icons.pin_drop_rounded,
+              size: 16,
+              color: theme.colorScheme.primary,
+            ),
+            label: Text(
+              'Pin on Live Map',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: theme.colorScheme.primary,
+              ),
+            ),
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 4,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Builds context-aware affiliation fields
+  List<Widget> _buildAffiliationFields(ThemeData theme) {
+    switch (_affiliationType) {
+      case 'individual':
+        return [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primaryContainer.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: theme.colorScheme.primary.withValues(alpha: 0.3),
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.check_circle_outline_rounded,
+                  color: theme.colorScheme.primary,
+                  size: 22,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Independent & Personal Profile',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'You are setting up an individual profile without any corporate affiliation. No organization name or campus location is required for 100% profile completion.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: theme.colorScheme.onSurfaceVariant,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          CustomTextField.singleline(
+            controller: _orgRoleController,
+            label: 'Headline or Primary Focus (Optional)',
+            hint: 'e.g. Tech Enthusiast, Lifelong Learner, Productivity Hacker...',
+            prefixIcon: Icons.tag_rounded,
+            maxLength: ProfileConstants.maxOrgRoleLength,
+          ),
+        ];
+
+      case 'freelance':
+        return [
+          CustomTextField.singleline(
+            controller: _orgRoleController,
+            label: 'Professional Role / Specialty',
+            hint: 'e.g. Senior Mobile Engineer, UI/UX Designer, Consultant...',
+            prefixIcon: Icons.badge_rounded,
+            maxLength: ProfileConstants.maxOrgRoleLength,
+          ),
+          const SizedBox(height: 16),
+          CustomTextField.singleline(
+            controller: _orgNameController,
+            label: 'Studio or Agency Name (Optional)',
+            hint: 'e.g. Solo Studio, Acme Digital, or leave blank...',
+            prefixIcon: Icons.work_outline_rounded,
+            maxLength: ProfileConstants.maxOrgNameLength,
+          ),
+          const SizedBox(height: 16),
+          _buildOrgLocationField(
+            theme,
+            label: 'Base Location or Remote',
+            hint: 'e.g. Remote, Berlin, or pin on map',
+          ),
+        ];
+
+      case 'creator':
+        return [
+          CustomTextField.singleline(
+            controller: _orgRoleController,
+            label: 'Creator Role / Focus',
+            hint: 'e.g. Solo Founder, Indie Hacker, Podcaster, Artist...',
+            prefixIcon: Icons.rocket_launch_rounded,
+            maxLength: ProfileConstants.maxOrgRoleLength,
+          ),
+          const SizedBox(height: 16),
+          CustomTextField.singleline(
+            controller: _orgNameController,
+            label: 'Project or Brand Name (Optional)',
+            hint: 'e.g. TimeForge, TechCast, or leave blank...',
+            prefixIcon: Icons.auto_awesome_rounded,
+            maxLength: ProfileConstants.maxOrgNameLength,
+          ),
+          const SizedBox(height: 16),
+          _buildOrgLocationField(
+            theme,
+            label: 'Base Location (Optional)',
+            hint: 'e.g. Remote or pin on map',
+          ),
+        ];
+
+      case 'student':
+        return [
+          CustomTextField.singleline(
+            controller: _orgRoleController,
+            label: 'Field of Study / Academic Role',
+            hint: 'e.g. CS Student, PhD Candidate, Self-Taught Developer...',
+            prefixIcon: Icons.school_rounded,
+            maxLength: ProfileConstants.maxOrgRoleLength,
+          ),
+          const SizedBox(height: 16),
+          CustomTextField.singleline(
+            controller: _orgNameController,
+            label: 'University, School, or Academy',
+            hint: 'e.g. Stanford University, MIT, Coursera, Self-Taught...',
+            prefixIcon: Icons.account_balance_rounded,
+            maxLength: ProfileConstants.maxOrgNameLength,
+          ),
+          const SizedBox(height: 16),
+          _buildOrgLocationField(
+            theme,
+            label: 'Campus or City Location',
+            hint: 'e.g. Cambridge, MA or pin on map',
+          ),
+        ];
+
+      case 'organization':
+      default:
+        return [
+          CustomTextField.singleline(
+            controller: _orgNameController,
+            label: 'Organization Name',
+            hint: 'Company, Enterprise, Institution...',
+            prefixIcon: Icons.business_rounded,
+            maxLength: ProfileConstants.maxOrgNameLength,
+          ),
+          const SizedBox(height: 16),
+          _buildOrgLocationField(
+            theme,
+            label: 'Organization Location',
+            hint: 'City, Country or pin on map',
+          ),
+          const SizedBox(height: 16),
+          CustomTextField.singleline(
+            controller: _orgRoleController,
+            label: 'Your Role / Job Title',
+            hint: 'e.g. Software Engineer, Product Manager, Lead...',
+            prefixIcon: Icons.badge_rounded,
+            maxLength: ProfileConstants.maxOrgRoleLength,
+          ),
+        ];
+    }
   }
 
   // ============================================================
@@ -1733,13 +2013,13 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
                   CustomTextField.singleline(
                     controller: _referralCodeController,
                     label: 'Referral Code',
-                    hint: 'e.g. REF-7X9K2',
+                    hint: 'e.g. K7M2X9 (6-character code)',
                     prefixIcon: Icons.tag_rounded,
-                    maxLength: 50,
-                    helperText: 'Optional — enter your friend\'s referral code',
+                    maxLength: 12,
+                    helperText: 'Optional — enter your friend\'s 6-character referral code',
                     inputFormatters: [
                       FilteringTextInputFormatter.allow(
-                        RegExp(r'[a-zA-Z0-9_\-]'),
+                        RegExp(r'[a-zA-Z0-9]'),
                       ),
                     ],
                   ),
@@ -2101,6 +2381,10 @@ class _OnboardingStep {
 extension ProfileOnboardingNavigation on BuildContext {
   /// Navigate to profile creation
   void goToProfileCreate({VoidCallback? onComplete}) {
+    if (onComplete == null) {
+      goNamed('profileCreate');
+      return;
+    }
     Navigator.of(this).push(
       MaterialPageRoute(
         builder: (_) => ProfileOnboardingScreen.create(onComplete: onComplete),
@@ -2114,6 +2398,10 @@ extension ProfileOnboardingNavigation on BuildContext {
     int initialStep = 0,
     VoidCallback? onComplete,
   }) {
+    if (onComplete == null && initialStep == 0) {
+      pushNamed('profileEdit', extra: profile);
+      return;
+    }
     Navigator.of(this).push(
       MaterialPageRoute(
         builder: (_) => ProfileOnboardingScreen.edit(

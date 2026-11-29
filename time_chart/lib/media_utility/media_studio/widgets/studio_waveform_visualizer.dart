@@ -25,7 +25,8 @@ class StudioWaveformVisualizer extends StatefulWidget {
   });
 
   @override
-  State<StudioWaveformVisualizer> createState() => _StudioWaveformVisualizerState();
+  State<StudioWaveformVisualizer> createState() =>
+      _StudioWaveformVisualizerState();
 }
 
 class _StudioWaveformVisualizerState extends State<StudioWaveformVisualizer>
@@ -46,21 +47,34 @@ class _StudioWaveformVisualizerState extends State<StudioWaveformVisualizer>
       vsync: this,
       duration: const Duration(milliseconds: 900),
     );
+  }
 
-    if (widget.isPlaying || widget.isRecording) {
+  void _syncWaveAnimation() {
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final active =
+        !disableAnimations && (widget.isPlaying || widget.isRecording);
+    if (active && !_animController.isAnimating) {
       _animController.repeat(reverse: true);
+    } else if (!active && _animController.isAnimating) {
+      _animController.stop();
+      _animController.animateTo(
+        0.0,
+        duration: const Duration(milliseconds: 250),
+      );
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncWaveAnimation();
   }
 
   @override
   void didUpdateWidget(StudioWaveformVisualizer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if ((widget.isPlaying || widget.isRecording) && !_animController.isAnimating) {
-      _animController.repeat(reverse: true);
-    } else if (!widget.isPlaying && !widget.isRecording && _animController.isAnimating) {
-      _animController.stop();
-      _animController.animateTo(0.0, duration: const Duration(milliseconds: 250));
-    }
+    _syncWaveAnimation();
   }
 
   @override
@@ -85,7 +99,9 @@ class _StudioWaveformVisualizerState extends State<StudioWaveformVisualizer>
               final base = _baseHeights[index];
               // Offset wave variation
               final waveMod = (widget.isPlaying || widget.isRecording)
-                  ? sin((index / widget.barCount * pi * 2) + (animVal * pi * 2)).abs()
+                  ? sin(
+                      (index / widget.barCount * pi * 2) + (animVal * pi * 2),
+                    ).abs()
                   : 0.15;
               final normalized = (base * 0.4 + waveMod * 0.6).clamp(0.12, 1.0);
               final barHeight = normalized * widget.height;
@@ -106,10 +122,11 @@ class _StudioWaveformVisualizerState extends State<StudioWaveformVisualizer>
                   boxShadow: (widget.isPlaying || widget.isRecording)
                       ? [
                           BoxShadow(
-                            color: (widget.isRecording
-                                    ? const Color(0xFFEF4444)
-                                    : widget.primaryColor)
-                                .withValues(alpha: 0.4),
+                            color:
+                                (widget.isRecording
+                                        ? const Color(0xFFEF4444)
+                                        : widget.primaryColor)
+                                    .withValues(alpha: 0.4),
                             blurRadius: 4,
                             spreadRadius: 0.5,
                           ),

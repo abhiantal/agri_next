@@ -59,6 +59,7 @@ class _CommentInputState extends State<CommentInput>
     super.initState();
     _textController.addListener(_onTextChanged);
     _focusNode.addListener(() {
+      if (!mounted) return;
       setState(() => _isFocused = _focusNode.hasFocus);
       if (_focusNode.hasFocus) {
         setState(() {

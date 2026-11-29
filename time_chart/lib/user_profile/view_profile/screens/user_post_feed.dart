@@ -140,6 +140,9 @@ class _UserPostFeedScreenState extends State<UserPostFeedScreen> {
       child: Scaffold(
         backgroundColor: theme.scaffoldBackgroundColor,
         appBar: AppBar(
+          backgroundColor: theme.scaffoldBackgroundColor,
+          surfaceTintColor: Colors.transparent,
+          foregroundColor: theme.colorScheme.onSurface,
           title: widget.tabType == 'saved'
               ? Text(
                   widget.title ?? 'Saved Posts',
@@ -154,56 +157,80 @@ class _UserPostFeedScreenState extends State<UserPostFeedScreen> {
                   height: 20,
                   child: FuturisticLoadingIndicator(strokeWidth: 2),
                 )
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    UserAvatarCached(
-                      imageUrl: _userProfile?.profileUrl,
-                      name:
-                          _userProfile?.displayName ?? widget.title ?? 'Posts',
-                      size: 32,
-                    ),
-                    const SizedBox(width: 10),
-                    Flexible(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            _userProfile?.displayName ??
-                                widget.title ??
-                                'Posts',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if (_userProfile?.username != null)
-                            Text(
-                              '@${_userProfile!.username}',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                                fontSize: 11,
+              : Builder(
+                  builder: (context) {
+                    final profile = _userProfile;
+                    final profDisplay = profile?.displayName.trim();
+                    final String displayName =
+                        (profDisplay != null && profDisplay.isNotEmpty)
+                            ? profDisplay
+                            : ((widget.title != null && widget.title!.trim().isNotEmpty)
+                                ? widget.title!.trim()
+                                : 'Posts');
+                    final String? rawUsername = profile?.username.trim();
+                    final bool isUsernameDistinct = rawUsername != null &&
+                        rawUsername.isNotEmpty &&
+                        rawUsername.toLowerCase() != displayName.toLowerCase() &&
+                        rawUsername != 'Unknown User';
+
+                    return Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        UserAvatarCached(
+                          imageUrl: _userProfile?.profileUrl,
+                          name: displayName,
+                          size: 34,
+                        ),
+                        const SizedBox(width: 10),
+                        Flexible(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                displayName,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15,
+                                  color: theme.colorScheme.onSurface,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
+                              if (isUsernameDistinct)
+                                Text(
+                                  '@$rawUsername',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                    fontSize: 11,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
           elevation: 0,
           centerTitle: true,
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+            icon: Icon(
+              Icons.arrow_back_ios_new_rounded,
+              size: 20,
+              color: theme.colorScheme.onSurface,
+            ),
             onPressed: () => context.pop(),
           ),
           actions: [
             IconButton(
-              icon: const Icon(Icons.help_outline_rounded, size: 22),
+              icon: Icon(
+                Icons.help_outline_rounded,
+                size: 22,
+                color: theme.colorScheme.onSurface,
+              ),
               onPressed: () => FeatureInfoCard.showEliteDialog(
                 context,
                 EliteFeatures.postFeed,
@@ -346,11 +373,15 @@ class _UserPostFeedScreenState extends State<UserPostFeedScreen> {
                   // 🛡️ Enhanced Fallback: Use screen-level profile if post metadata is missing
                   final feedPost = FeedPost(
                     post: postModel,
-                    username: postModel.username ?? _userProfile?.username,
-                    displayName:
-                        postModel.displayName ?? _userProfile?.displayName,
-                    profileUrl:
-                        postModel.profileUrl ?? _userProfile?.profileUrl,
+                    username: postModel.isRepost
+                        ? (postModel.repostedByUsername ?? _userProfile?.username ?? postModel.username)
+                        : (postModel.username ?? _userProfile?.username),
+                    displayName: postModel.isRepost
+                        ? (postModel.repostedByDisplayName ?? _userProfile?.displayName ?? postModel.displayName)
+                        : (postModel.displayName ?? _userProfile?.displayName),
+                    profileUrl: postModel.isRepost
+                        ? (postModel.repostedByProfileUrl ?? _userProfile?.profileUrl ?? postModel.profileUrl)
+                        : (postModel.profileUrl ?? _userProfile?.profileUrl),
                   );
 
                   return Padding(

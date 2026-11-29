@@ -6,6 +6,7 @@ import 'package:time_chart/ai_services/services/token_manager_service.dart';
 import 'package:time_chart/ai_services/services/universal_ai_service.dart';
 import 'package:time_chart/ai_services/utils/ai_markdown_cleaner.dart';
 import 'package:time_chart/widgets/logger.dart';
+import 'package:time_chart/widgets/app_snackbar.dart';
 
 import 'package:time_chart/features/personal/bucket_model/models/bucket_model.dart';
 import 'package:time_chart/features/personal/task_model/day_tasks/models/day_task_model.dart';
@@ -57,6 +58,10 @@ class CaptionAIService {
       }
       if (!hasInternet) {
         logI('Device offline; using intelligent deterministic caption generator');
+        AppSnackbar.warning(
+          'No Internet Connection',
+          description: 'Generating on-device offline caption.',
+        );
         return _buildDeterministicCaption(details, postType);
       }
 

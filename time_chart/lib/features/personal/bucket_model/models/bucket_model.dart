@@ -860,22 +860,23 @@ class BucketMetadata {
   factory BucketMetadata.fromJson(dynamic v) {
     final json = _parseJsonb(v);
     return BucketMetadata(
-      pointsEarned: (json['points_earned'] ?? 0).toInt(),
-      penaltyPoints: (json['penalty_points'] ?? 0).toInt(),
-      netTotalPoints: (json['net_total_points'] ?? 0).toInt(),
-      rating: (json['rating'] ?? 0.0).toDouble(),
-      progress: (json['progress'] ?? 0.0).toDouble(),
-      consistencyScore: (json['consistency_score'] ?? 0.0).toDouble(),
-      totalChecklist: (json['total_chatlist'] ?? json['total_checklist'] ?? 0)
-          .toInt(),
-      completedChecklist:
-          (json['completed_chacklist'] ?? json['completed_checklist'] ?? 0)
-              .toInt(),
+      pointsEarned: _asInt(json['points_earned']),
+      penaltyPoints: _asInt(json['penalty_points']),
+      netTotalPoints: _asInt(json['net_total_points']),
+      rating: _asDouble(json['rating']),
+      progress: _asDouble(json['progress']),
+      consistencyScore: _asDouble(json['consistency_score']),
+      totalChecklist: _asInt(json['total_chatlist'] ?? json['total_checklist']),
+      completedChecklist: _asInt(
+        json['completed_chacklist'] ?? json['completed_checklist'],
+      ),
       priority: json['priority']?.toString() ?? 'medium',
       status: json['status']?.toString() ?? 'pending',
       rewardPackage: json['weekly_reward'] != null
           ? RewardPackage.fromJson(_parseJsonb(json['weekly_reward']))
-          : null,
+          : (json['reward_package'] != null
+                ? RewardPackage.fromJson(_parseJsonb(json['reward_package']))
+                : null),
       rewardsSummary: json['rewards_summary'] != null
           ? RewardsSummary.fromJson(json['rewards_summary'])
           : null,
@@ -883,6 +884,7 @@ class BucketMetadata {
       bucketInsights: json['bucket_insights'] != null
           ? DetailedBucketInsights.fromJson(json['bucket_insights'])
           : null,
+      isVisibleToPublic: _asBool(json['is_visible_to_public'], true),
     );
   }
 
@@ -917,6 +919,7 @@ class BucketMetadata {
     String? priority,
     String? status,
     RewardPackage? rewardPackage,
+    bool clearRewardPackage = false,
     RewardsSummary? rewardsSummary,
     BucketInsights? insights,
     DetailedBucketInsights? bucketInsights,
@@ -933,7 +936,9 @@ class BucketMetadata {
     completedChecklist: completedChecklist ?? this.completedChecklist,
     priority: priority ?? this.priority,
     status: status ?? this.status,
-    rewardPackage: rewardPackage ?? this.rewardPackage,
+    rewardPackage: clearRewardPackage
+        ? null
+        : (rewardPackage ?? this.rewardPackage),
     rewardsSummary: rewardsSummary ?? this.rewardsSummary,
     insights: insights ?? this.insights,
     bucketInsights: bucketInsights ?? this.bucketInsights,
@@ -1018,14 +1023,13 @@ class BucketTimeline {
     final addedDate = json['added_date'] != null
         ? DateTime.tryParse(json['added_date'].toString()) ?? DateTime.now()
         : DateTime.now();
+    final rawDue = json['due_date'] ?? json['dueDate'];
     return BucketTimeline(
       addedDate: addedDate,
       startDate: json['start_date'] != null
           ? DateTime.tryParse(json['start_date'].toString()) ?? addedDate
           : addedDate,
-      dueDate: json['due_date'] != null
-          ? DateTime.tryParse(json['due_date'].toString())
-          : null,
+      dueDate: rawDue != null ? DateTime.tryParse(rawDue.toString()) : null,
       completeDate: json['complete_date'] != null
           ? DateTime.tryParse(json['complete_date'].toString())
           : null,
@@ -1046,12 +1050,15 @@ class BucketTimeline {
     DateTime? startDate,
     DateTime? dueDate,
     DateTime? completeDate,
+    bool clearCompleteDate = false,
     String? timezone,
   }) => BucketTimeline(
     addedDate: addedDate ?? this.addedDate,
     startDate: startDate ?? this.startDate,
     dueDate: dueDate ?? this.dueDate,
-    completeDate: completeDate ?? this.completeDate,
+    completeDate: clearCompleteDate
+        ? null
+        : (completeDate ?? this.completeDate),
     timezone: timezone ?? this.timezone,
   );
 }
@@ -1096,7 +1103,9 @@ class BucketSocialInfo {
           : null,
       visibilitySettings: json['visibility_settings'] != null
           ? SectionVisibilitySettings.fromJson(
-              Map<String, dynamic>.from(_parseJsonb(json['visibility_settings'])),
+              Map<String, dynamic>.from(
+                _parseJsonb(json['visibility_settings']),
+              ),
             )
           : null,
     );
@@ -1672,12 +1681,12 @@ class BucketModel {
       now: now,
     );
 
-    final String newStatus = eval['status'] as String;
-    final int positivePts = eval['positivePoints'] as int;
-    final int penaltyPoints = eval['penaltyPoints'] as int;
-    final int finalScore = eval['finalScore'] as int;
-    final double newRating = eval['rating'] as double;
-    final double newProgress = (eval['progress'] as int).toDouble();
+    final String newStatus = eval['status']?.toString() ?? 'pending';
+    final int positivePts = _asInt(eval['positivePoints']);
+    final int penaltyPoints = _asInt(eval['penaltyPoints']);
+    final int finalScore = _asInt(eval['finalScore']);
+    final double newRating = _asDouble(eval['rating']);
+    final double newProgress = _asDouble(eval['progress']);
     final double consistencyScore = (completedRatio * 100).clamp(0.0, 100.0);
 
     final dueEndOfDay = due != null
@@ -1707,7 +1716,10 @@ class BucketModel {
               !(newCompleteDate?.isAfter(dueEndOfDay) ?? false)),
     );
 
-    final newTimeline = timeline.copyWith(completeDate: newCompleteDate);
+    final newTimeline = timeline.copyWith(
+      completeDate: newCompleteDate,
+      clearCompleteDate: newCompleteDate == null,
+    );
 
     return copyWith(
       checklist: updatedChecklist,
@@ -1723,6 +1735,7 @@ class BucketModel {
         completedChecklist: completedItems,
         status: newStatus,
         rewardPackage: (package.earned) ? package : null,
+        clearRewardPackage: !package.earned,
       ),
     );
   }
@@ -1849,6 +1862,33 @@ class BucketModel {
 // DESERIALIZATION HELPERS
 // ─────────────────────────────────────────────────────────────────────────────
 
+int _asInt(dynamic v, [int fallback = 0]) {
+  if (v is int) return v;
+  if (v is num) return v.toInt();
+  if (v is String) {
+    return int.tryParse(v) ?? double.tryParse(v)?.toInt() ?? fallback;
+  }
+  return fallback;
+}
+
+double _asDouble(dynamic v, [double fallback = 0.0]) {
+  if (v is double) return v;
+  if (v is num) return v.toDouble();
+  if (v is String) return double.tryParse(v) ?? fallback;
+  return fallback;
+}
+
+bool _asBool(dynamic v, [bool fallback = false]) {
+  if (v is bool) return v;
+  if (v is num) return v != 0;
+  if (v is String) {
+    final lower = v.toLowerCase().trim();
+    if (lower == 'true' || lower == '1') return true;
+    if (lower == 'false' || lower == '0') return false;
+  }
+  return fallback;
+}
+
 List<T> _parseJsonbList<T>(
   dynamic v,
   T Function(Map<String, dynamic>) fromJson,
@@ -1857,7 +1897,7 @@ List<T> _parseJsonbList<T>(
   if (raw is List) {
     return raw.whereType<Map<String, dynamic>>().map(fromJson).toList();
   }
-  if (raw is Map && raw.containsKey('items')) {
+  if (raw is Map && raw['items'] is List) {
     return (raw['items'] as List)
         .whereType<Map<String, dynamic>>()
         .map(fromJson)
@@ -1869,8 +1909,11 @@ List<T> _parseJsonbList<T>(
 List<String> _parseJsonbStringList(dynamic v) {
   final raw = _parseJsonbRaw(v);
   if (raw is List) return raw.map((e) => e.toString()).toList();
-  if (raw is Map && raw.containsKey('items')) {
+  if (raw is Map && raw['items'] is List) {
     return (raw['items'] as List).map((e) => e.toString()).toList();
+  }
+  if (raw is String && raw.trim().isNotEmpty) {
+    return [raw.trim()];
   }
   return [];
 }

@@ -47,26 +47,22 @@ ALTER TABLE public.saves ENABLE ROW LEVEL SECURITY;
 
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'saves' AND policyname = 'saves_select_own') THEN
-        CREATE POLICY "saves_select_own" ON public.saves
-            FOR SELECT USING (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "saves_select_own" ON public.saves;
+    CREATE POLICY "saves_select_own" ON public.saves
+        FOR SELECT USING (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'saves' AND policyname = 'saves_insert_own') THEN
-        CREATE POLICY "saves_insert_own" ON public.saves
-            FOR INSERT WITH CHECK (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "saves_insert_own" ON public.saves;
+    CREATE POLICY "saves_insert_own" ON public.saves
+        FOR INSERT WITH CHECK (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'saves' AND policyname = 'saves_update_own') THEN
-        CREATE POLICY "saves_update_own" ON public.saves
-            FOR UPDATE USING (auth.uid() = user_id)
-            WITH CHECK (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "saves_update_own" ON public.saves;
+    CREATE POLICY "saves_update_own" ON public.saves
+        FOR UPDATE USING (auth.uid() = user_id)
+        WITH CHECK (auth.uid() = user_id);
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'saves' AND policyname = 'saves_delete_own') THEN
-        CREATE POLICY "saves_delete_own" ON public.saves
-            FOR DELETE USING (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "saves_delete_own" ON public.saves;
+    CREATE POLICY "saves_delete_own" ON public.saves
+        FOR DELETE USING (auth.uid() = user_id);
 END $$;
 
 -- ============================================================
@@ -75,7 +71,7 @@ END $$;
 CREATE OR REPLACE FUNCTION internal.fn_update_post_save_count()
 RETURNS TRIGGER
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -103,17 +99,7 @@ $$;
 -- ============================================================
 -- CREATE TRIGGERS
 -- ============================================================
-CREATE OR REPLACE FUNCTION public.update_updated_at_column()
-RETURNS TRIGGER
-SECURITY INVOKER
-SET search_path = ''
-LANGUAGE plpgsql
-AS $$
-BEGIN
-    NEW.updated_at = NOW();
-    RETURN NEW;
-END;
-$$;
+-- Note: update_updated_at_column() trigger function is centrally defined in Data/global_shared_functions.sql
 
 DO $$
 BEGIN
@@ -135,7 +121,7 @@ CREATE OR REPLACE FUNCTION public.toggle_save(
 )
 RETURNS JSONB
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -211,7 +197,7 @@ RETURNS TABLE (
     published_at TIMESTAMPTZ
 )
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
@@ -260,7 +246,7 @@ RETURNS TABLE (
     latest_post_thumbnail JSONB
 )
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
@@ -302,12 +288,16 @@ CREATE OR REPLACE FUNCTION public.move_save_to_collection(
 )
 RETURNS JSONB
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
     v_old_collection TEXT;
 BEGIN
+    IF auth.role() != 'service_role' AND (auth.uid() IS NULL OR p_user_id != auth.uid()) THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+
     SELECT collection_name INTO v_old_collection
     FROM public.saves
     WHERE id = p_save_id AND user_id = p_user_id;
@@ -318,7 +308,7 @@ BEGIN
 
     UPDATE public.saves
     SET collection_name = p_new_collection_name
-    WHERE id = p_save_id;
+    WHERE id = p_save_id AND user_id = p_user_id;
 
     RETURN jsonb_build_object(
         'success', true,
@@ -339,10 +329,14 @@ CREATE OR REPLACE FUNCTION public.update_save_note(
 )
 RETURNS JSONB
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
+    IF auth.role() != 'service_role' AND (auth.uid() IS NULL OR p_user_id != auth.uid()) THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+
     UPDATE public.saves
     SET note = p_note
     WHERE id = p_save_id AND user_id = p_user_id;
@@ -369,12 +363,16 @@ CREATE OR REPLACE FUNCTION public.rename_collection(
 )
 RETURNS JSONB
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
     v_updated INTEGER;
 BEGIN
+    IF auth.role() != 'service_role' AND (auth.uid() IS NULL OR p_user_id != auth.uid()) THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+
     IF p_old_name = 'All Saved' THEN
         RAISE EXCEPTION 'Cannot rename the default collection';
     END IF;
@@ -404,12 +402,16 @@ CREATE OR REPLACE FUNCTION public.delete_collection(
 )
 RETURNS JSONB
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
     v_affected INTEGER;
 BEGIN
+    IF auth.role() != 'service_role' AND (auth.uid() IS NULL OR p_user_id != auth.uid()) THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+
     IF p_collection_name = 'All Saved' THEN
         RAISE EXCEPTION 'Cannot delete the default collection';
     END IF;
@@ -449,7 +451,8 @@ REVOKE EXECUTE ON FUNCTION public.rename_collection(UUID, TEXT, TEXT) FROM anon,
 REVOKE EXECUTE ON FUNCTION public.delete_collection(UUID, TEXT, BOOLEAN) FROM anon, PUBLIC;
 
 -- 2. Public API Grants (Authenticated Users Only)
-GRANT ALL ON TABLE public.saves TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.saves TO authenticated;
+GRANT ALL ON TABLE public.saves TO service_role;
 GRANT EXECUTE ON FUNCTION public.toggle_save(UUID, UUID, TEXT, TEXT) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_saved_posts(UUID, TEXT, INTEGER, INTEGER) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_user_collections(UUID) TO authenticated;

@@ -471,38 +471,6 @@ class TaskPrimaryButton extends StatelessWidget {
   }
 }
 
-// ignore: unused_element
-class _TaskDestructiveButton extends StatelessWidget {
-  final String label;
-  final VoidCallback onTap;
-  const _TaskDestructiveButton({required this.label, required this.onTap});
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      height: 54,
-      child: OutlinedButton.icon(
-        onPressed: onTap,
-        icon: const Icon(Icons.delete_outline_rounded, color: Colors.red),
-        label: Text(
-          label,
-          style: const TextStyle(
-            color: Colors.red,
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        style: OutlinedButton.styleFrom(
-          side: const BorderSide(color: Colors.red, width: 1.5),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Main page
 // ---------------------------------------------------------------------------
@@ -574,17 +542,14 @@ class _AddEditBucketScreenState extends State<AddEditBucketScreen> {
         return;
       }
 
-      final signedUrls = <String>[];
-      for (final p in _original!.details.mediaUrl) {
-        signedUrls.add(p);
-      }
+      final mediaUrls = _original!.details.mediaUrl;
       if (!mounted) return;
       setState(() {
         _titleController.text = _original!.title;
         _descController.text = _original!.details.description;
         _motivationController.text = _original!.details.motivation;
         _outcomeController.text = _original!.details.outCome;
-        _mediaUrl = signedUrls.isNotEmpty ? signedUrls.first : null;
+        _mediaUrl = mediaUrls.isNotEmpty ? mediaUrls.first : null;
         _selectedLocation = _original!.details.location;
         _checklist = List.from(_original!.checklist);
         _dueDate = _original!.timeline.dueDate;
@@ -816,7 +781,19 @@ class _AddEditBucketScreenState extends State<AddEditBucketScreen> {
                           TaskDateTile(
                             label: 'Due date',
                             date: _dueDate,
-                            firstDate: DateTime.now(),
+                            firstDate:
+                                (_dueDate != null &&
+                                    _dueDate!.isBefore(DateTime.now()))
+                                ? DateTime(
+                                    _dueDate!.year,
+                                    _dueDate!.month,
+                                    _dueDate!.day,
+                                  )
+                                : DateTime(
+                                    DateTime.now().year,
+                                    DateTime.now().month,
+                                    DateTime.now().day,
+                                  ),
                             lastDate: DateTime.now().add(
                               const Duration(days: 365 * 10),
                             ),
@@ -1026,6 +1003,8 @@ class _AddEditBucketScreenState extends State<AddEditBucketScreen> {
         ),
         metadata: (_original?.metadata ?? BucketMetadata()).copyWith(
           priority: _priority,
+          totalChecklist: _checklist.length,
+          completedChecklist: _checklist.where((c) => c.done).length,
         ),
         socialInfo: _original?.socialInfo ?? const BucketSocialInfo(),
         shareInfo: _original?.shareInfo ?? const BucketShareInfo(),
@@ -1091,40 +1070,6 @@ class _AddEditBucketScreenState extends State<AddEditBucketScreen> {
 // ---------------------------------------------------------------------------
 // Local sub‑widgets
 // ---------------------------------------------------------------------------
-
-class EmptyState extends StatelessWidget {
-  final IconData icon;
-  final String message;
-  const EmptyState({super.key, required this.icon, required this.message});
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 20),
-      child: Center(
-        child: Column(
-          children: [
-            Icon(
-              icon,
-              size: 40,
-              color: Theme.of(
-                context,
-              ).colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              message,
-              style: TextStyle(
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
 
 class _ChecklistTile extends StatelessWidget {
   final ChecklistItem item;

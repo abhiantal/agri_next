@@ -3,9 +3,10 @@
 // Bottom sheet menu to request monitoring someone's progress
 // ============================================================
 
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../../services/supabase_service.dart';
 import 'package:time_chart/widgets/app_snackbar.dart';
 import 'package:time_chart/widgets/custom_text_field.dart';
 
@@ -115,6 +116,12 @@ class _RequestAccessBottomSheetState extends State<RequestAccessBottomSheet> {
   // Search State
   final TextEditingController _searchController = TextEditingController();
   List<Map<String, dynamic>> _searchResults = [];
+  Timer? _searchDebounce;
+
+  String? get _currentAuthUserId {
+    final supabase = SupabaseService();
+    return supabase.isInitialized ? supabase.client.auth.currentUser?.id : null;
+  }
 
   @override
   void initState() {
@@ -129,6 +136,7 @@ class _RequestAccessBottomSheetState extends State<RequestAccessBottomSheet> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _messageController.dispose();
     _searchController.dispose();
     super.dispose();
@@ -390,8 +398,8 @@ class _RequestAccessBottomSheetState extends State<RequestAccessBottomSheet> {
                     child: InkWell(
                       borderRadius: BorderRadius.circular(12),
                       onTap: () {
-                        if (user['id'] ==
-                            Supabase.instance.client.auth.currentUser?.id) {
+                        if (user['id'] != null &&
+                            user['id'] == _currentAuthUserId) {
                           AppSnackbar.warning(
                             "You can't request access from yourself",
                           );
@@ -429,13 +437,8 @@ class _RequestAccessBottomSheetState extends State<RequestAccessBottomSheet> {
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                       ),
-                                      if (user['id'] ==
-                                          Supabase
-                                              .instance
-                                              .client
-                                              .auth
-                                              .currentUser
-                                              ?.id) ...[
+                                      if (user['id'] != null &&
+                                          user['id'] == _currentAuthUserId) ...[
                                         const SizedBox(width: 8),
                                         Container(
                                           padding: const EdgeInsets.symmetric(
@@ -592,44 +595,48 @@ class _RequestAccessBottomSheetState extends State<RequestAccessBottomSheet> {
     );
   }
 
-  void _onSearchChanged(String query) async {
+  void _onSearchChanged(String query) {
+    _searchDebounce?.cancel();
     final cleanQuery = query.trim();
     if (cleanQuery.length < 2) {
       setState(() => _searchResults = []);
       return;
     }
 
-    try {
-      List<Map<String, dynamic>> results;
-      if (widget.onSearchUsers != null) {
-        results = await widget.onSearchUsers!(cleanQuery);
-      } else {
-        final users = await MentorshipRepository().searchUsers(cleanQuery);
-        results = users
-            .map(
-              (u) => {
-                'id': u.userId,
-                'name': u.displayName.isNotEmpty
-                    ? u.displayName
-                    : (u.username.isNotEmpty ? u.username : 'User'),
-                'avatar': u.profileUrl,
-                'username': u.username,
-                'displayName': u.displayName,
-                'email': u.email,
-              },
-            )
-            .toList();
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () async {
+      if (!mounted) return;
+      try {
+        List<Map<String, dynamic>> results;
+        if (widget.onSearchUsers != null) {
+          results = await widget.onSearchUsers!(cleanQuery);
+        } else {
+          final users = await MentorshipRepository().searchUsers(cleanQuery);
+          results = users
+              .map(
+                (u) => {
+                  'id': u.userId,
+                  'name': u.displayName.isNotEmpty
+                      ? u.displayName
+                      : (u.username.isNotEmpty ? u.username : 'User'),
+                  'avatar': u.profileUrl,
+                  'username': u.username,
+                  'displayName': u.displayName,
+                  'email': u.email,
+                },
+              )
+              .toList();
+        }
+        if (mounted) {
+          setState(() {
+            _searchResults = results;
+          });
+        }
+      } catch (e) {
+        if (mounted) {
+          setState(() => _searchResults = []);
+        }
       }
-      if (mounted) {
-        setState(() {
-          _searchResults = results;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _searchResults = []);
-      }
-    }
+    });
   }
 
   void _selectUser(Map<String, dynamic> user) {

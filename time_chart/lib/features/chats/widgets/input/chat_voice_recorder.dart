@@ -73,7 +73,7 @@ class ChatVoiceRecorderState extends State<ChatVoiceRecorder>
     _pulseController = AnimationController(
       duration: const Duration(milliseconds: 1200),
       vsync: this,
-    )..repeat(reverse: true);
+    );
 
     _pulseAnimation = Tween<double>(begin: 1.0, end: 1.2).animate(
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
@@ -82,7 +82,7 @@ class ChatVoiceRecorderState extends State<ChatVoiceRecorder>
     _waveController = AnimationController(
       duration: const Duration(milliseconds: 2000),
       vsync: this,
-    )..repeat();
+    );
 
     _waveAnimation = Tween<double>(
       begin: 0.0,
@@ -93,6 +93,22 @@ class ChatVoiceRecorderState extends State<ChatVoiceRecorder>
       duration: const Duration(milliseconds: 300),
       vsync: this,
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pulseController.stop();
+      _waveController.stop();
+    } else {
+      if (!_pulseController.isAnimating) {
+        _pulseController.repeat(reverse: true);
+      }
+      if (!_waveController.isAnimating) {
+        _waveController.repeat();
+      }
+    }
   }
 
   Future<void> _checkPermissionsAndStart() async {
@@ -170,23 +186,21 @@ class ChatVoiceRecorderState extends State<ChatVoiceRecorder>
     _waveformTimer = Timer.periodic(const Duration(milliseconds: 50), (
       timer,
     ) async {
-      if (mounted && _isRecording && !_isPaused) {
+      if (!mounted || !_isRecording || _isPaused) return;
+      try {
         final amp = await _recorder.getAmplitude();
+        if (!mounted || !_isRecording) return;
         setState(() {
           // Move existing values left
           for (int i = 0; i < _waveformValues.length - 1; i++) {
             _waveformValues[i] = _waveformValues[i + 1];
           }
           // Add new value (scale -60..0 dB to 0..1 range)
-          double volume = (amp.current + 60) / 60;
+          final double volume = (amp.current + 60) / 60;
           _waveformValues[_waveformValues.length - 1] = volume.clamp(0.05, 1.0);
-
-          // Update Attachment Provider
-          context.read<ChatAttachmentProvider>().updateWaveform(
-            _waveformValues,
-          );
         });
-      }
+        context.read<ChatAttachmentProvider>().updateWaveform(_waveformValues);
+      } catch (_) {}
     });
   }
 
@@ -199,12 +213,14 @@ class ChatVoiceRecorderState extends State<ChatVoiceRecorder>
       _waveformTimer?.cancel();
       _cancelTooltipTimer?.cancel();
 
-      setState(() {
-        _isRecording = false;
-        if (_isLocked && _recordedFilePath != null) {
-          _showPreview = true;
-        }
-      });
+      if (mounted) {
+        setState(() {
+          _isRecording = false;
+          if (_isLocked && _recordedFilePath != null) {
+            _showPreview = true;
+          }
+        });
+      }
 
       // Update Attachment Provider
       attachmentProvider.stopRecording(_recordedFilePath);
@@ -213,9 +229,9 @@ class ChatVoiceRecorderState extends State<ChatVoiceRecorder>
     }
   }
 
-  void _cancelRecording() {
+  Future<void> _cancelRecording() async {
     HapticFeedback.lightImpact();
-    stopRecording();
+    await stopRecording();
 
     // Delete recorded file
     if (_recordedFilePath != null) {
@@ -225,6 +241,7 @@ class ChatVoiceRecorderState extends State<ChatVoiceRecorder>
       }
     }
 
+    if (!mounted) return;
     context.read<ChatAttachmentProvider>().cancelRecording();
     setState(() {
       _showPreview = false;
@@ -268,10 +285,12 @@ class ChatVoiceRecorderState extends State<ChatVoiceRecorder>
     _lockController.forward();
   }
 
-  void _sendRecording() async {
+  Future<void> _sendRecording() async {
     HapticFeedback.heavyImpact();
     await stopRecording();
-    widget.onSend();
+    if (mounted) {
+      widget.onSend();
+    }
   }
 
   @override
@@ -306,7 +325,10 @@ class ChatVoiceRecorderState extends State<ChatVoiceRecorder>
           children: [
             IconButton(
               onPressed: _cancelRecording,
-              icon: const Icon(Icons.delete_outline_rounded, color: Colors.red),
+              icon: Icon(
+                Icons.delete_outline_rounded,
+                color: colorScheme.error,
+              ),
             ),
             Expanded(
               child: AnimatedAudioPlayer(
@@ -356,11 +378,11 @@ class ChatVoiceRecorderState extends State<ChatVoiceRecorder>
                     height: 8,
                     margin: const EdgeInsets.only(left: 12),
                     decoration: BoxDecoration(
-                      color: Colors.red,
+                      color: colorScheme.error,
                       shape: BoxShape.circle,
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.red.withValues(alpha: 0.5),
+                          color: colorScheme.error.withValues(alpha: 0.5),
                           blurRadius: _pulseAnimation.value * 4,
                           spreadRadius: _pulseAnimation.value * 2,
                         ),
@@ -401,12 +423,12 @@ class ChatVoiceRecorderState extends State<ChatVoiceRecorder>
                     child: Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: Colors.red.withValues(alpha: 0.1),
+                        color: colorScheme.error.withValues(alpha: 0.1),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.stop_rounded,
-                        color: Colors.red,
+                        color: colorScheme.error,
                         size: 20,
                       ),
                     ),

@@ -16,8 +16,9 @@ class QualityTierBanner extends StatelessWidget {
           'Outstanding performance! Top-tier submission.',
         );
       case 'excellent':
+      case 'strong':
         return _QMeta(
-          'EXCELLENT',
+          q == 'strong' ? 'STRONG' : 'EXCELLENT',
           'x',
           Icons.auto_awesome_rounded,
           const Color(0xFF00C897),
@@ -86,6 +87,7 @@ class QualityTierBanner extends StatelessWidget {
     const map = {
       'exceptional': 'T6',
       'excellent': 'T5',
+      'strong': 'T5',
       'good': 'T4',
       'fair': 'T3',
       'poor': 'T2',

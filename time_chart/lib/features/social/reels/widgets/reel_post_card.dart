@@ -64,6 +64,7 @@ class _ReelPostCardState extends State<ReelPostCard>
   bool _isVideoInitialized = false;
   bool _isMuted = false;
   bool _isPaused = false;
+  bool _hasVideoError = false;
 
   // Animation controllers
   late AnimationController _musicNoteController;
@@ -88,7 +89,7 @@ class _ReelPostCardState extends State<ReelPostCard>
     _musicNoteController = AnimationController(
       duration: const Duration(seconds: 2),
       vsync: this,
-    )..repeat();
+    );
 
     _fallbackProgressController = AnimationController(
       duration: const Duration(seconds: 15), // 15 seconds for images/audio
@@ -105,6 +106,48 @@ class _ReelPostCardState extends State<ReelPostCard>
     }
 
     _initializeVideo();
+    _checkFollowStatus();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      if (_musicNoteController.isAnimating) _musicNoteController.stop();
+    } else if (!_musicNoteController.isAnimating) {
+      _musicNoteController.repeat();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant ReelPostCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.post.post.id != oldWidget.post.post.id) {
+      _videoController?.dispose();
+      _videoController = null;
+      _isVideoInitialized = false;
+      _hasVideoError = false;
+      _validAvatarUrl = null;
+      if (widget.post.profileUrl != null) {
+        _loadReelAvatar();
+      }
+      _initializeVideo();
+      _checkFollowStatus();
+    }
+  }
+
+  Future<void> _checkFollowStatus() async {
+    if (widget.post.post.userId == widget.currentUserId) return;
+    try {
+      final isFollowing = await context.read<FollowProvider>().isFollowing(
+        widget.post.post.userId,
+      );
+      if (mounted) {
+        setState(() => _isFollowing = isFollowing);
+      }
+    } catch (_) {}
   }
 
   @override
@@ -179,6 +222,7 @@ class _ReelPostCardState extends State<ReelPostCard>
         setState(() {
           _videoController = controller;
           _isVideoInitialized = true;
+          _hasVideoError = false;
         });
         // Let VisibilityDetector handle play()
       } else {
@@ -186,6 +230,9 @@ class _ReelPostCardState extends State<ReelPostCard>
       }
     } catch (e) {
       logE('Error initializing reel video', error: e);
+      if (mounted) {
+        setState(() => _hasVideoError = true);
+      }
     }
   }
 
@@ -260,9 +307,23 @@ class _ReelPostCardState extends State<ReelPostCard>
     });
   }
 
-  void _toggleFollow() {
-    setState(() => _isFollowing = !_isFollowing);
+  Future<void> _toggleFollow() async {
     HapticFeedback.lightImpact();
+    final prev = _isFollowing;
+    setState(() => _isFollowing = !_isFollowing);
+    try {
+      final res = await context.read<FollowProvider>().toggleFollow(
+        widget.post.post.userId,
+      );
+      if (!mounted) return;
+      if (res != null) {
+        setState(() => _isFollowing = res.isFollowed);
+      } else {
+        setState(() => _isFollowing = prev);
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isFollowing = prev);
+    }
   }
 
   void _showPostMenu() {
@@ -633,13 +694,17 @@ class _ReelPostCardState extends State<ReelPostCard>
                           color: Color(0xFF10B981),
                         ),
                         const SizedBox(width: 5),
-                        Text(
-                          '${widget.post.post.repostedByUsername} reposted',
-                          style: const TextStyle(
-                            color: Color(0xFF10B981),
-                            fontWeight: FontWeight.w800,
-                            fontSize: 11.5,
-                            letterSpacing: 0.3,
+                        Flexible(
+                          child: Text(
+                            '${widget.post.post.repostedByUsername} reposted',
+                            style: const TextStyle(
+                              color: Color(0xFF10B981),
+                              fontWeight: FontWeight.w800,
+                              fontSize: 11.5,
+                              letterSpacing: 0.3,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                       ],
@@ -728,7 +793,7 @@ class _ReelPostCardState extends State<ReelPostCard>
                           decoration: BoxDecoration(
                             color: _isFollowing
                                 ? Colors.transparent
-                                : Colors.blue,
+                                : Theme.of(context).colorScheme.primary,
                             border: _isFollowing
                                 ? Border.all(color: Colors.white, width: 1.5)
                                 : null,
@@ -736,8 +801,8 @@ class _ReelPostCardState extends State<ReelPostCard>
                           ),
                           child: Text(
                             _isFollowing ? 'Following' : 'Follow',
-                            style: TextStyle(
-                              color: _isFollowing ? Colors.white : Colors.white,
+                            style: const TextStyle(
+                              color: Colors.white,
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
                             ),
@@ -1135,16 +1200,34 @@ class _ReelPostCardState extends State<ReelPostCard>
         children: [
           _buildBlurredBackground(bgUrl),
           Center(
-            child: EnhancedMediaDisplay(
-              mediaFiles: mediaFiles,
-              config: const MediaDisplayConfig(
-                layoutMode: MediaLayoutMode.carousel,
-                mediaBucket: MediaBucket.socialMedia,
-                allowFullScreen: false,
-                allowDelete: false,
-                showDate: false,
-              ),
-            ),
+            child: _hasVideoError
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.videocam_off_rounded,
+                        color: Colors.white54,
+                        size: 48,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Unable to play video',
+                        style: Theme.of(
+                          context,
+                        ).textTheme.bodyMedium?.copyWith(color: Colors.white70),
+                      ),
+                    ],
+                  )
+                : EnhancedMediaDisplay(
+                    mediaFiles: mediaFiles,
+                    config: const MediaDisplayConfig(
+                      layoutMode: MediaLayoutMode.carousel,
+                      mediaBucket: MediaBucket.socialMedia,
+                      allowFullScreen: false,
+                      allowDelete: false,
+                      showDate: false,
+                    ),
+                  ),
           ),
         ],
       );

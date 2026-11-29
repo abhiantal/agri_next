@@ -81,24 +81,33 @@ class OutgoingRequestDetailsBottomSheet extends StatelessWidget {
                     // Standard Header
                     StandardBottomSheetHeader(
                       title: targetName,
-                      leading: CircleAvatar(
-                        radius: 20,
-                        backgroundColor: MentoringHelpers.getAvatarColor(
-                          targetName,
-                        ),
-                        backgroundImage: targetAvatar != null
-                            ? NetworkImage(targetAvatar!)
-                            : null,
-                        child: targetAvatar == null
-                            ? Text(
-                                MentoringHelpers.getInitials(targetName),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14,
-                                ),
-                              )
-                            : null,
+                      leading: Builder(
+                        builder: (context) {
+                          final hasAvatar =
+                              targetAvatar?.trim().isNotEmpty == true;
+                          return CircleAvatar(
+                            radius: 20,
+                            backgroundColor: MentoringHelpers.getAvatarColor(
+                              targetName,
+                            ),
+                            backgroundImage: hasAvatar
+                                ? NetworkImage(targetAvatar!)
+                                : null,
+                            onBackgroundImageError: hasAvatar
+                                ? (_, _) {}
+                                : null,
+                            child: !hasAvatar
+                                ? Text(
+                                    MentoringHelpers.getInitials(targetName),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14,
+                                    ),
+                                  )
+                                : null,
+                          );
+                        },
                       ),
                       badge: RequestStatusBadge(status: request.requestStatus),
                       showDragHandle: true,

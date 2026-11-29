@@ -3,6 +3,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:time_chart/core/utils/time_picker_helper.dart';
 import 'package:time_chart/features/personal/task_model/long_goal/screens/long_goal_detail_screen.dart';
@@ -82,7 +83,18 @@ class _LongGoalCardState extends State<LongGoalCard>
       parent: _animController,
       curve: Curves.easeOutBack,
     );
-    _animController.forward();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      _animController.value = 1.0;
+    } else if (_animController.status == AnimationStatus.dismissed) {
+      _animController.forward();
+    }
   }
 
   @override
@@ -438,6 +450,8 @@ class _LongGoalCardState extends State<LongGoalCard>
                     children: [
                       Text(
                         'Overall Progress',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
@@ -445,6 +459,8 @@ class _LongGoalCardState extends State<LongGoalCard>
                       const SizedBox(height: 4),
                       Text(
                         '$_completedDays of $_totalDays days',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall,
                       ),
                     ],
@@ -463,9 +479,23 @@ class _LongGoalCardState extends State<LongGoalCard>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _buildStat(theme, 'Weeks', '$_completedWeeks/$_totalWeeks'),
-                _buildStat(theme, 'Rating', _averageRating.toStringAsFixed(1)),
-                _buildStat(theme, 'Points', _totalPoints.toString()),
+                Expanded(
+                  child: _buildStat(
+                    theme,
+                    'Weeks',
+                    '$_completedWeeks/$_totalWeeks',
+                  ),
+                ),
+                Expanded(
+                  child: _buildStat(
+                    theme,
+                    'Rating',
+                    _averageRating.toStringAsFixed(1),
+                  ),
+                ),
+                Expanded(
+                  child: _buildStat(theme, 'Points', _totalPoints.toString()),
+                ),
               ],
             ),
           ],
@@ -477,11 +507,20 @@ class _LongGoalCardState extends State<LongGoalCard>
   Widget _buildStat(ThemeData theme, String label, String value) {
     return Column(
       children: [
-        Text(
-          value,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            value,
+            maxLines: 1,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
         ),
-        Text(label, style: theme.textTheme.labelSmall),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.labelSmall,
+        ),
       ],
     );
   }
@@ -510,16 +549,20 @@ class _LongGoalCardState extends State<LongGoalCard>
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Goal Details',
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
+                  Expanded(
+                    child: Text(
+                      'Goal Details',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                   AnimatedRotation(
                     turns: _isExpanded ? 0.5 : 0,
                     duration: const Duration(milliseconds: 300),
-                    child: Icon(Icons.keyboard_arrow_down_rounded),
+                    child: const Icon(Icons.keyboard_arrow_down_rounded),
                   ),
                 ],
               ),
@@ -611,13 +654,17 @@ class _LongGoalCardState extends State<LongGoalCard>
   // --------------------------------------------------------------------------
   Widget _buildTimelineSection(ThemeData theme) {
     final timeline = widget.goal.timeline!;
-    final start = DateTime.parse(timeline.startDate!);
-    final end = DateTime.parse(timeline.endDate!);
+    final start = DateTime.tryParse(timeline.startDate ?? '') ?? DateTime.now();
+    final end = DateTime.tryParse(timeline.endDate ?? '') ?? start;
     final now = DateTime.now();
     final totalDays = end.difference(start).inDays;
-    final elapsed = now.difference(start).inDays.clamp(0, totalDays);
+    final elapsed = totalDays > 0
+        ? now.difference(start).inDays.clamp(0, totalDays)
+        : 0;
     final remaining = end.difference(now).inDays;
-    final progress = totalDays > 0 ? elapsed / totalDays : 0.0;
+    final progress = totalDays > 0
+        ? (elapsed / totalDays).clamp(0.0, 1.0)
+        : 0.0;
     final isOverdue = remaining < 0;
 
     return Padding(
@@ -643,13 +690,16 @@ class _LongGoalCardState extends State<LongGoalCard>
                   color: theme.colorScheme.secondary,
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  'Timeline',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
+                Expanded(
+                  child: Text(
+                    'Timeline',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
-                const Spacer(),
                 if (isOverdue)
                   const TaskMetricIndicator(
                     type: TaskMetricType.overdue,
@@ -661,7 +711,7 @@ class _LongGoalCardState extends State<LongGoalCard>
             ),
             const SizedBox(height: 12),
             Text(
-              '${DateFormat('MMM d, yyyy').format(start)} ? ${DateFormat('MMM d, yyyy').format(end)}',
+              '${DateFormat('MMM d, yyyy').format(start)} \u2192 ${DateFormat('MMM d, yyyy').format(end)}',
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: 12),
@@ -680,24 +730,30 @@ class _LongGoalCardState extends State<LongGoalCard>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _buildTimelineStat(
-                  theme,
-                  Icons.hourglass_top_rounded,
-                  'Elapsed',
-                  '$elapsed d',
+                Expanded(
+                  child: _buildTimelineStat(
+                    theme,
+                    Icons.hourglass_top_rounded,
+                    'Elapsed',
+                    '$elapsed d',
+                  ),
                 ),
-                _buildTimelineStat(
-                  theme,
-                  Icons.schedule_rounded,
-                  'Hours/Day',
-                  '${timeline.hoursPerDay ?? 0}h',
+                Expanded(
+                  child: _buildTimelineStat(
+                    theme,
+                    Icons.schedule_rounded,
+                    'Hours/Day',
+                    '${timeline.hoursPerDay ?? 0}h',
+                  ),
                 ),
                 if (timeline.dailyTimeSlot?.startTime != null)
-                  _buildTimelineStat(
-                    theme,
-                    Icons.access_time_rounded,
-                    'Preferred',
-                    _formatTime(timeline.dailyTimeSlot!.startTime!),
+                  Expanded(
+                    child: _buildTimelineStat(
+                      theme,
+                      Icons.access_time_rounded,
+                      'Preferred',
+                      _formatTime(timeline.dailyTimeSlot!.startTime!),
+                    ),
                   ),
               ],
             ),
@@ -717,8 +773,23 @@ class _LongGoalCardState extends State<LongGoalCard>
       children: [
         Icon(icon, size: 20, color: theme.colorScheme.secondary),
         const SizedBox(height: 4),
-        Text(value, style: const TextStyle(fontWeight: FontWeight.bold)),
-        Text(label, style: theme.textTheme.labelSmall),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            value,
+            maxLines: 1,
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+        ),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelSmall,
+          ),
+        ),
       ],
     );
   }
@@ -737,33 +808,71 @@ class _LongGoalCardState extends State<LongGoalCard>
           Row(
             children: [
               Expanded(
-                child: OutlinedButton.icon(
+                child: OutlinedButton(
                   onPressed: _handleCalendarTap,
-                  icon: const Icon(Icons.calendar_view_month_rounded, size: 20),
-                  label: const Text('Calendar'),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: colors.primary,
                     side: BorderSide(color: colors.primary),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    minimumSize: Size.zero,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 12,
+                    ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
                     ),
+                  ),
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.calendar_view_month_rounded, size: 18),
+                      SizedBox(width: 6),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Calendar',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: OutlinedButton.icon(
+                child: OutlinedButton(
                   onPressed: _showWeeklyChecklist,
-                  icon: const Icon(Icons.photo_library_outlined, size: 20),
-                  label: const Text('Gallery'),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: colors.secondary,
                     side: BorderSide(color: colors.secondary),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    minimumSize: Size.zero,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 12,
+                    ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
                     ),
+                  ),
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.photo_library_outlined, size: 18),
+                      SizedBox(width: 6),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Gallery',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -772,11 +881,18 @@ class _LongGoalCardState extends State<LongGoalCard>
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
-            child: ElevatedButton.icon(
+            child: ElevatedButton(
               onPressed: () {
                 HapticFeedback.mediumImpact();
                 if (widget.onTap != null) {
                   widget.onTap!();
+                } else if (GoRouter.maybeOf(context) != null &&
+                    (widget.goal.id?.isNotEmpty ?? false)) {
+                  context.pushNamed(
+                    'longGoalDetailScreen',
+                    pathParameters: {'goalId': widget.goal.id!},
+                    extra: widget.goal,
+                  );
                 } else {
                   Navigator.push(
                     context,
@@ -786,15 +902,34 @@ class _LongGoalCardState extends State<LongGoalCard>
                   );
                 }
               },
-              icon: const Icon(Icons.open_in_new_rounded, size: 20),
-              label: const Text('View Full Details'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: colors.primary,
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 12),
+                minimumSize: Size.zero,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
+                ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
                 ),
+              ),
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.open_in_new_rounded, size: 18),
+                  SizedBox(width: 6),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'View Full Details',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

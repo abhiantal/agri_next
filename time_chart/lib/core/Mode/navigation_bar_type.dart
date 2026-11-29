@@ -27,7 +27,7 @@ extension NavigationBarTypeExtension on NavigationBarType {
       case NavigationBarType.personal:
         return 'Task management, diary, and growth tools';
       case NavigationBarType.social:
-        return 'Social feeds, reels, and widgets features';
+        return 'Social feeds, reels, and community features';
     }
   }
 

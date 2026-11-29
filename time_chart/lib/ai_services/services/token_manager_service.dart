@@ -27,11 +27,13 @@ class TokenManagerService {
 
   Future<void> initialize() async {
     if (_isInitialized) return;
+    _autoResetTimer?.cancel();
     _initializeAutoReset();
     _isInitialized = true;
   }
 
   void _initializeAutoReset() {
+    _autoResetTimer?.cancel();
     _autoResetTimer = Timer.periodic(
       const Duration(minutes: 30),
       (_) => _checkLocalMidnightRollover(),
@@ -42,7 +44,9 @@ class TokenManagerService {
 
   void _checkLocalMidnightRollover() {
     final now = DateTime.now();
-    if (now.day != _lastResetDate.day || now.month != _lastResetDate.month) {
+    if (now.day != _lastResetDate.day ||
+        now.month != _lastResetDate.month ||
+        now.year != _lastResetDate.year) {
       _lastResetDate = now;
       clearCache();
       logI('🔄 Day rollover: local computation quota reset to 0');
@@ -112,7 +116,7 @@ class TokenManagerService {
 
   Future<bool> resetUsage(String userId, {bool automatic = false}) async {
     _localUsage[userId] = 0;
-    logI('✅ Local token usage reset for user: $userId');
+    logI('✅ Local token usage reset');
     return true;
   }
 
@@ -150,6 +154,8 @@ class TokenManagerService {
 
   void dispose() {
     _autoResetTimer?.cancel();
+    _autoResetTimer = null;
     _localUsage.clear();
+    _isInitialized = false;
   }
 }

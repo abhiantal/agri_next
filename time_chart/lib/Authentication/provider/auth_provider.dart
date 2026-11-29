@@ -26,6 +26,7 @@ class AuthProvider extends BaseProvider {
   User? _currentUser;
   bool _isAuthenticating = false;
   bool _googleSignInInitialized = false;
+  StreamSubscription<AuthState>? _authSubscription;
 
   User? get currentUser => _currentUser ?? SupabaseService().currentUser;
   bool get isAuthenticating => _isAuthenticating;
@@ -36,6 +37,13 @@ class AuthProvider extends BaseProvider {
       _currentUser = Supabase.instance.client.auth.currentUser;
     } catch (_) {}
     _initWhenReady();
+  }
+
+  @override
+  void dispose() {
+    _authSubscription?.cancel();
+    _authSubscription = null;
+    super.dispose();
   }
 
   Future<void> _ensureSupabaseInitialized() async {
@@ -68,8 +76,9 @@ class AuthProvider extends BaseProvider {
     _currentUser = Supabase.instance.client.auth.currentUser;
     notifyListeners();
 
-    // Listen to auth state changes
-    Supabase.instance.client.auth.onAuthStateChange.listen(
+    // Listen to auth state changes (cancel prior subscription on re-init)
+    _authSubscription?.cancel();
+    _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
       (authState) {
         final event = authState.event;
         final session = authState.session;
@@ -148,7 +157,7 @@ class AuthProvider extends BaseProvider {
         return null;
       }
 
-      logI('Attempting signup for: $email');
+      logI('Attempting signup');
 
       final response = await Supabase.instance.client.auth
           .signUp(
@@ -271,7 +280,7 @@ class AuthProvider extends BaseProvider {
 
       await _ensureSupabaseInitialized();
 
-      logI('Attempting signin for: $email');
+      logI('Attempting signin');
 
       final response = await Supabase.instance.client.auth
           .signInWithPassword(email: email, password: password)
@@ -342,7 +351,7 @@ class AuthProvider extends BaseProvider {
       final GoogleSignInAccount googleUser = await GoogleSignIn.instance
           .authenticate();
 
-      logI('Google user obtained: ${googleUser.email}');
+      logI('Google user obtained');
 
       // Get authentication details
       final GoogleSignInAuthentication googleAuth = googleUser.authentication;
@@ -392,6 +401,7 @@ class AuthProvider extends BaseProvider {
 
   /// Send password reset email
   Future<void> resetPassword({required String email}) async {
+    setLoading(true);
     try {
       final connectivity = await Connectivity().checkConnectivity();
       final hasInternet = connectivity.any((r) => r != ConnectivityResult.none);
@@ -401,7 +411,7 @@ class AuthProvider extends BaseProvider {
 
       await _ensureSupabaseInitialized();
 
-      logI('Sending password reset email to: $email');
+      logI('Sending password reset email');
       await Supabase.instance.client.auth
           .resetPasswordForEmail(
             email,
@@ -427,6 +437,8 @@ class AuthProvider extends BaseProvider {
         stackTrace: stackTrace,
       );
       throw 'Failed to send reset email. Please try again.';
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -494,7 +506,7 @@ class AuthProvider extends BaseProvider {
   // HELPER METHODS
   // ============================================================
 
-  /// Checks if a username is already taken in the public profiles table
+  /// Checks if a username is already taken via the security-definer availability RPC.
   Future<bool> _isUsernameTaken(String username) async {
     try {
       final connectivity = await Connectivity().checkConnectivity();
@@ -503,19 +515,20 @@ class AuthProvider extends BaseProvider {
 
       await _ensureSupabaseInitialized();
 
-      // Query public user_profiles. RLS 'anon' role should allow reading this if configured correctly.
-      // If RLS blocks it, this might throw or return empty.
-      final result = await Supabase.instance.client
-          .from('user_profiles')
-          .select('username')
-          .ilike('username', username)
-          .limit(1)
-          .maybeSingle();
+      final isAvailable = await Supabase.instance.client
+          .rpc(
+            'check_username_available',
+            params: {'p_username': username.trim().toLowerCase()},
+          )
+          .timeout(const Duration(seconds: 4));
 
-      return result != null;
+      if (isAvailable is bool) {
+        return !isAvailable;
+      }
+      return false;
     } catch (e) {
       logW('Username availability check failed: $e');
-      // If check fails (e.g. network or RLS), allow signup to proceed and let backend validations persist.
+      // If check fails (e.g. network), allow signup to proceed and let backend validations enforce uniqueness.
       return false;
     }
   }

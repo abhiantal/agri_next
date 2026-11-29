@@ -104,24 +104,31 @@ class ChatInviteRepository {
 
   Future<InviteLinkInfo> previewInvite(String code) async {
     final invite = await getInviteByCode(code);
-    if (invite == null) {
-      return InviteLinkInfo(isValid: false, error: 'Invalid or expired code');
+    if (invite == null || !invite.isValid) {
+      final reason = invite == null
+          ? 'Invalid or expired code'
+          : (invite.isRevoked
+                ? 'This invite link has been revoked'
+                : invite.isExpired
+                ? 'This invite link has expired'
+                : invite.isLimitReached
+                ? 'This invite link has reached its member limit'
+                : 'Invalid invite link');
+      return InviteLinkInfo(isValid: false, error: reason);
     }
     return InviteLinkInfo(isValid: true, invite: invite);
   }
 
   Future<JoinResult> joinViaCode(String code) async {
     try {
-      if (Supabase.instance.client.auth.currentUser == null) {
+      final user = _supabase.auth.currentUser;
+      if (user == null) {
         return JoinResult.fail('Not authenticated');
       }
 
       final result = await (await _supaClient).rpc(
         'join_chat_via_invite',
-        params: {
-          'p_code': code,
-          'p_user_id': Supabase.instance.client.auth.currentUser!.id,
-        },
+        params: {'p_code': code, 'p_user_id': user.id},
       );
 
       if (result is Map) {
@@ -150,7 +157,7 @@ class ChatInviteRepository {
 
   Future<ChatResult<void>> revokeInvite(String inviteId) async {
     try {
-      final user = Supabase.instance.client.auth.currentUser;
+      final user = _supabase.auth.currentUser;
       if (user == null) return ChatResult.fail('Not authenticated');
 
       await (await _supaClient).rpc(

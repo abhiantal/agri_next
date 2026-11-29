@@ -12,14 +12,40 @@ import '../repositories/week_task_repository.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class WeekTaskProvider extends ChangeNotifier {
-  WeekTaskRepository _repository = WeekTaskRepository(currentUserId: null);
-  final _mediaService = UniversalMediaService();
+  WeekTaskProvider({
+    WeekTaskRepository? repository,
+    UniversalMediaService? mediaService,
+  }) : _repository = repository ?? WeekTaskRepository(currentUserId: null),
+       _mediaService = mediaService,
+       _hasCustomRepository = repository != null;
+
+  WeekTaskRepository _repository;
+  final UniversalMediaService? _mediaService;
+  final bool _hasCustomRepository;
+  bool _disposed = false;
+
+  @override
+  void notifyListeners() {
+    if (_disposed) return;
+    super.notifyListeners();
+  }
+
+  void _notifySafely() {
+    notifyListeners();
+  }
 
   void updateAuth(AuthProvider auth) {
     final isAuthenticated = auth.isAuthenticated;
-    final newUserId =
-        auth.currentUser?.id ?? Supabase.instance.client.auth.currentUser?.id;
-    _repository = WeekTaskRepository(currentUserId: newUserId);
+    String? supabaseUserId;
+    try {
+      supabaseUserId = Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      supabaseUserId = null;
+    }
+    final newUserId = auth.currentUser?.id ?? supabaseUserId;
+    if (!_hasCustomRepository) {
+      _repository = WeekTaskRepository(currentUserId: newUserId);
+    }
 
     if (!isAuthenticated || newUserId == null) {
       if (_currentUserId != null) {
@@ -74,8 +100,13 @@ class WeekTaskProvider extends ChangeNotifier {
   List<WeekTaskModel> get completedTasks =>
       _tasks.where((t) => t.indicators?.status == 'completed').toList();
 
-  List<WeekTaskModel> get inProgressTasks =>
-      _tasks.where((t) => t.indicators?.status == 'active').toList();
+  List<WeekTaskModel> get inProgressTasks => _tasks
+      .where(
+        (t) =>
+            t.indicators?.status == 'inProgress' ||
+            t.indicators?.status == 'active',
+      )
+      .toList();
 
   List<WeekTaskModel> get pendingTasks =>
       _tasks.where((t) => t.indicators?.status == 'pending').toList();
@@ -107,7 +138,7 @@ class WeekTaskProvider extends ChangeNotifier {
               _tasks = tasks;
               _isLoading = false;
               _hasLoadedOnce = true;
-              notifyListeners();
+              _notifySafely();
             },
             onError: (e) {
               logE('❌ Stream error in WeekTaskProvider', error: e);
@@ -117,16 +148,20 @@ class WeekTaskProvider extends ChangeNotifier {
   }
 
   Future<void> refresh() async {
-    if (_currentUserId != null) {
+    if (_currentUserId != null && !_disposed) {
       // Load tasks immediately
       await loadTasks();
 
+      final uid = _currentUserId;
+      if (uid == null || _disposed) return;
+
       // Process missed days in background
       _repository
-          .autoMarkMissedDays(_currentUserId!)
+          .autoMarkMissedDays(uid)
           .then((_) {
-            // Silently reload
-            loadTasks();
+            if (!_disposed && _currentUserId == uid) {
+              loadTasks();
+            }
           })
           .catchError((e) {
             logE('Error in autoMarkMissedDays: $e');
@@ -145,16 +180,17 @@ class WeekTaskProvider extends ChangeNotifier {
     _currentUserId = null;
     _cooldownTimer?.cancel();
 
-    notifyListeners();
+    _notifySafely();
   }
 
   void markLoading() {
     _isLoading = true;
-    notifyListeners();
+    _notifySafely();
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _tasksSubscription?.cancel();
     _cooldownTimer?.cancel();
     super.dispose();
@@ -169,7 +205,7 @@ class WeekTaskProvider extends ChangeNotifier {
       return _tasks.firstWhere((t) => t.id == taskId);
     } catch (_) {
       final task = await _repository.getTaskById(taskId);
-      if (task != null) {
+      if (task != null && !_disposed) {
         final newList = List<WeekTaskModel>.from(_tasks);
         final index = newList.indexWhere((t) => t.id == task.id);
         if (index != -1) {
@@ -178,7 +214,7 @@ class WeekTaskProvider extends ChangeNotifier {
           newList.add(task);
         }
         _tasks = newList;
-        notifyListeners();
+        _notifySafely();
       }
       return task;
     }
@@ -187,13 +223,13 @@ class WeekTaskProvider extends ChangeNotifier {
   Future<void> loadTasks({String? status}) async {
     if (_currentUserId == null) {
       _hasLoadedOnce = true;
-      notifyListeners();
+      _notifySafely();
       return;
     }
 
     _isLoading = true;
     _error = null;
-    notifyListeners();
+    _notifySafely();
 
     try {
       _tasks = await _repository.getUserTasks(_currentUserId!);
@@ -204,18 +240,19 @@ class WeekTaskProvider extends ChangeNotifier {
     } finally {
       _isLoading = false;
       _hasLoadedOnce = true;
-      notifyListeners();
+      _notifySafely();
     }
   }
 
   Future<bool> createTask(WeekTaskModel task) async {
     _isLoading = true;
-    notifyListeners();
+    _error = null;
+    _notifySafely();
 
     try {
       // Optimistic update
       _tasks = List.from(_tasks)..add(task);
-      notifyListeners();
+      _notifySafely();
 
       final created = await _repository.createTask(task);
       if (created != null) {
@@ -224,23 +261,23 @@ class WeekTaskProvider extends ChangeNotifier {
           final newList = List<WeekTaskModel>.from(_tasks);
           newList[idx] = created;
           _tasks = newList;
-          notifyListeners();
         }
-
         return true;
       }
       // Rollback on failure
       final newList = List<WeekTaskModel>.from(_tasks);
       newList.removeWhere((t) => t.id == task.id);
       _tasks = newList;
-      notifyListeners();
       return false;
     } catch (e) {
       _error = e.toString();
+      final newList = List<WeekTaskModel>.from(_tasks);
+      newList.removeWhere((t) => t.id == task.id);
+      _tasks = newList;
       return false;
     } finally {
       _isLoading = false;
-      notifyListeners();
+      _notifySafely();
     }
   }
 
@@ -272,43 +309,54 @@ class WeekTaskProvider extends ChangeNotifier {
     WeekTaskModel task, {
     bool triggerAiInsights = false,
   }) async {
+    WeekTaskModel? previousTask;
     try {
-      // Clean up old media if URL changed
-      final existingTask = getTaskById(task.id ?? '');
-      if (existingTask != null) {
-        final oldMediaUrl = existingTask.aboutTask?.mediaUrl;
-        final newMediaUrl = task.aboutTask?.mediaUrl;
-        if (oldMediaUrl != null && oldMediaUrl != newMediaUrl) {
-          try {
-            await _mediaService.deleteSingle(
-              mediaUrl: oldMediaUrl,
-              bucket: MediaBucket.weeklyTaskMedia,
-            );
-            logI(
-              '🗑️ Automatically deleted old media for week task: ${task.id}',
-            );
-          } catch (_) {
-            // Ignore deletion errors
-          }
-        }
-      }
-
-      // Optimistic update
+      // Instant optimistic update (0ms UI reaction)
       final index = _tasks.indexWhere((t) => t.id == task.id);
-      WeekTaskModel? previousTask;
       if (index != -1) {
         previousTask = _tasks[index];
         final newList = List<WeekTaskModel>.from(_tasks);
         newList[index] = task;
         _tasks = newList;
-        notifyListeners();
+        _notifySafely();
       }
 
       final success = await _repository.updateTask(task);
-      if (success && triggerAiInsights) {
+
+      if (!success) {
+        // Roll back only on failure
+        if (previousTask != null) {
+          final newIndex = _tasks.indexWhere((t) => t.id == task.id);
+          if (newIndex != -1) {
+            final newList = List<WeekTaskModel>.from(_tasks);
+            newList[newIndex] = previousTask;
+            _tasks = newList;
+            _notifySafely();
+          }
+        }
+        return false;
+      }
+
+      // Garbage-collect replaced media only after persistence succeeds
+      final oldMediaUrl = previousTask?.aboutTask?.mediaUrl;
+      final newMediaUrl = task.aboutTask?.mediaUrl;
+      if (oldMediaUrl != null &&
+          oldMediaUrl != newMediaUrl &&
+          oldMediaUrl.isNotEmpty) {
+        unawaited(
+          (_mediaService ?? UniversalMediaService())
+              .deleteSingle(
+                mediaUrl: oldMediaUrl,
+                bucket: MediaBucket.weeklyTaskMedia,
+              )
+              .catchError((_) => false),
+        );
+      }
+
+      if (triggerAiInsights) {
         // Background AI trigger for completed weeks only when explicitly requested
         Future.microtask(() async {
-          if (_currentUserId == null) return;
+          if (_disposed || _currentUserId == null) return;
 
           final now = DateTime.now();
           final weeks = task.weeklyInfo?.weeks ?? [];
@@ -328,7 +376,7 @@ class WeekTaskProvider extends ChangeNotifier {
 
           if (newlyCompletedWeeks.isNotEmpty) {
             _isAiGenerating = true;
-            notifyListeners();
+            _notifySafely();
 
             try {
               final aiService = WeeklyTaskAIService();
@@ -367,37 +415,36 @@ class WeekTaskProvider extends ChangeNotifier {
                 ),
               );
 
-              if (updatedTask != task) {
+              if (updatedTask != task && !_disposed) {
                 await _repository.updateTask(updatedTask);
                 final idx = _tasks.indexWhere((t) => t.id == updatedTask.id);
                 if (idx != -1) {
                   _tasks[idx] = updatedTask;
-                  notifyListeners();
+                  _notifySafely();
                 }
               }
             } catch (e) {
               logE('Error generating weekly insights: $e');
             } finally {
               _isAiGenerating = false;
-              notifyListeners();
+              _notifySafely();
             }
           }
         });
       }
 
-      // Rollback
+      return true;
+    } catch (e) {
+      _error = e.toString();
       if (previousTask != null) {
         final newIndex = _tasks.indexWhere((t) => t.id == task.id);
         if (newIndex != -1) {
           final newList = List<WeekTaskModel>.from(_tasks);
           newList[newIndex] = previousTask;
           _tasks = newList;
-          notifyListeners();
+          _notifySafely();
         }
       }
-      return success;
-    } catch (e) {
-      _error = e.toString();
       return false;
     }
   }
@@ -675,11 +722,12 @@ class WeekTaskProvider extends ChangeNotifier {
 
       if (postId != null) {
         final updated = task.copyWith(
-          socialInfo: WeeklyTaskSocialInfo(
-            isPosted: true,
-            postId: postId,
-            postedAt: DateTime.now().toIso8601String(),
-          ),
+          socialInfo: (task.socialInfo ?? const WeeklyTaskSocialInfo())
+              .copyWith(
+                isPosted: true,
+                postId: postId,
+                postedAt: DateTime.now().toIso8601String(),
+              ),
         );
         await _repository.updateTask(updated);
         await refresh();
@@ -703,10 +751,13 @@ class WeekTaskProvider extends ChangeNotifier {
       if (success) {
         final task = getTaskById(taskId);
         if (task != null) {
+          final prev = task.socialInfo;
           final updated = task.copyWith(
-            socialInfo: const WeeklyTaskSocialInfo(
+            socialInfo: WeeklyTaskSocialInfo(
               isPosted: false,
               postId: null,
+              visibility: prev?.visibility,
+              visibilitySettings: prev?.visibilitySettings,
             ),
           );
           await _repository.updateTask(updated);
@@ -791,55 +842,80 @@ class WeekTaskProvider extends ChangeNotifier {
   }
 
   Future<bool> deleteWeekTask(String taskId) async {
+    WeekTaskModel? removedTask;
+    int taskIndex = -1;
     try {
-      final taskIndex = _tasks.indexWhere((t) => t.id == taskId);
+      taskIndex = _tasks.indexWhere((t) => t.id == taskId);
       final task = taskIndex != -1
           ? _tasks[taskIndex]
           : await _repository.getTaskById(taskId);
 
-      // Delete associated media files if found
-      if (task != null) {
-        final mediaService = UniversalMediaService();
-
-        // Main task media
-        if (task.aboutTask?.mediaUrl != null &&
-            task.aboutTask!.mediaUrl!.isNotEmpty) {
-          await mediaService.deleteSingle(
-            mediaUrl: task.aboutTask!.mediaUrl!,
-            bucket: MediaBucket.weeklyTaskMedia,
-          );
-        }
-
-        // Feedback media
-        if (task.feedback?.dailyProgressList?.dailyFeedbacks != null) {
-          for (final daily
-              in task.feedback!.dailyProgressList!.dailyFeedbacks!) {
-            if (daily.content?.mediaUrls != null) {
-              for (final media in daily.content!.mediaUrls!) {
-                if (media.url != null && media.url!.isNotEmpty) {
-                  await mediaService.deleteSingle(
-                    mediaUrl: media.url!,
-                    bucket: MediaBucket.weeklyTaskMedia,
-                  );
-                }
-              }
-            }
-          }
-        }
+      // Instant optimistic UI removal (0ms latency)
+      if (taskIndex != -1) {
+        removedTask = _tasks[taskIndex];
+        final newList = List<WeekTaskModel>.from(_tasks)..removeAt(taskIndex);
+        _tasks = newList;
+        _notifySafely();
       }
 
-      // Delete from local/remote DB with full cascade
+      // Delete from local/remote DB with full cascade FIRST
       final success = await _repository.deleteTask(taskId);
       if (success) {
-        if (taskIndex != -1) {
-          _tasks.removeAt(taskIndex);
+        // Non-blocking background media garbage collection only after DB delete succeeds
+        if (task != null) {
+          unawaited(
+            Future(() async {
+              final mediaService = _mediaService ?? UniversalMediaService();
+
+              if (task.aboutTask?.mediaUrl != null &&
+                  task.aboutTask!.mediaUrl!.isNotEmpty) {
+                await mediaService
+                    .deleteSingle(
+                      mediaUrl: task.aboutTask!.mediaUrl!,
+                      bucket: MediaBucket.weeklyTaskMedia,
+                    )
+                    .catchError((_) => false);
+              }
+
+              if (task.feedback?.dailyProgressList?.dailyFeedbacks != null) {
+                for (final daily
+                    in task.feedback!.dailyProgressList!.dailyFeedbacks!) {
+                  if (daily.content?.mediaUrls != null) {
+                    for (final media in daily.content!.mediaUrls!) {
+                      if (media.url != null && media.url!.isNotEmpty) {
+                        await mediaService
+                            .deleteSingle(
+                              mediaUrl: media.url!,
+                              bucket: MediaBucket.weeklyTaskMedia,
+                            )
+                            .catchError((_) => false);
+                      }
+                    }
+                  }
+                }
+              }
+            }),
+          );
         }
-        notifyListeners();
         return true;
+      }
+
+      // Rollback on genuine DB error
+      if (removedTask != null && !_disposed) {
+        final newList = List<WeekTaskModel>.from(_tasks)
+          ..insert(taskIndex.clamp(0, _tasks.length), removedTask);
+        _tasks = newList;
+        _notifySafely();
       }
       return false;
     } catch (e, stack) {
       logE('❌ Error deleting task', error: e, stackTrace: stack);
+      if (removedTask != null && !_disposed) {
+        final newList = List<WeekTaskModel>.from(_tasks)
+          ..insert(taskIndex.clamp(0, _tasks.length), removedTask);
+        _tasks = newList;
+        _notifySafely();
+      }
       return false;
     }
   }
@@ -1011,22 +1087,8 @@ class WeekTaskProvider extends ChangeNotifier {
     };
   }
 
-  /// Delete task (soft delete by moving to exclusions)
-  Future<bool> deleteTask(String taskId) async {
-    _isLoading = true;
-    notifyListeners();
-
-    try {
-      // This should be implemented in repository
-      _tasks.removeWhere((t) => t.id == taskId);
-      notifyListeners();
-      return true;
-    } catch (e) {
-      _error = e.toString();
-      return false;
-    } finally {
-      _isLoading = false;
-      notifyListeners();
-    }
+  /// Delete task (delegates to full cascade delete in repository)
+  Future<bool> deleteTask(String taskId) {
+    return deleteWeekTask(taskId);
   }
 }

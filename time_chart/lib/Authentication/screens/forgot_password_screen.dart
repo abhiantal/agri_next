@@ -3,8 +3,11 @@
 // Professional Forgot Password Screen
 // ============================================================
 
+import 'dart:async';
+
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../widgets/app_snackbar.dart';
 import '../../widgets/custom_text_field.dart';
@@ -21,11 +24,22 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _snackbar = SnackbarService();
+  Timer? _redirectTimer;
 
   @override
   void dispose() {
+    _redirectTimer?.cancel();
     _emailController.dispose();
     super.dispose();
+  }
+
+  void _navigateBackToSignIn() {
+    if (!mounted) return;
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.goNamed('signIn');
+    }
   }
 
   Future<void> _handleResetPassword() async {
@@ -47,10 +61,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               'Please open the email link directly on your mobile phone.',
         );
 
-        // Wait a bit then go back
-        Future.delayed(const Duration(seconds: 3), () {
-          if (mounted) Navigator.of(context).pop();
-        });
+        _redirectTimer?.cancel();
+        _redirectTimer = Timer(
+          const Duration(seconds: 3),
+          _navigateBackToSignIn,
+        );
       }
     } catch (e) {
       _snackbar.hideLoading();
@@ -71,7 +86,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: _navigateBackToSignIn,
         ),
         title: const Text('Reset Password'),
       ),
@@ -199,7 +214,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
                 // Back to Sign In
                 TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: _navigateBackToSignIn,
                   child: const Text('Back to Sign In'),
                 ),
               ],

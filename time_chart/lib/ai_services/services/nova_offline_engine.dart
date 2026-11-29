@@ -211,8 +211,8 @@ Demonstration verified as authentic proof-of-work. Consistency logged to your sc
       return _generateExecutiveStudyNotes(prompt);
     }
 
-    // 11. General Productivity & Reasoning Response (Never show false offline error)
-    return _generateGeneralProductivityResponse(prompt);
+    // 11. Offline fallback notice
+    return "⚠️ **No Internet Connection**\n\nPlease connect to Wi-Fi or mobile data to chat with NOVA AI.";
   }
 
   // ============================================================
@@ -374,25 +374,6 @@ Understanding **${topic.isNotEmpty ? topic : 'this concept'}** begins with its c
 - [ ] Core definition and physiological rationale memorized.
 - [ ] Rate-limiting step and diagnostic criteria identified.
 - [ ] Differential diagnosis table reviewed.""";
-  }
-
-  String _generateGeneralProductivityResponse(String prompt) {
-    final cleanPrompt = prompt.replaceAll(RegExp(r'\s+'), ' ').trim();
-    final preview = cleanPrompt.length > 60 ? '${cleanPrompt.substring(0, 60)}...' : cleanPrompt;
-
-    return """✨ **NOVA Strategic Response**
-
-**Analysis on:** "$preview"
-
-1. **Core Strategic Insight:**
-Focus on executing the highest-leverage action first. Systematic momentum compounds rapidly when priorities are structured clearly and executed with disciplined focus.
-
-2. **Actionable Roadmap:**
-• **Step 1:** Isolate the primary objective and eliminate non-essential friction.
-• **Step 2:** Execute a dedicated, unbroken focus sprint on the foundational task.
-• **Step 3:** Review verified progress and lock in your next milestone.
-
-💡 **Key Takeaway:** Consistent, structured execution consistently outperforms passive planning.""";
   }
 
   // ============================================================

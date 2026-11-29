@@ -1,8 +1,7 @@
 // ============================================================
 // CHAT HUB SCREEN — Fully self-contained
-// ✅ No chat_hub_helpers.dart import
-// ✅ Uses your custom snackbarService & logE
-// ✅ Proper SafeArea / status bar handling
+// Uses custom AppSnackbar & logE
+// Proper SafeArea / status bar handling
 // ✅ Underline tabs, full labels, zero dead space
 // ✅ Null-safe data access (fixes 'Null is not a subtype of String')
 // ============================================================
@@ -298,7 +297,7 @@ class _ChatHubScreenState extends State<ChatHubScreen>
                           onSearchSubmit: (query) {
                             if (query.isNotEmpty) {
                               context.pushNamed(
-                                'globalSearchScreen',
+                                'searchUsersScreen',
                                 extra: query,
                               );
                               _closeSearch();
@@ -956,7 +955,7 @@ class _NovaAiFabState extends State<_NovaAiFab>
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 3200),
-    )..repeat();
+    );
 
     _glowAnimation = TweenSequence<double>([
       TweenSequenceItem(
@@ -991,6 +990,18 @@ class _NovaAiFabState extends State<_NovaAiFab>
         weight: 50,
       ),
     ]).animate(_controller);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      if (_controller.isAnimating) _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
   }
 
   @override

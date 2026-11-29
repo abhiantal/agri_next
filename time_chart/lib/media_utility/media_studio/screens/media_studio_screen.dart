@@ -233,9 +233,11 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
           });
           controller.addListener(_videoPositionListener);
           controller.play();
+        } else {
+          await controller.dispose();
         }
       } catch (e) {
-        // Video initialize failure
+        await controller.dispose();
       }
     } else {
       _videoController?.removeListener(_videoPositionListener);
@@ -368,6 +370,8 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
 
     if (matrix != null) {
       paint.colorFilter = ColorFilter.matrix(matrix);
+    } else if (asset.appliedFilter != null) {
+      paint.colorFilter = asset.appliedFilter;
     }
 
     // 2. Crop to aspect ratio if provided
@@ -518,12 +522,11 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
         voiceoverFile: _voiceoverFile,
       );
 
-      AppSnackbar.success(
-        'Media Refined in Studio!',
-        description: '${_assets.length} Assets ready for post/repost',
-      );
-
       if (mounted) {
+        AppSnackbar.success(
+          'Media Refined in Studio!',
+          description: '${_assets.length} Assets ready for post/repost',
+        );
         Navigator.pop(context, result);
       }
     } catch (e) {
@@ -928,11 +931,21 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
                                             child: Image.file(
                                               asset.editedFile ?? asset.file,
                                               fit: BoxFit.cover,
+                                              errorBuilder: (_, _, _) => Icon(
+                                                Icons.broken_image_rounded,
+                                                color: colorScheme.onSurfaceVariant,
+                                                size: 20,
+                                              ),
                                             ),
                                           )
                                         : Image.file(
                                             asset.editedFile ?? asset.file,
                                             fit: BoxFit.cover,
+                                            errorBuilder: (_, _, _) => Icon(
+                                              Icons.broken_image_rounded,
+                                              color: colorScheme.onSurfaceVariant,
+                                              size: 20,
+                                            ),
                                           )),
                               ),
                               if (_assets.length > 1)
@@ -1370,6 +1383,13 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
     Widget visualWidget = Image.file(
       active.editedFile ?? active.file,
       fit: BoxFit.contain,
+      errorBuilder: (_, _, _) => const Center(
+        child: Icon(
+          Icons.broken_image_rounded,
+          color: Colors.white54,
+          size: 48,
+        ),
+      ),
     );
 
     // Apply brightness

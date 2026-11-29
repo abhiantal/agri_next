@@ -1,4 +1,4 @@
-﻿-- ============================================================
+-- ============================================================
 -- 📁 FILE: COMMUNITY REPORTS TABLE
 -- Tracks user reports and flagged content in communities
 -- ============================================================
@@ -74,13 +74,26 @@ CREATE POLICY "Community admins can update reports"
               AND cm.user_id = auth.uid()
               AND cm.role IN ('owner', 'admin')
               AND cm.is_active = true
+              AND cm.is_blocked = false
+        )
+    )
+    WITH CHECK (
+        EXISTS (
+            SELECT 1 FROM public.chat_members cm
+            WHERE cm.chat_id = community_reports.chat_id
+              AND cm.user_id = auth.uid()
+              AND cm.role IN ('owner', 'admin')
+              AND cm.is_active = true
+              AND cm.is_blocked = false
         )
     );
 
 -- ============================================================
 -- GRANTS
 -- ============================================================
-GRANT ALL ON TABLE public.community_reports TO authenticated, service_role;
+REVOKE ALL ON TABLE public.community_reports FROM PUBLIC, anon;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.community_reports TO authenticated;
+GRANT ALL ON TABLE public.community_reports TO service_role;
 
 -- ============================================================
 -- VERIFICATION

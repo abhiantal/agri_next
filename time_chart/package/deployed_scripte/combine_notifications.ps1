@@ -1,4 +1,4 @@
-# PowerShell script to combine all notification SQL modules into a single deployment file
+﻿# PowerShell script to combine all notification SQL modules into a single deployment file
 $ErrorActionPreference = "Stop"
 
 $ScriptDir = $PSScriptRoot

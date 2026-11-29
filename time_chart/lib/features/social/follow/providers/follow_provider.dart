@@ -8,7 +8,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../repositories/follow_repository.dart';
 import '../models/follows_model.dart';
-import 'package:time_chart/widgets/error_handler.dart';
 import 'package:time_chart/widgets/app_snackbar.dart';
 
 class FollowProvider extends ChangeNotifier {
@@ -108,16 +107,22 @@ class FollowProvider extends ChangeNotifier {
 
   /// Toggle follow for a user
   Future<ToggleFollowResult?> toggleFollow(String userId) async {
-    // Update UI immediately (optimistic)
     final currentState =
         _buttonStates[userId] ?? FollowButtonState(targetUserId: userId);
-    _buttonStates[userId] = currentState.copyWith(isLoading: true);
+
+    // ⚡ 0ms Optimistic UI: Immediately flip follow state without spinner delay
+    final optimisticFollowing = !currentState.isFollowing;
+    _buttonStates[userId] = currentState.copyWith(
+      isFollowing: optimisticFollowing,
+      isPending: false,
+      isLoading: false,
+    );
     notifyListeners();
 
     try {
       final result = await _repository.toggleFollow(userId);
 
-      // Update state based on result
+      // Reconcile state based on authoritative result
       _buttonStates[userId] = currentState.applyToggleResult(result);
 
       // Show feedback
@@ -133,8 +138,8 @@ class FollowProvider extends ChangeNotifier {
       return result;
     } catch (e) {
       // Revert on error
-      _buttonStates[userId] = currentState.copyWith(isLoading: false);
-      ErrorHandler.showErrorSnackbar('Failed to update follow status');
+      _buttonStates[userId] = currentState;
+      AppSnackbar.error('Failed to update follow status');
       notifyListeners();
       return null;
     }
@@ -163,7 +168,7 @@ class FollowProvider extends ChangeNotifier {
       );
     } catch (e) {
       _error = 'Failed to load followers';
-      ErrorHandler.showErrorSnackbar(_error!);
+      AppSnackbar.error(_error!);
     }
 
     _isLoading = false;
@@ -188,7 +193,7 @@ class FollowProvider extends ChangeNotifier {
       );
       _currentFollowers = _currentFollowers!.appendUsers(more);
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to load more followers');
+      AppSnackbar.error('Failed to load more followers');
     }
 
     _isLoading = false;
@@ -220,7 +225,7 @@ class FollowProvider extends ChangeNotifier {
       );
     } catch (e) {
       _error = 'Failed to load following';
-      ErrorHandler.showErrorSnackbar(_error!);
+      AppSnackbar.error(_error!);
     }
 
     _isLoading = false;
@@ -249,7 +254,7 @@ class FollowProvider extends ChangeNotifier {
       );
       _currentFollowing = _currentFollowing!.appendUsers(more);
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to load more');
+      AppSnackbar.error('Failed to load more');
     }
 
     _isLoading = false;
@@ -262,7 +267,7 @@ class FollowProvider extends ChangeNotifier {
       _pendingRequests = await _repository.getPendingRequests();
       notifyListeners();
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to load follow requests');
+      AppSnackbar.error('Failed to load follow requests');
     }
   }
 
@@ -277,7 +282,7 @@ class FollowProvider extends ChangeNotifier {
       AppSnackbar.success('Follow request accepted');
       notifyListeners();
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to accept request');
+      AppSnackbar.error('Failed to accept request');
     }
   }
 
@@ -292,7 +297,7 @@ class FollowProvider extends ChangeNotifier {
       AppSnackbar.info(title: 'Follow request declined');
       notifyListeners();
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to decline request');
+      AppSnackbar.error('Failed to decline request');
     }
   }
 
@@ -302,7 +307,7 @@ class FollowProvider extends ChangeNotifier {
       _suggestions = await _repository.getFollowSuggestions();
       notifyListeners();
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to load suggestions');
+      AppSnackbar.error('Failed to load suggestions');
     }
   }
 
@@ -332,13 +337,14 @@ class FollowProvider extends ChangeNotifier {
       }
 
       // Refresh following list if we're on that screen
-      if (_currentFollowing != null) {
-        await loadFollowing(userId: _currentUserId!, refresh: true);
+      final uid = _currentUserId;
+      if (_currentFollowing != null && uid != null && uid.isNotEmpty) {
+        await loadFollowing(userId: uid, refresh: true);
       }
 
       notifyListeners();
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to update relationship');
+      AppSnackbar.error('Failed to update relationship');
     }
   }
 
@@ -426,7 +432,7 @@ class FollowProvider extends ChangeNotifier {
       _blockedUsers = await _repository.getBlockedUsers();
     } catch (e) {
       _error = 'Failed to load blocked users';
-      ErrorHandler.showErrorSnackbar(_error!);
+      AppSnackbar.error(_error!);
     }
 
     _isLoading = false;
@@ -450,7 +456,7 @@ class FollowProvider extends ChangeNotifier {
       AppSnackbar.info(title: 'User blocked');
       notifyListeners();
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to block user');
+      AppSnackbar.error('Failed to block user');
     }
   }
 
@@ -467,7 +473,7 @@ class FollowProvider extends ChangeNotifier {
       AppSnackbar.info(title: 'User unblocked');
       notifyListeners();
     } catch (e) {
-      ErrorHandler.showErrorSnackbar('Failed to unblock user');
+      AppSnackbar.error('Failed to unblock user');
     }
   }
 
@@ -482,6 +488,7 @@ class FollowProvider extends ChangeNotifier {
     _currentFollowers = null;
     _currentFollowing = null;
     _pendingRequests.clear();
+    _blockedUsers.clear();
     _suggestions.clear();
     _isLoading = false;
     _error = null;

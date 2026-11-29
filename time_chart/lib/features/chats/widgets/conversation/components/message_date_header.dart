@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // FILE: lib/features/chat/widgets/conversation/components/message_date_header.dart
 // PURPOSE: Date separator between messages from different days
 // STYLE: WhatsApp-style centered date bubble
@@ -57,7 +57,8 @@ class MessageDateHeader extends StatelessWidget {
       ),
     );
 
-    if (animated) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (animated && !reduceMotion) {
       header = TweenAnimationBuilder<double>(
         tween: Tween(begin: 0.0, end: 1.0),
         duration: const Duration(milliseconds: 400),
@@ -113,16 +114,16 @@ class NewMessagesIndicator extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.keyboard_arrow_down_rounded,
-              color: Colors.white,
+              color: colorScheme.onPrimary,
               size: 18,
             ),
             const SizedBox(width: 4),
             Text(
               '$count new message${count != 1 ? 's' : ''}',
               style: theme.textTheme.labelSmall?.copyWith(
-                color: Colors.white,
+                color: colorScheme.onPrimary,
                 fontWeight: FontWeight.w600,
                 fontSize: 12,
               ),

@@ -48,6 +48,7 @@ class _CollectionPickerBottomSheetState
     extends State<CollectionPickerBottomSheet> {
   String _selectedCollection = kDefaultCollectionName;
   bool _isCreatingNew = false;
+  bool _isCreatingLoading = false;
   final TextEditingController _newCollectionController =
       TextEditingController();
   List<SaveCollection> _collections = [];
@@ -79,6 +80,7 @@ class _CollectionPickerBottomSheetState
   }
 
   Future<void> _createAndSave() async {
+    if (_isCreatingLoading) return;
     final name = _newCollectionController.text.trim();
     if (name.isEmpty) {
       AppSnackbar.error('Please enter a collection name');
@@ -90,14 +92,24 @@ class _CollectionPickerBottomSheetState
       return;
     }
 
-    final provider = context.read<SaveProvider>();
-    final success = await provider.createCollection(
-      name: name,
-      firstPostId: widget.postId,
-    );
+    setState(() => _isCreatingLoading = true);
+    try {
+      final provider = context.read<SaveProvider>();
+      final success = await provider.createCollection(
+        name: name,
+        firstPostId: widget.postId,
+      );
 
-    if (success && mounted) {
-      Navigator.pop(context, name);
+      if (!mounted) return;
+      if (success) {
+        if (Navigator.canPop(context)) {
+          Navigator.pop(context, name);
+        }
+      } else {
+        AppSnackbar.error('Failed to create collection');
+      }
+    } finally {
+      if (mounted) setState(() => _isCreatingLoading = false);
     }
   }
 

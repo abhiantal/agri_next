@@ -88,10 +88,12 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen>
         );
         break;
       case SearchResultType.contact:
-        context.pushNamed(
-          'chatProfileScreen',
-          pathParameters: {'userId': result.senderId!},
-        );
+        if (result.senderId != null && result.senderId!.isNotEmpty) {
+          context.pushNamed(
+            'otherUserProfileScreen',
+            pathParameters: {'userId': result.senderId!},
+          );
+        }
         break;
       default:
         break;

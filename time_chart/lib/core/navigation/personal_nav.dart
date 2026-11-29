@@ -61,16 +61,40 @@ class _PersonalNavState extends State<PersonalNav> {
     const DashboardHomeScreen(),
   ];
 
+  Color _activeIconColorForIndex(int index) {
+    // Index 3 uses yellow (0xFFFDD835), where white fails WCAG contrast.
+    return index == 3 ? Colors.black87 : Colors.white;
+  }
+
   List<Widget> _buildIcons(bool isDark) {
-    final activeColor = Colors.white;
     final inactiveColor = isDark ? Colors.white70 : Colors.black54;
 
     return [
-      _buildIcon(Icons.grid_view_rounded, 0, activeColor, inactiveColor),
-      _buildIcon(Icons.checklist_rounded, 1, activeColor, inactiveColor),
-      _buildCenterIcon(activeColor, inactiveColor),
-      _buildIcon(Icons.leaderboard_rounded, 3, activeColor, inactiveColor),
-      _buildIcon(Icons.insights_rounded, 4, activeColor, inactiveColor),
+      _buildIcon(
+        Icons.grid_view_rounded,
+        0,
+        _activeIconColorForIndex(0),
+        inactiveColor,
+      ),
+      _buildIcon(
+        Icons.checklist_rounded,
+        1,
+        _activeIconColorForIndex(1),
+        inactiveColor,
+      ),
+      _buildCenterIcon(_activeIconColorForIndex(2), inactiveColor),
+      _buildIcon(
+        Icons.leaderboard_rounded,
+        3,
+        _activeIconColorForIndex(3),
+        inactiveColor,
+      ),
+      _buildIcon(
+        Icons.insights_rounded,
+        4,
+        _activeIconColorForIndex(4),
+        inactiveColor,
+      ),
     ];
   }
 
@@ -105,13 +129,17 @@ class _PersonalNavState extends State<PersonalNav> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
     return SafeArea(
       top: false,
       child: Scaffold(
         extendBody: true,
         body: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 400),
+          duration: disableAnimations
+              ? Duration.zero
+              : const Duration(milliseconds: 400),
           switchInCurve: Curves.easeOutCubic,
           switchOutCurve: Curves.easeInCubic,
           transitionBuilder: (child, animation) {
@@ -124,7 +152,9 @@ class _PersonalNavState extends State<PersonalNav> {
           buttonBackgroundColor: _navColors[_currentIndex],
           backgroundColor: Colors.transparent,
           animationCurve: Curves.easeInOutCubic,
-          animationDuration: const Duration(milliseconds: 500),
+          animationDuration: disableAnimations
+              ? Duration.zero
+              : const Duration(milliseconds: 500),
           index: _currentIndex,
           items: _buildIcons(isDark),
           onTap: (index) {

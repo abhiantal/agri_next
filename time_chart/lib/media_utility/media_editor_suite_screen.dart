@@ -1251,23 +1251,84 @@ class _MediaEditorScreenState extends State<MediaEditorScreen>
     try {
       await Future.delayed(const Duration(milliseconds: 100));
       final index = widget.mediaAssets.indexOf(asset);
-      if (index == -1) return;
-      final boundary =
-          _previewKeys[index].currentContext?.findRenderObject()
-              as RenderRepaintBoundary?;
-      if (boundary == null) {
-        logW('Boundary not found for asset ${asset.id}');
+      RenderRepaintBoundary? boundary;
+      if (index != -1 && index < _previewKeys.length) {
+        boundary = _previewKeys[index].currentContext?.findRenderObject()
+            as RenderRepaintBoundary?;
+      }
+
+      if (boundary != null) {
+        final image = await boundary.toImage(pixelRatio: 2.0);
+        final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+        final pngBytes = byteData!.buffer.asUint8List();
+        final tempDir = await getTemporaryDirectory();
+        final file = File(
+          '${tempDir.path}/edited_${DateTime.now().millisecondsSinceEpoch}.png',
+        );
+        await file.writeAsBytes(pngBytes);
+        asset.editedFile = file;
         return;
       }
-      final image = await boundary.toImage(pixelRatio: 2.0);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      final pngBytes = byteData!.buffer.asUint8List();
-      final tempDir = await getTemporaryDirectory();
-      final file = File(
-        '${tempDir.path}/edited_${DateTime.now().millisecondsSinceEpoch}.png',
+
+      // Fallback: If boundary is not mounted (e.g. off-screen page), bake filter directly onto file
+      final rawFile = asset.editedFile ?? asset.file;
+      final bytes = await rawFile.readAsBytes();
+      final codec = await ui.instantiateImageCodec(bytes);
+      final frame = await codec.getNextFrame();
+      final rawImage = frame.image;
+
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      final paint = Paint();
+
+      List<double>? matrix;
+      if (asset.filterName != null) {
+        matrix = ColorFilters.getFilterMatrix(asset.filterName);
+      }
+      if (asset.brightness != 0) {
+        final bMatrix = ColorFilters.brightnessAdjust(asset.brightness);
+        matrix = matrix == null
+            ? bMatrix
+            : ColorFilters.multiplyMatrices(bMatrix, matrix);
+      }
+      if (asset.contrast != 0) {
+        final cMatrix = ColorFilters.contrastAdjust(asset.contrast);
+        matrix = matrix == null
+            ? cMatrix
+            : ColorFilters.multiplyMatrices(cMatrix, matrix);
+      }
+      if (asset.saturation != 0) {
+        final sMatrix = ColorFilters.saturationAdjust(asset.saturation);
+        matrix = matrix == null
+            ? sMatrix
+            : ColorFilters.multiplyMatrices(sMatrix, matrix);
+      }
+
+      if (matrix != null) {
+        paint.colorFilter = ColorFilter.matrix(matrix);
+      } else if (asset.appliedFilter != null) {
+        paint.colorFilter = asset.appliedFilter;
+      }
+
+      final rect = Rect.fromLTWH(
+        0,
+        0,
+        rawImage.width.toDouble(),
+        rawImage.height.toDouble(),
       );
-      await file.writeAsBytes(pngBytes);
-      asset.editedFile = file;
+      canvas.drawImageRect(rawImage, rect, rect, paint);
+
+      final picture = recorder.endRecording();
+      final rendered = await picture.toImage(rawImage.width, rawImage.height);
+      final byteData = await rendered.toByteData(format: ui.ImageByteFormat.png);
+      if (byteData != null) {
+        final tempDir = await getTemporaryDirectory();
+        final file = File(
+          '${tempDir.path}/edited_baked_${DateTime.now().millisecondsSinceEpoch}.png',
+        );
+        await file.writeAsBytes(byteData.buffer.asUint8List());
+        asset.editedFile = file;
+      }
     } catch (e) {
       logE('Error capturing edited image: $e');
       rethrow;
@@ -1420,48 +1481,4 @@ class CollageItem {
     this.scale = 1.0,
     this.rotation = 0.0,
   });
-}
-
-class AnimatedBuilder extends StatefulWidget {
-  final Listenable animation;
-  final Widget Function(BuildContext, Widget?) builder;
-  final Widget? child;
-
-  const AnimatedBuilder({
-    super.key,
-    required this.animation,
-    required this.builder,
-    this.child,
-  });
-
-  @override
-  State<AnimatedBuilder> createState() => _AnimatedBuilderState();
-}
-
-class _AnimatedBuilderState extends State<AnimatedBuilder> {
-  @override
-  void initState() {
-    super.initState();
-    widget.animation.addListener(_handleChange);
-  }
-
-  @override
-  void didUpdateWidget(AnimatedBuilder oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.animation != oldWidget.animation) {
-      oldWidget.animation.removeListener(_handleChange);
-      widget.animation.addListener(_handleChange);
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.animation.removeListener(_handleChange);
-    super.dispose();
-  }
-
-  void _handleChange() => setState(() {});
-
-  @override
-  Widget build(BuildContext context) => widget.builder(context, widget.child);
 }

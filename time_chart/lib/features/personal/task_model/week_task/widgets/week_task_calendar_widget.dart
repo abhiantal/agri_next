@@ -211,6 +211,28 @@ class _WTCalState extends State<WeekTaskCalendarWidget>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      _shimC.stop();
+      _shimC.value = 0.5;
+      _pulC.stop();
+      _pulC.value = 0.43;
+      _floC.stop();
+      _floC.value = 0.5;
+      _glC.stop();
+      _glC.value = 0.5;
+    } else {
+      if (!_shimC.isAnimating) _shimC.repeat();
+      if (!_pulC.isAnimating) _pulC.repeat(reverse: true);
+      if (!_floC.isAnimating) _floC.repeat(reverse: true);
+      if (!_glC.isAnimating) _glC.repeat(reverse: true);
+    }
+  }
+
+  @override
   void didUpdateWidget(covariant WeekTaskCalendarWidget old) {
     super.didUpdateWidget(old);
     if (old.task.id != widget.task.id ||
@@ -240,7 +262,7 @@ class _WTCalState extends State<WeekTaskCalendarWidget>
     _shimC = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2000),
-    )..repeat();
+    );
     _shimA = Tween<double>(
       begin: -1.5,
       end: 2.5,
@@ -249,7 +271,7 @@ class _WTCalState extends State<WeekTaskCalendarWidget>
     _pulC = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1200),
-    )..repeat(reverse: true);
+    );
     _pulA = Tween<double>(
       begin: 0.94,
       end: 1.08,
@@ -258,7 +280,7 @@ class _WTCalState extends State<WeekTaskCalendarWidget>
     _floC = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 3000),
-    )..repeat(reverse: true);
+    );
     _floA = Tween<double>(
       begin: -2.0,
       end: 2.0,
@@ -267,7 +289,7 @@ class _WTCalState extends State<WeekTaskCalendarWidget>
     _glC = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1800),
-    )..repeat(reverse: true);
+    );
     _glA = Tween<double>(
       begin: 0.3,
       end: 0.8,
@@ -540,7 +562,7 @@ class _WTCalState extends State<WeekTaskCalendarWidget>
             break;
         }
       }
-      cur = cur.add(const Duration(days: 1));
+      cur = DateTime(cur.year, cur.month, cur.day + 1);
     }
 
     return {
@@ -1149,8 +1171,10 @@ class _WTCalState extends State<WeekTaskCalendarWidget>
       ),
       child: Column(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
+          Wrap(
+            alignment: WrapAlignment.spaceEvenly,
+            spacing: 10,
+            runSpacing: 6,
             children: items.map((it) {
               final isT = it.$1 == WeekDayStatus.inProgress;
               return AnimatedBuilder(
@@ -1195,8 +1219,11 @@ class _WTCalState extends State<WeekTaskCalendarWidget>
             }).toList(),
           ),
           const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -1445,9 +1472,13 @@ class _WTCalState extends State<WeekTaskCalendarWidget>
   // ============================================================
 
   Widget _cell(_Cell c, int idx, ThemeData th, bool dk) {
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0.0, end: 1.0),
-      duration: Duration(milliseconds: 200 + (idx % 14) * 15),
+      duration: disableAnimations
+          ? Duration.zero
+          : Duration(milliseconds: 200 + (idx % 14) * 15),
       curve: Curves.easeOutBack,
       builder: (_, s, child) => Transform.scale(scale: s, child: child),
       child: GestureDetector(
@@ -1828,8 +1859,10 @@ class _WTCalState extends State<WeekTaskCalendarWidget>
                 : Colors.black.withValues(alpha: 0.05),
           ),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
+        child: Wrap(
+          alignment: WrapAlignment.spaceEvenly,
+          spacing: 8,
+          runSpacing: 8,
           children: items.map((it) {
             final isProg = it.$2 == 'Progress';
             return AnimatedBuilder(
@@ -1856,30 +1889,36 @@ class _WTCalState extends State<WeekTaskCalendarWidget>
                       ],
                     ),
                     child: Center(
-                      child: isProg
-                          ? Text(
-                              '${it.$1}%',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w900,
-                                color: it.$3,
-                              ),
-                            )
-                          : Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(it.$4, size: 14, color: it.$3),
-                                const SizedBox(width: 2),
-                                Text(
-                                  '${it.$1}',
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: isProg
+                              ? Text(
+                                  '${it.$1}%',
                                   style: TextStyle(
-                                    fontSize: 14,
+                                    fontSize: 12,
                                     fontWeight: FontWeight.w900,
                                     color: it.$3,
                                   ),
+                                )
+                              : Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(it.$4, size: 14, color: it.$3),
+                                    const SizedBox(width: 2),
+                                    Text(
+                                      '${it.$1}',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w900,
+                                        color: it.$3,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 6),

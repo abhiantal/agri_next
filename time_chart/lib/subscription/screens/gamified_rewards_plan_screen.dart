@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../user_profile/create_edit_profile/profile_provider.dart';
 import '../models/subscription_models.dart';
 import '../services/gamified_reward_service.dart';
@@ -87,12 +88,47 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
     _shimmerController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2400),
-    )..repeat();
+    );
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1800),
-    )..repeat(reverse: true);
+    );
     _loadAllData();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    if (disableAnimations) {
+      if (_shimmerController.isAnimating) _shimmerController.stop();
+      if (_pulseController.isAnimating) _pulseController.stop();
+      _shimmerController.value = 0.0;
+      _pulseController.value = 0.0;
+    } else {
+      if (!_shimmerController.isAnimating) _shimmerController.repeat();
+      if (!_pulseController.isAnimating) _pulseController.repeat(reverse: true);
+    }
+  }
+
+  String? _safeCurrentUserId() {
+    try {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String? _starterPassesKey() {
+    final profile =
+        context.read<ProfileProvider>().currentProfile ??
+        context.read<ProfileProvider>().myProfile;
+    final userId =
+        _safeCurrentUserId() ??
+        profile?.userId ??
+        '';
+    if (userId.isEmpty) return null;
+    return 'has_used_starter_passes_$userId';
   }
 
   @override
@@ -117,8 +153,11 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
         });
         if (streak.alreadyClaimed || referral.isRewardActive) {
           try {
-            final prefs = await SharedPreferences.getInstance();
-            await prefs.setBool('has_used_starter_passes', true);
+            final key = _starterPassesKey();
+            if (key != null) {
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.setBool(key, true);
+            }
           } catch (_) {}
         }
       }
@@ -143,8 +182,11 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
 
     if (success) {
       try {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setBool('has_used_starter_passes', true);
+        final key = _starterPassesKey();
+        if (key != null) {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setBool(key, true);
+        }
         if (mounted) {
           await context.read<ProfileProvider>().loadProfile();
         }
@@ -161,69 +203,84 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
   void _showClaimSuccessDialog(String message) {
     showDialog(
       context: context,
-      builder: (ctx) => BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-        child: AlertDialog(
-          backgroundColor: const Color(0xFF0F1424),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(28),
-            side: BorderSide(
-              color: _emerald.withValues(alpha: 0.6),
-              width: 1.5,
+      builder: (ctx) {
+        final dialogTheme = Theme.of(ctx);
+        final isDark = dialogTheme.brightness == Brightness.dark;
+        final cs = dialogTheme.colorScheme;
+        return BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: AlertDialog(
+            backgroundColor: isDark ? const Color(0xFF0F1424) : cs.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(28),
+              side: BorderSide(
+                color: _emerald.withValues(alpha: 0.6),
+                width: 1.5,
+              ),
             ),
-          ),
-          contentPadding: const EdgeInsets.fromLTRB(24, 28, 24, 16),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  gradient: const RadialGradient(
-                    colors: [_emerald, Color(0xFF059669)],
-                  ),
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: _emerald.withValues(alpha: 0.45),
-                      blurRadius: 28,
-                      spreadRadius: 4,
+            contentPadding: const EdgeInsets.fromLTRB(24, 28, 24, 16),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    gradient: const RadialGradient(
+                      colors: [_emerald, Color(0xFF059669)],
                     ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.celebration_rounded,
-                  color: Colors.white,
-                  size: 44,
-                ),
-              ),
-              const SizedBox(height: 20),
-              ShaderMask(
-                shaderCallback: (b) => const LinearGradient(
-                  colors: [Colors.white, Color(0xFFA7F3D0)],
-                ).createShader(b),
-                child: const Text(
-                  '15 Days Pro Activated!',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 22,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: _emerald.withValues(alpha: 0.45),
+                        blurRadius: 28,
+                        spreadRadius: 4,
+                      ),
+                    ],
+                  ),
+                  child: const Icon(
+                    Icons.celebration_rounded,
                     color: Colors.white,
-                    letterSpacing: -0.4,
+                    size: 44,
                   ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Color(0xFF94A3B8),
-                  fontSize: 13.5,
-                  height: 1.45,
+                const SizedBox(height: 20),
+                if (isDark)
+                  ShaderMask(
+                    shaderCallback: (b) => const LinearGradient(
+                      colors: [Colors.white, Color(0xFFA7F3D0)],
+                    ).createShader(b),
+                    child: const Text(
+                      '15 Days Pro Activated!',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 22,
+                        color: Colors.white,
+                        letterSpacing: -0.4,
+                      ),
+                    ),
+                  )
+                else
+                  Text(
+                    '15 Days Pro Activated!',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 22,
+                      color: cs.onSurface,
+                      letterSpacing: -0.4,
+                    ),
+                  ),
+                const SizedBox(height: 10),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: isDark ? const Color(0xFF94A3B8) : cs.onSurfaceVariant,
+                    fontSize: 13.5,
+                    height: 1.45,
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
           actions: [
             Padding(
               padding: const EdgeInsets.fromLTRB(0, 0, 0, 8),
@@ -267,7 +324,8 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
             ),
           ],
         ),
-      ),
+      );
+      },
     );
   }
 
@@ -319,10 +377,19 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
         profile?.displayName ??
         resolvedUsername;
 
-    final referralCode = _referralStats.referralCode ?? resolvedUsername;
-    final referralLink =
-        _referralStats.referralLink ??
-        GamifiedRewardService.generateInviteLink(resolvedUsername);
+    final String rawCandidateCode = _referralStats.referralCode ?? '';
+    final String referralCode = ReferralCodeGenerator.isValidCode(
+      rawCandidateCode,
+      username: resolvedUsername,
+      displayName: resolvedDisplayName,
+    )
+        ? rawCandidateCode.toUpperCase()
+        : ((profile?.userId != null && profile!.userId.isNotEmpty)
+            ? ReferralCodeGenerator.generateFromUserId(profile.userId)
+            : ReferralCodeGenerator.generateRandomCode());
+
+    final referralLink = _referralStats.referralLink ??
+        GamifiedRewardService.generateInviteLink(referralCode);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -727,9 +794,14 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
             ),
           ),
           const SizedBox(height: 16),
-          const Text(
+          Text(
             'Loading your rewards...',
-            style: TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
+            style: TextStyle(
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? const Color(0xFF94A3B8)
+                  : Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 14,
+            ),
           ),
         ],
       ),
@@ -1297,7 +1369,7 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
                           onPressed: () {
                             final msg =
                                 GamifiedRewardService.generateShareMessage(
-                                  username,
+                                  referralCode,
                                   displayName: displayName,
                                 );
                             _copyToClipboard(msg, 'Invite message');
@@ -1307,7 +1379,7 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
                             side: BorderSide(
                               color: _indigo.withValues(alpha: isDark ? 0.5 : 0.4),
                             ),
-                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14),
                             ),
@@ -1331,7 +1403,7 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
                           onTap: () {
                             final msg =
                                 GamifiedRewardService.generateShareMessage(
-                                  username,
+                                  referralCode,
                                   displayName: displayName,
                                 );
                             _shareContent(

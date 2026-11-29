@@ -917,10 +917,12 @@ class PostAnalytics {
     if (value is double) return value.toInt();
     if (value is String) return int.tryParse(value) ?? 0;
     if (value is Map) {
+      if (value.containsKey('total')) return _parseInt(value['total']);
       if (value.containsKey('count')) return _parseInt(value['count']);
       int sum = 0;
-      for (var v in value.values) {
-        sum += _parseInt(v);
+      for (final entry in value.entries) {
+        if (entry.key == 'total' || entry.key == 'count') continue;
+        sum += _parseInt(entry.value);
       }
       return sum;
     }
@@ -968,8 +970,11 @@ class PostAnalytics {
   }
 
   String get formattedRepeatRate {
-    if (uniqueViews == 0) return '0%';
-    final repeat = (totalViews - uniqueViews) / totalViews * 100;
+    if (totalViews <= 0 || uniqueViews <= 0) return '0%';
+    final repeat = ((totalViews - uniqueViews) / totalViews * 100).clamp(
+      0.0,
+      100.0,
+    );
     return '${repeat.toStringAsFixed(0)}%';
   }
 

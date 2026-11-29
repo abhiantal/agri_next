@@ -1,20 +1,23 @@
-# =============================================================
+﻿# =============================================================
 # SUPABASE EDGE FUNCTIONS DEPLOYMENT - TIME CHART
 # =============================================================
-# Deploys all 3 function groups (7 functions total):
+# Deploys all 4 function groups (9 functions total):
 #   notifications/ : send-notification, task-scheduler, test-fcm
 #   razorpay/      : create-razorpay-order, verify-razorpay-payment, razorpay-webhook
-#   timechart/     : timechart (Deep Link Gateway)
-#   Secrets        : FCM_SERVICE_ACCOUNT_KEY, RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET
+#   timechart/     : timechart (Universal Web Gateway & Deep Link Router)
+#   voip/          : get-ice-servers, send-call-push
+#   Secrets        : FCM_SERVICE_ACCOUNT_KEY, RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET,
+#                    RAZORPAY_WEBHOOK_SECRET, TURN_SERVER_URLS, TURN_CREDENTIAL
 # =============================================================
 
 param (
     [string]$ProjectRef = "sydhhdgisrqtelvivjbz",
-    [ValidateSet("all", "notifications", "razorpay", "timechart")]
+    [ValidateSet("all", "notifications", "razorpay", "timechart", "voip")]
     [string]$Target = "all",
     [string]$EnvFilePath,
     [string]$ServiceAccountPath,
-    [switch]$SkipSecrets
+    [switch]$SkipSecrets,
+    [switch]$DryRun
 )
 
 Set-StrictMode -Off
@@ -44,6 +47,7 @@ $EdgeFunctionsDir = Join-Path $PackageRoot "supabase_edge_functions"
 $NotifSourceDir = Join-Path $EdgeFunctionsDir "notifications"
 $RazorpaySourceDir = Join-Path $EdgeFunctionsDir "razorpay"
 $TimechartSourceDir = Join-Path $EdgeFunctionsDir "timechart"
+$VoipSourceDir = Join-Path $EdgeFunctionsDir "voip"
 
 $DeployWorkDir = $PackageRoot
 $FunctionsDir = Join-Path $PackageRoot "supabase\functions"
@@ -93,12 +97,17 @@ try {
     }
 
     if (-not $isLinked) {
-        supabase link --project-ref $ProjectRef
-        if ($LASTEXITCODE -ne 0) {
-            Write-Host "   [WARN] Link returned non-zero. Will use --project-ref flag for each command." -ForegroundColor Yellow
+        if (-not $DryRun) {
+            supabase link --project-ref $ProjectRef
+            if ($LASTEXITCODE -ne 0) {
+                Write-Host "   [WARN] Link returned non-zero. Will use --project-ref flag for each command." -ForegroundColor Yellow
+            }
+            else {
+                Write-Host "   [OK] Project linked." -ForegroundColor Green
+            }
         }
         else {
-            Write-Host "   [OK] Project linked." -ForegroundColor Green
+            Write-Host "   [DRY-RUN] Simulating deployment for project ref: $ProjectRef" -ForegroundColor Green
         }
     }
 
@@ -110,18 +119,22 @@ try {
         Write-Host "[STEP 2] Configuring Secrets..." -ForegroundColor Cyan
 
         # A. FCM
-        if ($Target -in @("all", "notifications")) {
+        if ($Target -in @("all", "notifications", "voip")) {
             Write-Host "   Checking FCM Service Account..." -ForegroundColor White
             if (Test-Path $ServiceAccountPath) {
                 try {
                     $bytes = [System.IO.File]::ReadAllBytes($ServiceAccountPath)
                     $base64 = [System.Convert]::ToBase64String($bytes)
-                    supabase secrets set FCM_SERVICE_ACCOUNT_KEY="$base64" --project-ref $ProjectRef
-                    if ($LASTEXITCODE -eq 0) {
-                        Write-Host "   [OK] FCM secret set." -ForegroundColor Green
-                    }
-                    else {
-                        Write-Host "   [WARN] Could not set FCM secret." -ForegroundColor Yellow
+                    if (-not $DryRun) {
+                        supabase secrets set FCM_SERVICE_ACCOUNT_KEY="$base64" --project-ref $ProjectRef
+                        if ($LASTEXITCODE -eq 0) {
+                            Write-Host "   [OK] FCM secret set." -ForegroundColor Green
+                        }
+                        else {
+                            Write-Host "   [WARN] Could not set FCM secret." -ForegroundColor Yellow
+                        }
+                    } else {
+                        Write-Host "   [DRY-RUN] FCM service account found and valid ($ServiceAccountPath)." -ForegroundColor Green
                     }
                 }
                 catch {
@@ -155,16 +168,43 @@ try {
             }
 
             if (-not [string]::IsNullOrWhiteSpace($rpKeyId) -and -not [string]::IsNullOrWhiteSpace($rpSecret)) {
-                supabase secrets set RAZORPAY_KEY_ID="$rpKeyId" RAZORPAY_KEY_SECRET="$rpSecret" RAZORPAY_WEBHOOK_SECRET="$rpWebhook" --project-ref $ProjectRef
-                if ($LASTEXITCODE -eq 0) {
-                    Write-Host "   [OK] Razorpay secrets set." -ForegroundColor Green
-                }
-                else {
-                    Write-Host "   [WARN] Could not set Razorpay secrets." -ForegroundColor Yellow
+                if (-not $DryRun) {
+                    supabase secrets set RAZORPAY_KEY_ID="$rpKeyId" RAZORPAY_KEY_SECRET="$rpSecret" RAZORPAY_WEBHOOK_SECRET="$rpWebhook" --project-ref $ProjectRef
+                    if ($LASTEXITCODE -eq 0) {
+                        Write-Host "   [OK] Razorpay secrets set." -ForegroundColor Green
+                    }
+                    else {
+                        Write-Host "   [WARN] Could not set Razorpay secrets." -ForegroundColor Yellow
+                    }
+                } else {
+                    Write-Host "   [DRY-RUN] Razorpay credentials found in $EnvFilePath." -ForegroundColor Green
                 }
             }
             else {
                 Write-Host "   [INFO] Razorpay credentials not found in $EnvFilePath - configure in Dashboard." -ForegroundColor Yellow
+            }
+        }
+
+        # C. WebRTC / TURN Credentials (Optional)
+        if ($Target -in @("all", "voip") -and (Test-Path $EnvFilePath)) {
+            $turnUrls = ""
+            $turnUser = ""
+            $turnPass = ""
+            $meteredKey = ""
+            $dq = '"'
+            Get-Content $EnvFilePath | ForEach-Object {
+                $line = $_.Trim()
+                if ($line -match '^TURN_SERVER_URLS\s*=\s*(.+)$') { $turnUrls   = $Matches[1].Trim().Trim($dq).Trim("'") }
+                if ($line -match '^TURN_USERNAME\s*=\s*(.+)$')    { $turnUser   = $Matches[1].Trim().Trim($dq).Trim("'") }
+                if ($line -match '^TURN_CREDENTIAL\s*=\s*(.+)$')  { $turnPass   = $Matches[1].Trim().Trim($dq).Trim("'") }
+                if ($line -match '^METERED_API_KEY\s*=\s*(.+)$')  { $meteredKey = $Matches[1].Trim().Trim($dq).Trim("'") }
+            }
+            if (-not [string]::IsNullOrWhiteSpace($turnUrls) -and -not [string]::IsNullOrWhiteSpace($turnUser) -and -not [string]::IsNullOrWhiteSpace($turnPass)) {
+                if (-not $DryRun) {
+                    supabase secrets set TURN_SERVER_URLS="$turnUrls" TURN_USERNAME="$turnUser" TURN_CREDENTIAL="$turnPass" --project-ref $ProjectRef
+                } else {
+                    Write-Host "   [DRY-RUN] Custom TURN credentials detected." -ForegroundColor Green
+                }
             }
         }
     }
@@ -176,10 +216,11 @@ try {
     # STEP 4 - VERIFY FOLDER STRUCTURE
     # -------------------------------------------------------
     Write-Host ""
-    Write-Host "[STEP 2.5] Verifying 3-Folder Structure..." -ForegroundColor Cyan
+    Write-Host "[STEP 2.5] Verifying 4-Folder Structure..." -ForegroundColor Cyan
     Write-Host "   notifications/ : send-notification, task-scheduler, test-fcm" -ForegroundColor Gray
     Write-Host "   razorpay/      : create-razorpay-order, verify-razorpay-payment, razorpay-webhook" -ForegroundColor Gray
-    Write-Host "   timechart/     : timechart (Deep Link Gateway)" -ForegroundColor Gray
+    Write-Host "   timechart/     : timechart (Universal Web Gateway & Deep Link Router)" -ForegroundColor Gray
+    Write-Host "   voip/          : get-ice-servers, send-call-push" -ForegroundColor Gray
 
     # -------------------------------------------------------
     # STEP 5 - BUILD DEPLOY LIST
@@ -193,13 +234,18 @@ try {
     }
 
     if ($Target -in @("all", "razorpay")) {
-        $defs.Add(@{ Name = "create-razorpay-order"; NoJwt = $true; Desc = "Razorpay Order Creation" })
-        $defs.Add(@{ Name = "verify-razorpay-payment"; NoJwt = $true; Desc = "Payment Signature Verification" })
+        $defs.Add(@{ Name = "create-razorpay-order"; NoJwt = $false; Desc = "Razorpay Order Creation" })
+        $defs.Add(@{ Name = "verify-razorpay-payment"; NoJwt = $false; Desc = "Payment Signature Verification" })
         $defs.Add(@{ Name = "razorpay-webhook"; NoJwt = $true; Desc = "Razorpay Webhook Handler" })
     }
 
     if ($Target -in @("all", "timechart")) {
         $defs.Add(@{ Name = "timechart"; NoJwt = $true; Desc = "Universal Web Gateway & Deep Link Router" })
+    }
+
+    if ($Target -in @("all", "voip")) {
+        $defs.Add(@{ Name = "get-ice-servers"; NoJwt = $false; Desc = "WebRTC STUN/TURN Discovery Endpoint" })
+        $defs.Add(@{ Name = "send-call-push"; NoJwt = $false; Desc = "High-Priority VoIP Call Push (FCM/APNs)" })
     }
 
     # -------------------------------------------------------
@@ -237,7 +283,13 @@ try {
         }
         elseif ($name -eq "timechart" -and (Test-Path "$TimechartSourceDir")) {
             if (Test-Path $path) { Remove-Item -Path $path -Recurse -Force -ErrorAction SilentlyContinue }
-            Copy-Item -Path "$TimechartSourceDir" -Destination $path -Recurse -Force
+            New-Item -ItemType Directory -Force -Path $path | Out-Null
+            Copy-Item -Path "$TimechartSourceDir\*" -Destination $path -Recurse -Force
+            $staged = $true
+        }
+        elseif (Test-Path "$VoipSourceDir\$name") {
+            if (Test-Path $path) { Remove-Item -Path $path -Recurse -Force -ErrorAction SilentlyContinue }
+            Copy-Item -Path "$VoipSourceDir\$name" -Destination $path -Recurse -Force
             $staged = $true
         }
 
@@ -247,6 +299,19 @@ try {
         if (-not (Test-Path $path)) {
             Write-Host "      [ERROR] Not found: $path" -ForegroundColor Red
             $results.Add([PSCustomObject]@{ Function = $name; Status = "MISSING"; Url = "N/A" })
+            continue
+        }
+
+        if ($DryRun) {
+            $url = "https://${ProjectRef}.supabase.co/functions/v1/$name"
+            Write-Host "      [DRY-RUN READY] Function verified & staged (NoJwt: $noJwt) -> $url" -ForegroundColor Green
+            $results.Add([PSCustomObject]@{ Function = $name; Status = "READY"; Url = $url })
+            if ($staged) {
+                Remove-Item -Path $path -Recurse -Force -ErrorAction SilentlyContinue
+                if (Test-Path "$FunctionsDir\_shared") {
+                    Remove-Item -Path "$FunctionsDir\_shared" -Recurse -Force -ErrorAction SilentlyContinue
+                }
+            }
             continue
         }
 

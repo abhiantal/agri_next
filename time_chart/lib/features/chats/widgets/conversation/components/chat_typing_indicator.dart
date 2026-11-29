@@ -34,7 +34,17 @@ class _TypingDotsAnimationState extends State<TypingDotsAnimation>
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1200),
-    )..repeat();
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
   }
 
   @override
@@ -190,7 +200,7 @@ class ChatTypingBubble extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           // User Avatar(s)
-                          _buildAvatarStack(typingMembers),
+                          _buildAvatarStack(typingMembers, colorScheme),
                           const SizedBox(width: 8),
 
                           // Text Info
@@ -215,7 +225,10 @@ class ChatTypingBubble extends StatelessWidget {
     );
   }
 
-  Widget _buildAvatarStack(List<ChatMemberModel> members) {
+  Widget _buildAvatarStack(
+    List<ChatMemberModel> members,
+    ColorScheme colorScheme,
+  ) {
     if (members.isEmpty) return const SizedBox.shrink();
 
     if (members.length == 1) {
@@ -248,7 +261,7 @@ class ChatTypingBubble extends StatelessWidget {
             child: Container(
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 1.5),
+                border: Border.all(color: colorScheme.surface, width: 1.5),
               ),
               child: UserAvatarCached(
                 imageUrl: members[1].avatarUrl,

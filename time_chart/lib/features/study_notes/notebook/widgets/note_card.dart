@@ -10,6 +10,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import 'package:time_chart/media_utility/media_display.dart';
+import 'package:time_chart/media_utility/universal_media_service.dart';
 import '../models/note_model.dart';
 import '../providers/note_provider.dart';
 
@@ -38,10 +39,9 @@ class NoteCard extends StatelessWidget {
 
   List<EnhancedMediaFile> _buildMediaFiles() {
     return note.mediaUrls.take(3).map((urlOrPath) {
-      final isLocal =
-          !urlOrPath.startsWith('http://') && !urlOrPath.startsWith('https://');
-      if (isLocal) {
-        return EnhancedMediaFile.fromFile(file: File(urlOrPath), id: urlOrPath);
+      final file = File(urlOrPath);
+      if (file.existsSync()) {
+        return EnhancedMediaFile.fromFile(file: file, id: urlOrPath);
       } else {
         return EnhancedMediaFile.fromUrl(id: urlOrPath, url: urlOrPath);
       }
@@ -74,6 +74,15 @@ class NoteCard extends StatelessWidget {
         ? colorScheme.outlineVariant.withValues(alpha: 0.35)
         : noteColor.withValues(alpha: 0.5);
 
+    final Color defaultPinColor = isDark
+        ? const Color(0xFF00F2FE)
+        : colorScheme.primary;
+    final Color pinTintColor = isDefaultColor ? defaultPinColor : noteColor;
+    final Color pinContentColor =
+        (!isDark && pinTintColor.computeLuminance() > 0.45)
+        ? colorScheme.primary
+        : pinTintColor;
+
     final mediaList = _buildMediaFiles();
 
     return GestureDetector(
@@ -104,49 +113,44 @@ class NoteCard extends StatelessWidget {
             Row(
               children: [
                 if (note.isPinned)
-                  Container(
-                    margin: const EdgeInsets.only(right: 6),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color:
-                          (isDefaultColor ? const Color(0xFF00F2FE) : noteColor)
-                              .withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(
-                        color:
-                            (isDefaultColor
-                                    ? const Color(0xFF00F2FE)
-                                    : noteColor)
-                                .withValues(alpha: 0.5),
-                        width: 0.8,
+                  Flexible(
+                    child: Container(
+                      margin: const EdgeInsets.only(right: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
                       ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.push_pin_rounded,
-                          size: 11,
-                          color: isDefaultColor
-                              ? const Color(0xFF00F2FE)
-                              : noteColor,
+                      decoration: BoxDecoration(
+                        color: pinTintColor.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: pinTintColor.withValues(alpha: 0.5),
+                          width: 0.8,
                         ),
-                        const SizedBox(width: 3),
-                        Text(
-                          'PINNED',
-                          style: TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.6,
-                            color: isDefaultColor
-                                ? const Color(0xFF00F2FE)
-                                : noteColor,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.push_pin_rounded,
+                            size: 11,
+                            color: pinContentColor,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 3),
+                          Flexible(
+                            child: Text(
+                              'PINNED',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 0.6,
+                                color: pinContentColor,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
 
@@ -172,7 +176,7 @@ class NoteCard extends StatelessWidget {
                         : Icons.push_pin_outlined,
                     size: 16,
                     color: note.isPinned
-                        ? (isDefaultColor ? const Color(0xFF00F2FE) : noteColor)
+                        ? pinContentColor
                         : colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
                   ),
                 ),
@@ -207,6 +211,7 @@ class NoteCard extends StatelessWidget {
                       layoutMode: MediaLayoutMode.carousel,
                       maxHeight: 100,
                       allowDelete: false,
+                      mediaBucket: MediaBucket.notesMedia,
                     ),
                   ),
                 ),

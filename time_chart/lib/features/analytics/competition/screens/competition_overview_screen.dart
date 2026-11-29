@@ -57,9 +57,21 @@ class _CompetitionOverviewScreenState extends State<CompetitionOverviewScreen>
     _bgController = AnimationController(
       duration: const Duration(seconds: 20),
       vsync: this,
-    )..repeat();
+    );
 
     initCompetitionAnimations(enableFloat: true, enableGlow: true);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      if (_bgController.isAnimating) _bgController.stop();
+    } else if (!_bgController.isAnimating) {
+      _bgController.repeat();
+    }
   }
 
   Future<void> _checkLockStatus() async {
@@ -103,6 +115,14 @@ class _CompetitionOverviewScreenState extends State<CompetitionOverviewScreen>
     if (!EntitlementGuard.canViewCompetitionDetail(context: context)) {
       return;
     }
+    if (GoRouter.maybeOf(context) != null) {
+      context.pushNamed(
+        'competitionDetailScreen',
+        pathParameters: {'competitorId': competitorId},
+        extra: {'competitorName': competitorName},
+      );
+      return;
+    }
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -116,6 +136,10 @@ class _CompetitionOverviewScreenState extends State<CompetitionOverviewScreen>
 
   void _navigateToMyData() {
     if (!EntitlementGuard.canViewMyCompetitionData(context: context)) {
+      return;
+    }
+    if (widget.userId == null && GoRouter.maybeOf(context) != null) {
+      context.pushNamed('myCompetitionDataScreen');
       return;
     }
     Navigator.push(
@@ -607,9 +631,7 @@ class _CompetitionOverviewScreenState extends State<CompetitionOverviewScreen>
           value: '${stats.totalTasksCompleted}/${stats.totalTasks}',
           subtitle: '${stats.tasksCompletionRate.toStringAsFixed(0)}% avg',
           gradientColors: [colorScheme.primary, colorScheme.tertiary],
-          onTap: () {
-            // Navigate to tasks detail
-          },
+          onTap: _navigateToMyData,
         ),
         ProgressGridCard(
           title: 'Goals',
@@ -618,9 +640,7 @@ class _CompetitionOverviewScreenState extends State<CompetitionOverviewScreen>
           value: '${stats.totalGoalsCompleted}/${stats.totalActiveGoals}',
           subtitle: '${stats.goalsProgress.toStringAsFixed(0)}% complete',
           gradientColors: [colorScheme.secondary, colorScheme.primaryContainer],
-          onTap: () {
-            // Navigate to goals detail
-          },
+          onTap: _navigateToMyData,
         ),
         ProgressGridCard(
           title: 'Buckets',
@@ -632,9 +652,7 @@ class _CompetitionOverviewScreenState extends State<CompetitionOverviewScreen>
             colorScheme.tertiary,
             colorScheme.secondaryContainer,
           ],
-          onTap: () {
-            // Navigate to buckets detail
-          },
+          onTap: _navigateToMyData,
         ),
         ProgressGridCard(
           title: 'Highest Streak',
@@ -643,9 +661,7 @@ class _CompetitionOverviewScreenState extends State<CompetitionOverviewScreen>
           value: '${stats.highestStreak}d',
           subtitle: 'Historical: ${stats.longestHistoricalStreak}d',
           gradientColors: [colorScheme.error, colorScheme.primaryContainer],
-          onTap: () {
-            // Navigate to streak detail
-          },
+          onTap: _navigateToMyData,
         ),
       ],
     );

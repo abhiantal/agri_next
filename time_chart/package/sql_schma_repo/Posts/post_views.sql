@@ -1,4 +1,4 @@
-﻿-- ============================================================
+-- ============================================================
 -- 📁 FILE 06: POST_VIEWS TABLE
 -- View tracking with per-user-per-day deduplication
 -- Video engagement + ad click tracking
@@ -70,36 +70,30 @@ ALTER TABLE public.post_views ENABLE ROW LEVEL SECURITY;
 
 DO $$
 BEGIN
-    -- Users can see views on their own posts
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'post_views' AND policyname = 'post_views_select_post_owner') THEN
-        CREATE POLICY "post_views_select_post_owner" ON public.post_views
-            FOR SELECT USING (
-                EXISTS (
-                    SELECT 1 FROM public.posts p
-                    WHERE p.id = post_views.post_id
-                    AND p.user_id = auth.uid()
-                )
-            );
-    END IF;
+    DROP POLICY IF EXISTS "post_views_select_post_owner" ON public.post_views;
+    CREATE POLICY "post_views_select_post_owner" ON public.post_views
+        FOR SELECT USING (
+            EXISTS (
+                SELECT 1 FROM public.posts p
+                WHERE p.id = post_views.post_id
+                AND p.user_id = auth.uid()
+            )
+        );
 
-    -- Users can see their own view history
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'post_views' AND policyname = 'post_views_select_own_views') THEN
-        CREATE POLICY "post_views_select_own_views" ON public.post_views
-            FOR SELECT USING (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "post_views_select_own_views" ON public.post_views;
+    CREATE POLICY "post_views_select_own_views" ON public.post_views
+        FOR SELECT USING (auth.uid() = user_id);
 
-    -- Any authenticated user can insert views
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'post_views' AND policyname = 'post_views_insert_authenticated') THEN
-        CREATE POLICY "post_views_insert_authenticated" ON public.post_views
-            FOR INSERT WITH CHECK (auth.uid() IS NOT NULL);
-    END IF;
+    DROP POLICY IF EXISTS "post_views_insert_authenticated" ON public.post_views;
+    CREATE POLICY "post_views_insert_authenticated" ON public.post_views
+        FOR INSERT WITH CHECK (
+            auth.uid() IS NOT NULL AND (user_id IS NULL OR user_id = auth.uid())
+        );
 
-    -- Users can update their own view records (for duration tracking)
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'post_views' AND policyname = 'post_views_update_own') THEN
-        CREATE POLICY "post_views_update_own" ON public.post_views
-            FOR UPDATE USING (auth.uid() = user_id)
-            WITH CHECK (auth.uid() = user_id);
-    END IF;
+    DROP POLICY IF EXISTS "post_views_update_own" ON public.post_views;
+    CREATE POLICY "post_views_update_own" ON public.post_views
+        FOR UPDATE USING (auth.uid() = user_id)
+        WITH CHECK (auth.uid() = user_id);
 END $$;
 
 -- ============================================================
@@ -129,17 +123,7 @@ $$;
 -- ============================================================
 -- CREATE TRIGGERS
 -- ============================================================
-CREATE OR REPLACE FUNCTION public.update_updated_at_column()
-RETURNS TRIGGER
-SECURITY INVOKER
-SET search_path = ''
-LANGUAGE plpgsql
-AS $$
-BEGIN
-    NEW.updated_at = NOW();
-    RETURN NEW;
-END;
-$$;
+-- Note: update_updated_at_column() trigger function is centrally defined in Data/global_shared_functions.sql
 
 DO $$
 BEGIN
@@ -181,7 +165,7 @@ DECLARE
     v_view_id UUID;
     v_is_new BOOLEAN;
 BEGIN
-    -- [SECURITY] Enforce caller identity
+    -- [SECURITY] Enforce caller identity for authenticated views (p_user_id may be NULL for anonymous views)
     IF p_user_id IS NOT NULL AND p_user_id != auth.uid() AND auth.role() != 'service_role' THEN
         RAISE EXCEPTION 'Unauthorized';
     END IF;
@@ -299,7 +283,7 @@ DECLARE
     v_ad_metrics JSONB;
 BEGIN
     -- [SECURITY] Enforce caller identity
-    IF p_user_id IS NOT NULL AND p_user_id != auth.uid() AND auth.role() != 'service_role' THEN
+    IF auth.role() != 'service_role' AND (auth.uid() IS NULL OR p_user_id IS NULL OR p_user_id != auth.uid()) THEN
         RAISE EXCEPTION 'Unauthorized';
     END IF;
 
@@ -387,6 +371,10 @@ DECLARE
     v_device_breakdown JSONB;
     v_engagement JSONB;
 BEGIN
+    IF auth.role() != 'service_role' AND (auth.uid() IS NULL OR p_user_id != auth.uid()) THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+
     -- Verify post ownership
     SELECT * INTO v_post
     FROM public.posts
@@ -529,6 +517,10 @@ SET search_path = ''
 LANGUAGE plpgsql
 AS $$
 BEGIN
+    IF auth.role() != 'service_role' AND (auth.uid() IS NULL OR p_user_id != auth.uid()) THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+
     -- Verify post belongs to user
     IF NOT EXISTS (
         SELECT 1 FROM public.posts
@@ -721,6 +713,10 @@ SET search_path = ''
 LANGUAGE plpgsql
 AS $$
 BEGIN
+    IF auth.role() != 'service_role' AND (auth.uid() IS NULL OR p_user_id != auth.uid()) THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+
     UPDATE public.post_views
     SET
         view_duration_seconds = GREATEST(
@@ -757,38 +753,34 @@ $$;
 -- ============================================================
 -- GRANTS
 -- ============================================================
--- 1. Global Revoke (Safe baseline)
-REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC;
-
--- 2. Schema USAGE Grants
+-- 1. Schema USAGE Grants
 GRANT USAGE ON SCHEMA public TO authenticated, anon, service_role;
 GRANT USAGE ON SCHEMA internal TO authenticated, anon, service_role;
 
--- 3. Public API Grants
-GRANT ALL ON TABLE public.post_views TO authenticated, service_role;
+-- 2. Public API Grants
+REVOKE ALL ON TABLE public.post_views FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.post_views TO authenticated;
+GRANT ALL ON TABLE public.post_views TO service_role;
 GRANT SELECT, INSERT ON TABLE public.post_views TO anon;
+
+REVOKE EXECUTE ON FUNCTION public.get_post_analytics(UUID, UUID, INTEGER) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.get_story_viewers(UUID, UUID, INTEGER, INTEGER) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.update_view_progress(UUID, UUID, INTEGER, INTEGER, BOOLEAN) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.record_ad_click(UUID, UUID) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION internal.record_ad_click(UUID, UUID) FROM PUBLIC, anon;
 
 GRANT EXECUTE ON FUNCTION public.record_view(UUID, UUID, TEXT, INTEGER, INTEGER, BOOLEAN, TEXT, TEXT) TO authenticated, anon, service_role;
 GRANT EXECUTE ON FUNCTION internal.record_view(UUID, UUID, TEXT, INTEGER, INTEGER, BOOLEAN, TEXT, TEXT) TO authenticated, anon, service_role;
-GRANT EXECUTE ON FUNCTION public.record_view TO authenticated, anon, service_role;
-GRANT EXECUTE ON FUNCTION internal.record_view TO authenticated, anon, service_role;
 
-GRANT EXECUTE ON FUNCTION public.record_ad_click(UUID, UUID) TO authenticated, anon, service_role;
-GRANT EXECUTE ON FUNCTION internal.record_ad_click(UUID, UUID) TO authenticated, anon, service_role;
-GRANT EXECUTE ON FUNCTION public.record_ad_click TO authenticated, anon, service_role;
-GRANT EXECUTE ON FUNCTION internal.record_ad_click TO authenticated, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.record_ad_click(UUID, UUID) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION internal.record_ad_click(UUID, UUID) TO authenticated, service_role;
 
-GRANT EXECUTE ON FUNCTION public.get_post_analytics(UUID, UUID, INTEGER) TO authenticated, anon, service_role;
-GRANT EXECUTE ON FUNCTION public.get_post_analytics TO authenticated, anon, service_role;
-GRANT EXECUTE ON FUNCTION public.get_story_viewers(UUID, UUID, INTEGER, INTEGER) TO authenticated, anon, service_role;
-GRANT EXECUTE ON FUNCTION public.get_story_viewers(UUID, UUID, INTEGER, INTEGER) TO authenticated, anon, service_role;
-GRANT EXECUTE ON FUNCTION public.get_story_viewers TO authenticated, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.get_post_analytics(UUID, UUID, INTEGER) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.get_story_viewers(UUID, UUID, INTEGER, INTEGER) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.get_public_post_telemetry(UUID, INTEGER) TO authenticated, anon, service_role;
-GRANT EXECUTE ON FUNCTION public.get_public_post_telemetry TO authenticated, anon, service_role;
-GRANT EXECUTE ON FUNCTION public.update_view_progress(UUID, UUID, INTEGER, INTEGER, BOOLEAN) TO authenticated, anon, service_role;
-GRANT EXECUTE ON FUNCTION public.update_view_progress TO authenticated, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.update_view_progress(UUID, UUID, INTEGER, INTEGER, BOOLEAN) TO authenticated, service_role;
 
--- 4. Administrative/Internal
+-- 3. Administrative/Internal
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA internal TO service_role, postgres;
 GRANT EXECUTE ON FUNCTION public.update_updated_at_column() TO service_role, postgres;
 

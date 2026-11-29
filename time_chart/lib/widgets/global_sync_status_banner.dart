@@ -77,6 +77,7 @@ class _GlobalSyncStatusBannerState extends State<GlobalSyncStatusBanner> {
   }
 
   void _onSyncStateChanged() {
+    if (!mounted) return;
     final state = PowerSyncService().currentSyncState;
 
     if (_isErrorState(state)) {
@@ -260,7 +261,9 @@ class _GlobalSyncStatusBannerState extends State<GlobalSyncStatusBanner> {
                         child: Text(
                           'Your data is completely safe. Time Chart saves everything on this device first.',
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: Colors.green.shade900,
+                            color: theme.brightness == Brightness.dark
+                                ? Colors.green.shade200
+                                : Colors.green.shade900,
                             fontWeight: FontWeight.w600,
                           ),
                         ),

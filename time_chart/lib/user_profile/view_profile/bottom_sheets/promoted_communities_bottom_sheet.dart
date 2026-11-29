@@ -15,7 +15,7 @@ import '../../../features/chats/model/chat_model.dart';
 import '../../../features/chats/widgets/common/user_avatar_cached.dart';
 
 /// Modal bottom sheet showcasing promoted communities on a user's profile.
-class PromotedCommunitiesBottomSheet extends StatelessWidget {
+class PromotedCommunitiesBottomSheet extends StatefulWidget {
   final List<String> communityIds;
 
   const PromotedCommunitiesBottomSheet({
@@ -40,9 +40,40 @@ class PromotedCommunitiesBottomSheet extends StatelessWidget {
   }
 
   @override
+  State<PromotedCommunitiesBottomSheet> createState() =>
+      _PromotedCommunitiesBottomSheetState();
+}
+
+class _PromotedCommunitiesBottomSheetState
+    extends State<PromotedCommunitiesBottomSheet> {
+  final Map<String, Future<ChatModel?>> _communityFutures = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _primeFutures();
+  }
+
+  @override
+  void didUpdateWidget(covariant PromotedCommunitiesBottomSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.communityIds != widget.communityIds) {
+      _primeFutures();
+    }
+  }
+
+  void _primeFutures() {
+    final chatProvider = context.read<ChatProvider>();
+    for (final id in widget.communityIds) {
+      _communityFutures.putIfAbsent(id, () => chatProvider.getChatById(id));
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final communityIds = widget.communityIds;
 
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
@@ -83,10 +114,12 @@ class PromotedCommunitiesBottomSheet extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         itemCount: communityIds.length,
                         itemBuilder: (context, index) {
+                          final communityId = communityIds[index];
                           return FutureBuilder<ChatModel?>(
-                            future: context
-                                .read<ChatProvider>()
-                                .getChatById(communityIds[index]),
+                            future: _communityFutures[communityId] ??
+                                context
+                                    .read<ChatProvider>()
+                                    .getChatById(communityId),
                             builder: (context, snapshot) {
                               if (snapshot.hasError) {
                                 return const SizedBox.shrink();
@@ -148,7 +181,9 @@ class PromotedCommunitiesBottomSheet extends StatelessWidget {
         }
 
         if (!context.mounted) return;
-        Navigator.pop(context);
+        if (Navigator.canPop(context)) {
+          Navigator.pop(context);
+        }
         context.pushNamed(
           'communityPreviewScreen',
           pathParameters: {'communityId': chat.id},

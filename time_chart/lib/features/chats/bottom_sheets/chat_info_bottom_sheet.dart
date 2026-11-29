@@ -17,8 +17,6 @@ import '../providers/chat_provider.dart';
 import 'member_picker_bottom_sheet.dart';
 import '../widgets/moderation/admin_chat_exit_handler.dart';
 import '../../../../subscription/services/entitlement_guard.dart';
-import '../screens/info/chat_theme_screen.dart';
-import '../screens/info/chat_wallpaper_screen.dart';
 
 // ============================================================
 // CHAT INFO BOTTOM SHEET
@@ -380,9 +378,9 @@ class ChatInfoBottomSheet extends StatelessWidget {
         'Change the chat colour theme',
         () {
           Navigator.pop(context);
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => ChatThemeScreen(chatId: chatId)),
+          context.pushNamed(
+            'chatThemeScreen',
+            pathParameters: {'chatId': chatId},
           );
         },
       ),
@@ -393,11 +391,9 @@ class ChatInfoBottomSheet extends StatelessWidget {
         'Set a custom chat wallpaper',
         () {
           Navigator.pop(context);
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => ChatWallpaperScreen(chatId: chatId),
-            ),
+          context.pushNamed(
+            'chatWallpaperScreen',
+            pathParameters: {'chatId': chatId},
           );
         },
       ),
@@ -667,6 +663,7 @@ class _PromoteCardState extends State<_PromoteCard> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final provider = context.read<ProfileProvider>();
       if (provider.myProfile == null) {
         provider.loadMyProfile(silent: true);
@@ -899,11 +896,15 @@ class _NovaCopilotCard extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          Text(
-                            'Nova AI Copilot',
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14,
+                          Flexible(
+                            child: Text(
+                              'Nova AI Copilot',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 6),

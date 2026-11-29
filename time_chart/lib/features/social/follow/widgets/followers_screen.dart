@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:time_chart/widgets/error_handler.dart';
+import 'package:time_chart/widgets/app_snackbar.dart';
 import '../../../../../media_utility/universal_media_service.dart';
 import '../providers/follow_provider.dart';
 import '../models/follows_model.dart';
@@ -33,6 +33,7 @@ class _FollowersScreenState extends State<FollowersScreen>
   final ScrollController _scrollController = ScrollController();
   final TextEditingController _searchController = TextEditingController();
   final Map<String, String?> _avatarCache = {};
+  final Set<String> _loadingAvatars = {};
   bool _isLoading = false;
   String? _searchQuery;
 
@@ -46,7 +47,11 @@ class _FollowersScreenState extends State<FollowersScreen>
     _searchController.text = widget.initialSearch ?? '';
     _searchQuery = widget.initialSearch;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _loadFollowers();
+      if (!mounted) return;
+      _loadFollowers();
+      if (widget.userId == widget.currentUserId) {
+        context.read<FollowProvider>().loadPendingRequests();
+      }
     });
     _scrollController.addListener(_onScroll);
   }
@@ -102,13 +107,22 @@ class _FollowersScreenState extends State<FollowersScreen>
   }
 
   Future<void> _loadAvatar(String userId, String? url) async {
-    if (url == null || _avatarCache.containsKey(userId)) return;
+    if (url == null ||
+        _avatarCache.containsKey(userId) ||
+        _loadingAvatars.contains(userId)) {
+      return;
+    }
 
-    final validUrl = await mediaService.getValidSignedUrl(url);
-    if (mounted) {
-      setState(() {
-        _avatarCache[userId] = validUrl;
-      });
+    _loadingAvatars.add(userId);
+    try {
+      final validUrl = await mediaService.getValidSignedUrl(url);
+      if (mounted) {
+        setState(() {
+          _avatarCache[userId] = validUrl;
+        });
+      }
+    } finally {
+      _loadingAvatars.remove(userId);
     }
   }
 
@@ -334,10 +348,14 @@ class _FollowersScreenState extends State<FollowersScreen>
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                   const SizedBox(width: 4),
-                  Text(
-                    'Followed ${user.followedTimeAgo}',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                  Flexible(
+                    child: Text(
+                      'Followed ${user.followedTimeAgo}',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                   if (user.isMutual) ...[
@@ -357,11 +375,15 @@ class _FollowersScreenState extends State<FollowersScreen>
                       color: theme.colorScheme.primary,
                     ),
                     const SizedBox(width: 4),
-                    Text(
-                      'Mutual',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.primary,
-                        fontWeight: FontWeight.w600,
+                    Flexible(
+                      child: Text(
+                        'Mutual',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ],
@@ -600,9 +622,7 @@ class _FollowersScreenState extends State<FollowersScreen>
         await provider.rejectFollowRequest(followerId);
       }
     } catch (e) {
-      ErrorHandler.showErrorSnackbar(
-        'Failed to ${accept ? 'accept' : 'reject'} request',
-      );
+      AppSnackbar.error('Failed to ${accept ? 'accept' : 'reject'} request');
     }
   }
 

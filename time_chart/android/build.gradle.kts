@@ -65,6 +65,12 @@ subprojects {
                 }
             }
         }
+
+        // Align Java toolchain to installed Java 21 so plugins requiring toolchains don't stall or fail
+        val javaExtension = extensions.findByType(JavaPluginExtension::class.java)
+        if (javaExtension != null) {
+            javaExtension.toolchain.languageVersion.set(JavaLanguageVersion.of(21))
+        }
     }
 
     if (state.executed) {

@@ -1,4 +1,4 @@
-﻿// lib/reward_tags/animated_reward_emoji.dart
+// lib/reward_tags/animated_reward_emoji.dart
 
 import 'package:flutter/material.dart';
 import 'dart:math' as math;
@@ -494,6 +494,23 @@ class _AnimatedRewardEmojiState extends State<AnimatedRewardEmoji>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnims = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnims) {
+      if (_master.isAnimating) _master.stop();
+      if (_pulse.isAnimating) _pulse.stop();
+      if (_shimmer.isAnimating) _shimmer.stop();
+      if (_glitch.isAnimating) _glitch.stop();
+    } else {
+      if (!_master.isAnimating) _master.repeat();
+      if (!_pulse.isAnimating) _pulse.repeat(reverse: true);
+      if (!_shimmer.isAnimating) _shimmer.repeat();
+      if (!_glitch.isAnimating) _glitch.repeat();
+    }
+  }
+
+  @override
   void dispose() {
     _master.dispose();
     _pulse.dispose();
@@ -527,13 +544,15 @@ class _AnimatedRewardEmojiState extends State<AnimatedRewardEmoji>
 
     final s = widget.size;
 
-    return SizedBox(
-      width: s,
-      height: s,
-      child: ClipRect(
-        child: AnimatedBuilder(
-          animation: Listenable.merge([_master, _pulse, _shimmer, _glitch]),
-          builder: (context, _) => _buildContent(v, s),
+    return RepaintBoundary(
+      child: SizedBox(
+        width: s,
+        height: s,
+        child: ClipRect(
+          child: AnimatedBuilder(
+            animation: Listenable.merge([_master, _pulse, _shimmer, _glitch]),
+            builder: (context, _) => _buildContent(v, s),
+          ),
         ),
       ),
     );

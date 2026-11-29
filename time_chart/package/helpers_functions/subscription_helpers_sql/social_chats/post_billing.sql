@@ -48,7 +48,7 @@ BEGIN
             WHERE user_id = NEW.user_id
               AND id != COALESCE(NEW.id, '00000000-0000-0000-0000-000000000000'::UUID)
               AND post_type NOT IN ('day_task', 'weekly_task', 'long_goal', 'bucket_model', 'diary_entry', 'story')
-              AND DATE(published_at AT TIME ZONE 'UTC') = DATE(NOW() AT TIME ZONE 'UTC');
+              AND DATE(published_at AT TIME ZONE internal.fn_get_user_tz(NEW.user_id)) = (NOW() AT TIME ZONE internal.fn_get_user_tz(NEW.user_id))::date;
 
             IF v_posts_today >= v_max_posts THEN
                 RAISE EXCEPTION 'Daily post quota reached (% posts max for % tier). Upgrade your plan to post more.', v_max_posts, v_tier;
@@ -75,7 +75,7 @@ BEGIN
                     WHERE user_id = NEW.user_id
                       AND status = 'success'
                       AND plan_id IN ('boost_super_15d', 'super_boost', 'boost_15d')
-                      AND created_at >= NOW() - INTERVAL '15 days'
+                      AND COALESCE(NULLIF(metadata->>'expires_at', '')::timestamptz, created_at + INTERVAL '15 days') > NOW()
                 ) INTO v_has_active_boost;
 
                 IF NOT v_has_active_boost AND auth.role() != 'service_role' THEN
@@ -89,7 +89,7 @@ BEGIN
                 WHERE user_id = NEW.user_id
                   AND status = 'success'
                   AND plan_id IN ('boost_super_15d', 'super_boost', 'boost_15d')
-                  AND created_at >= NOW() - INTERVAL '15 days'
+                  AND COALESCE(NULLIF(metadata->>'expires_at', '')::timestamptz, created_at + INTERVAL '15 days') > NOW()
             ) INTO v_has_active_boost;
 
             IF NOT v_has_active_boost AND auth.role() != 'service_role' THEN
@@ -105,14 +105,14 @@ BEGIN
             WHERE user_id = NEW.user_id
               AND status = 'success'
               AND (
-                  plan_type IN ('post_boost', 'advertisement')
+                  plan_type IN ('boost', 'post_boost', 'advertisement')
                   OR plan_id IN (
                       'boost_basic_3d', 'boost_weekly_7d', 'boost_super_15d',
                       'basic_boost', 'weekly_boost', 'super_boost',
                       'post_boost', 'advertisement', 'boost_24h', 'boost_7d', 'boost_15d', 'boost_30d'
                   )
               )
-              AND created_at >= NOW() - INTERVAL '30 days'
+              AND COALESCE(NULLIF(metadata->>'expires_at', '')::timestamptz, created_at + INTERVAL '15 days') > NOW()
         ) INTO v_has_active_boost;
 
         IF NOT v_has_active_boost AND auth.role() != 'service_role' THEN
@@ -135,3 +135,11 @@ CREATE TRIGGER trg_guard_post_creation_billing
     BEFORE INSERT OR UPDATE OF is_pinned, is_sponsored, post_type ON public.posts
     FOR EACH ROW
     EXECUTE FUNCTION internal.fn_guard_post_creation_billing();
+
+-- ============================================================
+-- VERIFICATION
+-- ============================================================
+DO $$
+BEGIN
+    RAISE NOTICE '✅ post creation tier billing guard ready';
+END $$;

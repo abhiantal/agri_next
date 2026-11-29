@@ -22,6 +22,7 @@ class OfflineAiUpgradeManager {
 
   static const String _queueKey = 'pending_offline_ai_upgrades';
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
+  Timer? _debounceTimer;
   bool _isProcessing = false;
   bool _isInitialized = false;
 
@@ -31,11 +32,13 @@ class OfflineAiUpgradeManager {
     _isInitialized = true;
 
     // Listen to network transitions
+    await _connectivitySub?.cancel();
     _connectivitySub = Connectivity().onConnectivityChanged.listen((results) {
       final hasInterface = results.any((r) => r != ConnectivityResult.none);
       if (hasInterface) {
         // Debounce slightly to allow socket connection to establish
-        Future.delayed(const Duration(seconds: 2), () {
+        _debounceTimer?.cancel();
+        _debounceTimer = Timer(const Duration(seconds: 2), () {
           processPendingUpgrades();
         });
       }
@@ -96,8 +99,9 @@ class OfflineAiUpgradeManager {
   /// Iterates through queued offline fallbacks and regenerates them with real AI
   Future<void> processPendingUpgrades() async {
     if (_isProcessing) return;
-    final isOnline = await UniversalAIService().hasInternet();
-    if (!isOnline) return;
+    final aiService = UniversalAIService();
+    final isOnline = await aiService.hasInternet();
+    if (!isOnline || aiService.isPollinationsRateLimited) return;
 
     _isProcessing = true;
     try {
@@ -111,7 +115,12 @@ class OfflineAiUpgradeManager {
       logI('🔄 Processing ${rawList.length} pending offline AI upgrades...');
       final remaining = <String>[];
 
-      for (final itemStr in rawList) {
+      for (var i = 0; i < rawList.length; i++) {
+        final itemStr = rawList[i];
+        if (aiService.isPollinationsRateLimited) {
+          remaining.addAll(rawList.sublist(i));
+          break;
+        }
         Map<String, dynamic> item;
         try {
           item = jsonDecode(itemStr) as Map<String, dynamic>;
@@ -183,6 +192,10 @@ class OfflineAiUpgradeManager {
   }
 
   void dispose() {
+    _debounceTimer?.cancel();
+    _debounceTimer = null;
     _connectivitySub?.cancel();
+    _connectivitySub = null;
+    _isInitialized = false;
   }
 }

@@ -81,54 +81,70 @@ class StudyLibraryTab extends StatelessWidget {
           Expanded(
             child: subjects.isEmpty
                 ? Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.menu_book_rounded,
-                          size: 56,
-                          color: Colors.grey.withValues(alpha: 0.5),
-                        ),
-                        const SizedBox(height: 12),
-                        const Text(
-                          'No Subjects Found',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.menu_book_rounded,
+                            size: 56,
+                            color: Colors.grey.withValues(alpha: 0.5),
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Try adjusting your search or add a new subject.',
-                        ),
-                      ],
+                          const SizedBox(height: 12),
+                          const Text(
+                            'No Subjects Found',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'Try adjusting your search or add a new subject.',
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
                     ),
                   )
-                : GridView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
+                : LayoutBuilder(
+                    builder: (context, constraints) {
+                      final textScale = MediaQuery.textScalerOf(
+                        context,
+                      ).scale(1.0);
+                      final aspectRatio =
+                          (constraints.maxWidth < 360 || textScale > 1.2)
+                          ? 0.72
+                          : 0.90;
+                      return GridView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: 2,
-                          childAspectRatio: 0.95,
+                          childAspectRatio: aspectRatio,
                           crossAxisSpacing: 12,
                           mainAxisSpacing: 12,
                         ),
-                    itemCount: subjects.length,
-                    itemBuilder: (context, index) {
-                      final subject = subjects[index];
-                      return SubjectCard(
-                        subject: subject,
-                        onTap: () {
-                          libraryProvider.selectSubject(subject);
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (ctx) =>
-                                  SubjectDetailScreen(subjectId: subject.id),
-                            ),
+                        itemCount: subjects.length,
+                        itemBuilder: (context, index) {
+                          final subject = subjects[index];
+                          return SubjectCard(
+                            subject: subject,
+                            onTap: () {
+                              libraryProvider.selectSubject(subject);
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (ctx) => SubjectDetailScreen(
+                                    subjectId: subject.id,
+                                  ),
+                                ),
+                              );
+                            },
+                            onMoreTap: () =>
+                                _showSubjectOptions(context, subject),
                           );
                         },
-                        onMoreTap: () => _showSubjectOptions(context, subject),
                       );
                     },
                   ),
@@ -168,7 +184,10 @@ class StudyLibraryTab extends StatelessWidget {
               ),
               title: const Text(
                 'Delete Subject',
-                style: TextStyle(color: Colors.red, fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  color: Colors.red,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               onTap: () {
                 Navigator.pop(ctx);

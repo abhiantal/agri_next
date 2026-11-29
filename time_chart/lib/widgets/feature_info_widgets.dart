@@ -8,6 +8,7 @@
 
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../user_settings/screens/all_plans_screen.dart';
 
 // ---------------------------------------------------------------------------
@@ -596,7 +597,12 @@ class _FeatureInfoCardState extends State<FeatureInfoCard>
               InkWell(
                 borderRadius: BorderRadius.circular(12),
                 onTap: () {
-                  Navigator.push(context, AllPlansScreen.route());
+                  final router = GoRouter.maybeOf(context);
+                  if (router != null) {
+                    router.push('/allPlansScreen');
+                  } else {
+                    Navigator.push(context, AllPlansScreen.route());
+                  }
                 },
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -729,13 +735,17 @@ class _FeatureInfoCardState extends State<FeatureInfoCard>
             color: f.color.withValues(alpha: 0.7),
           ),
           const SizedBox(width: 6),
-          Text(
-            isBack ? 'TAP TO RETURN TO OVERVIEW' : 'TAP TO VIEW ACTIONS & LIMITS',
-            style: TextStyle(
-              color: f.color.withValues(alpha: 0.8),
-              fontWeight: FontWeight.w900,
-              fontSize: 10.5,
-              letterSpacing: 1.2,
+          Flexible(
+            child: Text(
+              isBack ? 'TAP TO RETURN TO OVERVIEW' : 'TAP TO VIEW ACTIONS & LIMITS',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: f.color.withValues(alpha: 0.8),
+                fontWeight: FontWeight.w900,
+                fontSize: 10.5,
+                letterSpacing: 1.2,
+              ),
             ),
           ),
         ],
@@ -1541,11 +1551,11 @@ class EliteFeatures {
     title: 'Champions League',
     tagline: 'Rise through the ranks of global high-achievers.',
     whatItDoes:
-        'A global ranking system that celebrates productivity across the entire widgets. It tracks your progress against every builder using time chart.',
+        'A global ranking system that celebrates productivity across the entire community. It tracks your progress against every builder using time chart.',
     howItWorks:
         'Earn points through daily tasks, streak consistency, and goal completion. Your rank updates in real-time as you climb through mystical tiers from Contender to Mystic Sentinel.',
     howItHelps:
-        'Provides a grand perspective on your growth, connects you with the widgets of high-performers, and celebrates your mastery with premium medals and trophies.',
+        'Provides a grand perspective on your growth, connects you with the community of high-performers, and celebrates your mastery with premium medals and trophies.',
     icon: Icons.emoji_events_rounded,
     color: Color(0xFFF1C40F), // Gold
     colorLight: Color(0xFFFFF9E6),
@@ -1807,11 +1817,11 @@ class EliteFeatures {
     title: 'Elite Communities',
     tagline: 'Collaborate. Connect. Conquer.',
     whatItDoes:
-        'A premium networking hub designed for high-achievers. It combines secure direct messaging with a global widgets marketplace for group coordination and goal sharing.',
+        'A premium networking hub designed for high-achievers. It combines secure direct messaging with a global community marketplace for group coordination and goal sharing.',
     howItWorks:
-        'Discover public communities in the Global Market or build your own private ecosystem. Use widgets rules, categories, and roles to manage your network and stay aligned with your growth team.',
+        'Discover public communities in the Global Market or build your own private ecosystem. Use community rules, categories, and roles to manage your network and stay aligned with your growth team.',
     howItHelps:
-        'Reduces the friction of isolated growth by connecting you with a driven widgets. Peer accountability and shared knowledge accelerate your journey toward mastery.',
+        'Reduces the friction of isolated growth by connecting you with a driven community. Peer accountability and shared knowledge accelerate your journey toward mastery.',
     icon: Icons.forum_rounded,
     color: Color(0xFFE91E63), // Pink/Rose
     colorLight: Color(0xFFFCE4EC),
@@ -1819,7 +1829,7 @@ class EliteFeatures {
       'Browse the Global Market for goal-aligned communities',
       'Create your own hub and define rule-based environments',
       'Use secure DM channels for personal coordination',
-      'Promote your widgets to reach new milestones',
+      'Promote your community to reach new milestones',
     ],
     buttons: [
       ButtonDetail(
@@ -1835,7 +1845,7 @@ class EliteFeatures {
       ButtonDetail(
         icon: Icons.rocket_launch_rounded,
         label: 'Promote',
-        description: 'Boost visibility of your widgets.',
+        description: 'Boost visibility of your community.',
       ),
     ],
     isNew: true,

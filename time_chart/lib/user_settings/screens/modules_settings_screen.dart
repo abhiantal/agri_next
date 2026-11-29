@@ -115,10 +115,14 @@ class _ModulesSettingsScreenState extends State<ModulesSettingsScreen> {
                 ),
                 SettingsCard(
                   children: [
-                    SettingsTile(
+                    SettingsSwitchTile(
                       icon: Icons.public_rounded,
                       title: 'Inspiration Feed',
-                      onTap: () {},
+                      subtitle: 'Show curated community bucket ideas',
+                      value: provider.bucketList.inspirationFeed,
+                      onChanged: (val) => provider.updateBucketListSettings(
+                        provider.bucketList.copyWith(inspirationFeed: val),
+                      ),
                     ),
                   ],
                 ),
@@ -127,10 +131,14 @@ class _ModulesSettingsScreenState extends State<ModulesSettingsScreen> {
                 _buildSectionHeader('Diary', Icons.book_rounded, theme),
                 SettingsCard(
                   children: [
-                    SettingsTile(
+                    SettingsSwitchTile(
                       icon: Icons.edit_note_rounded,
                       title: 'Daily Prompt Settings',
-                      onTap: () {},
+                      subtitle: 'Show guided reflection prompt on new entries',
+                      value: provider.diary.dailyPrompt,
+                      onChanged: (val) => provider.updateDiary(
+                        provider.diary.copyWith(dailyPrompt: val),
+                      ),
                     ),
                   ],
                 ),
@@ -143,10 +151,14 @@ class _ModulesSettingsScreenState extends State<ModulesSettingsScreen> {
                 ),
                 SettingsCard(
                   children: [
-                    SettingsTile(
+                    SettingsSwitchTile(
                       icon: Icons.pie_chart_rounded,
-                      title: 'Analytics Preferences',
-                      onTap: () {},
+                      title: 'Show Activity on Profile',
+                      subtitle: 'Display progress stats on your public profile',
+                      value: provider.social.showActivityOnProfile,
+                      onChanged: (val) => provider.updateSocialSettings(
+                        provider.social.copyWith(showActivityOnProfile: val),
+                      ),
                     ),
                   ],
                 ),
@@ -159,10 +171,14 @@ class _ModulesSettingsScreenState extends State<ModulesSettingsScreen> {
                 ),
                 SettingsCard(
                   children: [
-                    SettingsTile(
+                    SettingsSwitchTile(
                       icon: Icons.group_add_rounded,
-                      title: 'Matchmaking Settings',
-                      onTap: () {},
+                      title: 'Allow Challenge Invites',
+                      subtitle: 'Let peers invite you to focus battles',
+                      value: provider.competition.allowChallenges,
+                      onChanged: (val) => provider.updateCompetitionSettings(
+                        provider.competition.copyWith(allowChallenges: val),
+                      ),
                     ),
                   ],
                 ),
@@ -175,10 +191,14 @@ class _ModulesSettingsScreenState extends State<ModulesSettingsScreen> {
                 ),
                 SettingsCard(
                   children: [
-                    SettingsTile(
+                    SettingsSwitchTile(
                       icon: Icons.public_rounded,
                       title: 'Global Visibility',
-                      onTap: () {},
+                      subtitle: 'Appear in global ranking leaderboards',
+                      value: provider.competition.showOnLeaderboard,
+                      onChanged: (val) => provider.updateCompetitionSettings(
+                        provider.competition.copyWith(showOnLeaderboard: val),
+                      ),
                     ),
                   ],
                 ),
@@ -191,10 +211,16 @@ class _ModulesSettingsScreenState extends State<ModulesSettingsScreen> {
                 ),
                 SettingsCard(
                   children: [
-                    SettingsTile(
+                    SettingsSwitchTile(
                       icon: Icons.star_rounded,
-                      title: 'Mentor Preferences',
-                      onTap: () {},
+                      title: 'Allow Mentoring Requests',
+                      subtitle: 'Let peers send mentoring invitations',
+                      value: provider.mentoring.allowMentoringRequests,
+                      onChanged: (val) => provider.updateMentoringSettings(
+                        provider.mentoring.copyWith(
+                          allowMentoringRequests: val,
+                        ),
+                      ),
                     ),
                   ],
                 ),

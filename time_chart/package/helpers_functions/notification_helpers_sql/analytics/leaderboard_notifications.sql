@@ -18,7 +18,7 @@ CREATE SCHEMA IF NOT EXISTS internal;
 -- Top 100 (so it's not spammy on every single-place shuffle).
 -- ============================================================
 CREATE OR REPLACE FUNCTION internal.handle_rank_notification()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, internal, pg_temp AS $$
 DECLARE
     v_new_rank INT;
     v_last_notified_rank INT;

@@ -1,4 +1,5 @@
 // lib/features/social/views/bottom_sheets/recent_viewers_bottom_sheet.dart
+import 'dart:io';
 import 'package:time_chart/widgets/futuristic_loading_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -7,7 +8,7 @@ import 'package:time_chart/features/social/views/models/post_views_model.dart';
 import 'package:time_chart/features/social/views/providers/post_view_provider.dart';
 import 'package:time_chart/features/social/views/widgets/analytics_chart.dart';
 import 'package:time_chart/features/social/views/bottom_sheets/public_post_telemetry_bottom_sheet.dart';
-import 'package:time_chart/widgets/error_handler.dart';
+import 'package:time_chart/widgets/app_snackbar.dart';
 import 'package:time_chart/media_utility/universal_media_service.dart';
 import 'package:time_chart/widgets/logger.dart';
 import 'package:time_chart/widgets/standard_bottom_sheet_header.dart';
@@ -118,7 +119,7 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
       logE('Error loading viewers', error: e);
       if (mounted) {
         setState(() => _isLoading = false);
-        ErrorHandler.showErrorSnackbar('Failed to load viewers');
+        AppSnackbar.error('Failed to load viewers');
       }
     }
   }
@@ -254,7 +255,9 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
               prefixIcon: Icon(
                 Icons.search,
                 size: 20,
-                color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                color: isDark
+                    ? const Color(0xFF94A3B8)
+                    : const Color(0xFF64748B),
               ),
               suffixIcon: _searchQuery.isNotEmpty
                   ? IconButton(
@@ -299,10 +302,7 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
         // Filter Chips
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 4,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           child: Row(
             children: [
               _buildFilterChip(
@@ -338,8 +338,7 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
         const SizedBox(height: 8),
         Expanded(
           child:
-              _isLoading &&
-                  (viewersList == null || viewersList.viewers.isEmpty)
+              _isLoading && (viewersList == null || viewersList.viewers.isEmpty)
               ? const Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -378,9 +377,7 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
           border: Border.all(
             color: isSelected
                 ? accentColor
-                : (isDark
-                    ? const Color(0xFF334155)
-                    : const Color(0xFFCBD5E1)),
+                : (isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1)),
             width: isSelected ? 1.5 : 1.0,
           ),
         ),
@@ -391,9 +388,7 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
             fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
             color: isSelected
                 ? accentColor
-                : (isDark
-                    ? const Color(0xFF94A3B8)
-                    : const Color(0xFF475569)),
+                : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569)),
           ),
         ),
       ),
@@ -460,9 +455,7 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
         color: isDark ? const Color(0xFF131924) : Colors.white,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: isDark
-              ? const Color(0xFF1E293B)
-              : const Color(0xFFE2E8F0),
+          color: isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0),
         ),
         boxShadow: [
           BoxShadow(
@@ -493,29 +486,49 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
                     valueColor: AlwaysStoppedAnimation(watchColor),
                   ),
                 ),
-                CircleAvatar(
-                  radius: 20,
-                  backgroundColor: isDark
-                      ? const Color(0xFF1E293B)
-                      : const Color(0xFFF1F5F9),
-                  backgroundImage: _avatarCache[viewer.viewerUserId] != null
-                      ? NetworkImage(_avatarCache[viewer.viewerUserId]!)
-                      : null,
-                  child: _avatarCache[viewer.viewerUserId] == null
-                      ? Text(
-                          (viewer.viewerDisplayName?.isNotEmpty == true
-                                  ? viewer.viewerDisplayName!
-                                  : viewer.viewerUsername)
-                              .substring(0, 1)
-                              .toUpperCase(),
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: isDark
-                                ? Colors.white
-                                : const Color(0xFF0F172A),
-                          ),
-                        )
-                      : null,
+                Builder(
+                  builder: (context) {
+                    final cachedAvatar = _avatarCache[viewer.viewerUserId];
+                    ImageProvider? avatarImg;
+                    if (cachedAvatar != null && cachedAvatar.isNotEmpty) {
+                      if (cachedAvatar.startsWith('http://') ||
+                          cachedAvatar.startsWith('https://')) {
+                        avatarImg = NetworkImage(cachedAvatar);
+                      } else {
+                        final cleanPath = cachedAvatar.startsWith('file://')
+                            ? Uri.parse(cachedAvatar).toFilePath()
+                            : cachedAvatar;
+                        final f = File(cleanPath);
+                        if (f.existsSync()) avatarImg = FileImage(f);
+                      }
+                    }
+                    final rawName =
+                        (viewer.viewerDisplayName?.isNotEmpty == true
+                                ? viewer.viewerDisplayName!
+                                : viewer.viewerUsername)
+                            .trim();
+                    final initial = rawName.isNotEmpty
+                        ? rawName.substring(0, 1).toUpperCase()
+                        : 'U';
+                    return CircleAvatar(
+                      radius: 20,
+                      backgroundColor: isDark
+                          ? const Color(0xFF1E293B)
+                          : const Color(0xFFF1F5F9),
+                      backgroundImage: avatarImg,
+                      child: avatarImg == null
+                          ? Text(
+                              initial,
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: isDark
+                                    ? Colors.white
+                                    : const Color(0xFF0F172A),
+                              ),
+                            )
+                          : null,
+                    );
+                  },
                 ),
               ],
             ),
@@ -558,14 +571,18 @@ class _RecentViewersBottomSheetState extends State<RecentViewersBottomSheet>
                   const SizedBox(height: 3),
                   Row(
                     children: [
-                      Text(
-                        '@${viewer.viewerUsername}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: isDark
-                              ? Colors.white.withValues(alpha: 0.6)
-                              : const Color(0xFF64748B),
+                      Flexible(
+                        child: Text(
+                          '@${viewer.viewerUsername}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.6)
+                                : const Color(0xFF64748B),
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       const SizedBox(width: 8),

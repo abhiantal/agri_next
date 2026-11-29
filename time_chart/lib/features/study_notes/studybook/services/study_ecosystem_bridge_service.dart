@@ -15,7 +15,12 @@ class StudyEcosystemBridgeService {
   factory StudyEcosystemBridgeService() => _instance;
   StudyEcosystemBridgeService._internal();
 
-  final _powerSync = PowerSyncService();
+  /// Isolated constructor for unit tests with mock PowerSyncService.
+  StudyEcosystemBridgeService.withDependencies({PowerSyncService? powerSync})
+    : _injectedPowerSync = powerSync;
+
+  PowerSyncService? _injectedPowerSync;
+  PowerSyncService get _powerSync => _injectedPowerSync ?? PowerSyncService();
 
   /// Creates a DayTask linked to a StudyBook syllabus topic.
   /// Automatically sets task category to Academic and links metadata.
@@ -27,10 +32,30 @@ class StudyEcosystemBridgeService {
     required String topicName,
     required DateTime scheduleDate,
     required int durationMinutes,
+    DateTime? startTime,
+    DateTime? endTime,
   }) async {
+    if (userId.isEmpty) {
+      logW('Cannot create study DayTask without authenticated userId');
+      return null;
+    }
     try {
       final taskId = const Uuid().v4();
       final now = DateTime.now();
+      final effectiveStart =
+          startTime ??
+          DateTime(
+            scheduleDate.year,
+            scheduleDate.month,
+            scheduleDate.day,
+            now.hour,
+            now.minute,
+          );
+      final safeDuration = durationMinutes > 0 ? durationMinutes : 30;
+      final effectiveEnd = (endTime != null && endTime.isAfter(effectiveStart))
+          ? endTime
+          : effectiveStart.add(Duration(minutes: safeDuration));
+      final dateOnly = scheduleDate.toIso8601String().split('T').first;
 
       final taskRow = {
         'id': taskId,
@@ -40,15 +65,28 @@ class StudyEcosystemBridgeService {
         'category_type': 'StudyBook',
         'sub_types': 'Academic Study',
         'about_task': {
+          'task_name': 'Study: $topicName',
           'title': 'Study: $topicName',
+          'task_description':
+              'Subject: $subjectName | Chapter: $chapterTitle\nFocused topic revision and practice.',
           'description':
               'Subject: $subjectName | Chapter: $chapterTitle\nFocused topic revision and practice.',
           'priority': 'high',
           'tags': ['#StudyBook', '#$subjectName', '#Revision'],
         },
+        'indicators': {
+          'status': 'pending',
+          'priority': 'high',
+          'difficulty': 'medium',
+          'visibility': 'private',
+        },
         'timeline': {
-          'date': scheduleDate.toIso8601String().split('T').first,
-          'expected_duration_minutes': durationMinutes,
+          'task_date': dateOnly,
+          'date': dateOnly,
+          'starting_time': effectiveStart.toUtc().toIso8601String(),
+          'ending_time': effectiveEnd.toUtc().toIso8601String(),
+          'expected_duration_minutes': safeDuration,
+          'overdue': false,
           'status': 'pending',
         },
         'metadata': {
@@ -57,8 +95,8 @@ class StudyEcosystemBridgeService {
           'topic_name': topicName,
           'chapter_title': chapterTitle,
         },
-        'created_at': now.toIso8601String(),
-        'updated_at': now.toIso8601String(),
+        'created_at': now.toUtc().toIso8601String(),
+        'updated_at': now.toUtc().toIso8601String(),
       };
 
       await _powerSync.insert('day_tasks', taskRow);
@@ -90,6 +128,8 @@ class StudyEcosystemBridgeService {
       topicName: topic.name,
       scheduleDate: scheduledDate,
       durationMinutes: durationMinutes,
+      startTime: startTime,
+      endTime: endTime,
     );
   }
 

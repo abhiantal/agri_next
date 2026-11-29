@@ -50,12 +50,14 @@ class DeletedMessageBubble extends StatelessWidget {
         children: [
           Icon(Icons.block_rounded, size: 16, color: mutedTextColor),
           const SizedBox(width: 6),
-          Text(
-            isMe ? 'You deleted this message' : 'This message was deleted',
-            style: TextStyle(
-              color: mutedTextColor,
-              fontSize: uiProvider.getFontSizeValue(chatId: message.chatId),
-              fontStyle: FontStyle.italic,
+          Flexible(
+            child: Text(
+              isMe ? 'You deleted this message' : 'This message was deleted',
+              style: TextStyle(
+                color: mutedTextColor,
+                fontSize: uiProvider.getFontSizeValue(chatId: message.chatId),
+                fontStyle: FontStyle.italic,
+              ),
             ),
           ),
         ],
