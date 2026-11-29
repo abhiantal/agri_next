@@ -275,14 +275,8 @@ class _TermsAndConditionsScreenState extends State<TermsAndConditionsScreen> {
               _buildWebActionPill(
                 theme: theme,
                 icon: Icons.open_in_new_rounded,
-                label: 'Web Terms',
+                label: 'Web Terms & Privacy',
                 onTap: () => _openExternalUrl(AppLinks.termsOfServiceUrl),
-              ),
-              _buildWebActionPill(
-                theme: theme,
-                icon: Icons.privacy_tip_outlined,
-                label: 'Public Privacy Page',
-                onTap: () => _openExternalUrl(AppLinks.privacyPolicyUrl),
               ),
             ],
           ),

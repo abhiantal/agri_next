@@ -330,8 +330,8 @@ class AppLinks {
   /// Publicly accessible Terms and Conditions hosted on GitHub Pages (no custom domain required).
   static const String termsOfServiceUrl = '$officialWebsiteUrl#terms';
 
-  /// Standalone Privacy Policy page for Play Store, App Store, OAuth & browsers.
-  static const String privacyPolicyUrl = '${officialWebsiteUrl}privacy.html';
+  /// Unified Privacy Policy section hosted on the official GitHub Pages Terms & Privacy portal.
+  static const String privacyPolicyUrl = '$officialWebsiteUrl#terms';
 
   /// Billing, Sachet Passes, UPI & refund terms hosted on the website Terms & Billing sections.
   static const String refundPolicyUrl = '$officialWebsiteUrl#terms';

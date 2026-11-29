@@ -457,7 +457,7 @@ void main() {
         );
         expect(
           AppLinks.privacyPolicyUrl,
-          'https://abhiantal.github.io/timechart-web/privacy.html',
+          'https://abhiantal.github.io/timechart-web/#terms',
         );
         expect(
           AppLinks.refundPolicyUrl,
@@ -551,8 +551,7 @@ void main() {
             find.textContaining('A. K. Antal', findRichText: true),
             findsWidgets,
           );
-          expect(find.text('Web Terms'), findsOneWidget);
-          expect(find.text('Public Privacy Page'), findsOneWidget);
+          expect(find.text('Web Terms & Privacy'), findsOneWidget);
           expect(find.text('All Policies (26)'), findsOneWidget);
           expect(find.text('Terms of Service (18)'), findsOneWidget);
           expect(find.text('Privacy & Permissions (8)'), findsOneWidget);
