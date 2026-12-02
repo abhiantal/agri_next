@@ -79,7 +79,57 @@ Demonstration verified as authentic proof-of-work. Consistency logged to your sc
       });
     }
 
-    // 2. Single Task/Checklist Verification with Ratings/Score
+    // 2. Diary Sentiment / Insights / Recommendations / Reflection Questions
+    if (lowerPrompt.contains('emotional tone and sentiment') ||
+        lowerPrompt.contains('"emotional_state"')) {
+      return jsonEncode(_generateDiarySentimentJson(prompt));
+    }
+    if (lowerPrompt.contains('behavioral and cognitive analysis') ||
+        lowerPrompt.contains('"goal_alignment"') ||
+        lowerPrompt.contains('"primary_emotions"')) {
+      return jsonEncode(_generateDiaryInsightsJson(prompt));
+    }
+    if (lowerPrompt.contains('personalized recommendations') ||
+        lowerPrompt.contains('growth recommendations')) {
+      return jsonEncode([
+        'Protect your highest-energy hour tomorrow for one priority action linked to your goals.',
+        'Capture one clear win and one friction trigger before closing the day.',
+        'Schedule a short decompression break between deep work sessions to keep mood steady.',
+      ]);
+    }
+    if (lowerPrompt.contains('journal reflection questions') ||
+        lowerPrompt.contains('reflection question') ||
+        lowerPrompt.contains('qna_number')) {
+      final seedMatch = RegExp(
+        r'seed[:\s]+(\d+)',
+        caseSensitive: false,
+      ).firstMatch(prompt);
+      final parsedSeed = seedMatch != null
+          ? int.tryParse(seedMatch.group(1) ?? '')
+          : null;
+      final variationSeed =
+          parsedSeed ?? (prompt.hashCode.abs() + _rand.nextInt(997));
+      final curated = generateDailyQuestions(
+        dayOfWeek: 'Today',
+        day: DateTime.now().day,
+        variation: variationSeed,
+      );
+      final jsonList = <Map<String, dynamic>>[];
+      for (int i = 0; i < curated.length; i++) {
+        final item = curated[i];
+        final opts = item['options'];
+        jsonList.add({
+          'qna_number': i + 1,
+          'type': opts != null ? 'mcq' : 'short_answer',
+          'question': item['question'] ?? '',
+          if (opts != null) 'options': opts.split('|'),
+          'answer': '',
+        });
+      }
+      return jsonEncode(jsonList);
+    }
+
+    // 3. Single Task/Checklist Verification with Ratings/Score
     if (lowerPrompt.contains('verification') ||
         lowerPrompt.contains('verify') ||
         lowerPrompt.contains('submission quality') ||
@@ -103,7 +153,7 @@ Demonstration verified as authentic proof-of-work. Consistency logged to your sc
       });
     }
 
-    // 3. Caption / Social media post
+    // 4. Caption / Social media post
     if (lowerPrompt.contains('caption') || lowerPrompt.contains('hashtag')) {
       final captions = [
         "Executed today's milestones with laser focus and discipline. Daily consistency compounds into extraordinary results.\n\n#DailyWin #Discipline #DeepWork #TimeChart",
@@ -111,54 +161,6 @@ Demonstration verified as authentic proof-of-work. Consistency logged to your sc
         "Locked in and executing with purpose. Every day brings compound growth.\n\n#GrowthMindset #Productivity #Discipline #TimeChart",
       ];
       return captions[_rand.nextInt(captions.length)];
-    }
-
-    // 4. Diary Reflection Questions (JSON format)
-    if (taskCategory == NovaTaskCategory.reflectionCoach ||
-        taskCategory == NovaTaskCategory.diaryReflection ||
-        lowerPrompt.contains('journal reflection questions') ||
-        lowerPrompt.contains('qna_number')) {
-      return jsonEncode([
-        {
-          'qna_number': 1,
-          'type': 'multiple_choice',
-          'question':
-              'What was your highest-impact victory or breakthrough today?',
-          'options': [
-            'Crushed scheduled core milestones',
-            'Maintained unbroken deep focus',
-            'Overcame a major tactical bottleneck',
-            'Established strong momentum for tomorrow',
-          ],
-          'answer': '',
-        },
-        {
-          'qna_number': 2,
-          'type': 'short_answer',
-          'question': 'What key lesson or optimization did today teach you?',
-          'answer': '',
-        },
-        {
-          'qna_number': 3,
-          'type': 'multiple_choice',
-          'question':
-              'How would you rate your commitment to scheduled time blocks?',
-          'options': [
-            '100% Locked In',
-            '80%+ Strong Adherence',
-            'Moderate Flow',
-            'Needs Tighter Guardrails',
-          ],
-          'answer': '',
-        },
-        {
-          'qna_number': 4,
-          'type': 'short_answer',
-          'question':
-              'What is your primary non-negotiable objective for tomorrow?',
-          'answer': '',
-        },
-      ]);
     }
 
     // 5. Weekly Suggestion / Coaching
@@ -446,65 +448,268 @@ Understanding **${topic.isNotEmpty ? topic : 'this concept'}** begins with its c
     required String dayOfWeek,
     int day = 1,
     String month = 'Jan',
+    int variation = 0,
   }) {
-    return [
-      {
-        'id': 'q1',
-        'question':
-            'What was your highest-impact victory or breakthrough today?',
-        'category': 'achievement',
-        'suggestedTone': 'inspiring',
-      },
-      {
-        'id': 'q2',
-        'question':
-            'What was the most challenging obstacle you faced, and how did you respond?',
-        'category': 'resilience',
-        'suggestedTone': 'reflective',
-      },
-      {
-        'id': 'q3',
-        'question':
-            'What is one moment, person, or opportunity you feel genuinely grateful for today?',
-        'category': 'gratitude',
-        'suggestedTone': 'mindful',
-      },
-      {
-        'id': 'q4',
-        'question':
-            'How effectively did you honor your scheduled time blocks and commitments?',
-        'category': 'discipline',
-        'suggestedTone': 'objective',
-      },
-      {
-        'id': 'q5',
-        'question':
-            'What emotional state dominated your day, and what triggered it?',
-        'category': 'emotional_awareness',
-        'suggestedTone': 'compassionate',
-      },
-      {
-        'id': 'q6',
-        'question':
-            'What insight or lesson did today teach you that will improve your tomorrow?',
-        'category': 'growth',
-        'suggestedTone': 'actionable',
-      },
-      {
-        'id': 'q7',
-        'question':
-            'Did you take adequate time to recharge your mental and physical energy?',
-        'category': 'wellness',
-        'suggestedTone': 'calming',
-      },
-      {
-        'id': 'q8',
-        'question':
-            'What is your single non-negotiable intention for tomorrow?',
-        'category': 'intention',
-        'suggestedTone': 'energizing',
-      },
+    const pools = <List<Map<String, String>>>[
+      [
+        {
+          'id': 'q1',
+          'question':
+              'What was your highest-impact victory or breakthrough today?',
+          'category': 'achievement',
+          'suggestedTone': 'inspiring',
+          'options':
+              'Crushed core milestones|Deep unbroken focus|Solved a tough blocker|Built strong momentum',
+        },
+        {
+          'id': 'q2',
+          'question':
+              'What was the most challenging obstacle you faced, and how did you respond?',
+          'category': 'resilience',
+          'suggestedTone': 'reflective',
+        },
+        {
+          'id': 'q3',
+          'question':
+              'What is one moment, person, or opportunity you feel genuinely grateful for today?',
+          'category': 'gratitude',
+          'suggestedTone': 'mindful',
+        },
+        {
+          'id': 'q4',
+          'question':
+              'How effectively did you honor your scheduled time blocks and commitments?',
+          'category': 'discipline',
+          'suggestedTone': 'objective',
+          'options':
+              '100% Locked In|Strong Adherence (80%+)|Moderate Flow|Needs Tighter Guardrails',
+        },
+        {
+          'id': 'q5',
+          'question':
+              'What emotional state dominated your day, and what triggered it?',
+          'category': 'emotional_awareness',
+          'suggestedTone': 'compassionate',
+        },
+        {
+          'id': 'q6',
+          'question':
+              'What insight or lesson did today teach you that will improve your tomorrow?',
+          'category': 'growth',
+          'suggestedTone': 'actionable',
+        },
+        {
+          'id': 'q7',
+          'question':
+              'Did you take adequate time to recharge your mental and physical energy?',
+          'category': 'wellness',
+          'suggestedTone': 'calming',
+          'options':
+              'Deeply recharged|Balanced rest|Running low|Need intentional recovery',
+        },
+        {
+          'id': 'q8',
+          'question':
+              'What is your single non-negotiable intention for tomorrow?',
+          'category': 'intention',
+          'suggestedTone': 'energizing',
+        },
+      ],
+      [
+        {
+          'id': 'q1',
+          'question': 'Which choice today made the biggest positive difference in your energy?',
+          'category': 'clarity',
+          'suggestedTone': 'focused',
+          'options':
+              'Starting my hardest task early|Setting clear boundaries|Moving & hydrating|Stepping away from noise',
+        },
+        {
+          'id': 'q2',
+          'question': 'Where did you notice resistance or procrastination today, and what was underneath it?',
+          'category': 'self_awareness',
+          'suggestedTone': 'curious',
+        },
+        {
+          'id': 'q3',
+          'question': 'How supportive and present were your interactions with others today?',
+          'category': 'relationships',
+          'suggestedTone': 'warm',
+          'options':
+              'Deeply present|Calm & constructive|Brief & hurried|Mostly solo recharge',
+        },
+        {
+          'id': 'q4',
+          'question': 'What quiet win from today deserves more credit than you gave it?',
+          'category': 'confidence',
+          'suggestedTone': 'encouraging',
+        },
+        {
+          'id': 'q5',
+          'question': 'What belief or habit helped you move forward when things slowed down?',
+          'category': 'mindset',
+          'suggestedTone': 'grounded',
+        },
+        {
+          'id': 'q6',
+          'question': 'How aligned did today feel with the person you are intentionally becoming?',
+          'category': 'alignment',
+          'suggestedTone': 'purposeful',
+          'options':
+              'Strongly aligned|Steady progress|Slightly off-track|Need a course reset',
+        },
+        {
+          'id': 'q7',
+          'question': 'What can you simplify or eliminate tomorrow to protect your focus?',
+          'category': 'clarity',
+          'suggestedTone': 'practical',
+        },
+        {
+          'id': 'q8',
+          'question': 'What is one kind or honest promise you want to keep to yourself tomorrow?',
+          'category': 'commitment',
+          'suggestedTone': 'supportive',
+        },
+      ],
+      [
+        {
+          'id': 'q1',
+          'question': 'How steady was your inner calm when unexpected changes showed up today?',
+          'category': 'composure',
+          'suggestedTone': 'calm',
+          'options':
+              'Steady and adaptable|Balanced after a pause|Slightly reactive|Felt stretched thin',
+        },
+        {
+          'id': 'q2',
+          'question': 'What problem did you approach differently today than you would have a month ago?',
+          'category': 'growth',
+          'suggestedTone': 'analytical',
+        },
+        {
+          'id': 'q3',
+          'question': 'Which activity gave you genuine flow or quiet satisfaction today?',
+          'category': 'creativity',
+          'suggestedTone': 'inspired',
+        },
+        {
+          'id': 'q4',
+          'question': 'Where did your attention leak the most today?',
+          'category': 'focus',
+          'suggestedTone': 'honest',
+          'options':
+              'Frequent context switching|Notifications & feeds|Unclear priorities|Low physical energy',
+        },
+        {
+          'id': 'q5',
+          'question': 'What truth about your current routine became clearer today?',
+          'category': 'insight',
+          'suggestedTone': 'reflective',
+        },
+        {
+          'id': 'q6',
+          'question': 'What drained vs. restored your mood across the morning, afternoon, and evening?',
+          'category': 'energy',
+          'suggestedTone': 'mindful',
+        },
+        {
+          'id': 'q7',
+          'question': 'Who in your circle strengthened your outlook today, even through a brief exchange?',
+          'category': 'connection',
+          'suggestedTone': 'grateful',
+        },
+        {
+          'id': 'q8',
+          'question': 'What will make tomorrow evening feel deeply satisfying when you look back on it?',
+          'category': 'vision',
+          'suggestedTone': 'forward',
+        },
+      ],
     ];
+
+    final index = (day + variation).abs() % pools.length;
+    return pools[index].map((e) => Map<String, String>.from(e)).toList();
+  }
+
+  Map<String, dynamic> _generateDiarySentimentJson(String prompt) {
+    final lower = prompt.toLowerCase();
+    final positiveHits = RegExp(
+      r'\b(good|great|happy|grateful|proud|calm|focused|progress|win|peace|completed|excited)\b',
+    ).allMatches(lower).length;
+    final heavyHits = RegExp(
+      r'\b(stress|tired|anxious|overwhelmed|stuck|frustrated|heavy|exhausted|sad|missed)\b',
+    ).allMatches(lower).length;
+    final score = (0.58 + (positiveHits * 0.08) - (heavyHits * 0.09))
+        .clamp(0.15, 0.96);
+    final label = score >= 0.72
+        ? 'positive'
+        : (score >= 0.45 ? 'neutral' : 'negative');
+    final tone = score >= 0.72
+        ? 'grounded and constructive'
+        : (score >= 0.45 ? 'reflective and balanced' : 'thoughtful under load');
+
+    return {
+      'score': double.parse(score.toStringAsFixed(2)),
+      'label': label,
+      'emotional_state': tone,
+      'primary_emotions': score >= 0.65
+          ? ['clarity', 'determination']
+          : ['reflection', 'resilience'],
+      'secondary_emotions': ['self-awareness'],
+      'intensity': (positiveHits + heavyHits) >= 3 ? 'high' : 'moderate',
+      'tone_shift': 'consistent self-reflection across the entry',
+    };
+  }
+
+  Map<String, dynamic> _generateDiaryInsightsJson(String prompt) {
+    final sentiment = _generateDiarySentimentJson(prompt);
+    final goalLines = RegExp(r'-\s+([^\n]+)')
+        .allMatches(prompt)
+        .map((m) => m.group(1)?.trim() ?? '')
+        .where((s) => s.isNotEmpty)
+        .take(3)
+        .toList();
+
+    return {
+      'summary':
+          'Your reflection highlights deliberate self-awareness and steady awareness of what drove your focus and energy today.',
+      'sentiment': {
+        'overall_tone': sentiment['emotional_state'],
+        'sentiment_score': sentiment['score'],
+        'emotional_keywords': [
+          ...(sentiment['primary_emotions'] as List<dynamic>),
+          'mindfulness',
+        ],
+      },
+      'strengths': [
+        'Honest daily check-in and emotional articulation',
+        if (goalLines.isNotEmpty) 'Active connection with goal "${goalLines.first}"',
+        'Willingness to evaluate friction and adjust tomorrow',
+      ],
+      'areas_for_improvement': [
+        'Protect dedicated recovery buffers between deep sessions',
+        'Convert today\'s key takeaway into one concrete morning first step',
+      ],
+      'patterns': {
+        'recurring_theme': 'Intentional daily execution & self-monitoring',
+        'writing_style': 'Reflective and action-oriented',
+        'compared_to_recent_entries': 'Maintains consistent journaling discipline',
+        'common_mood_this_week': sentiment['label'],
+      },
+      'goal_alignment': goalLines
+          .map(
+            (g) => {
+              'goal_title': g,
+              'relevance': 'high',
+              'note': 'Referenced in today\'s personal reflection.',
+            },
+          )
+          .toList(),
+      'actionable_recommendations': [
+        'Lock in one 25-minute distraction-free block tomorrow morning.',
+        'Revisit what restored your energy today and schedule it intentionally.',
+      ],
+    };
   }
 
   // ============================================================

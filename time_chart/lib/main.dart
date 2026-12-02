@@ -81,10 +81,7 @@ void main() {
         logW('⚠️ Timezone background init: $e');
       }
 
-      // 2. Initialize Alarm service in background
-      AlarmManagerService.init().catchError((e) {
-        logW('⚠️ Failed to initialize AlarmManagerService early: $e');
-      });
+      // App UI starts immediately with SplashScreen; early services already queued.
       TimekeeperAlarmService.instance.initialize().catchError((e) {
         logW('⚠️ Failed to initialize TimekeeperAlarmService early: $e');
       });

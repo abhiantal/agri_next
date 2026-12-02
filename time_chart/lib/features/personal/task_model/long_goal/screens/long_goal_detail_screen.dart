@@ -1444,86 +1444,8 @@ class _WeeklyTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final weeks = g.weeklyInfo?.weeks ?? [];
-    List<WeekViewData> weekData = weeks.map((w) {
-      final m = w.metrics;
-      final wp = w.weeklyPlan;
-      final wi = w.weeklyInsights;
-
-      final wEnd = w.endDate != null ? DateTime.tryParse(w.endDate!) : null;
-      final now = DateTime.now();
-      final isWeekPast =
-          wEnd != null && now.isAfter(wEnd.add(const Duration(days: 1)));
-      final isLocked =
-          (w.isCompleted == true) || isWeekPast || !g.isWithinActivePeriod;
-
-      return WeekViewData(
-        weekLabel: w.weekNumber != null ? 'Week ${w.weekNumber}' : 'Week',
-        weekNumber: w.weekNumber ?? 0,
-        startDate: w.startDate != null ? DateTime.tryParse(w.startDate!) : null,
-        endDate: wEnd,
-        isCompleted: w.isCompleted == true,
-        isLocked: isLocked,
-        mood: w.mood,
-        goalText: w.weeklyGoal,
-        milestone: wp?.milestone,
-        focusAreas: wp?.focusAreas ?? const [],
-        dailyBreakdown: wp?.dailyBreakdown ?? const {},
-        targetMetrics: wp?.targetMetrics ?? const {},
-        motivationalNote: wp?.motivationalNote,
-        bestDay: wi?.patterns?.bestDay,
-        challengingDay: wi?.patterns?.challengingDay,
-        progress: m?.progress ?? 0,
-        pointsEarned: m?.pointsEarned ?? 0,
-        penaltyPoints: m?.penaltyPoints ?? 0,
-        netPoints: m?.netPoints ?? 0,
-        rating: m?.rating ?? 0.0,
-        completedDays: m?.completedDays ?? 0,
-        missedDays: m?.missedDays ?? 0,
-        pendingDays: m?.pendingDays ?? 0,
-        totalScheduledDays: m?.totalScheduledDays ?? 0,
-        streakDays: m?.streakDays ?? 0,
-        consistencyPercentage: m?.consistencyPercentage ?? 0,
-        pendingDates: m?.pendingDates ?? const [],
-        strengths: wi?.strengths ?? const [],
-        recommendations: wi?.recommendations ?? const [],
-        areasForImprovement: wi?.areasForImprovement ?? const [],
-        achievements: wi?.achievements ?? const [],
-        isVisibleToPublic: m?.isVisibleToPublic ?? true,
-      );
-    }).toList();
-
-    // Fallback if weeklyInfo is missing but we have feedback weeklyLogs
-    if (weekData.isEmpty && (g.feedback?.weeklyLogs?.isNotEmpty ?? false)) {
-      weekData = g.feedback!.weeklyLogs!.map((wl) {
-        return WeekViewData(
-          weekLabel: wl.weekNumber != null ? 'Week ${wl.weekNumber}' : 'Week',
-          weekNumber: wl.weekNumber ?? 0,
-          startDate: null,
-          endDate: null,
-          isCompleted: false,
-          mood: null,
-          goalText: null,
-          progress: 0,
-          pointsEarned: 0,
-          penaltyPoints: 0,
-          netPoints: 0,
-          rating: 0.0,
-          completedDays: wl.totalDailyFeedbacks ?? 0,
-          missedDays: 0,
-          pendingDays: 0,
-          totalScheduledDays: 0,
-          streakDays: 0,
-          consistencyPercentage: 0,
-          pendingDates: [],
-          strengths: [],
-          recommendations: [],
-          areasForImprovement: [],
-          achievements: [],
-          isVisibleToPublic: true,
-        );
-      }).toList();
-    }
+    final weekData = g.buildWeekViewDataList();
+    final currentWeek = weekData.where((w) => w.isCurrentWeek).firstOrNull;
 
     return CustomScrollView(
       slivers: [
@@ -1538,6 +1460,7 @@ class _WeeklyTab extends StatelessWidget {
               accent: _C.cyan,
               isVisible: true,
               isOwner: isOwner,
+              currentWeekLabel: currentWeek?.weekLabel,
             ),
           ),
         ),

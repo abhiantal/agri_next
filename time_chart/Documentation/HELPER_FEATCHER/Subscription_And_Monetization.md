@@ -28,7 +28,7 @@ This document presents all subscription plans, low-budget passes, special tiers,
 | **Weekly Tasks** | 1 active task / week<br>*(Must have 5 scheduled days, complete all days, AI verification must)* | Up to 3 tasks / week | ✅ **Unlimited** | ✅ **Unlimited** |
 | **Long Goals** | 1 active goal<br>*(Must have 3 checklist items & 1 completed, AI verification must)* | Up to 2 active goals | ✅ **Unlimited** | ✅ **Unlimited** |
 | **Bucket List** | 1 active bucket | Up to 3 active buckets | ✅ **Unlimited** | ✅ **Unlimited** |
-| **Personal Diary** | Up to **15 entries / month**<br>• 2 images/entry (no video/audio)<br>• Up to 2 item links<br>• No AI insights<br>• AI questions up to 5 | ✅ **Full Access** (Unlimited entries)<br>• 4 media/entry (video & audio)<br>• Up to 5 item links<br>• No AI insights<br>• AI questions up to 7 | ✅ **Full Access** (Unlimited entries)<br>• 4 media/entry (video & audio)<br>• Unlimited item links<br>• AI insights included<br>• AI questions up to 8 | ✅ **Full Access** (Unlimited entries)<br>• 4 media/entry (video & audio)<br>• Unlimited item links<br>• AI insights included<br>• AI questions up to 8 |
+| **Personal Diary** | Up to **15 entries / month**<br>• 2 images/entry (no video/audio)<br>• Up to 2 item links<br>• ✅ **AI insights included**<br>• AI questions up to 5 | ✅ **Full Access** (Unlimited entries)<br>• 4 media/entry (video & audio)<br>• Up to 5 item links<br>• ✅ **AI insights included**<br>• AI questions up to 7 | ✅ **Full Access** (Unlimited entries)<br>• 4 media/entry (video & audio)<br>• Unlimited item links<br>• ✅ **AI insights included**<br>• AI questions up to 8 | ✅ **Full Access** (Unlimited entries)<br>• 4 media/entry (video & audio)<br>• Unlimited item links<br>• ✅ **AI insights included**<br>• AI questions up to 8 |
 | **Dashboard Analytics** | Overview summary only | ✅ Main + Detail screens | ✅ Deep Insights + PDF Export | ✅ Deep Insights + Mentee Stats |
 | **Competitions / Challenges** | 2 active member<br>*(MyCompetitionDataScreen ❌, CompetitionDetailScreen ❌)* | Up to 3 active member<br>*(MyCompetitionDataScreen ❌, CompetitionDetailScreen ✅)* | ✅ Up to 5 active member<br>*(MyCompetitionDataScreen ❌, CompetitionDetailScreen ✅)* | ✅ Up to 5 active member<br>*(MyCompetitionDataScreen ✅, CompetitionDetailScreen ✅)* |
 | **Leaderboard** | See own rank only (Reward cards hidden) | See all global ranks (Cards do not expand, Reward cards hidden) | See all global ranks + Expandable detail cards (Reward cards hidden) | See all global ranks + Expandable detail cards + **Reward cards shown** |
@@ -39,7 +39,7 @@ This document presents all subscription plans, low-budget passes, special tiers,
 | **Chat & Messaging** | 1-on-1 chats + Up to 2 Groups | 1-on-1 + Up to 5 Groups + 1 Community | Unlimited 1-on-1 + Up to 15 Groups + 2 Communities | Unlimited + Unlimited Groups + 3 Communities |
 | **StudyBook & Everyday Notes** | Max **1 Subject**, 15 Everyday Notes<br>• Blank & Ruled canvas<br>• Watermarked PDF export | Up to **5 Subjects**, **Unlimited** Notes<br>• All Canvas Templates (Grid, Dots, Cornell)<br>• Watermark-free PDF export | ✅ **Unlimited Subjects & Notes**<br>• All Canvas Templates<br>• High-Resolution PDF export | ✅ **Unlimited Subjects & Notes**<br>• All Templates + Curriculum Sharing |
 | **TimePromo: Focus & Smart Alarms** | Standard intervals, up to **2 Alarms**<br>• Simple Math challenge<br>• Default tones & silent void | Custom intervals, up to **10 Alarms**<br>• Shake phone wakeup challenge<br>• Ambient Soundscapes (Binaural 40Hz, Cyber Rain, Deep Space, Lo-Fi) | ✅ **Unlimited Alarms**<br>• QR/Barcode scan & Step counter wakeup challenges<br>• All soundscapes + Custom audio | ✅ **Unlimited Alarms**<br>• All Wakeup Challenges & custom tones |
-| **Nova AI Assistant** | ✅ **Full Access** *(Task captions, offline engine)* | ✅ **Full Access** *(Auto diary synthesis, task/goal breakdown)* | ✅ **Full Access** *(Deep reasoning audits & vision verification)* | ✅ **Full Access** *(Mentee progress analysis & challenge generation)* |
+| **Nova AI Assistant** | ✅ **Full Access** *(Diary AI insights, questions, task captions, offline engine)* | ✅ **Full Access** *(Auto diary insights, questions, task/goal breakdown)* | ✅ **Full Access** *(Deep reasoning audits & vision verification)* | ✅ **Full Access** *(Mentee progress analysis & challenge generation)* |
 | **Profile Badge** | Standard Profile | 🥉 **Pro Bronze Badge** | 👑 **Elite Gold Crown Badge** | 🌟 **Verified Gold Checkmark** |
 
 ---
@@ -67,7 +67,7 @@ To earn 15 days of Pro completely free, users must prove genuine consistency. Al
 
 * **Unlocked Pro Perks for 15 Days:**
   * ✅ **Unlimited Day Tasks** (no 10 tasks/week limit)
-  * ✅ **Personal Diary** (Full access with 4 media attachments including video & audio, 5 item links, 7 AI questions)
+  * ✅ **Personal Diary** (Full access with 4 media attachments including video & audio, 5 item links, AI insights, 7 AI questions)
   * ✅ **Community Creation** (Create 1 community with up to 50 members)
   * ✅ **Nova AI Engine** (50,000 tokens/day for diary questions & task breakdown)
   * ✅ **Pro Bronze Badge** on profile, posts & leaderboards

@@ -42,6 +42,17 @@ class IncomingCallCoordinator {
         case Event.actionCallAccept:
           _activeCallKitIds.remove(callId);
           if (_callProvider != null && !_callProvider!.isDisposed) {
+            if (_callProvider!.activeCall?.callId == callId &&
+                !_callProvider!.activeCall!.isTerminated) {
+              if (!_callProvider!.isCallScreenVisible) {
+                try {
+                  AppRoutes.router.pushNamed('callScreen');
+                } catch (e) {
+                  logW('⚠️ [IncomingCallCoordinator] Route push note: $e');
+                }
+              }
+              break;
+            }
             if (_callProvider!.incomingCall == null &&
                 _callProvider!.activeCall == null &&
                 callId.isNotEmpty) {
@@ -64,7 +75,8 @@ class IncomingCallCoordinator {
               );
             }
             unawaited(_callProvider!.acceptIncomingCall());
-            if (_callProvider!.activeCall != null) {
+            if (_callProvider!.activeCall != null &&
+                !_callProvider!.isCallScreenVisible) {
               try {
                 AppRoutes.router.pushNamed('callScreen');
               } catch (e) {
@@ -127,6 +139,9 @@ class IncomingCallCoordinator {
         'callId': callId,
         'chatId': call.chatId,
         'callerId': call.callerId,
+        'callerName': call.callerName,
+        if (call.callerAvatar != null) 'callerAvatar': call.callerAvatar,
+        'is_video': call.isVideo,
         'isVideo': call.isVideo,
       },
       headers: <String, dynamic>{'apiKey': 'timechart'},

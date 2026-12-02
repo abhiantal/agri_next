@@ -119,7 +119,8 @@ async function processNotificationQueue() {
       const rawBody = (item.body || "").trim();
 
       const resolvedTitle = formatTitle(notifType, rawTitle, (item.data as Record<string, unknown>) ?? {});
-      const resolvedBody = rawBody.length > 0 ? cleanBody(rawBody) : formatBody(notifType, item.data ?? {});
+      const cleanedBody = cleanBody(rawBody);
+      const resolvedBody = cleanedBody.length > 0 ? cleanedBody : formatBody(notifType, item.data ?? {});
 
       await notify(
         item.user_id,

@@ -15,6 +15,7 @@ import 'package:time_chart/notifications/presentation/models/notification_model.
 import 'package:time_chart/notifications/core/notification_types.dart';
 import 'package:time_chart/notifications/core/notification_text_registry.dart';
 import 'package:time_chart/notifications/core/notification_content_builder.dart';
+import 'package:time_chart/notifications/core/notification_tts_messages.dart';
 import 'package:time_chart/features/chats/widgets/common/user_avatar_cached.dart';
 
 class NotificationItem extends StatelessWidget {
@@ -33,7 +34,8 @@ class NotificationItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final displayTitle = _resolveDisplayTitle(notification);
+    final categoryColor = _getCategoryColor(notification.type);
+    final presentation = _resolvePresentation(notification);
 
     return Dismissible(
       key: Key('notif_${notification.id}'),
@@ -70,11 +72,11 @@ class NotificationItem extends StatelessWidget {
         decoration: BoxDecoration(
           color: notification.isRead
               ? Colors.transparent
-              : colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+              : categoryColor.withValues(alpha: 0.06),
           border: Border(
             bottom: BorderSide(
-              color: colorScheme.outline.withValues(alpha: 0.08),
-              width: 0.5,
+              color: colorScheme.outline.withValues(alpha: 0.09),
+              width: 0.6,
             ),
           ),
         ),
@@ -85,16 +87,15 @@ class NotificationItem extends StatelessWidget {
               HapticFeedback.selectionClick();
               onTap();
             },
-            splashColor: colorScheme.primary.withValues(alpha: 0.05),
+            splashColor: categoryColor.withValues(alpha: 0.08),
             highlightColor: Colors.transparent,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _buildLeading(context),
-                  const SizedBox(width: 14),
-
+                  _buildLeading(context, categoryColor),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -103,17 +104,28 @@ class NotificationItem extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
                             Expanded(
-                              child: Text(
-                                displayTitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontWeight: notification.isRead
-                                      ? FontWeight.w600
-                                      : FontWeight.w700,
-                                  fontSize: 14.5,
-                                  color: colorScheme.onSurface,
-                                  letterSpacing: -0.1,
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 2.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: categoryColor.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    presentation.categoryLabel,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: categoryColor,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 10.5,
+                                      letterSpacing: 0.15,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
@@ -122,11 +134,13 @@ class NotificationItem extends StatelessWidget {
                               _formatDate(notification.createdAt),
                               style: TextStyle(
                                 color: notification.isRead
-                                    ? colorScheme.onSurfaceVariant.withValues(alpha: 0.6)
+                                    ? colorScheme.onSurfaceVariant.withValues(
+                                        alpha: 0.62,
+                                      )
                                     : colorScheme.primary,
                                 fontWeight: notification.isRead
-                                    ? FontWeight.w400
-                                    : FontWeight.w600,
+                                    ? FontWeight.w500
+                                    : FontWeight.w700,
                                 fontSize: 11.5,
                               ),
                             ),
@@ -153,23 +167,44 @@ class NotificationItem extends StatelessWidget {
                                 child: Icon(
                                   Icons.close_rounded,
                                   size: 16,
-                                  color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                                  color: colorScheme.onSurfaceVariant.withValues(
+                                    alpha: 0.5,
+                                  ),
                                 ),
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 6),
                         Text(
-                          notification.body,
-                          maxLines: 2,
+                          presentation.headline,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: colorScheme.onSurfaceVariant.withValues(alpha: 0.85),
-                            height: 1.35,
-                            fontSize: 13,
+                            fontWeight: notification.isRead
+                                ? FontWeight.w600
+                                : FontWeight.w700,
+                            fontSize: 14.5,
+                            color: colorScheme.onSurface,
+                            letterSpacing: -0.15,
+                            height: 1.25,
                           ),
                         ),
+                        if (presentation.body.isNotEmpty) ...[
+                          const SizedBox(height: 3.5),
+                          Text(
+                            presentation.body,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: colorScheme.onSurfaceVariant.withValues(
+                                alpha: notification.isRead ? 0.78 : 0.92,
+                              ),
+                              height: 1.38,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -182,18 +217,68 @@ class NotificationItem extends StatelessWidget {
     );
   }
 
-  String _resolveDisplayTitle(NotificationModel notif) {
-    final rawTitle = notif.title.trim();
-    if (rawTitle.isNotEmpty && rawTitle.contains('·')) {
-      return rawTitle;
+  ({String categoryLabel, String headline, String body}) _resolvePresentation(
+    NotificationModel notif,
+  ) {
+    final type = NotificationType.fromString(notif.type);
+    final displayData = NotificationTextRegistry.getDisplayData(type);
+
+    final String categoryLabel;
+    if (type != NotificationType.defaultType && displayData != null) {
+      categoryLabel = '${displayData.module} · ${displayData.typeLabel}';
+    } else {
+      final rawType = notif.type.trim();
+      categoryLabel = rawType.isNotEmpty && rawType.toLowerCase() != 'default'
+          ? rawType
+                .split('_')
+                .where((w) => w.isNotEmpty)
+                .map((w) => w[0].toUpperCase() + (w.length > 1 ? w.substring(1) : ''))
+                .join(' ')
+          : 'Notification';
     }
 
-    final copy = NotificationContentBuilder.build(
-      typeValue: notif.type,
-      itemName: rawTitle.isNotEmpty && rawTitle.toLowerCase() != 'notification' ? rawTitle : '',
+    final rawTitle = notif.title.trim();
+    final String cleanItem = NotificationContentBuilder.extractCleanItemName(
+      rawTitle: rawTitle,
       extra: notif.payload,
+      typeValue: notif.type,
+      bodyHint: notif.body,
     );
-    return copy.title;
+
+    final String headline;
+    if (type == NotificationType.defaultType && rawTitle.isNotEmpty) {
+      headline = rawTitle;
+    } else if (cleanItem.isNotEmpty) {
+      headline = cleanItem;
+    } else if (rawTitle.isNotEmpty &&
+        !NotificationContentBuilder.isHeaderOrPlaceholder(rawTitle, type: type)) {
+      headline = NotificationContentBuilder.stripLeadingEmoji(rawTitle);
+    } else {
+      headline = displayData?.typeLabel ?? categoryLabel;
+    }
+
+    String cleanBody = NotificationContentBuilder.sanitizeContent(notif.body);
+    if (cleanBody.isNotEmpty) {
+      final lowerBody = cleanBody.toLowerCase();
+      final lowerPrefix = '${categoryLabel.toLowerCase()} · ';
+      if (lowerBody.startsWith(lowerPrefix) &&
+          cleanBody.length > lowerPrefix.length) {
+        cleanBody = cleanBody.substring(lowerPrefix.length).trim();
+      }
+    }
+    if (cleanBody.isEmpty) {
+      cleanBody = NotificationTtsMessages.getStrings(
+        typeValue: notif.type,
+        title: cleanItem,
+        extra: notif.payload,
+      ).displayBody.trim();
+    }
+
+    return (
+      categoryLabel: categoryLabel,
+      headline: headline,
+      body: cleanBody,
+    );
   }
 
   bool _isValidHttpUrl(String? raw) {
@@ -205,7 +290,7 @@ class NotificationItem extends StatelessWidget {
         uri.host.isNotEmpty;
   }
 
-  Widget _buildLeading(BuildContext context) {
+  Widget _buildLeading(BuildContext context, Color categoryColor) {
     final theme = Theme.of(context);
 
     if (notification.hasPersonAvatar) {
@@ -224,7 +309,7 @@ class NotificationItem extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
-                  color: _getCategoryColor(notification.type),
+                  color: categoryColor,
                   shape: BoxShape.circle,
                   border: Border.all(color: theme.colorScheme.surface, width: 1.5),
                 ),
@@ -240,17 +325,20 @@ class NotificationItem extends StatelessWidget {
       }
     }
 
-    final color = _getCategoryColor(notification.type);
     final icon = _getCategoryIcon(notification.type);
 
     return Container(
       width: 46,
       height: 46,
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: categoryColor.withValues(alpha: notification.isRead ? 0.10 : 0.16),
         borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: categoryColor.withValues(alpha: notification.isRead ? 0.14 : 0.28),
+          width: 1,
+        ),
       ),
-      child: Icon(icon, color: color, size: 22),
+      child: Icon(icon, color: categoryColor, size: 22),
     );
   }
 
@@ -368,18 +456,27 @@ class NotificationItem extends StatelessWidget {
 
   String _formatDate(DateTime date) {
     final now = DateTime.now();
-    final diff = now.difference(date);
+    final local = date.toLocal();
+    final diff = now.difference(local);
+    final sameYear = local.year == now.year;
+    final formattedDay = sameYear
+        ? DateFormat('MMM d').format(local)
+        : DateFormat('MMM d, y').format(local);
 
     if (diff.isNegative) {
-      if (diff.inMinutes.abs() < 2) return 'now';
-      if (diff.inHours.abs() < 24) return TimePickerHelper.formatTimeString(date);
-      return DateFormat('MMM d').format(date.toLocal());
+      if (diff.inMinutes.abs() <= 5) return 'now';
+      final today = DateTime(now.year, now.month, now.day);
+      final d = DateTime(local.year, local.month, local.day);
+      if (d.isAtSameMomentAs(today)) {
+        return TimePickerHelper.formatTimeString(local);
+      }
+      return 'Sched · $formattedDay';
     }
 
     if (diff.inMinutes < 1) return 'now';
     if (diff.inMinutes < 60) return '${diff.inMinutes}m';
     if (diff.inHours < 24) return '${diff.inHours}h';
     if (diff.inDays < 7) return '${diff.inDays}d';
-    return DateFormat('MMM d').format(date.toLocal());
+    return formattedDay;
   }
 }

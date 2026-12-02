@@ -256,22 +256,28 @@ class _BucketListScreenState extends State<BucketListScreen>
     final colorScheme = theme.colorScheme;
 
     if (_isCheckingLock) {
-      return Scaffold(
-        backgroundColor: colorScheme.surface,
-        body: Center(child: FuturisticLoadingIndicator()),
+      return SafeArea(
+        top: false,
+        child: Scaffold(
+          backgroundColor: colorScheme.surface,
+          body: Center(child: FuturisticLoadingIndicator()),
+        ),
       );
     }
 
     if (_isLocked) {
-      return Scaffold(
-        backgroundColor: colorScheme.surface,
-        appBar: AppBar(title: const Text('Bucket List Locked'), elevation: 0),
-        body: PinEntryScreen(
-          title: 'Bucket List Locked',
-          message: 'Enter 4-digit PIN to access private bucket list',
-          isSettingPin: false,
-          moduleKey: 'bucket',
-          onSuccess: _onUnlocked,
+      return SafeArea(
+        top: false,
+        child: Scaffold(
+          backgroundColor: colorScheme.surface,
+          appBar: AppBar(title: const Text('Bucket List Locked'), elevation: 0),
+          body: PinEntryScreen(
+            title: 'Bucket List Locked',
+            message: 'Enter 4-digit PIN to access private bucket list',
+            isSettingPin: false,
+            moduleKey: 'bucket',
+            onSuccess: _onUnlocked,
+          ),
         ),
       );
     }
@@ -313,11 +319,11 @@ class _BucketListScreenState extends State<BucketListScreen>
 
         final filteredBuckets = _filterBuckets(provider.buckets);
 
-        return Scaffold(
-          backgroundColor: colorScheme.surface,
-          body: SafeArea(
-            top: false,
-            child: CustomScrollView(
+        return SafeArea(
+          top: false,
+          child: Scaffold(
+            backgroundColor: colorScheme.surface,
+            body: CustomScrollView(
               controller: _scrollController,
               physics: const AlwaysScrollableScrollPhysics(
                 parent: BouncingScrollPhysics(),
@@ -374,8 +380,8 @@ class _BucketListScreenState extends State<BucketListScreen>
                 const SliverToBoxAdapter(child: SizedBox(height: 100)),
               ],
             ),
+            floatingActionButton: _buildFAB(theme, colorScheme),
           ),
-          floatingActionButton: _buildFAB(theme, colorScheme),
         );
       },
     );

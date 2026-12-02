@@ -5,13 +5,11 @@
 
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 import 'package:uuid/uuid.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:video_trimmer/video_trimmer.dart';
 
 import '../../media_asset_model.dart';
@@ -190,14 +188,17 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
   }
 
   void _videoPositionListener() {
-    if (!mounted || _videoController == null || !_videoController!.value.isInitialized) return;
+    if (!mounted ||
+        _videoController == null ||
+        !_videoController!.value.isInitialized) {
+      return;
+    }
     final posSeconds = _videoController!.value.position.inMilliseconds / 1000.0;
     if (_videoController!.value.isPlaying && posSeconds >= _trimRange.end) {
       _videoController!.seekTo(
         Duration(milliseconds: (_trimRange.start * 1000).toInt()),
       );
     }
-    setState(() {});
   }
 
   Future<void> _initActiveAsset() async {
@@ -333,96 +334,32 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
     double? targetAspectRatio,
   }) async {
     final rawSourceFile = asset.editedFile ?? asset.file;
-    final fixedFile = await ImageRotationFixer.fixRotation(rawSourceFile);
-
-    final bytes = await fixedFile.readAsBytes();
-    final codec = await ui.instantiateImageCodec(bytes);
-    final frame = await codec.getNextFrame();
-    final rawImage = frame.image;
-
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder);
-    final paint = Paint();
-
-    // 1. Calculate combined color filter matrix
-    List<double>? matrix;
-    if (asset.filterName != null) {
-      matrix = ColorFilters.getFilterMatrix(asset.filterName);
-    }
-    if (asset.brightness != 0) {
-      final bMatrix = ColorFilters.brightnessAdjust(asset.brightness);
-      matrix = matrix == null
-          ? bMatrix
-          : ColorFilters.multiplyMatrices(bMatrix, matrix);
-    }
-    if (asset.contrast != 0) {
-      final cMatrix = ColorFilters.contrastAdjust(asset.contrast);
-      matrix = matrix == null
-          ? cMatrix
-          : ColorFilters.multiplyMatrices(cMatrix, matrix);
-    }
-    if (asset.saturation != 0) {
-      final sMatrix = ColorFilters.saturationAdjust(asset.saturation);
-      matrix = matrix == null
-          ? sMatrix
-          : ColorFilters.multiplyMatrices(sMatrix, matrix);
-    }
-
-    if (matrix != null) {
-      paint.colorFilter = ColorFilter.matrix(matrix);
-    } else if (asset.appliedFilter != null) {
-      paint.colorFilter = asset.appliedFilter;
-    }
-
-    // 2. Crop to aspect ratio if provided
-    Rect srcRect;
-    int outWidth = rawImage.width;
-    int outHeight = rawImage.height;
-
-    if (targetAspectRatio != null && targetAspectRatio > 0) {
-      final imgRatio = rawImage.width / rawImage.height;
-      if (imgRatio > targetAspectRatio) {
-        final cropWidth = rawImage.height * targetAspectRatio;
-        final left = (rawImage.width - cropWidth) / 2;
-        srcRect = Rect.fromLTWH(left, 0, cropWidth, rawImage.height.toDouble());
-        outWidth = cropWidth.round().clamp(1, rawImage.width);
-        outHeight = rawImage.height;
-      } else {
-        final cropHeight = rawImage.width / targetAspectRatio;
-        final top = (rawImage.height - cropHeight) / 2;
-        srcRect = Rect.fromLTWH(0, top, rawImage.width.toDouble(), cropHeight);
-        outWidth = rawImage.width;
-        outHeight = cropHeight.round().clamp(1, rawImage.height);
-      }
-    } else {
-      srcRect = Rect.fromLTWH(
-        0,
-        0,
-        rawImage.width.toDouble(),
-        rawImage.height.toDouble(),
-      );
-    }
-
-    final dstRect = Rect.fromLTWH(
-      0,
-      0,
-      outWidth.toDouble(),
-      outHeight.toDouble(),
+    final List<double>? matrix = ColorFilters.composeMatrix(
+      filterName: asset.filterName,
+      brightness: asset.brightness,
+      contrast: asset.contrast,
+      saturation: asset.saturation,
     );
-    canvas.drawImageRect(rawImage, srcRect, dstRect, paint);
 
-    final picture = recorder.endRecording();
-    final renderedImage = await picture.toImage(outWidth, outHeight);
-    final byteData =
-        await renderedImage.toByteData(format: ui.ImageByteFormat.png);
-    final pngBytes = byteData!.buffer.asUint8List();
-
-    final tempDir = await getTemporaryDirectory();
-    final outFile = File(
-      '${tempDir.path}/studio_baked_${DateTime.now().microsecondsSinceEpoch}.png',
+    final outFile = await ImageRotationFixer.bakeFilteredImageFile(
+      rawSourceFile,
+      matrix: matrix,
+      fallbackFilter: asset.appliedFilter,
+      filterName: asset.filterName,
+      targetAspectRatio: targetAspectRatio,
+      maxDimension: 1440,
+      quality: 86,
+      filePrefix: 'studio_baked',
     );
-    await outFile.writeAsBytes(pngBytes);
-    return outFile;
+    if (outFile != null) {
+      asset.filterName = null;
+      asset.appliedFilter = null;
+      asset.brightness = 0.0;
+      asset.contrast = 0.0;
+      asset.saturation = 0.0;
+      return outFile;
+    }
+    return rawSourceFile;
   }
 
   Future<File?> _trimVideoFile(
@@ -462,23 +399,26 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
       // 1. Persist currently displayed visuals into the active asset model
       _persistCurrentAssetVisuals();
 
-      // 2. Process each asset
+      // 2. Process image assets in parallel for lightning-fast export
+      final imageBakeFutures = <Future<void>>[];
       for (int i = 0; i < _assets.length; i++) {
         final a = _assets[i];
 
         if (a.type == MediaType.image) {
-          final hasFiltersOrTones = a.filterName != null ||
+          final hasFiltersOrTones =
+              !ColorFilters.isIdentityOrNoFilter(a.filterName) ||
+              a.appliedFilter != null ||
               a.brightness != 0 ||
               a.contrast != 0 ||
               a.saturation != 0;
           final hasCrop = _targetAspectRatio != null;
 
           if (hasFiltersOrTones || hasCrop) {
-            final bakedFile = await _bakeImage(
-              a,
-              targetAspectRatio: _targetAspectRatio,
+            imageBakeFutures.add(
+              _bakeImage(a, targetAspectRatio: _targetAspectRatio).then((baked) {
+                a.editedFile = baked;
+              }),
             );
-            a.editedFile = bakedFile;
           }
         } else if (a.type == MediaType.video) {
           final isTrimmed = _totalVideoDuration > 0 &&
@@ -502,6 +442,9 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
             }
           }
         }
+      }
+      if (imageBakeFutures.isNotEmpty) {
+        await Future.wait(imageBakeFutures);
       }
 
       // 3. Convert assets to EnhancedMediaFiles
@@ -782,7 +725,9 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (_activeFilterName != null)
+                          if (!ColorFilters.isIdentityOrNoFilter(
+                            _activeFilterName,
+                          ))
                             Container(
                               margin: const EdgeInsets.only(right: 6),
                               padding: const EdgeInsets.symmetric(
@@ -1120,7 +1065,12 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
                             id: const Uuid().v4(),
                             file: still,
                             type: MediaType.image,
-                          ),
+                            filterName: _activeFilterName,
+                            appliedFilter: _activeColorFilter,
+                          )
+                            ..brightness = _brightness
+                            ..contrast = _contrast
+                            ..saturation = _saturation,
                         );
                       });
                     },
@@ -1190,7 +1140,10 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
                       });
                     },
                     onAssetsUpdated: (updatedList) {
-                      setState(() => _assets = updatedList);
+                      setState(() {
+                        _assets = updatedList;
+                        _loadAssetVisuals(_activeIndex);
+                      });
                       _initActiveAsset();
                     },
                   ),
@@ -1228,52 +1181,38 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
 );
   }
 
+  Widget _applyStageColorFilter(Widget child) {
+    final composed = ColorFilters.composeMatrix(
+      filterName: _activeFilterName,
+      brightness: _brightness,
+      contrast: _contrast,
+      saturation: _saturation,
+    );
+    if (composed != null) {
+      return ColorFiltered(
+        colorFilter: ColorFilter.matrix(composed),
+        child: child,
+      );
+    }
+    if (_activeColorFilter != null) {
+      return ColorFiltered(colorFilter: _activeColorFilter!, child: child);
+    }
+    return child;
+  }
+
   Widget _buildStagePreview() {
     final active = _assets[_activeIndex];
 
     if (active.type == MediaType.video &&
         _isVideoInitialized &&
         _videoController != null) {
-      final currentPosSec =
-          _videoController!.value.position.inMilliseconds / 1000.0;
-      final currentFrame = (currentPosSec * 30).floor();
-
-      Widget videoSurface = AspectRatio(
-        aspectRatio:
-            _targetAspectRatio ?? _videoController!.value.aspectRatio,
-        child: VideoPlayer(_videoController!),
+      final Widget videoSurface = _applyStageColorFilter(
+        AspectRatio(
+          aspectRatio:
+              _targetAspectRatio ?? _videoController!.value.aspectRatio,
+          child: VideoPlayer(_videoController!),
+        ),
       );
-
-      if (_brightness != 0) {
-        videoSurface = ColorFiltered(
-          colorFilter: ColorFilter.matrix(
-            ColorFilters.brightnessAdjust(_brightness),
-          ),
-          child: videoSurface,
-        );
-      }
-      if (_contrast != 0) {
-        videoSurface = ColorFiltered(
-          colorFilter: ColorFilter.matrix(
-            ColorFilters.contrastAdjust(_contrast),
-          ),
-          child: videoSurface,
-        );
-      }
-      if (_saturation != 0) {
-        videoSurface = ColorFiltered(
-          colorFilter: ColorFilter.matrix(
-            ColorFilters.saturationAdjust(_saturation),
-          ),
-          child: videoSurface,
-        );
-      }
-      if (_activeColorFilter != null) {
-        videoSurface = ColorFiltered(
-          colorFilter: _activeColorFilter!,
-          child: videoSurface,
-        );
-      }
 
       return GestureDetector(
         onTap: () {
@@ -1315,64 +1254,73 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
                 ),
               ),
 
-            // Live Timecode & Frame HUD Overlay Badge on Stage
+            // Live Timecode & Frame HUD Overlay Badge on Stage (isolated rebuilds)
             Positioned(
               bottom: 12,
               left: 12,
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.75),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: const Color(0xFF00F2FE).withValues(alpha: 0.4),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: _videoController!.value.isPlaying
-                            ? const Color(0xFF00F2FE)
-                            : Colors.orangeAccent,
+              child: ValueListenableBuilder<VideoPlayerValue>(
+                valueListenable: _videoController!,
+                builder: (context, val, _) {
+                  final currentPosSec = val.position.inMilliseconds / 1000.0;
+                  final currentFrame = (currentPosSec * 30).floor();
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.75),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: const Color(0xFF00F2FE).withValues(alpha: 0.4),
                       ),
                     ),
-                    const SizedBox(width: 5),
-                    Text(
-                      '${(currentPosSec ~/ 60).toString().padLeft(2, "0")}:${(currentPosSec.toInt() % 60).toString().padLeft(2, "0")}.${((currentPosSec * 100).toInt() % 100).toString().padLeft(2, "0")}',
-                      style: GoogleFonts.jetBrainsMono(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'FR $currentFrame',
-                      style: GoogleFonts.jetBrainsMono(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: const Color(0xFF00F2FE),
-                      ),
-                    ),
-                    if (_playbackSpeed != 1.0) ...[
-                      const SizedBox(width: 4),
-                      Text(
-                        '(${_playbackSpeed}x)',
-                        style: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.amberAccent,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: val.isPlaying
+                                ? const Color(0xFF00F2FE)
+                                : Colors.orangeAccent,
+                          ),
                         ),
-                      ),
-                    ],
-                  ],
-                ),
+                        const SizedBox(width: 5),
+                        Text(
+                          '${(currentPosSec ~/ 60).toString().padLeft(2, "0")}:${(currentPosSec.toInt() % 60).toString().padLeft(2, "0")}.${((currentPosSec * 100).toInt() % 100).toString().padLeft(2, "0")}',
+                          style: GoogleFonts.jetBrainsMono(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'FR $currentFrame',
+                          style: GoogleFonts.jetBrainsMono(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: const Color(0xFF00F2FE),
+                          ),
+                        ),
+                        if (_playbackSpeed != 1.0) ...[
+                          const SizedBox(width: 4),
+                          Text(
+                            '(${_playbackSpeed}x)',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.amberAccent,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
+                },
               ),
             ),
           ],
@@ -1380,53 +1328,21 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
       );
     }
 
-    Widget visualWidget = Image.file(
-      active.editedFile ?? active.file,
-      fit: BoxFit.contain,
-      errorBuilder: (_, _, _) => const Center(
-        child: Icon(
-          Icons.broken_image_rounded,
-          color: Colors.white54,
-          size: 48,
+    final Widget visualWidget = _applyStageColorFilter(
+      Image.file(
+        active.editedFile ?? active.file,
+        fit: BoxFit.contain,
+        cacheWidth: 1920,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => const Center(
+          child: Icon(
+            Icons.broken_image_rounded,
+            color: Colors.white54,
+            size: 48,
+          ),
         ),
       ),
     );
-
-    // Apply brightness
-    if (_brightness != 0) {
-      visualWidget = ColorFiltered(
-        colorFilter: ColorFilter.matrix(
-          ColorFilters.brightnessAdjust(_brightness),
-        ),
-        child: visualWidget,
-      );
-    }
-
-    // Apply contrast
-    if (_contrast != 0) {
-      visualWidget = ColorFiltered(
-        colorFilter: ColorFilter.matrix(ColorFilters.contrastAdjust(_contrast)),
-        child: visualWidget,
-      );
-    }
-
-    // Apply saturation
-    if (_saturation != 0) {
-      visualWidget = ColorFiltered(
-        colorFilter: ColorFilter.matrix(
-          ColorFilters.saturationAdjust(_saturation),
-        ),
-        child: visualWidget,
-      );
-    }
-
-    // Apply color filter preset if active
-    if (_activeColorFilter != null) {
-      visualWidget = ColorFiltered(
-        colorFilter: _activeColorFilter!,
-        child: visualWidget,
-      );
-    }
 
     if (_targetAspectRatio != null) {
       return Center(

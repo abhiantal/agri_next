@@ -1,7 +1,8 @@
 -- ============================================================
 -- 📁 FILE: subscription_helpers_sql/personal/diary_billing.sql
 -- MODULE: Personal Diary Billing Guard
--- TIERS: Free: Up to 15 entries per month, Pro+: Full Access
+-- TIERS: Free: Up to 15 entries per month, Pro+: Unlimited entries.
+--        AI Insights & Reflection Questions are permitted on ALL tiers.
 -- ============================================================
 
 CREATE SCHEMA IF NOT EXISTS internal;

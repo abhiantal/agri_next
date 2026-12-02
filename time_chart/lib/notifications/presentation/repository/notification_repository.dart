@@ -257,7 +257,12 @@ class NotificationRepository {
         }
       }
 
-      final createdTime = (createdAt ?? DateTime.now()).toUtc().toIso8601String();
+      final nowUtc = DateTime.now().toUtc();
+      final candidateUtc = (createdAt ?? nowUtc).toUtc();
+      final effectiveUtc = candidateUtc.isAfter(nowUtc.add(const Duration(minutes: 2)))
+          ? nowUtc
+          : candidateUtc;
+      final createdTime = effectiveUtc.toIso8601String();
 
       final enrichedData = Map<String, dynamic>.from(data);
       enrichedData['id'] = notificationId;
@@ -356,13 +361,15 @@ class NotificationRepository {
       query += ' ORDER BY created_at DESC LIMIT 100';
 
       return _powerSync.watchQuery(query, parameters: params).map((results) {
-        return results
+        final items = results
             .map(
               (row) => NotificationModel.fromSyncedTable(
                 Map<String, dynamic>.from(row),
               ),
             )
             .toList();
+        items.sort((a, b) => b.createdAt.toUtc().compareTo(a.createdAt.toUtc()));
+        return items;
       });
     } catch (e, st) {
       logE('❌ watchNotifications error', error: e, stackTrace: st);
@@ -392,13 +399,15 @@ class NotificationRepository {
               map['is_read'] = (map['is_read'] == true || map['is_read'] == 1) ? 1 : 0;
               await _powerSync.put(_tableInbox, map).catchError((_) {});
             }
-            return remoteData
+            final items = remoteData
                 .map(
                   (row) => NotificationModel.fromSyncedTable(
                     Map<String, dynamic>.from(row),
                   ),
                 )
                 .toList();
+            items.sort((a, b) => b.createdAt.toUtc().compareTo(a.createdAt.toUtc()));
+            return items;
           }
         } catch (e) {
           logW('Direct Supabase fetch fallback: $e');
@@ -418,13 +427,15 @@ class NotificationRepository {
       final results = await _powerSync.executeQuery(query, parameters: params);
 
       if (results.isNotEmpty) {
-        return results
+        final items = results
             .map(
               (row) => NotificationModel.fromSyncedTable(
                 Map<String, dynamic>.from(row),
               ),
             )
             .toList();
+        items.sort((a, b) => b.createdAt.toUtc().compareTo(a.createdAt.toUtc()));
+        return items;
       }
 
       // If local database had no records, fetch from Supabase
@@ -443,13 +454,15 @@ class NotificationRepository {
             map['is_read'] = (map['is_read'] == true || map['is_read'] == 1) ? 1 : 0;
             await _powerSync.put(_tableInbox, map).catchError((_) {});
           }
-          return remoteData
+          final items = remoteData
               .map(
                 (row) => NotificationModel.fromSyncedTable(
                   Map<String, dynamic>.from(row),
                 ),
               )
               .toList();
+          items.sort((a, b) => b.createdAt.toUtc().compareTo(a.createdAt.toUtc()));
+          return items;
         }
       } catch (_) {}
 

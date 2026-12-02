@@ -81,9 +81,17 @@ class _AlarmScreenState extends State<AlarmScreen>
 
   @override
   void dispose() {
+    final wasAlreadyDismissed = _isAlarmDismissed;
     _isAlarmDismissed = true;
     _ttsService.stop();
     _pulseController.dispose();
+    if (!wasAlreadyDismissed) {
+      AlarmManagerService.markAlarmDismissed(
+        widget.alarmSettings.id,
+        fromUser: true,
+      );
+      AlarmManagerService.stopAlarm(widget.alarmSettings.id).ignore();
+    }
     super.dispose();
   }
 
@@ -168,29 +176,45 @@ class _AlarmScreenState extends State<AlarmScreen>
     } catch (_) {}
   }
 
-  void _disableAlarm(BuildContext context) async {
+  Future<void> _disableAlarm(BuildContext _) async {
     if (_isAlarmDismissed) return;
     _isAlarmDismissed = true;
-    AlarmManagerService.markAlarmDismissed(widget.alarmSettings.id);
-    await _ttsService.stop();
+    AlarmManagerService.markAlarmDismissed(
+      widget.alarmSettings.id,
+      fromUser: true,
+    );
+    unawaited(_ttsService.stop());
     await AlarmManagerService.stopAlarm(widget.alarmSettings.id);
-    if (context.mounted) {
-      if (Navigator.of(context).canPop()) {
-        Navigator.of(context).pop();
-      } else {
-        final nav = AppRoutes.router.routerDelegate.navigatorKey.currentState;
-        if (nav != null && nav.canPop()) {
-          nav.pop();
-        }
+    _popAlarmRoute();
+  }
+
+  void _popAlarmRoute() {
+    if (mounted) {
+      final rootNav = Navigator.maybeOf(context, rootNavigator: true);
+      if (rootNav != null && rootNav.canPop()) {
+        rootNav.pop();
+        return;
       }
+      final localNav = Navigator.maybeOf(context);
+      if (localNav != null && localNav.canPop()) {
+        localNav.pop();
+        return;
+      }
+    }
+    final nav = AppRoutes.router.routerDelegate.navigatorKey.currentState;
+    if (nav != null && nav.canPop()) {
+      nav.pop();
     }
   }
 
-  void _navigateToRelatedScreen(BuildContext context) async {
+  Future<void> _navigateToRelatedScreen(BuildContext _) async {
     if (_isAlarmDismissed) return;
     _isAlarmDismissed = true;
-    AlarmManagerService.markAlarmDismissed(widget.alarmSettings.id);
-    await _ttsService.stop();
+    AlarmManagerService.markAlarmDismissed(
+      widget.alarmSettings.id,
+      fromUser: true,
+    );
+    unawaited(_ttsService.stop());
     await AlarmManagerService.stopAlarm(widget.alarmSettings.id);
 
     final typeValue = (_payloadMap['type'] ?? '').toString();
@@ -205,16 +229,7 @@ class _AlarmScreenState extends State<AlarmScreen>
     );
 
     // 1. Pop AlarmScreen cleanly so it completely exits the view hierarchy
-    if (context.mounted) {
-      if (Navigator.of(context).canPop()) {
-        Navigator.of(context).pop();
-      } else {
-        final nav = AppRoutes.router.routerDelegate.navigatorKey.currentState;
-        if (nav != null && nav.canPop()) {
-          nav.pop();
-        }
-      }
-    }
+    _popAlarmRoute();
 
     // 2. Allow pop transition to finish so AlarmScreen is completely gone
     await Future.delayed(const Duration(milliseconds: 100));
@@ -235,7 +250,13 @@ class _AlarmScreenState extends State<AlarmScreen>
   Widget build(BuildContext context) {
     final screenSize = MediaQuery.sizeOf(context);
 
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        _disableAlarm(context);
+      },
+      child: Scaffold(
       backgroundColor: const Color(0xFF0F172A), // Deep slate background
       body: Stack(
         children: [
@@ -346,6 +367,7 @@ class _AlarmScreenState extends State<AlarmScreen>
           ),
         ],
       ),
+    ),
     );
   }
 

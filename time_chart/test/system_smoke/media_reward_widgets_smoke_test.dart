@@ -127,6 +127,26 @@ void main() {
                         type: TaskMetricType.rating,
                         value: 4.8,
                       ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        height: 98,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: ColorFilters.getAllFilters().map((f) {
+                            final name = f['name'] as String;
+                            return SnapchatFilterLensCard(
+                              filterName: name,
+                              emoji: f['emoji'] as String?,
+                              accentColor: f['accent'] as Color?,
+                              isSelected: name == 'Clarendon',
+                              previewChild: const ColoredBox(
+                                color: Color(0xFF1E293B),
+                              ),
+                              onTap: () {},
+                            );
+                          }).toList(),
+                        ),
+                      ),
                     ],
                   ),
                 ),

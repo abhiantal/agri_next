@@ -143,7 +143,7 @@ class _PaywallBottomSheetState extends State<PaywallBottomSheet> {
         return const [
           'Truly Unlimited Day, Weekly Tasks & Goals',
           'Create 2 Communities (up to 100 members each)',
-          'Voice Diary, Unlimited Links & AI Diary Insights',
+          'Unlimited Diary Item Links & 8 AI Reflection Questions',
           '150,000 Nova AI Tokens/day & 👑 Gold Crown Badge',
         ];
       case SubscriptionTier.creatorVip:

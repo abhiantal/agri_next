@@ -314,7 +314,7 @@ In strict compliance with `Documentation/Subscription_And_Monetization.md` (Row 
 | **Media Attachments / Entry** | Up to **2 images** *(No video/audio)* | Up to **4 media** *(Photos, Video & Audio)* | Up to **4 media** *(Photos, Video & Audio)* | Up to **4 media** *(Photos, Video & Audio)* |
 | **Cross-Module Item Links** | Up to **2 linked items** | Up to **5 linked items** | ✅ **Unlimited linked items** | ✅ **Unlimited linked items** |
 | **Nova AI Guided Questions** | Up to **5 questions** | Up to **7 questions** | Up to **8 questions** | Up to **8 questions** |
-| **Deep AI Insights & Voice** | ❌ Disabled | ❌ Disabled | ✅ **Included** *(Deep psychological audit)* | ✅ **Included** *(Deep psychological audit)* |
+| **Deep AI Insights & Reflection** | ✅ **Included** | ✅ **Included** | ✅ **Included** | ✅ **Included** |
 | **Gamified Pro Unlocks** | 7-day verified streak &rarr; **15 Days Free Pro**<br>3 verified referrals &rarr; **30 Days Free Pro** | N/A | N/A | N/A |
 
 ### B. Multi-Layered Enforcement Architecture
@@ -338,7 +338,7 @@ In strict compliance with `Documentation/Subscription_And_Monetization.md` (Row 
    - Allows unlimited cross-module linking for Ultimate Elite and VIP.
 
 5. **AI Reflection & Prompt Services**:
-   - `DiaryAIService.generateAdvancedInsights`: Only executed if `hasDiaryVoiceOrAi` is true (Ultimate/VIP).
+   - `DiaryAIService.generateAdvancedInsights`: Enabled across all subscription plans (`hasDiaryAiInsights => true`).
    - `DiaryAIService.generateGuidedQuestions`: Clamped dynamically to `ent.maxDiaryAiQuestions` (5 for Free, 7 for Pro, 8 for Ultimate/VIP).
 
 6. **Notification Warning Triggers (`SubscriptionNotificationService.checkDiaryLimitsOffline`)**:

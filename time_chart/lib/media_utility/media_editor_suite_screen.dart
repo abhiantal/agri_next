@@ -20,6 +20,7 @@ import 'color_filters.dart';
 import '../widgets/app_snackbar.dart';
 import '../widgets/logger.dart';
 import 'image_rotation_fixer.dart';
+import 'video_trimmer_view.dart';
 
 enum EditorMode { none, draw, filter, adjust }
 
@@ -55,6 +56,7 @@ class _MediaEditorScreenState extends State<MediaEditorScreen>
   bool _isCollageMode = false;
   final GlobalKey _collageKey = GlobalKey();
   List<GlobalKey> _previewKeys = [];
+  final Map<String, Size> _previewSizes = {};
   List<CollageItem> _collageItems = [];
 
   Color _selectedColor = Colors.red;
@@ -322,60 +324,72 @@ class _MediaEditorScreenState extends State<MediaEditorScreen>
 
   Widget _buildMediaPreview(int index) {
     final asset = widget.mediaAssets[index];
-    return RepaintBoundary(
-      key: _previewKeys[index],
-      child: GestureDetector(
-        onPanStart: _currentMode == EditorMode.draw && index == _currentIndex
-            ? (details) =>
-                  _currentStrokeNotifier.value = [details.localPosition]
-            : null,
-        onPanUpdate: _currentMode == EditorMode.draw && index == _currentIndex
-            ? (details) {
-                final List<Offset> newList = List.from(
-                  _currentStrokeNotifier.value,
-                );
-                newList.add(details.localPosition);
-                _currentStrokeNotifier.value = newList;
-              }
-            : null,
-        onPanEnd: _currentMode == EditorMode.draw && index == _currentIndex
-            ? (details) => _endDrawing()
-            : null,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            _buildFilterStack(
-              asset: asset,
-              child: asset.type == MediaType.image
-                  ? Image.file(
-                      asset.editedFile ?? asset.file,
-                      fit: BoxFit.contain,
-                    )
-                  : _buildVideoPlayer(),
-            ),
-            if (asset.drawingPaths.isNotEmpty ||
-                (_currentMode == EditorMode.draw && index == _currentIndex))
-              IgnorePointer(
-                ignoring: true, // GestureDetector handles input
-                child: ValueListenableBuilder<List<Offset>>(
-                  valueListenable: _currentStrokeNotifier,
-                  builder: (context, currentStroke, child) {
-                    return CustomPaint(
-                      painter: MediaDrawingPainter(
-                        strokes: asset.drawingPaths,
-                        currentStroke: index == _currentIndex
-                            ? currentStroke
-                            : [],
-                        currentColor: _selectedColor,
-                        strokeWidth: _strokeWidth,
-                      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth > 0 && constraints.maxHeight > 0) {
+          _previewSizes[asset.id] = Size(
+            constraints.maxWidth,
+            constraints.maxHeight,
+          );
+        }
+        return RepaintBoundary(
+          key: _previewKeys[index],
+          child: GestureDetector(
+            onPanStart: _currentMode == EditorMode.draw && index == _currentIndex
+                ? (details) =>
+                      _currentStrokeNotifier.value = [details.localPosition]
+                : null,
+            onPanUpdate: _currentMode == EditorMode.draw && index == _currentIndex
+                ? (details) {
+                    final List<Offset> newList = List.from(
+                      _currentStrokeNotifier.value,
                     );
-                  },
+                    newList.add(details.localPosition);
+                    _currentStrokeNotifier.value = newList;
+                  }
+                : null,
+            onPanEnd: _currentMode == EditorMode.draw && index == _currentIndex
+                ? (details) => _endDrawing()
+                : null,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _buildFilterStack(
+                  asset: asset,
+                  child: asset.type == MediaType.image
+                      ? Image.file(
+                          asset.editedFile ?? asset.file,
+                          fit: BoxFit.contain,
+                          cacheWidth: 1920,
+                          gaplessPlayback: true,
+                        )
+                      : _buildVideoPlayer(),
                 ),
-              ),
-          ],
-        ),
-      ),
+                if (asset.drawingPaths.isNotEmpty ||
+                    (_currentMode == EditorMode.draw && index == _currentIndex))
+                  IgnorePointer(
+                    ignoring: true, // GestureDetector handles input
+                    child: ValueListenableBuilder<List<Offset>>(
+                      valueListenable: _currentStrokeNotifier,
+                      builder: (context, currentStroke, child) {
+                        return CustomPaint(
+                          painter: MediaDrawingPainter(
+                            strokes: asset.drawingPaths,
+                            currentStroke: index == _currentIndex
+                                ? currentStroke
+                                : [],
+                            currentColor: _selectedColor,
+                            strokeWidth: _strokeWidth,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -397,37 +411,25 @@ class _MediaEditorScreenState extends State<MediaEditorScreen>
     required Widget child,
     required MediaAssetModel asset,
   }) {
-    Widget result = child;
+    final composed = ColorFilters.composeMatrix(
+      filterName: asset.filterName,
+      brightness: asset.brightness,
+      contrast: asset.contrast,
+      saturation: asset.saturation,
+    );
 
-    if (asset.brightness != 0) {
-      result = ColorFiltered(
-        colorFilter: ColorFilter.matrix(
-          ColorFilters.brightnessAdjust(asset.brightness),
-        ),
-        child: result,
+    if (composed != null) {
+      return ColorFiltered(
+        colorFilter: ColorFilter.matrix(composed),
+        child: child,
       );
     }
-    if (asset.contrast != 0) {
-      result = ColorFiltered(
-        colorFilter: ColorFilter.matrix(
-          ColorFilters.contrastAdjust(asset.contrast),
-        ),
-        child: result,
-      );
-    }
-    if (asset.saturation != 0) {
-      result = ColorFiltered(
-        colorFilter: ColorFilter.matrix(
-          ColorFilters.saturationAdjust(asset.saturation),
-        ),
-        child: result,
-      );
-    }
+
     if (asset.appliedFilter != null) {
-      result = ColorFiltered(colorFilter: asset.appliedFilter!, child: result);
+      return ColorFiltered(colorFilter: asset.appliedFilter!, child: child);
     }
 
-    return result;
+    return child;
   }
 
   Widget _buildTopBar(bool isDark) {
@@ -542,7 +544,7 @@ class _MediaEditorScreenState extends State<MediaEditorScreen>
         );
       },
       child: SizedBox(
-        height: 110,
+        height: 100,
         child: ListView.builder(
           controller: _filterScrollController,
           scrollDirection: Axis.horizontal,
@@ -551,88 +553,36 @@ class _MediaEditorScreenState extends State<MediaEditorScreen>
           itemCount: _filters.length,
           itemBuilder: (context, index) {
             final filter = _filters[index];
-            final isSelected = _currentAsset.filterName == filter['name'];
+            final filterName = filter['name'] as String;
+            final emoji = filter['emoji'] as String?;
+            final accent = filter['accent'] as Color?;
+            final colorFilter = filter['filter'] as ColorFilter?;
+            final isOriginal = ColorFilters.isIdentityOrNoFilter(filterName);
+            final isSelected = isOriginal
+                ? ColorFilters.isIdentityOrNoFilter(_currentAsset.filterName) &&
+                      _currentAsset.appliedFilter == null
+                : _currentAsset.filterName == filterName;
 
-            return GestureDetector(
-              onTap: () {
-                HapticFeedback.selectionClick();
-                setState(() {
-                  _currentAsset.appliedFilter =
-                      filter['filter'] as ColorFilter?;
-                  _currentAsset.filterName = filter['name'] as String?;
-                });
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                margin: const EdgeInsets.only(right: 12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      width: isSelected ? 70 : 60,
-                      height: isSelected ? 70 : 60,
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                          color: isSelected ? Colors.white : Colors.white38,
-                          width: isSelected ? 3 : 1.5,
-                        ),
-                        borderRadius: BorderRadius.circular(12),
-                        boxShadow: isSelected
-                            ? [
-                                BoxShadow(
-                                  color: Colors.white.withValues(alpha: 0.3),
-                                  blurRadius: 8,
-                                  spreadRadius: 1,
-                                ),
-                              ]
-                            : null,
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            ColorFiltered(
-                              colorFilter:
-                                  filter['filter'] as ColorFilter? ??
-                                  const ColorFilter.mode(
-                                    Colors.transparent,
-                                    BlendMode.multiply,
-                                  ),
-                              child: Image.file(
-                                _currentAsset.file,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                            if (isSelected)
-                              Container(
-                                color: Colors.white.withValues(alpha: 0.1),
-                                child: const Center(
-                                  child: Icon(
-                                    Icons.check,
-                                    color: Colors.white,
-                                    size: 24,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      filter['name'] as String,
-                      style: TextStyle(
-                        color: isSelected ? Colors.white : Colors.white70,
-                        fontWeight: isSelected
-                            ? FontWeight.bold
-                            : FontWeight.normal,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ),
+            return Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: SnapchatFilterLensCard(
+                filterName: filterName,
+                emoji: emoji,
+                accentColor: accent,
+                isSelected: isSelected,
+                size: 62,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  setState(() {
+                    if (isOriginal) {
+                      _currentAsset.appliedFilter = null;
+                      _currentAsset.filterName = null;
+                    } else {
+                      _currentAsset.appliedFilter = colorFilter;
+                      _currentAsset.filterName = filterName;
+                    }
+                  });
+                },
               ),
             );
           },
@@ -642,6 +592,9 @@ class _MediaEditorScreenState extends State<MediaEditorScreen>
   }
 
   Widget _buildAdjustmentControls() {
+    final hasAdjustments = _currentAsset.brightness != 0 ||
+        _currentAsset.contrast != 0 ||
+        _currentAsset.saturation != 0;
     return AnimatedBuilder(
       animation: _adjustmentController,
       builder: (context, child) {
@@ -654,6 +607,31 @@ class _MediaEditorScreenState extends State<MediaEditorScreen>
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Column(
           children: [
+            if (hasAdjustments)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    setState(() {
+                      _currentAsset.brightness = 0.0;
+                      _currentAsset.contrast = 0.0;
+                      _currentAsset.saturation = 0.0;
+                    });
+                  },
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  icon: const Icon(Icons.refresh_rounded, size: 14),
+                  label: const Text('Reset', style: TextStyle(fontSize: 12)),
+                ),
+              ),
             _buildAdjustmentSlider(
               label: 'Brightness',
               icon: Icons.brightness_6_rounded,
@@ -1147,8 +1125,13 @@ class _MediaEditorScreenState extends State<MediaEditorScreen>
         if (mounted) snackbarService.showError('Image file not found');
         return;
       }
-      final fixedFile = await ImageRotationFixer.fixRotation(sourceFile);
+      final fixedFile = await ImageRotationFixer.fixRotation(
+        sourceFile,
+        maxDimension: 1920,
+        quality: 90,
+      );
       final imageData = await fixedFile.readAsBytes();
+      if (!mounted) return;
       setState(() {
         _imageDataForCrop = imageData;
         _isCropping = true;
@@ -1167,11 +1150,17 @@ class _MediaEditorScreenState extends State<MediaEditorScreen>
   Future<void> _handleCroppedImage(Uint8List croppedData) async {
     try {
       setState(() => _isProcessing = true);
+      final jpgBytes = await ImageRotationFixer.encodeFastJpeg(
+        croppedData,
+        maxDimension: 1920,
+        quality: 88,
+      );
       final tempDir = await getTemporaryDirectory();
       final croppedFile = File(
-        '${tempDir.path}/cropped_${DateTime.now().millisecondsSinceEpoch}.jpg',
+        '${tempDir.path}/cropped_${DateTime.now().microsecondsSinceEpoch}.jpg',
       );
-      await croppedFile.writeAsBytes(croppedData);
+      await croppedFile.writeAsBytes(jpgBytes);
+      if (!mounted) return;
       setState(() {
         _currentAsset.editedFile = croppedFile;
         _isCropping = false;
@@ -1187,9 +1176,27 @@ class _MediaEditorScreenState extends State<MediaEditorScreen>
     }
   }
 
-  void _showTrimScreen() {
+  Future<void> _showTrimScreen() async {
     HapticFeedback.selectionClick();
-    snackbarService.showInfo('Video trim feature coming soon!');
+    if (_currentAsset.type != MediaType.video) return;
+    final trimmedPath = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => VideoTrimmerView(
+          file: _currentAsset.editedFile ?? _currentAsset.file,
+          maxDurationInSeconds: 60.0,
+        ),
+      ),
+    );
+    if (trimmedPath != null && mounted) {
+      final trimmedFile = File(trimmedPath);
+      if (await trimmedFile.exists()) {
+        setState(() {
+          _currentAsset.editedFile = trimmedFile;
+        });
+        await _initializeVideo(_currentAsset);
+      }
+    }
   }
 
   Future<void> _handleDone() async {
@@ -1213,10 +1220,21 @@ class _MediaEditorScreenState extends State<MediaEditorScreen>
   }
 
   Future<void> _saveEditedAssets() async {
+    final futures = <Future<void>>[];
     for (final asset in widget.mediaAssets) {
-      if (asset.type == MediaType.image && asset.hasEdits) {
-        await _captureEditedImage(asset);
+      if (asset.type != MediaType.image) continue;
+      final needsVisualBake = asset.drawingPaths.isNotEmpty ||
+          asset.appliedFilter != null ||
+          !ColorFilters.isIdentityOrNoFilter(asset.filterName) ||
+          asset.brightness != 0 ||
+          asset.contrast != 0 ||
+          asset.saturation != 0;
+      if (needsVisualBake) {
+        futures.add(_captureEditedImage(asset));
       }
+    }
+    if (futures.isNotEmpty) {
+      await Future.wait(futures);
     }
   }
 
@@ -1226,14 +1244,26 @@ class _MediaEditorScreenState extends State<MediaEditorScreen>
           _collageKey.currentContext?.findRenderObject()
               as RenderRepaintBoundary?;
       if (boundary == null) return;
-      final image = await boundary.toImage(pixelRatio: 3.0);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      final pngBytes = byteData!.buffer.asUint8List();
+      final image = await boundary.toImage(pixelRatio: 1.5);
+      final w = image.width;
+      final h = image.height;
+      final byteData = await image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      );
+      image.dispose();
+      if (byteData == null) return;
+      final jpgBytes = await ImageRotationFixer.encodeRgbaToJpeg(
+        byteData.buffer.asUint8List(),
+        width: w,
+        height: h,
+        maxDimension: 1920,
+        quality: 88,
+      );
       final tempDir = await getTemporaryDirectory();
       final file = File(
-        '${tempDir.path}/collage_${DateTime.now().millisecondsSinceEpoch}.png',
+        '${tempDir.path}/collage_${DateTime.now().microsecondsSinceEpoch}.jpg',
       );
-      await file.writeAsBytes(pngBytes);
+      await file.writeAsBytes(jpgBytes);
       final collageAsset = MediaAssetModel(
         id: 'collage_${DateTime.now().millisecondsSinceEpoch}',
         file: file,
@@ -1249,85 +1279,63 @@ class _MediaEditorScreenState extends State<MediaEditorScreen>
 
   Future<void> _captureEditedImage(MediaAssetModel asset) async {
     try {
-      await Future.delayed(const Duration(milliseconds: 100));
-      final index = widget.mediaAssets.indexOf(asset);
-      RenderRepaintBoundary? boundary;
-      if (index != -1 && index < _previewKeys.length) {
-        boundary = _previewKeys[index].currentContext?.findRenderObject()
-            as RenderRepaintBoundary?;
-      }
-
-      if (boundary != null) {
-        final image = await boundary.toImage(pixelRatio: 2.0);
-        final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-        final pngBytes = byteData!.buffer.asUint8List();
-        final tempDir = await getTemporaryDirectory();
-        final file = File(
-          '${tempDir.path}/edited_${DateTime.now().millisecondsSinceEpoch}.png',
-        );
-        await file.writeAsBytes(pngBytes);
-        asset.editedFile = file;
-        return;
-      }
-
-      // Fallback: If boundary is not mounted (e.g. off-screen page), bake filter directly onto file
-      final rawFile = asset.editedFile ?? asset.file;
-      final bytes = await rawFile.readAsBytes();
-      final codec = await ui.instantiateImageCodec(bytes);
-      final frame = await codec.getNextFrame();
-      final rawImage = frame.image;
-
-      final recorder = ui.PictureRecorder();
-      final canvas = Canvas(recorder);
-      final paint = Paint();
-
-      List<double>? matrix;
-      if (asset.filterName != null) {
-        matrix = ColorFilters.getFilterMatrix(asset.filterName);
-      }
-      if (asset.brightness != 0) {
-        final bMatrix = ColorFilters.brightnessAdjust(asset.brightness);
-        matrix = matrix == null
-            ? bMatrix
-            : ColorFilters.multiplyMatrices(bMatrix, matrix);
-      }
-      if (asset.contrast != 0) {
-        final cMatrix = ColorFilters.contrastAdjust(asset.contrast);
-        matrix = matrix == null
-            ? cMatrix
-            : ColorFilters.multiplyMatrices(cMatrix, matrix);
-      }
-      if (asset.saturation != 0) {
-        final sMatrix = ColorFilters.saturationAdjust(asset.saturation);
-        matrix = matrix == null
-            ? sMatrix
-            : ColorFilters.multiplyMatrices(sMatrix, matrix);
-      }
-
-      if (matrix != null) {
-        paint.colorFilter = ColorFilter.matrix(matrix);
-      } else if (asset.appliedFilter != null) {
-        paint.colorFilter = asset.appliedFilter;
-      }
-
-      final rect = Rect.fromLTWH(
-        0,
-        0,
-        rawImage.width.toDouble(),
-        rawImage.height.toDouble(),
+      final sourceFile = asset.editedFile ?? asset.file;
+      final composedMatrix = ColorFilters.composeMatrix(
+        filterName: asset.filterName,
+        brightness: asset.brightness,
+        contrast: asset.contrast,
+        saturation: asset.saturation,
       );
-      canvas.drawImageRect(rawImage, rect, rect, paint);
 
-      final picture = recorder.endRecording();
-      final rendered = await picture.toImage(rawImage.width, rawImage.height);
-      final byteData = await rendered.toByteData(format: ui.ImageByteFormat.png);
-      if (byteData != null) {
-        final tempDir = await getTemporaryDirectory();
-        final file = File(
-          '${tempDir.path}/edited_baked_${DateTime.now().millisecondsSinceEpoch}.png',
-        );
-        await file.writeAsBytes(byteData.buffer.asUint8List());
+      final containerSize = _previewSizes[asset.id];
+      final file = await ImageRotationFixer.bakeFilteredImageFile(
+        sourceFile,
+        matrix: composedMatrix,
+        fallbackFilter: asset.appliedFilter,
+        filterName: asset.filterName,
+        maxDimension: 1440,
+        quality: 86,
+        filePrefix: 'edited_baked',
+        drawExtras: asset.drawingPaths.isEmpty
+            ? null
+            : (canvas, outSize) {
+                final viewport = containerSize ?? outSize;
+                final fitted = applyBoxFit(
+                  BoxFit.contain,
+                  outSize,
+                  viewport,
+                );
+                final drawRect = Alignment.center.inscribe(
+                  fitted.destination,
+                  Offset.zero & viewport,
+                );
+                if (drawRect.width > 0 && drawRect.height > 0) {
+                  canvas.save();
+                  canvas.scale(
+                    outSize.width / drawRect.width,
+                    outSize.height / drawRect.height,
+                  );
+                  canvas.translate(-drawRect.left, -drawRect.top);
+                  MediaDrawingPainter(
+                    strokes: asset.drawingPaths,
+                    currentStroke: const [],
+                    currentColor: Colors.transparent,
+                    strokeWidth: 1.0,
+                  ).paint(canvas, viewport);
+                  canvas.restore();
+                }
+              },
+      );
+
+      if (file != null) {
         asset.editedFile = file;
+        // Clear baked visual parameters so downstream consumers do not double-apply
+        asset.filterName = null;
+        asset.appliedFilter = null;
+        asset.brightness = 0.0;
+        asset.contrast = 0.0;
+        asset.saturation = 0.0;
+        asset.drawingPaths.clear();
       }
     } catch (e) {
       logE('Error capturing edited image: $e');

@@ -1,9 +1,18 @@
+import 'dart:async';
+import 'package:alarm/alarm.dart' as native_alarm;
+import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:timezone/data/latest.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
 import 'package:time_chart/notifiations_alarm/alarm_controller.dart';
+import 'package:time_chart/notifiations_alarm/alarm_manager_service.dart';
+import 'package:time_chart/notifications/notification_setup.dart';
 import 'package:time_chart/notifications/core/notification_content_builder.dart';
 import 'package:time_chart/notifications/core/notification_tts_messages.dart';
 import 'package:time_chart/notifications/core/notification_types.dart';
 import 'package:time_chart/notifications/presentation/models/notification_model.dart';
+import 'package:time_chart/notifications/presentation/providers/notification_provider.dart';
 import 'package:time_chart/subscription/models/subscription_models.dart';
 import 'package:time_chart/subscription/services/gamified_reward_service.dart';
 import 'package:time_chart/subscription/services/squad_service.dart';
@@ -122,6 +131,18 @@ void main() {
         expect(activeVip.isCreatorVip, isTrue);
         expect(activeVip.canUseAiMenteeAnalysisAndChallenges, isTrue);
         expect(activeVip.dailyAITokenQuota, 500000);
+
+        const free = UserEntitlements(tier: SubscriptionTier.free);
+        final activePro = UserEntitlements.fromProfile(
+          tierString: 'pro',
+          expiresAt: future,
+        );
+        for (final ent in [free, activePro, activeUltimate, activeVip]) {
+          expect(ent.hasDiaryAiInsights, isTrue);
+          expect(ent.hasDiaryVoiceOrAi, isTrue);
+          expect(ent.canUseAiDiaryQuestions, isTrue);
+          expect(ent.canUseAiAutoDiaryQuestionsAndBreakdown, isTrue);
+        }
       },
     );
 
@@ -363,6 +384,261 @@ void main() {
           'system',
         );
         expect(AlarmController.coreOfflineModules.length, 5);
+      },
+    );
+
+    test(
+      'AlarmController.cancelAlertsBatch deduplicates IDs and stops ONLY scheduled alarms',
+      () async {
+        TestWidgetsFlutterBinding.ensureInitialized();
+        AndroidFlutterLocalNotificationsPlugin.registerWith();
+        addTearDown(AlarmManagerService.resetForTesting);
+
+        final channelCalls = <String>[];
+        const channel = MethodChannel('dexterous.com/flutter/local_notifications');
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (call) async {
+          channelCalls.add(call.method);
+          if (call.method == 'pendingNotificationRequests') {
+            return <Map<String, dynamic>>[
+              {'id': 42, 'title': 'Goal', 'body': 'Reminder', 'payload': '{}'},
+              {
+                'id': 999999,
+                'title': 'Payload Match',
+                'body': 'By targetId',
+                'payload': '{"goalId":"goal-1"}',
+              },
+            ];
+          }
+          if (call.method == 'getActiveNotifications') {
+            return <Map<String, dynamic>>[];
+          }
+          return null;
+        });
+        addTearDown(() {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(channel, null);
+        });
+
+        final stoppedIds = <int>[];
+        AlarmManagerService.alarmStopHandler = (id) async {
+          stoppedIds.add(id);
+          return true;
+        };
+        AlarmManagerService.getAlarmsHandler = () async => [
+          native_alarm.AlarmSettings(
+            id: 42,
+            dateTime: DateTime.now().add(const Duration(minutes: 10)),
+            assetAudioPath: 'assets/sounds/gentle_chime.mp3',
+            loopAudio: true,
+            vibrate: true,
+            volumeSettings: native_alarm.VolumeSettings.fixed(volume: 0.5),
+            notificationSettings: const native_alarm.NotificationSettings(
+              title: 'Goal',
+              body: 'Reminder',
+            ),
+          ),
+        ];
+
+        final plugin = FlutterLocalNotificationsPlugin();
+        final candidateIds = <int>[
+          42,
+          42,
+          for (int i = 1000; i < 1900; i++) i,
+        ];
+
+        await AlarmController.cancelAlertsBatch(
+          candidateIds,
+          plugin,
+          targetId: 'goal-1',
+        );
+
+        // Only ID 42 was registered in native Alarm storage — never 900+ unscheduled IDs
+        expect(stoppedIds, equals([42]));
+        // Only ID 42 (matched set) + 999999 (matched targetId payload) were cancelled via local notifications
+        final cancelCount = channelCalls.where((m) => m == 'cancel').length;
+        expect(cancelCount, equals(2));
+
+        // When no native alarms are scheduled, even 900 candidate IDs trigger ZERO Alarm.stop calls
+        stoppedIds.clear();
+        AlarmManagerService.getAlarmsHandler = () async =>
+            const <native_alarm.AlarmSettings>[];
+        await AlarmController.cancelAlertsBatch(candidateIds, plugin);
+        expect(stoppedIds, isEmpty);
+
+        // Single cancelAlert & scheduleAlert(useAlarm: false) must also skip unscheduled Alarm.stop calls
+        await AlarmController.cancelAlert(
+          999,
+          plugin,
+          knownScheduledAlarmIds: const <int>{42},
+        );
+        expect(stoppedIds, isEmpty);
+
+        await AlarmController.cancelAlert(
+          42,
+          plugin,
+          knownScheduledAlarmIds: const <int>{42},
+        );
+        expect(stoppedIds, equals([42]));
+
+        stoppedIds.clear();
+        tz_data.initializeTimeZones();
+        await AlarmController.scheduleAlert(
+          id: 999,
+          title: 'Task',
+          body: 'Starting',
+          scheduledTime: DateTime.now().add(const Duration(minutes: 15)),
+          payload: '{"type":"day_task_reminder"}',
+          notificationsSettings: null,
+          localNotifications: plugin,
+          notificationDetails: const NotificationDetails(
+            android: AndroidNotificationDetails('tasks', 'Tasks'),
+          ),
+          location: tz.UTC,
+          knownScheduledAlarmIds: const <int>{42},
+        );
+        expect(stoppedIds, isEmpty);
+
+        await AlarmController.scheduleAlert(
+          id: 42,
+          title: 'Task',
+          body: 'Starting',
+          scheduledTime: DateTime.now().add(const Duration(minutes: 15)),
+          payload: '{"type":"day_task_reminder"}',
+          notificationsSettings: null,
+          localNotifications: plugin,
+          notificationDetails: const NotificationDetails(
+            android: AndroidNotificationDetails('tasks', 'Tasks'),
+          ),
+          location: tz.UTC,
+          knownScheduledAlarmIds: const <int>{42},
+        );
+        expect(stoppedIds, equals([42]));
+      },
+    );
+
+    test(
+      'NotificationSetup.forceRescheduleSweep serializes overlapping calls cleanly',
+      () async {
+        TestWidgetsFlutterBinding.ensureInitialized();
+        final previousHook = notificationSetup.onRescheduleNeeded;
+        addTearDown(() => notificationSetup.onRescheduleNeeded = previousHook);
+
+        int concurrentCount = 0;
+        int maxConcurrentCount = 0;
+        int totalRuns = 0;
+        final firstStarted = Completer<void>();
+        final releaseFirst = Completer<void>();
+
+        notificationSetup.onRescheduleNeeded = () async {
+          concurrentCount++;
+          totalRuns++;
+          if (concurrentCount > maxConcurrentCount) {
+            maxConcurrentCount = concurrentCount;
+          }
+          if (totalRuns == 1) {
+            firstStarted.complete();
+            await releaseFirst.future;
+          }
+          concurrentCount--;
+        };
+
+        final f1 = notificationSetup.forceRescheduleSweep();
+        await firstStarted.future;
+        final f2 = notificationSetup.forceRescheduleSweep();
+        releaseFirst.complete();
+        await Future.wait([f1, f2]);
+
+        expect(maxConcurrentCount, equals(1));
+        expect(totalRuns, equals(2));
+      },
+    );
+
+    test(
+      'NotificationProvider.groupChronologically keeps Today newest-first and isolates future rows',
+      () {
+        final refNow = DateTime(2026, 12, 2, 13, 30);
+        NotificationModel item(String id, DateTime createdAt) => NotificationModel(
+          id: id,
+          userId: 'u1',
+          title: '🗓️ Task $id',
+          body: 'Day Task · Reminder\nStarts soon.',
+          payload: const {},
+          type: 'day_task_reminder',
+          isRead: false,
+          createdAt: createdAt,
+        );
+
+        final grouped = NotificationProvider.groupChronologically(
+          [
+            item('future_dec31', DateTime(2026, 12, 31, 19, 0)),
+            item('future_dec30', DateTime(2026, 12, 30, 19, 0)),
+            item('today_6h', DateTime(2026, 12, 2, 7, 30)),
+            item('today_now', DateTime(2026, 12, 2, 13, 30)),
+            item('today_5m', DateTime(2026, 12, 2, 13, 25)),
+            item('yesterday_1', DateTime(2026, 12, 1, 18, 0)),
+            item('earlier_1', DateTime(2026, 11, 25, 10, 0)),
+          ],
+          now: refNow,
+        );
+
+        expect(
+          grouped.keys.toList(),
+          equals(['Today', 'Yesterday', 'Earlier', 'Upcoming']),
+        );
+        expect(
+          grouped['Today']!.map((e) => e.id).toList(),
+          equals(['today_now', 'today_5m', 'today_6h']),
+        );
+        expect(
+          grouped['Upcoming']!.map((e) => e.id).toList(),
+          equals(['future_dec30', 'future_dec31']),
+        );
+      },
+    );
+
+    test(
+      'NotificationContentBuilder & NotificationModel never self-quote formatted headers in body',
+      () {
+        final corruptedNoName = NotificationContentBuilder.buildFromRemoteData(
+          typeValue: 'day_task_reminder',
+          rawTitle: '📅 Day Task · Reminder',
+          rawBody: "'📅 Day Task • Reminder' starts in 10 minutes. Get ready to begin!",
+          data: const {'type': 'day_task_reminder'},
+        );
+        expect(corruptedNoName.title, '🗓️ Day Task · Reminder');
+        expect(corruptedNoName.body, isNot(contains("'📅 Day Task")));
+        expect(corruptedNoName.body, isNot(contains("'Reminder'")));
+        expect(corruptedNoName.body, contains('starts in 10 minutes'));
+
+        final namedTask = NotificationContentBuilder.buildFromRemoteData(
+          typeValue: 'day_task_reminder',
+          rawTitle: '📅 Day Task · Reminder',
+          rawBody: "'📅 Day Task • Reminder' starts in 10 minutes. Get ready to begin!",
+          data: const {
+            'type': 'day_task_reminder',
+            'task_name': 'Data Science Mastery',
+          },
+        );
+        expect(namedTask.title, '🗓️ Data Science Mastery');
+        expect(namedTask.body, contains('Day Task · Reminder'));
+        expect(namedTask.body, isNot(contains("'📅 Day Task")));
+
+        final repairedRow = NotificationModel.fromSyncedTable({
+          'id': 'row-1',
+          'user_id': 'u1',
+          'type': 'day_task_reminder',
+          'notification_info': {
+            'type': 'day_task_reminder',
+            'title': '📅 Day Task · Reminder',
+            'body': "'📅 Day Task • Reminder' starts in 10 minutes. Get ready to begin!",
+            'data': {'task_name': 'Morning Calculus'},
+          },
+          'is_read': 0,
+          'created_at': DateTime.now().toUtc().toIso8601String(),
+        });
+        expect(repairedRow.title, '🗓️ Morning Calculus');
+        expect(repairedRow.body, isNot(contains("'📅 Day Task")));
       },
     );
   });

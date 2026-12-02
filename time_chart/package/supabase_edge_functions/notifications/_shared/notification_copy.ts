@@ -181,29 +181,164 @@ export function resolveModuleAndType(type: string): ModuleTypeInfo {
   return { module: "Notification", emoji: "🔔", typeLabel: humanize(type) };
 }
 
+const KNOWN_MODULE_HEADERS = new Set([
+  "bucket list",
+  "day task",
+  "weekly task",
+  "long goal",
+  "diary",
+  "chat",
+  "social",
+  "stories",
+  "system",
+  "analytics",
+  "dashboard",
+  "competition",
+  "leaderboard",
+  "mentorship",
+  "weekend pass",
+  "trial pass",
+  "upgrade",
+  "streak",
+  "reward",
+  "subscription",
+  "boost",
+  "notification",
+]);
+
+const GENERIC_PLACEHOLDERS = new Set([
+  "",
+  "notification",
+  "no title",
+  "this item",
+  "update",
+  "reminder",
+  "started",
+  "overdue",
+  "status",
+  "status summary",
+  "status review",
+  "feedback check",
+  "progress check",
+  "midpoint check",
+  "deadline approaching",
+  "streak status",
+]);
+
+function stripLeadingEmoji(text: string): string {
+  return (text || "")
+    .replace(/^[\s\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]+/gu, "")
+    .trim();
+}
+
+function isHeaderOrPlaceholder(candidate: string, typeInfo?: ModuleTypeInfo): boolean {
+  const clean = stripLeadingEmoji(candidate).replace(/^\[[^\]]+\]\s*/, "").trim();
+  const lower = clean.toLowerCase();
+  if (GENERIC_PLACEHOLDERS.has(lower)) return true;
+  if (typeInfo) {
+    if (lower === typeInfo.module.toLowerCase() || lower === typeInfo.typeLabel.toLowerCase()) {
+      return true;
+    }
+    if (
+      lower === `${typeInfo.module.toLowerCase()} · ${typeInfo.typeLabel.toLowerCase()}` ||
+      lower === `${typeInfo.module.toLowerCase()} • ${typeInfo.typeLabel.toLowerCase()}`
+    ) {
+      return true;
+    }
+  }
+  if (clean.includes("·") || clean.includes("•")) {
+    const firstPart = clean.split(/\s*[·•]\s*/)[0]?.trim().toLowerCase() ?? "";
+    if (KNOWN_MODULE_HEADERS.has(firstPart)) return true;
+  }
+  return false;
+}
+
+export function extractCleanItemName(
+  type: string,
+  fallbackTitle: string = "",
+  data: Record<string, unknown> = {}
+): string {
+  const info = EXACT_NOTIFICATION_REGISTRY[type];
+  const d = data || {};
+  const candidates = [
+    fallbackTitle,
+    d.item_name,
+    d.itemName,
+    d.task_name,
+    d.taskName,
+    d.goal_name,
+    d.goalName,
+    d.bucket_name,
+    d.bucketName,
+    d.sender_name,
+    d.senderName,
+    d.actor_name,
+    d.actorName,
+    d.partner_name,
+    d.partnerName,
+    d.mentor_name,
+    d.mentorName,
+    d.mentee_name,
+    d.menteeName,
+    d.group_name,
+    d.groupName,
+    d.community_name,
+    d.communityName,
+    d.battle_name,
+    d.battleName,
+    d.competition_name,
+    d.competitionName,
+    d.reward,
+    d.name,
+    d.title,
+  ];
+  for (const raw of candidates) {
+    if (typeof raw !== "string") continue;
+    const str = stripLeadingEmoji(raw).trim();
+    if (str.length > 0 && !isHeaderOrPlaceholder(str, info)) {
+      return str;
+    }
+  }
+  if (type === "dashboard_streak_status" || type === "subscription_streak_nudge") {
+    const days = Number(d.streak_days);
+    if (Number.isFinite(days) && days >= 2) {
+      return `${Math.trunc(days)}-Day Streak`;
+    }
+  }
+  return "";
+}
+
 /**
- * Returns canonical title format strictly matching NotificationTextRegistry.displayTitle:
- * '{emoji} {Module} · {Title or TypeLabel}'
+ * Returns canonical title format strictly matching NotificationContentBuilder.formatTitle:
+ * '{emoji} {itemName}' when an entity name exists, else '{emoji} {Module} · {TypeLabel}'.
  */
 export function formatTitle(
   type: string,
-  _fallbackTitle: string = "",
-  _data: Record<string, unknown> = {}
+  fallbackTitle: string = "",
+  data: Record<string, unknown> = {}
 ): string {
   const { module, emoji, typeLabel } = resolveModuleAndType(type);
+  const cleanItem = extractCleanItemName(type, fallbackTitle, data);
+  if (cleanItem.length > 0) {
+    return `${emoji} ${cleanItem}`;
+  }
   return `${emoji} ${module} · ${typeLabel}`;
 }
 
 /**
- * Returns clean body string without repetitive eyebrows.
+ * Returns clean body string without corrupted self-quotes or redundant headers.
  */
 export function cleanBody(body: string): string {
   let text = (body || "").trim();
+  if (!text) return "";
   if (text.includes("\n")) {
     const lines = text.split("\n");
-    if (lines[0].includes("·")) {
+    if (lines[0].includes("·") || lines[0].includes("•")) {
       text = lines.slice(1).join("\n").trim();
     }
+  }
+  if (/^['"][^'"]*[·•][^'"]*['"]\s+/.test(text)) {
+    return "";
   }
   return text;
 }
@@ -223,17 +358,22 @@ function extractActor(t: string, d: Record<string, unknown>, fallback: string = 
  */
 export function formatBody(type: string, data: Record<string, unknown> = {}): string {
   const d = data || {};
-  const t = (
-    (d.title ||
-      d.task_name ||
-      d.name ||
-      d.bucket_name ||
-      d.goal_name ||
-      d.partner_name ||
-      d.actor_name ||
-      d.sender_name ||
-      "this item") as string
-  ).trim();
+  const { module, typeLabel } = resolveModuleAndType(type);
+  const t = extractCleanItemName(type, "", d);
+  const has = t.length > 0;
+  const msg = formatCoreMessage(type, t, has, d);
+  if (has) {
+    return `${module} · ${typeLabel}\n${msg}`;
+  }
+  return msg;
+}
+
+function formatCoreMessage(
+  type: string,
+  t: string,
+  has: boolean,
+  d: Record<string, unknown>
+): string {
   const actor = extractActor(t, d);
   const rank = d.rank ?? d.global_rank;
   const rankStr = rank != null ? `#${rank}` : "";
@@ -241,43 +381,63 @@ export function formatBody(type: string, data: Record<string, unknown> = {}): st
   switch (type) {
     // ── Bucket List ──
     case "bucket_morning_reminder":
-      return `Take a step toward your bucket list goal '${t}' today.`;
+      return has
+        ? `Take one small step toward '${t}' today.`
+        : "Take one small step toward your bucket list dream today.";
     case "bucket_completed":
-      return `Congratulations! You checked '${t}' off your bucket list.`;
+      return has
+        ? `Congratulations! You checked '${t}' off your bucket list.`
+        : "Congratulations! You checked off a bucket list goal.";
     case "bucket_overdue_evening":
-      return `'${t}' is still open — take a quick look before your day ends.`;
+      return has
+        ? `'${t}' is still open — take a quick look before your day ends.`
+        : "Your bucket list goal is still open — review it before your day ends.";
     case "bucket_missed_year":
-      return `'${t}' wasn't completed this year. Let's roll it over to your upcoming goals.`;
+      return has
+        ? `'${t}' wasn't completed this year. Roll it over to your upcoming goals.`
+        : "An open bucket list goal wasn't completed this year — roll it into your new plan.";
     case "bucket_deadline":
-      return `Target date approaching for '${t}' — wrap up remaining milestones!`;
+      return has
+        ? `Target date approaching for '${t}' — wrap up remaining milestones!`
+        : "Target date approaching — wrap up your remaining bucket list milestones!";
     case "bucket_milestone":
-      return `Milestone reached on '${t}'! Keep the momentum going.`;
+      return has
+        ? `Milestone reached on '${t}'! Keep the momentum going.`
+        : "Bucket list milestone reached! Keep the momentum going.";
     case "bucket_status":
-      return `Review time for '${t}' — check your progress and set your next milestone.`;
+      return has
+        ? `Review time for '${t}' — check your progress and set your next milestone.`
+        : "Review time — check your bucket list progress and set your next milestone.";
     case "bucket_reminder":
-      return `Keep your dream '${t}' alive — see what step you can take today.`;
+      return has
+        ? `Keep your dream '${t}' alive — pick one step to take today.`
+        : "Keep your bucket list dream alive — pick one step to take today.";
     case "bucket_reward_tier_earned":
-      return `New reward tier unlocked for '${t}'! Check your rewards tab to claim it.`;
+      return has
+        ? `New reward tier unlocked for '${t}'! Tap to claim it.`
+        : "New bucket list reward tier unlocked! Tap to claim it.";
 
     // ── Day Tasks ──
     case "day_task_reminder": {
       const rType = (d.reminder_type as string | undefined)?.toLowerCase();
-      if (rType === "1h") return `'${t}' starts in 1 hour. Get ready to begin!`;
-      if (rType === "30m") return `'${t}' starts in 30 minutes. Get ready to begin!`;
-      return `'${t}' starts in 10 minutes. Get ready to begin!`;
+      if (rType === "1h") {
+        return has ? `Starts in 1 hour — get ready to begin '${t}'!` : "Your scheduled task starts in 1 hour — get ready to begin!";
+      }
+      if (rType === "30m") {
+        return has ? `Starts in 30 minutes — get ready to begin '${t}'!` : "Your scheduled task starts in 30 minutes — get ready to begin!";
+      }
+      return has ? "Starts in 10 minutes — get ready to begin!" : "Your scheduled task starts in 10 minutes — get ready to begin!";
     }
     case "day_task_started":
-      return `'${t}' has started — focus in and make great progress!`;
+      return has ? "Task has started — focus in and make great progress!" : "Your scheduled task has started — focus in and make great progress!";
     case "day_task_feedback_window":
-      return `Halfway through '${t}' — log a quick progress note to stay on track.`;
+      return "Halfway check — log a quick progress note to stay on track.";
     case "day_task_verification_failed":
-      return `Task verification issue on '${t}' — review details to resolve it.`;
+      return has ? `Verification issue on '${t}' — review details to resolve it.` : "Task verification issue — review details to resolve it.";
     case "day_task_overdue":
-      return (t.toLowerCase() === "day task" || t.toLowerCase() === "overdue" || !t.trim())
-        ? "Your task is past its scheduled time. Jump in whenever you're ready!"
-        : `'${t}' is past its scheduled time. Jump in whenever you're ready!`;
+      return "Past its scheduled time. Jump back in whenever you're ready!";
     case "day_task_status":
-      return `'${t}' session concluded. Check your completion status and stats.`;
+      return "Session concluded. Check your completion status and stats.";
 
     // ── Diary ──
     case "diary_evening_reminder":
@@ -288,36 +448,42 @@ export function formatBody(type: string, data: Record<string, unknown> = {}): st
       return "Today's diary entry locks at midnight! Record your thoughts before time runs out.";
 
     // ── Long Goals ──
-    case "long_goal_deadline":
-      return `Target deadline closing in for '${t}' — push through the final steps!`;
-    case "long_goal_milestone":
-      return `Major milestone unlocked for '${t}'! You're moving closer to the finish line.`;
+    case "long_goal_deadline": {
+      const prefix = d.days_left != null ? `${d.days_left} days left — ` : "";
+      return has
+        ? `${prefix}Target deadline closing in — push through the final steps!`
+        : `${prefix}Your long goal deadline is closing in — push through the final steps!`;
+    }
+    case "long_goal_milestone": {
+      const pctText = d.percentage != null ? `${d.percentage}% milestone unlocked` : "Major milestone unlocked";
+      return `${pctText}! You're moving closer to the finish line.`;
+    }
     case "long_goal_reminder":
-      return `Session for '${t}' starts soon — set up your workspace and goals.`;
+      return "Session starts soon — set up your workspace and goals.";
     case "long_goal_started":
-      return `Session started for '${t}'. Time for deep, distraction-free work!`;
+      return "Session started. Time for deep, distraction-free work!";
     case "long_goal_feedback":
-      return `How is '${t}' going? Log your work update to record your momentum.`;
+      return "How is your session going? Log a quick progress update to stay aligned.";
     case "long_goal_overdue":
-      return `'${t}' had a missed slot — reset your plan today to keep the goal alive.`;
+      return "Missed a scheduled slot — reset your plan today to keep momentum alive.";
     case "long_goal_status":
-      return `Long goal session for '${t}' ended. Great focus and dedication today!`;
+      return "Session ended. Great focus and dedication today!";
     case "long_goal_week_complete":
-      return `Weekly goal target for '${t}' accomplished! Outstanding consistency all week.`;
+      return "Weekly goal target accomplished! Outstanding consistency all week.";
 
     // ── Weekly Tasks ──
     case "weekly_task_reminder":
-      return `'${t}' commitment starts soon. Get ready for your weekly focus time.`;
+      return "Commitment starts soon — get ready for your weekly focus time.";
     case "weekly_task_started":
-      return `'${t}' is now underway. Stay focused and make every minute count!`;
+      return "Now underway! Stay focused and make every minute count.";
     case "weekly_task_feedback":
-      return `Checking in on '${t}' — record a quick note on how you're progressing.`;
+      return "Checking in — record a quick note on how you're progressing.";
     case "weekly_task_deadline":
-      return `Deadline closing in for '${t}' — ensure your weekly checklist is complete!`;
+      return "Deadline closing in — ensure your weekly checklist is complete!";
     case "weekly_task_status":
-      return `Session concluded for '${t}'. Check your weekly progress breakdown.`;
+      return "Session concluded. Check your weekly progress breakdown.";
     case "weekly_task_week_complete":
-      return `All weekly targets for '${t}' completed! You crushed your weekly plan.`;
+      return "All weekly targets completed! You crushed your weekly plan.";
 
     // ── Chat ──
     case "chat_new_message":
@@ -394,7 +560,9 @@ export function formatBody(type: string, data: Record<string, unknown> = {}): st
 
     // ── Dashboard & Analytics ──
     case "dashboard_new_reward":
-      return `New reward earned: '${t}'! Visit your rewards showcase to view it.`;
+      return has
+        ? `New reward earned: '${t}'! Visit your rewards showcase to view it.`
+        : "New achievement reward earned! Visit your rewards showcase to claim it.";
     case "dashboard_streak_lost":
       return "Your previous streak ended. Today is day 1 of an even stronger new streak!";
     case "dashboard_no_activity": {
@@ -413,8 +581,12 @@ export function formatBody(type: string, data: Record<string, unknown> = {}): st
         return "Your streak is at risk! Complete a scheduled task before midnight to protect your streak.";
       }
       return "Your streak is at risk! Complete a task or log your diary before midnight to keep it alive.";
-    case "dashboard_streak_status":
-      return "Streak status update: You are building strong consistency. Keep the momentum alive!";
+    case "dashboard_streak_status": {
+      const days = Number(d.streak_days);
+      return Number.isFinite(days) && days >= 2
+        ? `You're on a ${Math.trunc(days)}-day consistency streak! Keep building unstoppable momentum.`
+        : "You are building strong consistency. Keep the momentum alive!";
+    }
     case "dashboard_monthly_report":
       return "Your monthly performance report is ready! Discover your productivity insights.";
 
@@ -424,17 +596,29 @@ export function formatBody(type: string, data: Record<string, unknown> = {}): st
     case "competition_new_unfollower":
       return `${actor} is no longer tracking you in their competition circle.`;
     case "competition_added_as_member":
-      return `You've been added to the battle '${t}'! View rules and challengers now.`;
+      return has
+        ? `You've been added to the battle '${t}'! View rules and challengers now.`
+        : "You've been added to a competition battle! View rules and challengers now.";
     case "competition_no_opponents":
-      return `'${t}' currently has no opponents. Invite friends to start the challenge!`;
+      return has
+        ? `'${t}' currently has no opponents. Invite friends to start the challenge!`
+        : "Your competition currently has no opponents. Invite friends to start the challenge!";
     case "competition_empty_slots":
-      return `'${t}' has open slots! Invite friends or challengers to fill the battle before it starts.`;
+      return has
+        ? `'${t}' has open slots! Invite friends or challengers to fill the battle before it starts.`
+        : "Your competition has open slots! Invite friends or challengers to fill the battle.";
     case "competition_going_to_lose":
-      return `Your rank is slipping in '${t}'! Complete scheduled tasks now to reclaim your lead.`;
+      return has
+        ? `Your rank is slipping in '${t}'! Complete scheduled tasks now to reclaim your lead.`
+        : "Your competition rank is slipping! Complete scheduled tasks now to reclaim your lead.";
     case "competition_lost":
-      return `'${t}' battle concluded. Great effort — check the final leaderboard and prepare for the rematch!`;
+      return has
+        ? `'${t}' battle concluded. Great effort — check the final leaderboard and prepare for the rematch!`
+        : "Competition battle concluded. Great effort — check the final leaderboard!";
     case "competition_won":
-      return `Victory in '${t}'! You claimed 1st place and earned your reward. Tap to see the leaderboard.`;
+      return has
+        ? `Victory in '${t}'! You claimed 1st place and earned your reward. Tap to see the leaderboard.`
+        : "Victory! You claimed 1st place and earned your reward. Tap to see the leaderboard.";
 
     // ── Leaderboard ──
     case "leaderboard_top_100":
@@ -997,6 +1181,8 @@ export function formatSpokenBody(
     }
 
     default:
-      return `Hello, this is ${a}. You have an update regarding ${t}.`;
+      return has
+        ? `Hello, this is Nova. You have an update regarding '${t}'.`
+        : "Hello, this is Nova. You have a new update.";
   }
 }

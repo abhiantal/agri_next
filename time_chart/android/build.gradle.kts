@@ -9,6 +9,26 @@ allprojects {
         google()
         mavenCentral()
     }
+    configurations.configureEach {
+        resolutionStrategy.eachDependency {
+            if (requested.group == "androidx.test" &&
+                requested.name == "runner" &&
+                requested.version == "1.2+"
+            ) {
+                useVersion("1.3.0")
+            } else if (requested.group == "androidx.test" &&
+                requested.name == "rules" &&
+                requested.version == "1.2+"
+            ) {
+                useVersion("1.2.0")
+            } else if (requested.group == "androidx.test.espresso" &&
+                requested.name == "espresso-core" &&
+                requested.version == "3.3+"
+            ) {
+                useVersion("3.3.0")
+            }
+        }
+    }
 }
 
 rootProject.buildDir = file("../build")

@@ -415,37 +415,7 @@ class _NotificationsViewState extends State<NotificationsView> {
         .where((notif) => _matchesFilter(notif.type, _selectedFilter))
         .toList();
 
-    if (filtered.isEmpty) return {};
-
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final yesterday = today.subtract(const Duration(days: 1));
-    final Map<String, List<NotificationModel>> grouped = {};
-
-    for (final notif in filtered) {
-      final local = notif.createdAt.toLocal();
-      final d = DateTime(
-        local.year,
-        local.month,
-        local.day,
-      );
-      final group = (d.isAtSameMomentAs(today) || d.isAfter(today))
-          ? 'Today'
-          : d.isAtSameMomentAs(yesterday)
-          ? 'Yesterday'
-          : 'Earlier';
-      grouped.putIfAbsent(group, () => []).add(notif);
-    }
-
-    for (final list in grouped.values) {
-      list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    }
-
-    return {
-      if (grouped.containsKey('Today')) 'Today': grouped['Today']!,
-      if (grouped.containsKey('Yesterday')) 'Yesterday': grouped['Yesterday']!,
-      if (grouped.containsKey('Earlier')) 'Earlier': grouped['Earlier']!,
-    };
+    return NotificationProvider.groupChronologically(filtered);
   }
 
   int _getFilterCount(List<NotificationModel> notifications, String filter) {
@@ -537,15 +507,45 @@ class _NotificationsViewState extends State<NotificationsView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-                      child: Text(
-                        groupTitle.toUpperCase(),
-                        style: TextStyle(
-                          color: colorScheme.primary,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 11,
-                          letterSpacing: 0.8,
-                        ),
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      child: Row(
+                        children: [
+                          Text(
+                            groupTitle.toUpperCase(),
+                            style: TextStyle(
+                              color: groupTitle == 'Upcoming'
+                                  ? colorScheme.tertiary
+                                  : colorScheme.primary,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 11.5,
+                              letterSpacing: 0.9,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: (groupTitle == 'Upcoming'
+                                      ? colorScheme.tertiary
+                                      : colorScheme.primary)
+                                  .withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              '${items.length}',
+                              style: TextStyle(
+                                color: groupTitle == 'Upcoming'
+                                    ? colorScheme.tertiary
+                                    : colorScheme.primary,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 10.5,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     ...items.map(

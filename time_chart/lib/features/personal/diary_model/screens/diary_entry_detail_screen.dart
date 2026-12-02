@@ -31,7 +31,6 @@ import 'package:time_chart/features/personal/shared_widgets/personal_widgets/stu
 import '../../../../../widgets/circular_progress_indicator.dart';
 import '../../../../../widgets/bar_progress_indicator.dart';
 import 'package:time_chart/ai_services/features/personal/diary_ai_service.dart';
-import '../../../../../subscription/services/entitlement_guard.dart';
 
 /// An elegant, clean historic chronicle screen for reviewing journal entries,
 /// work moments, reflections, and productivity history.
@@ -1394,7 +1393,6 @@ class _DiaryEntryDetailScreenState extends State<DiaryEntryDetailScreen>
       listenable: DiaryAIService(),
       builder: (context, _) {
         final isGenerating = DiaryAIService().isGeneratingInsights;
-        final ent = EntitlementGuard.getEntitlements(context);
 
         return CustomScrollView(
           slivers: [
@@ -1406,90 +1404,7 @@ class _DiaryEntryDetailScreenState extends State<DiaryEntryDetailScreen>
                     _buildArchivalAISummaryCard(aiSummary, isDark),
                     const SizedBox(height: 16),
                   ],
-                  if (!ent.hasDiaryVoiceOrAi) ...[
-                    Container(
-                      margin: const EdgeInsets.symmetric(vertical: 24),
-                      padding: const EdgeInsets.all(22),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: isDark
-                              ? [
-                                  const Color(0xFF1E1B4B),
-                                  const Color(0xFF0F172A),
-                                ]
-                              : [const Color(0xFFEEF2FF), Colors.white],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: const Color(
-                            0xFF818CF8,
-                          ).withValues(alpha: 0.35),
-                          width: 1.2,
-                        ),
-                      ),
-                      child: Column(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: const Color(
-                                0xFF6366F1,
-                              ).withValues(alpha: 0.15),
-                            ),
-                            child: const Icon(
-                              Icons.psychology_rounded,
-                              size: 38,
-                              color: Color(0xFF818CF8),
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          Text(
-                            'AI Psychological Insights',
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w900,
-                              color: isDark ? Colors.white : Colors.black87,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Automated emotional tone, strengths analysis, cognitive growth areas, and Nova coach recommendations require Ultimate Elite.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 13,
-                              height: 1.4,
-                              color: isDark
-                                  ? const Color(0xFF94A3B8)
-                                  : const Color(0xFF64748B),
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          ElevatedButton.icon(
-                            onPressed: () {
-                              EntitlementGuard.canAccessDiaryVoiceOrAi(
-                                context: context,
-                              );
-                            },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF6366F1),
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                            icon: const Icon(Icons.lock_open_rounded, size: 18),
-                            label: const Text(
-                              'Unlock AI Reflection',
-                              style: TextStyle(fontWeight: FontWeight.w800),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ] else if (insights != null) ...[
+                  if (insights != null) ...[
                     _buildDetailedAIAnalysisCard(insights, isDark),
                   ] else if (isGenerating) ...[
                     // Generating state
@@ -1554,7 +1469,7 @@ class _DiaryEntryDetailScreenState extends State<DiaryEntryDetailScreen>
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            'AI insights, emotional analysis, and recommendations are generated automatically upon entry submission.',
+                            'AI insights, emotional analysis, and recommendations can be generated for any reflection entry.',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 13,
@@ -1562,6 +1477,45 @@ class _DiaryEntryDetailScreenState extends State<DiaryEntryDetailScreen>
                                   ? const Color(0xFF94A3B8)
                                   : const Color(0xFF64748B),
                             ),
+                          ),
+                          const SizedBox(height: 16),
+                          ElevatedButton.icon(
+                            onPressed: () async {
+                              final entry = _entry;
+                              final uid = _tryCurrentUserId ?? entry?.userId;
+                              final text =
+                                  entry?.content?.feedbackText.trim() ?? '';
+                              if (entry == null ||
+                                  uid == null ||
+                                  uid.isEmpty ||
+                                  text.isEmpty) {
+                                return;
+                              }
+                              final diaryProvider = context.read<DiaryProvider>();
+                              final generated = await DiaryAIService()
+                                  .generateAdvancedInsights(
+                                    userId: uid,
+                                    entryId: entry.id,
+                                    content: text,
+                                    title: entry.title,
+                                    mood: entry.mood?.toJson(),
+                                    qnaAnswers: entry.shotQna
+                                        ?.map((q) => q.toJson())
+                                        .toList(),
+                                    recentEntries:
+                                        diaryProvider.entries.take(5).toList(),
+                                    showLoadingIndicator: false,
+                                  );
+                              if (generated != null && mounted) {
+                                final updated = entry.copyWith(
+                                  insights: generated,
+                                );
+                                setState(() => _entry = updated);
+                                diaryProvider.updateEntryLocally(updated);
+                              }
+                            },
+                            icon: const Icon(Icons.auto_awesome, size: 18),
+                            label: const Text('Generate AI Insights'),
                           ),
                         ],
                       ),
@@ -1681,39 +1635,45 @@ class _DiaryEntryDetailScreenState extends State<DiaryEntryDetailScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Psychological Valence & Tone',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: isDark
-                            ? const Color(0xFFF1F5F9)
-                            : const Color(0xFF1E293B),
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      Text(
+                        'Psychological Valence & Tone',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: isDark
+                              ? const Color(0xFFF1F5F9)
+                              : const Color(0xFF1E293B),
+                        ),
                       ),
-                    ),
-                    if (insights.sentiment!.overallTone != null)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.purple.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          insights.sentiment!.overallTone!.toUpperCase(),
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.purple.shade400,
+                      if (insights.sentiment!.overallTone != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.purple.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            insights.sentiment!.overallTone!.toUpperCase(),
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.purple.shade400,
+                            ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
                 if (insights.sentiment!.emotionalKeywords != null &&
                     insights.sentiment!.emotionalKeywords!.isNotEmpty) ...[
@@ -1896,14 +1856,16 @@ class _DiaryEntryDetailScreenState extends State<DiaryEntryDetailScreen>
                 color: Colors.teal,
               ),
               const SizedBox(width: 8),
-              Text(
-                'Goal Alignment & Impact',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                  color: isDark
-                      ? const Color(0xFFF1F5F9)
-                      : const Color(0xFF1E293B),
+              Expanded(
+                child: Text(
+                  'Goal Alignment & Impact',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: isDark
+                        ? const Color(0xFFF1F5F9)
+                        : const Color(0xFF1E293B),
+                  ),
                 ),
               ),
             ],

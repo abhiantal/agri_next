@@ -1792,19 +1792,19 @@ class EliteFeatures {
         ModulePlanLimit(
           tier: 'Free',
           price: '₹0',
-          limit: 'Up to 5 journal entries / month',
+          limit: 'Up to 15 entries/mo • 2 photos • 2 links • AI Insights + 5 AI Qs',
           badgeColor: Colors.blueGrey,
         ),
         ModulePlanLimit(
           tier: 'Pro',
           price: '₹49/mo',
-          limit: 'Full Access: Unlimited text & media journaling',
+          limit: 'Unlimited entries • 4 media (Video/Audio) • 5 links • AI Insights + 7 Qs',
           badgeColor: Color(0xFFCD7F32),
         ),
         ModulePlanLimit(
           tier: 'Ultimate',
           price: '₹99/mo',
-          limit: 'Full Access + Voice Notes + AI Emotional Analysis',
+          limit: 'Unlimited entries & links • 4 media • AI Insights + 8 AI Qs',
           badgeColor: Color(0xFFFFD700),
         ),
       ],

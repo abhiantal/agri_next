@@ -40,6 +40,17 @@ class SupabaseService {
         (msg.contains('jwt') && msg.contains('expired'));
   }
 
+  /// Returns `true` when [error] indicates a permanent server/table Realtime
+  /// configuration mismatch (e.g. table missing from `supabase_realtime`).
+  static bool isNonRetryableRealtimeError(Object? error) {
+    if (error == null) return false;
+    final msg = error.toString().toLowerCase();
+    return msg.contains('unable to subscribe to changes with given parameters') ||
+        msg.contains('please check realtime is enabled') ||
+        msg.contains('realtime is not enabled') ||
+        msg.contains('not in publication');
+  }
+
   /// Returns `true` when [session] is already expired or expires within [buffer].
   static bool isSessionExpiringSoon(
     Session? session, {
@@ -652,6 +663,7 @@ class ManagedRealtimeSubscription {
   int _retryCount = 0;
   bool _isSubscribed = false;
   bool _isActive = false;
+  bool _disabledByConfig = false;
 
   ManagedRealtimeSubscription({
     required SupabaseClient? Function() clientResolver,
@@ -667,11 +679,16 @@ class ManagedRealtimeSubscription {
 
   RealtimeChannel? get channel => _channel;
   bool get isSubscribed => _isSubscribed;
+  bool get isDisabledByConfig => _disabledByConfig;
 
   /// Starts the managed subscription, deferring channel join if the session JWT
   /// is currently expired until auth refresh succeeds.
   void start() {
     _isActive = true;
+    _disabledByConfig = false;
+    _retryCount = 0;
+    _retryTimer?.cancel();
+    _retryTimer = null;
     final int gen = ++_generation;
     _attachAuthListener();
 
@@ -721,7 +738,7 @@ class ManagedRealtimeSubscription {
                 session.accessToken,
               ),
             );
-            if (!_isSubscribed) {
+            if (!_isSubscribed && !_disabledByConfig) {
               logI(
                 '🔄 [$tag] Auth session refreshed — resubscribing Realtime channel',
               );
@@ -794,18 +811,39 @@ class ManagedRealtimeSubscription {
             logI(
               '🔄 [$tag] Realtime token expired ($error) — refreshing auth and resubscribing',
             );
+            // Tear down current failing channel so supabase_flutter's internal
+            // rejoin timer cannot race ahead of our controlled retry timer.
+            _teardownChannel(client);
             _scheduleRetry(gen, forceRefresh: true, immediateFirst: true);
+          } else if (SupabaseService.isNonRetryableRealtimeError(error)) {
+            _disabledByConfig = true;
+            _retryTimer?.cancel();
+            _retryTimer = null;
+            _teardownChannel(client);
+            logW(
+              '⚠️ [$tag] Realtime disabled for this channel (table/publication not enabled on server): $error',
+            );
           } else if (status == RealtimeSubscribeStatus.channelError ||
               status == RealtimeSubscribeStatus.timedOut) {
             if (error != null) {
               logW('⚠️ [$tag] Realtime channel subscription note: $error');
             }
+            // Prevent supabase_flutter's internal ~1s rejoin loop from hammering
+            // ahead of our exponential backoff or after max retries.
+            _teardownChannel(client);
             _scheduleRetry(gen);
           }
         }
       });
     } catch (e) {
+      if (SupabaseService.isNonRetryableRealtimeError(e)) {
+        _disabledByConfig = true;
+        _teardownChannel(client);
+        logW('⚠️ [$tag] Realtime disabled for this channel: $e');
+        return;
+      }
       logW('⚠️ [$tag] Realtime subscribe note: $e');
+      _teardownChannel(client);
       _scheduleRetry(gen, forceRefresh: SupabaseService.isJwtExpiredError(e));
     }
   }

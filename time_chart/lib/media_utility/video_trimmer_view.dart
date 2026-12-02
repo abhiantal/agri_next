@@ -51,6 +51,7 @@ class _VideoTrimmerViewState extends State<VideoTrimmerView> {
       startValue: _startValue,
       endValue: _endValue,
       onSave: (String? outputPath) {
+        if (!mounted) return;
         setState(() {
           _progressVisibility = false;
         });

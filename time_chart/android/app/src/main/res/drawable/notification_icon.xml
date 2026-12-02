@@ -3,12 +3,16 @@
     android:height="24dp"
     android:viewportWidth="24.0"
     android:viewportHeight="24.0">
-    <!-- Circular Arrow Progress Ring -->
+    <!-- Time Chart Circular Clockwise Progress Arrow Ring -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M12,2 C6.48,2 2,6.48 2,12 C2,17.52 6.48,22 12,22 C16.54,22 20.33,18.97 21.53,14.86 L19.6,14.23 C18.64,17.52 15.61,20 12,20 C7.58,20 4,16.42 4,12 C4,7.58 7.58,4 12,4 C14.3,4 16.36,4.98 17.81,6.54 L15,9.35 H22 V2.35 L19.23,5.12 C17.39,3.2 14.83,2 12,2 Z"/>
-    <!-- Center Hourglass -->
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M15.49,21.58 A10.2,10.2 0 1,1 19.81,5.44 L20.96,4.48 L20.90,8.45 L16.98,7.82 L18.13,6.86 A8.0,8.0 0 1,0 14.74,19.52 Z" />
+    <!-- Time Chart Progress Segments -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M7.5,6 H16.5 V7.5 L13.5,10.5 L16.5,13.5 V18 H7.5 V16.5 L10.5,13.5 L7.5,10.5 V6 Z M9,7.5 V8.25 L12,11.25 L15,8.25 V7.5 H9 Z M12,12.75 L9,15.75 V16.5 H15 V15.75 L12,12.75 Z"/>
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M21.98,14.12 A10.2,10.2 0 0,1 21.01,16.78 L19.06,15.75 A8.0,8.0 0 0,0 19.82,13.66 Z M19.93,18.42 A10.2,10.2 0 0,1 17.85,20.35 L16.59,18.55 A8.0,8.0 0 0,0 18.22,17.03 Z" />
+    <!-- Crisp Center Hourglass Silhouette -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M8.6,6.7 H15.4 V8.0 H8.6 Z M8.6,16.0 H15.4 V17.3 H8.6 Z M9.3,8.0 H14.7 L12.65,11.75 V12.25 L14.7,16.0 H9.3 L11.35,12.25 V11.75 Z" />
 </vector>

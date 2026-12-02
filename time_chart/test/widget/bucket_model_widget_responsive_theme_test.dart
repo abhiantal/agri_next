@@ -10,12 +10,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:time_chart/ai_services/features/personal/bucket_ai_service.dart';
 import 'package:time_chart/core/theme/app_theme.dart';
 import 'package:time_chart/core/theme/card_color_helper.dart';
 import 'package:time_chart/features/personal/bucket_model/models/bucket_model.dart';
 import 'package:time_chart/features/personal/bucket_model/providers/bucket_provider.dart';
 import 'package:time_chart/features/personal/bucket_model/repositories/bucket_repository.dart';
+import 'package:time_chart/features/personal/bucket_model/screen/bucket_list_screen.dart';
 import 'package:time_chart/features/personal/bucket_model/widgets/bucket_calendar_widget.dart';
 import 'package:time_chart/features/personal/bucket_model/widgets/bucket_card_widget.dart';
 import 'package:time_chart/features/personal/bucket_model/widgets/checklist_feedback_view_dialog.dart';
@@ -23,6 +25,7 @@ import 'package:time_chart/features/personal/category_model/providers/category_p
 import 'package:time_chart/features/personal/shared_widgets/helper_widgets/section_view_data.dart';
 import 'package:time_chart/features/personal/shared_widgets/personal_widgets/feedback_section.dart';
 import 'package:time_chart/notifications/services/bucket_notification_service.dart';
+import 'package:time_chart/user_settings/providers/settings_provider.dart';
 
 class _MockRepo extends Mock implements BucketRepository {}
 
@@ -409,6 +412,131 @@ void main() {
           expect(find.text('Text Score: 88 (thorough)'), findsOneWidget);
           expect(tester.takeException(), isNull);
         }
+      },
+    );
+
+    testWidgets(
+      'BucketListScreen applies bottom SafeArea across locked and list scaffolds',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({
+          'user_bucket_lock_enabled': true,
+          'user_secure_pin_bucket': 'hashed_pin_value',
+        });
+
+        final repo = _MockRepo();
+        final ai = _MockAi();
+        final notif = _MockNotif();
+        final streamCtrl = StreamController<List<BucketModel>>.broadcast();
+        addTearDown(streamCtrl.close);
+        when(
+          () => repo.watchUserBuckets(any()),
+        ).thenAnswer((_) => streamCtrl.stream);
+        when(
+          () => repo.getPendingFinalisationBuckets(any()),
+        ).thenAnswer((_) async => []);
+
+        final bucketProvider = BucketProvider(
+          repository: repo,
+          aiService: ai,
+          notificationService: notif,
+        );
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<SettingsProvider>.value(
+                value: SettingsProvider(),
+              ),
+              ChangeNotifierProvider<CategoryProvider>.value(
+                value: CategoryProvider(),
+              ),
+              ChangeNotifierProvider<BucketProvider>.value(
+                value: bucketProvider,
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.getLightTheme(),
+              home: const MediaQuery(
+                data: MediaQueryData(
+                  size: Size(390, 844),
+                  padding: EdgeInsets.only(top: 24, bottom: 34),
+                  disableAnimations: true,
+                ),
+                child: BucketListScreen(),
+              ),
+            ),
+          ),
+        );
+
+        // Lock-checking state wraps Scaffold in bottom SafeArea(top: false)
+        final checkingSafeArea = tester.widget<SafeArea>(
+          find.ancestor(
+            of: find.byType(Scaffold).first,
+            matching: find.byType(SafeArea),
+          ),
+        );
+        expect(checkingSafeArea.top, isFalse);
+        expect(checkingSafeArea.bottom, isTrue);
+
+        // Resolve async lock check -> Locked PinEntryScreen state also wraps Scaffold in bottom SafeArea
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(find.text('Bucket List Locked'), findsNWidgets(2));
+        final lockedSafeArea = tester.widget<SafeArea>(
+          find
+              .ancestor(
+                of: find.byType(Scaffold).first,
+                matching: find.byType(SafeArea),
+              )
+              .first,
+        );
+        expect(lockedSafeArea.top, isFalse);
+        expect(lockedSafeArea.bottom, isTrue);
+
+        // Simulated unlock -> Main populated BucketListScreen scaffold also uses bottom SafeArea(top: false)
+        SharedPreferences.setMockInitialValues({});
+        await tester.pumpWidget(const SizedBox.shrink());
+        await bucketProvider.loadBuckets('w-user-1');
+        streamCtrl.add([_sampleRichBucket()]);
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<SettingsProvider>.value(
+                value: SettingsProvider(),
+              ),
+              ChangeNotifierProvider<CategoryProvider>.value(
+                value: CategoryProvider(),
+              ),
+              ChangeNotifierProvider<BucketProvider>.value(
+                value: bucketProvider,
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.getLightTheme(),
+              home: const MediaQuery(
+                data: MediaQueryData(
+                  size: Size(390, 844),
+                  padding: EdgeInsets.only(top: 24, bottom: 34),
+                  disableAnimations: true,
+                ),
+                child: BucketListScreen(),
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+
+        final mainSafeArea = tester.widget<SafeArea>(
+          find
+              .ancestor(
+                of: find.byType(Scaffold).first,
+                matching: find.byType(SafeArea),
+              )
+              .first,
+        );
+        expect(mainSafeArea.top, isFalse);
+        expect(mainSafeArea.bottom, isTrue);
+        expect(tester.takeException(), isNull);
       },
     );
   });

@@ -123,7 +123,8 @@ Deno.serve(async (req: Request) => {
     const rawBody = (bodyText as string) || "";
 
     const finalTitle = formatTitle(notifType, rawTitle, (data as Record<string, unknown>) || {});
-    const finalBody = rawBody.trim().length > 0 ? cleanBody(rawBody) : formatBody(notifType, data || {});
+    const cleanedRawBody = cleanBody(rawBody);
+    const finalBody = cleanedRawBody.length > 0 ? cleanedRawBody : formatBody(notifType, data || {});
 
     const resolvedImageUrl =
       image_url ??

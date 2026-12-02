@@ -3,7 +3,9 @@
 // PURPOSE: Hardware Permission Guards with Dialog Prompts & Voice Fallback
 // ==============================================================================
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 class CallPermissionService {
@@ -12,15 +14,16 @@ class CallPermissionService {
   factory CallPermissionService() => _instance;
   CallPermissionService._internal();
 
-  /// Check mic & camera permissions before initiating or answering a call
-  /// Returns `true` if call can proceed, or `false` if blocked
+  /// Check mic & camera permissions before initiating or answering a call.
+  /// Returns `true` if call can proceed, or `false` if blocked (or if user
+  /// opts for voice fallback via [onProceedAsVoice]).
   Future<bool> checkPermissions({
     required BuildContext context,
     required bool isVideo,
     required VoidCallback onProceedAsVoice,
   }) async {
-    // 1. Microphone check
     try {
+      // 1. Microphone check
       final micStatus = await Permission.microphone.status;
       if (!micStatus.isGranted) {
         final req = await Permission.microphone.request();
@@ -29,8 +32,9 @@ class CallPermissionService {
             _showPermissionDialog(
               context: context,
               title: 'Microphone Permission Required',
-              content:
-                  'Time Chart needs microphone access to connect your call. Please enable it in Settings.',
+              content: req.isPermanentlyDenied
+                  ? 'Microphone access is permanently denied. Please enable it in App Settings to place or answer calls.'
+                  : 'Time Chart needs microphone access to connect your call. Please allow microphone access.',
             );
           }
           return false;
@@ -46,6 +50,7 @@ class CallPermissionService {
             if (context.mounted) {
               _showVideoFallbackDialog(
                 context: context,
+                isPermanentlyDenied: req.isPermanentlyDenied,
                 onProceedAsVoice: onProceedAsVoice,
               );
             }
@@ -54,6 +59,43 @@ class CallPermissionService {
         }
       }
 
+      // 3. Optional Bluetooth headset permission on Android 12+ (non-blocking)
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        try {
+          final btStatus = await Permission.bluetoothConnect.status;
+          if (!btStatus.isGranted && !btStatus.isPermanentlyDenied) {
+            await Permission.bluetoothConnect.request();
+          }
+        } catch (_) {}
+      }
+
+      return true;
+    } on MissingPluginException {
+      // Tests / desktop platforms without permission_handler native channel
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Headless permission request for CallKit / lock-screen / notification accept paths
+  Future<bool> requestHeadlessPermissions({required bool isVideo}) async {
+    try {
+      var mic = await Permission.microphone.status;
+      if (!mic.isGranted) {
+        mic = await Permission.microphone.request();
+      }
+      if (!mic.isGranted) return false;
+
+      if (isVideo) {
+        var cam = await Permission.camera.status;
+        if (!cam.isGranted) {
+          cam = await Permission.camera.request();
+        }
+        // Even if camera is denied on headless accept, allow audio-only fallback rather than dropping the call
+      }
+      return true;
+    } on MissingPluginException {
       return true;
     } catch (_) {
       return false;
@@ -116,6 +158,7 @@ class CallPermissionService {
 
   void _showVideoFallbackDialog({
     required BuildContext context,
+    required bool isPermanentlyDenied,
     required VoidCallback onProceedAsVoice,
   }) {
     showDialog<void>(
@@ -129,14 +172,16 @@ class CallPermissionService {
             borderRadius: BorderRadius.circular(20),
           ),
           title: Text(
-            'Camera Access Denied',
+            'Camera Access Required',
             style: TextStyle(
               color: colorScheme.onSurface,
               fontWeight: FontWeight.bold,
             ),
           ),
           content: Text(
-            'Camera access is required for video calling. Would you like to continue as a voice call instead?',
+            isPermanentlyDenied
+                ? 'Camera access is disabled in Settings. Enable camera access or continue as a voice call instead.'
+                : 'Camera access is needed for video calling. Would you like to continue as a voice call instead?',
             style: TextStyle(color: colorScheme.onSurfaceVariant),
           ),
           actions: [

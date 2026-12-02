@@ -201,6 +201,150 @@ class AlarmController {
     return (type.hashCode ^ targetId.hashCode) & 0x7FFFFFFF;
   }
 
+  /// Fetches currently active/scheduled native alarm IDs once so bulk cancel/schedule
+  /// sweeps never flood Android's AlarmManager/Pigeon bridge with nonexistent `Alarm.stop(id)` calls.
+  /// Returns `null` if native alarm storage cannot be queried (e.g., unmocked unit test).
+  static Future<Set<int>?> getScheduledAlarmIdsSafely() async {
+    try {
+      final alarms = await AlarmManagerService.getAlarms();
+      final ids = alarms.map((a) => a.id).toSet();
+      final activeId = AlarmManagerService.activeAlarmId;
+      if (activeId != null) ids.add(activeId);
+      final pendingId = AlarmManagerService.pendingAlarmSettings?.id;
+      if (pendingId != null) ids.add(pendingId);
+      return ids;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<({Set<int> ids, Map<int, String?> activeTags, Set<int> payloadMatchedIds})?>
+  _getExistingNotificationsSnapshot(
+    FlutterLocalNotificationsPlugin localNotifications, {
+    String? targetId,
+  }) async {
+    try {
+      final ids = <int>{};
+      final activeTags = <int, String?>{};
+      final payloadMatchedIds = <int>{};
+
+      void recordPayloadMatch(int id, String? payload) {
+        if (targetId == null || targetId.isEmpty || payload == null || payload.isEmpty) {
+          return;
+        }
+        try {
+          final decoded = jsonDecode(payload);
+          if (decoded is! Map<String, dynamic>) return;
+          final localTarget =
+              decoded['targetId']?.toString() ??
+              decoded['target_id']?.toString() ??
+              decoded['taskId']?.toString() ??
+              decoded['task_id']?.toString() ??
+              decoded['goalId']?.toString() ??
+              decoded['goal_id']?.toString() ??
+              decoded['bucketId']?.toString() ??
+              decoded['bucket_id']?.toString() ??
+              decoded['diaryId']?.toString() ??
+              decoded['diary_id']?.toString() ??
+              decoded['battleId']?.toString() ??
+              decoded['battle_id']?.toString();
+          if (localTarget == targetId) {
+            payloadMatchedIds.add(id);
+          }
+        } catch (_) {}
+      }
+
+      final pending = await localNotifications.pendingNotificationRequests();
+      for (final req in pending) {
+        ids.add(req.id);
+        recordPayloadMatch(req.id, req.payload);
+      }
+
+      final androidPlugin = localNotifications
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      if (androidPlugin != null) {
+        final active = await androidPlugin.getActiveNotifications();
+        for (final item in active) {
+          final itemId = item.id;
+          if (itemId == null) continue;
+          ids.add(itemId);
+          if (item.tag != null && item.tag!.isNotEmpty) {
+            activeTags[itemId] = item.tag;
+          }
+          recordPayloadMatch(itemId, item.payload);
+        }
+      }
+
+      return (
+        ids: ids,
+        activeTags: activeTags,
+        payloadMatchedIds: payloadMatchedIds,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Cancels a deduplicated batch of speculative alert IDs in O(1) native queries,
+  /// only invoking `Alarm.stop(id)` / `localNotifications.cancel(id)` for IDs that
+  /// are actually registered on the device.
+  static Future<void> cancelAlertsBatch(
+    Iterable<int> ids,
+    FlutterLocalNotificationsPlugin localNotifications, {
+    String? defaultTag,
+    Map<int, String>? tagsById,
+    String? targetId,
+  }) async {
+    final uniqueIds = ids.toSet();
+    if (uniqueIds.isEmpty && (targetId == null || targetId.isEmpty)) return;
+
+    final scheduledAlarmIds = await getScheduledAlarmIdsSafely();
+    final notifSnapshot = await _getExistingNotificationsSnapshot(
+      localNotifications,
+      targetId: targetId,
+    );
+
+    if (scheduledAlarmIds != null) {
+      final alarmsToStop = <int>{
+        ...uniqueIds.intersection(scheduledAlarmIds),
+        if (notifSnapshot != null)
+          ...notifSnapshot.payloadMatchedIds.intersection(scheduledAlarmIds),
+      };
+      for (final alarmId in alarmsToStop) {
+        await AlarmManagerService.stopAlarm(alarmId);
+      }
+    } else if (AlarmManagerService.hasCustomStopHandler) {
+      for (final alarmId in uniqueIds) {
+        await AlarmManagerService.stopAlarm(alarmId);
+      }
+    }
+
+    if (notifSnapshot != null) {
+      final notifsToCancel = <int>{
+        ...uniqueIds.intersection(notifSnapshot.ids),
+        ...notifSnapshot.payloadMatchedIds,
+      };
+      for (final notifId in notifsToCancel) {
+        final resolvedTag =
+            notifSnapshot.activeTags[notifId] ?? tagsById?[notifId] ?? defaultTag;
+        if (resolvedTag != null && resolvedTag.isNotEmpty) {
+          await localNotifications.cancel(id: notifId, tag: resolvedTag);
+        }
+        await localNotifications.cancel(id: notifId);
+      }
+    } else {
+      for (final notifId in uniqueIds) {
+        final resolvedTag = tagsById?[notifId] ?? defaultTag;
+        if (resolvedTag != null && resolvedTag.isNotEmpty) {
+          await localNotifications.cancel(id: notifId, tag: resolvedTag);
+        }
+        await localNotifications.cancel(id: notifId);
+      }
+    }
+  }
+
   static Future<void> cancelOverlappingLocalAlerts(
     Map<String, dynamic> fcmData,
   ) async {
@@ -240,335 +384,147 @@ class AlarmController {
 
       // 1. Direct deterministic cancellation for known module patterns
       if (targetId != null) {
+        final candidateIds = <int>{};
         if (fcmType == 'diary_locked_soon') {
-          await cancelAlert(
-            (targetId.hashCode ^ 1004) & 0x7FFFFFFF,
-            localNotifications,
-            tag: 'diary_locked_soon',
-          );
+          candidateIds.add((targetId.hashCode ^ 1004) & 0x7FFFFFFF);
         } else if (fcmType == 'diary_evening_reminder') {
-          await cancelAlert(
-            (targetId.hashCode ^ 1002) & 0x7FFFFFFF,
-            localNotifications,
-            tag: 'diary_evening_reminder',
-          );
+          candidateIds.add((targetId.hashCode ^ 1002) & 0x7FFFFFFF);
         } else if (fcmType == 'diary_streak_milestone') {
-          await cancelAlert(
-            (targetId.hashCode ^ 1003) & 0x7FFFFFFF,
-            localNotifications,
-            tag: 'diary_streak_milestone',
-          );
+          candidateIds.add((targetId.hashCode ^ 1003) & 0x7FFFFFFF);
         } else if (fcmType == 'day_task_reminder') {
-          await cancelAlert(
-            (targetId.hashCode ^ 100) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
-          );
+          candidateIds.add((targetId.hashCode ^ 100) & 0x7FFFFFFF);
         } else if (fcmType == 'day_task_started') {
-          await cancelAlert(
-            (targetId.hashCode ^ 200) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
-          );
+          candidateIds.add((targetId.hashCode ^ 200) & 0x7FFFFFFF);
         } else if (fcmType == 'day_task_feedback_window') {
-          await cancelAlert(
-            (targetId.hashCode ^ 300) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
-          );
+          candidateIds.add((targetId.hashCode ^ 300) & 0x7FFFFFFF);
           for (int s = 1; s <= 50; s++) {
-            await cancelAlert(
-              (targetId.hashCode ^ (300 + s)) & 0x7FFFFFFF,
-              localNotifications,
-              tag: fcmType,
-            );
+            candidateIds.add((targetId.hashCode ^ (300 + s)) & 0x7FFFFFFF);
           }
         } else if (fcmType == 'day_task_overdue') {
           for (int h = 1; h <= 3; h++) {
-            await cancelAlert(
-              (targetId.hashCode ^ (400 + h)) & 0x7FFFFFFF,
-              localNotifications,
-              tag: fcmType,
-            );
+            candidateIds.add((targetId.hashCode ^ (400 + h)) & 0x7FFFFFFF);
           }
         } else if (fcmType == 'day_task_status') {
-          await cancelAlert(
-            (targetId.hashCode ^ 500) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
-          );
+          candidateIds.add((targetId.hashCode ^ 500) & 0x7FFFFFFF);
         } else if (fcmType == 'weekly_task_reminder') {
-          await cancelAlert(
-            (targetId.hashCode ^ 3000) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
-          );
+          candidateIds.add((targetId.hashCode ^ 3000) & 0x7FFFFFFF);
           final today = DateTime.now();
           final baseId =
               targetId.hashCode ^ today.difference(DateTime(1970, 1, 1)).inDays;
-          await cancelAlert(
-            (baseId ^ 3000) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
-          );
+          candidateIds.add((baseId ^ 3000) & 0x7FFFFFFF);
         } else if (fcmType == 'weekly_task_started') {
-          await cancelAlert(
-            (targetId.hashCode ^ 3100) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
-          );
+          candidateIds.add((targetId.hashCode ^ 3100) & 0x7FFFFFFF);
           final today = DateTime.now();
           final baseId =
               targetId.hashCode ^ today.difference(DateTime(1970, 1, 1)).inDays;
-          await cancelAlert(
-            (baseId ^ 3100) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
-          );
+          candidateIds.add((baseId ^ 3100) & 0x7FFFFFFF);
         } else if (fcmType == 'weekly_task_status') {
-          await cancelAlert(
-            (targetId.hashCode ^ 3300) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
-          );
+          candidateIds.add((targetId.hashCode ^ 3300) & 0x7FFFFFFF);
           final today = DateTime.now();
           final baseId =
               targetId.hashCode ^ today.difference(DateTime(1970, 1, 1)).inDays;
-          await cancelAlert(
-            (baseId ^ 3300) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
-          );
+          candidateIds.add((baseId ^ 3300) & 0x7FFFFFFF);
         } else if (fcmType == 'weekly_task_week_complete') {
-          await cancelAlert(
-            (targetId.hashCode ^ 3000) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
-          );
-          await cancelAlert(
-            (targetId.hashCode ^ 3100) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
-          );
-          await cancelAlert(
-            (targetId.hashCode ^ 3300) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
-          );
-          await cancelAlert(
-            (targetId.hashCode ^ 3500) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
-          );
+          candidateIds.add((targetId.hashCode ^ 3000) & 0x7FFFFFFF);
+          candidateIds.add((targetId.hashCode ^ 3100) & 0x7FFFFFFF);
+          candidateIds.add((targetId.hashCode ^ 3300) & 0x7FFFFFFF);
+          candidateIds.add((targetId.hashCode ^ 3500) & 0x7FFFFFFF);
           for (int s = 1; s <= 30; s++) {
-            await cancelAlert(
-              (targetId.hashCode ^ (3200 + s)) & 0x7FFFFFFF,
-              localNotifications,
-              tag: fcmType,
-            );
+            candidateIds.add((targetId.hashCode ^ (3200 + s)) & 0x7FFFFFFF);
           }
         } else if (fcmType == 'long_goal_reminder') {
           for (int i = 0; i < 35; i++) {
-            await cancelAlert(
-              (targetId.hashCode ^ i ^ 5000) & 0x7FFFFFFF,
-              localNotifications,
-              tag: fcmType,
-            );
+            candidateIds.add((targetId.hashCode ^ i ^ 5000) & 0x7FFFFFFF);
           }
         } else if (fcmType == 'long_goal_started') {
           for (int i = 0; i < 35; i++) {
-            await cancelAlert(
-              (targetId.hashCode ^ i ^ 5100) & 0x7FFFFFFF,
-              localNotifications,
-              tag: fcmType,
-            );
+            candidateIds.add((targetId.hashCode ^ i ^ 5100) & 0x7FFFFFFF);
           }
         } else if (fcmType == 'long_goal_feedback') {
           for (int i = 0; i < 35; i++) {
             for (int slot = 1; slot <= 24; slot++) {
-              await cancelAlert(
+              candidateIds.add(
                 (targetId.hashCode ^ i ^ (5200 + slot)) & 0x7FFFFFFF,
-                localNotifications,
-                tag: fcmType,
               );
             }
           }
         } else if (fcmType == 'long_goal_status') {
-          await cancelAlert(
-            (targetId.hashCode ^ 5500) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
-          );
+          candidateIds.add((targetId.hashCode ^ 5500) & 0x7FFFFFFF);
         } else if (fcmType == 'long_goal_deadline') {
           for (int i = 0; i < 3; i++) {
-            await cancelAlert(
-              (targetId.hashCode ^ (5300 + i)) & 0x7FFFFFFF,
-              localNotifications,
-              tag: fcmType,
-            );
+            candidateIds.add((targetId.hashCode ^ (5300 + i)) & 0x7FFFFFFF);
           }
         } else if (fcmType == 'long_goal_week_complete') {
           for (int i = 0; i < 35; i++) {
-            await cancelAlert(
-              (targetId.hashCode ^ i ^ 5000) & 0x7FFFFFFF,
-              localNotifications,
-              tag: fcmType,
-            );
-            await cancelAlert(
-              (targetId.hashCode ^ i ^ 5100) & 0x7FFFFFFF,
-              localNotifications,
-              tag: fcmType,
-            );
-            await cancelAlert(
-              (targetId.hashCode ^ i ^ 5400) & 0x7FFFFFFF,
-              localNotifications,
-              tag: fcmType,
-            );
+            candidateIds.add((targetId.hashCode ^ i ^ 5000) & 0x7FFFFFFF);
+            candidateIds.add((targetId.hashCode ^ i ^ 5100) & 0x7FFFFFFF);
+            candidateIds.add((targetId.hashCode ^ i ^ 5400) & 0x7FFFFFFF);
           }
-          await cancelAlert(
-            (targetId.hashCode ^ 5600) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
-          );
+          candidateIds.add((targetId.hashCode ^ 5600) & 0x7FFFFFFF);
         } else if (fcmType == 'bucket_morning_reminder') {
-          await cancelAlert(
-            (targetId.hashCode ^ 7100) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
-          );
+          candidateIds.add((targetId.hashCode ^ 7100) & 0x7FFFFFFF);
         } else if (fcmType == 'bucket_status') {
-          await cancelAlert(
-            (targetId.hashCode ^ 7300) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
-          );
+          candidateIds.add((targetId.hashCode ^ 7300) & 0x7FFFFFFF);
         } else if (fcmType == 'bucket_deadline') {
           for (int i = 0; i < 3; i++) {
-            await cancelAlert(
-              (targetId.hashCode ^ (7200 + i)) & 0x7FFFFFFF,
-              localNotifications,
-              tag: fcmType,
-            );
+            candidateIds.add((targetId.hashCode ^ (7200 + i)) & 0x7FFFFFFF);
           }
         } else if (fcmType == 'bucket_overdue_evening') {
           for (int i = 1; i <= 7; i++) {
-            await cancelAlert(
-              (targetId.hashCode ^ (7400 + i)) & 0x7FFFFFFF,
-              localNotifications,
-              tag: fcmType,
-            );
+            candidateIds.add((targetId.hashCode ^ (7400 + i)) & 0x7FFFFFFF);
           }
         } else if (fcmType == 'bucket_completed') {
-          await cancelAlert(
-            (targetId.hashCode ^ 7000) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
-          );
+          candidateIds.add((targetId.hashCode ^ 7000) & 0x7FFFFFFF);
           for (int i = 0; i < 7; i++) {
-            await cancelAlert(
-              (targetId.hashCode ^ (7100 + i)) & 0x7FFFFFFF,
-              localNotifications,
-              tag: fcmType,
-            );
+            candidateIds.add((targetId.hashCode ^ (7100 + i)) & 0x7FFFFFFF);
           }
           for (int i = 0; i < 3; i++) {
-            await cancelAlert(
-              (targetId.hashCode ^ (7200 + i)) & 0x7FFFFFFF,
-              localNotifications,
-              tag: fcmType,
-            );
+            candidateIds.add((targetId.hashCode ^ (7200 + i)) & 0x7FFFFFFF);
           }
-          await cancelAlert(
-            (targetId.hashCode ^ 7300) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
-          );
+          candidateIds.add((targetId.hashCode ^ 7300) & 0x7FFFFFFF);
           for (int i = 1; i <= 7; i++) {
-            await cancelAlert(
-              (targetId.hashCode ^ (7400 + i)) & 0x7FFFFFFF,
-              localNotifications,
-              tag: fcmType,
-            );
+            candidateIds.add((targetId.hashCode ^ (7400 + i)) & 0x7FFFFFFF);
           }
-          await cancelAlert(
-            (targetId.hashCode ^ 7500) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
-          );
-          await cancelAlert(
-            (targetId.hashCode ^ 7600) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
-          );
+          candidateIds.add((targetId.hashCode ^ 7500) & 0x7FFFFFFF);
+          candidateIds.add((targetId.hashCode ^ 7600) & 0x7FFFFFFF);
         } else if (fcmType == 'dashboard_no_activity') {
           final base = 'dashboard_no_activity_$targetId'.hashCode;
           final slot = (fcmData['time_of_day'] ?? fcmData['slot'])
               ?.toString()
               .toLowerCase();
           if (slot == '7am' || slot == 'morning') {
-            await cancelAlert(
-              (base ^ 100) & 0x7FFFFFFF,
-              localNotifications,
-              tag: fcmType,
-            );
+            candidateIds.add((base ^ 100) & 0x7FFFFFFF);
           } else if (slot == '12pm' || slot == 'midday' || slot == 'noon') {
-            await cancelAlert(
-              (base ^ 120) & 0x7FFFFFFF,
-              localNotifications,
-              tag: fcmType,
-            );
+            candidateIds.add((base ^ 120) & 0x7FFFFFFF);
           } else if (slot == '5pm' || slot == 'afternoon' || slot == '3pm') {
-            await cancelAlert(
-              (base ^ 150) & 0x7FFFFFFF,
-              localNotifications,
-              tag: fcmType,
-            );
+            candidateIds.add((base ^ 150) & 0x7FFFFFFF);
           } else if (slot == '9pm' || slot == 'evening' || slot == 'night') {
-            await cancelAlert(
-              (base ^ 170) & 0x7FFFFFFF,
-              localNotifications,
-              tag: fcmType,
-            );
+            candidateIds.add((base ^ 170) & 0x7FFFFFFF);
           } else {
-            // Unspecified slot: cancel all 4 slots to ensure no duplicate
-            await cancelAlert(
-              (base ^ 100) & 0x7FFFFFFF,
-              localNotifications,
-              tag: fcmType,
-            );
-            await cancelAlert(
-              (base ^ 120) & 0x7FFFFFFF,
-              localNotifications,
-              tag: fcmType,
-            );
-            await cancelAlert(
-              (base ^ 150) & 0x7FFFFFFF,
-              localNotifications,
-              tag: fcmType,
-            );
-            await cancelAlert(
-              (base ^ 170) & 0x7FFFFFFF,
-              localNotifications,
-              tag: fcmType,
-            );
+            candidateIds.add((base ^ 100) & 0x7FFFFFFF);
+            candidateIds.add((base ^ 120) & 0x7FFFFFFF);
+            candidateIds.add((base ^ 150) & 0x7FFFFFFF);
+            candidateIds.add((base ^ 170) & 0x7FFFFFFF);
           }
         } else if (fcmType == 'dashboard_streak_warning') {
-          await cancelAlert(
+          candidateIds.add(
             ('dashboard_streak_warning_$targetId'.hashCode ^ 200) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
           );
         } else if (fcmType == 'dashboard_streak_lost') {
-          await cancelAlert(
+          candidateIds.add(
             ('dashboard_streak_lost_$targetId'.hashCode ^ 300) & 0x7FFFFFFF,
-            localNotifications,
-            tag: fcmType,
           );
         } else if (fcmType == 'dashboard_new_reward') {
-          await cancelAlert(
+          candidateIds.add(
             ('dashboard_new_reward_$targetId'.hashCode ^ 400) & 0x7FFFFFFF,
+          );
+        }
+
+        if (candidateIds.isNotEmpty) {
+          await cancelAlertsBatch(
+            candidateIds,
             localNotifications,
-            tag: fcmType,
+            defaultTag: fcmType,
           );
         }
       }
@@ -677,6 +633,32 @@ class AlarmController {
           }
         }
       }
+
+      // 4. Sweep any scheduled native AlarmManagerService alarms matching type & targetId
+      try {
+        final scheduledAlarms = await AlarmManagerService.getAlarms();
+        for (final alarm in scheduledAlarms) {
+          if (alarm.payload == null || alarm.payload!.isEmpty) continue;
+          try {
+            final payloadMap = jsonDecode(alarm.payload!);
+            if (payloadMap is! Map<String, dynamic>) continue;
+            final String? localType = payloadMap['type']?.toString();
+            final String? localTargetId =
+                payloadMap['targetId']?.toString() ??
+                payloadMap['taskId']?.toString() ??
+                payloadMap['goal_id']?.toString() ??
+                payloadMap['bucket_id']?.toString() ??
+                payloadMap['diary_id']?.toString() ??
+                payloadMap['battle_id']?.toString();
+            if (localType == fcmType &&
+                (targetId == null ||
+                    localTargetId == null ||
+                    targetId == localTargetId)) {
+              await AlarmManagerService.stopAlarm(alarm.id);
+            }
+          } catch (_) {}
+        }
+      } catch (_) {}
     } catch (e) {
       logE('Failed to cancel overlapping local alerts', error: e);
     }
@@ -693,9 +675,14 @@ class AlarmController {
     required FlutterLocalNotificationsPlugin localNotifications,
     required NotificationDetails notificationDetails,
     required tz.Location location,
+    Set<int>? knownScheduledAlarmIds,
   }) async {
     if (notificationsSettings != null && !notificationsSettings.enabled) {
-      await cancelAlert(id, localNotifications);
+      await cancelAlert(
+        id,
+        localNotifications,
+        knownScheduledAlarmIds: knownScheduledAlarmIds,
+      );
       return;
     }
 
@@ -758,10 +745,15 @@ class AlarmController {
       return;
     }
 
-    // Ensure any previously set loud alarm is cancelled when useAlarm becomes false
-    try {
-      await AlarmManagerService.stopAlarm(id);
-    } catch (_) {}
+    // Ensure any previously set loud alarm is cancelled when useAlarm becomes false,
+    // without spamming Android's Alarm.stop(id) for unscheduled IDs.
+    final scheduledAlarmIds =
+        knownScheduledAlarmIds ?? await getScheduledAlarmIdsSafely();
+    if (scheduledAlarmIds == null || scheduledAlarmIds.contains(id)) {
+      try {
+        await AlarmManagerService.stopAlarm(id);
+      } catch (_) {}
+    }
 
     bool playSound = notificationsSettings?.sound ?? true;
     bool enableVibration = notificationsSettings?.vibration ?? true;
@@ -892,8 +884,13 @@ class AlarmController {
     int id,
     FlutterLocalNotificationsPlugin localNotifications, {
     String? tag,
+    Set<int>? knownScheduledAlarmIds,
   }) async {
-    await AlarmManagerService.stopAlarm(id);
+    final scheduledAlarmIds =
+        knownScheduledAlarmIds ?? await getScheduledAlarmIdsSafely();
+    if (scheduledAlarmIds == null || scheduledAlarmIds.contains(id)) {
+      await AlarmManagerService.stopAlarm(id);
+    }
     if (tag != null) {
       await localNotifications.cancel(id: id, tag: tag);
     }

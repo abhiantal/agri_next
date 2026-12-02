@@ -111,6 +111,8 @@ class DayTaskNotificationService {
         await SettingsProvider().initialize();
       }
       final navSettings = SettingsProvider().notifications;
+      final scheduledAlarmIds =
+          await AlarmController.getScheduledAlarmIdsSafely();
 
       tz.Location location;
       try {
@@ -148,6 +150,7 @@ class DayTaskNotificationService {
           localNotifications: _localNotifications,
           notificationDetails: details,
           location: location,
+          knownScheduledAlarmIds: scheduledAlarmIds,
         );
       }
 
@@ -173,6 +176,7 @@ class DayTaskNotificationService {
           localNotifications: _localNotifications,
           notificationDetails: details,
           location: location,
+          knownScheduledAlarmIds: scheduledAlarmIds,
         );
       }
 
@@ -206,6 +210,7 @@ class DayTaskNotificationService {
           localNotifications: _localNotifications,
           notificationDetails: details,
           location: location,
+          knownScheduledAlarmIds: scheduledAlarmIds,
         );
       }
 
@@ -246,6 +251,7 @@ class DayTaskNotificationService {
             localNotifications: _localNotifications,
             notificationDetails: details,
             location: location,
+            knownScheduledAlarmIds: scheduledAlarmIds,
           );
         }
       }
@@ -272,6 +278,7 @@ class DayTaskNotificationService {
           localNotifications: _localNotifications,
           notificationDetails: details,
           location: location,
+          knownScheduledAlarmIds: scheduledAlarmIds,
         );
       }
 
@@ -335,47 +342,28 @@ class DayTaskNotificationService {
       if (taskId.trim().isEmpty) return;
       logI('🗑️ Cancelling local notifications for day task: $taskId');
       final baseHash = taskId.hashCode;
+      final tagsById = <int, String>{};
 
       for (int i = 0; i < 3; i++) {
-        await AlarmController.cancelAlert(
-          (baseHash ^ (100 + i)) & 0x7FFFFFFF,
-          _localNotifications,
-          tag: 'day_task_reminder',
-        );
+        tagsById[(baseHash ^ (100 + i)) & 0x7FFFFFFF] = 'day_task_reminder';
       }
-      await AlarmController.cancelAlert(
-        (baseHash ^ 200) & 0x7FFFFFFF,
-        _localNotifications,
-        tag: 'day_task_started',
-      );
-      await AlarmController.cancelAlert(
-        (baseHash ^ 300) & 0x7FFFFFFF,
-        _localNotifications,
-        tag: 'day_task_feedback_window',
-      );
+      tagsById[(baseHash ^ 200) & 0x7FFFFFFF] = 'day_task_started';
+      tagsById[(baseHash ^ 300) & 0x7FFFFFFF] = 'day_task_feedback_window';
       for (int i = 1; i <= 50; i++) {
-        await AlarmController.cancelAlert(
-          (baseHash ^ (300 + i)) & 0x7FFFFFFF,
-          _localNotifications,
-          tag: 'day_task_feedback_window',
-        );
+        tagsById[(baseHash ^ (300 + i)) & 0x7FFFFFFF] =
+            'day_task_feedback_window';
       }
       for (int i = 1; i <= 3; i++) {
-        await AlarmController.cancelAlert(
-          (baseHash ^ (400 + i)) & 0x7FFFFFFF,
-          _localNotifications,
-          tag: 'day_task_overdue',
-        );
+        tagsById[(baseHash ^ (400 + i)) & 0x7FFFFFFF] = 'day_task_overdue';
       }
-      await AlarmController.cancelAlert(
-        (baseHash ^ 500) & 0x7FFFFFFF,
+      tagsById[(baseHash ^ 500) & 0x7FFFFFFF] = 'day_task_status';
+      tagsById[(baseHash ^ 550) & 0x7FFFFFFF] = 'day_task_verification_failed';
+
+      await AlarmController.cancelAlertsBatch(
+        tagsById.keys,
         _localNotifications,
-        tag: 'day_task_status',
-      );
-      await AlarmController.cancelAlert(
-        (baseHash ^ 550) & 0x7FFFFFFF,
-        _localNotifications,
-        tag: 'day_task_verification_failed',
+        tagsById: tagsById,
+        targetId: taskId,
       );
 
       logI('✅ Cancelled all scheduled notifications for day task ID: $taskId');

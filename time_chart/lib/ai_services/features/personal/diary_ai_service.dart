@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'package:time_chart/widgets/error_handler.dart';
 import 'package:time_chart/widgets/logger.dart';
 import 'package:time_chart/ai_services/constants/ai_constants.dart';
+import 'package:time_chart/ai_services/models/ai_response_model.dart';
 import 'package:time_chart/ai_services/services/universal_ai_service.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -46,7 +47,39 @@ class DiaryAIService extends ChangeNotifier {
   bool _isAnalyzingSentiment = false;
   bool _isGeneratingInsights = false;
   bool _isGeneratingRecommendations = false;
+  bool _lastQuestionsUsedAi = false;
+  int _questionVariationCounter = 0;
+  static int _globalSessionSeed =
+      DateTime.now().microsecondsSinceEpoch & 0x7FFFF;
+  static final List<String> _recentSessionQuestions = [];
   String? _error;
+
+  bool get lastQuestionsUsedAi => _lastQuestionsUsedAi;
+
+  /// Generates a fresh, monotonically increasing variation seed across screens.
+  static int nextVariationSeed() => ++_globalSessionSeed;
+
+  /// Returns recently displayed reflection questions in this app session.
+  static List<String> get recentSessionQuestions =>
+      List.unmodifiable(_recentSessionQuestions);
+
+  /// Records shown question texts so consecutive openings/refreshes do not repeat.
+  static void recordShownQuestions(Iterable<String> questions) {
+    for (final raw in questions) {
+      final cleaned = raw.trim();
+      if (cleaned.isEmpty) continue;
+      _recentSessionQuestions.removeWhere(
+        (q) => q.toLowerCase() == cleaned.toLowerCase(),
+      );
+      _recentSessionQuestions.add(cleaned);
+    }
+    if (_recentSessionQuestions.length > 60) {
+      _recentSessionQuestions.removeRange(
+        0,
+        _recentSessionQuestions.length - 60,
+      );
+    }
+  }
 
   SupabaseClient? get _trySupabase {
     try {
@@ -67,7 +100,8 @@ class DiaryAIService extends ChangeNotifier {
           .from('user_profiles')
           .select('subscription_tier, subscription_expires_at')
           .eq('user_id', userId)
-          .maybeSingle();
+          .maybeSingle()
+          .timeout(const Duration(seconds: 3));
 
       if (res != null) {
         return UserEntitlements.fromProfile(
@@ -105,6 +139,9 @@ class DiaryAIService extends ChangeNotifier {
     List<Map<String, dynamic>>? previousEntries,
     DateTime? entryDate,
     bool showLoadingIndicator = true,
+    bool forceRefresh = false,
+    int refreshSeed = 0,
+    List<String>? excludeQuestions,
   }) async {
     _isGeneratingQuestions = true;
     _error = null;
@@ -117,28 +154,54 @@ class DiaryAIService extends ChangeNotifier {
     }
 
     final date = entryDate ?? DateTime.now();
+    final effectiveSeed =
+        ++_globalSessionSeed + ++_questionVariationCounter + refreshSeed;
+    final excluded = {
+      ...(excludeQuestions ?? const <String>[]),
+      if (!forceRefresh || excludeQuestions == null)
+        ..._recentSessionQuestions,
+    }.map((q) => q.trim()).where((q) => q.isNotEmpty).toList();
     int targetQuestionCount = 8;
 
     try {
-      bool hasInternet = true;
-      try {
-        final connectivity = await Connectivity().checkConnectivity();
-        hasInternet = connectivity.any((r) => r != ConnectivityResult.none);
-      } catch (_) {
-        hasInternet = true;
-      }
-      if (!hasInternet) {
-        if (showLoadingIndicator) ErrorHandler.hideLoading();
-        logI('Device is offline: using instant intelligent questions bank');
-        _isGeneratingQuestions = false;
-        notifyListeners();
-        return _getFallbackIntelligentQuestions(date, targetQuestionCount);
-      }
+      // Check connectivity and entitlements in parallel to minimize startup latency
+      final preChecks = await Future.wait<dynamic>([
+        (() async {
+          try {
+            final connectivity = await Connectivity()
+                .checkConnectivity()
+                .timeout(const Duration(seconds: 2));
+            return connectivity.any((r) => r != ConnectivityResult.none);
+          } catch (_) {
+            return true;
+          }
+        })(),
+        _resolveEntitlements(userId),
+      ]);
 
-      final ent = await _resolveEntitlements(userId);
+      final bool hasInternet = preChecks[0] as bool;
+      final ent = preChecks[1] as UserEntitlements;
       targetQuestionCount = ent.maxDiaryAiQuestions;
       final mcqCount = targetQuestionCount <= 5 ? 2 : 3;
       final shortCount = targetQuestionCount - mcqCount;
+
+      if (!hasInternet) {
+        if (showLoadingIndicator) ErrorHandler.hideLoading();
+        _lastQuestionsUsedAi = false;
+        _isGeneratingQuestions = false;
+        notifyListeners();
+        logI('Device offline: rotating curated reflection bank (seed $effectiveSeed)');
+        final offlineSet = _buildFallbackQuestions(
+          date: date,
+          count: targetQuestionCount,
+          variation: effectiveSeed,
+          linkedGoals: linkedGoals,
+          linkedTasks: linkedTasks,
+          excludeQuestions: excluded,
+        );
+        recordShownQuestions(offlineSet.map((q) => q['question'] ?? ''));
+        return offlineSet;
+      }
 
       final canUse = await _tokenManager.canUseTokens(
         userId,
@@ -147,142 +210,102 @@ class DiaryAIService extends ChangeNotifier {
       );
       if (!canUse) {
         logW(
-          '⚠️ AI Token quota exhausted for diary questions ($userId). Using intelligent fallback questions.',
+          '⚠️ AI Token quota exhausted for diary questions ($userId). Rotating smart reflection bank.',
         );
         if (showLoadingIndicator) ErrorHandler.hideLoading();
+        _lastQuestionsUsedAi = false;
         _isGeneratingQuestions = false;
         notifyListeners();
-        return _getFallbackIntelligentQuestions(date, targetQuestionCount);
+        final offlineSet = _buildFallbackQuestions(
+          date: date,
+          count: targetQuestionCount,
+          variation: effectiveSeed,
+          linkedGoals: linkedGoals,
+          linkedTasks: linkedTasks,
+          excludeQuestions: excluded,
+        );
+        recordShownQuestions(offlineSet.map((q) => q['question'] ?? ''));
+        return offlineSet;
       }
 
       logI(
-        '📝 Starting intelligent diary questions generation ($targetQuestionCount questions) for user: $userId',
+        '📝 Starting intelligent diary questions generation ($targetQuestionCount questions, seed=$effectiveSeed, forceRefresh=$forceRefresh)',
       );
 
       final dayOfWeek = _getDayOfWeek(date.weekday);
       final monthName = _getMonthName(date.month);
       final timeOfDay = _getTimeOfDay(date);
 
-      // === Build Context ===
-      String goalsContext = '';
-      if (linkedGoals != null && linkedGoals.isNotEmpty) {
-        goalsContext = '\n\nUser\'s Active Goals:\n';
-        for (var goal in linkedGoals.take(5)) {
-          goalsContext += '- ${goal['title'] ?? goal['goal_text']}\n';
-        }
-        logD('Goals context built with ${linkedGoals.length} goals');
-      }
+      final goalTitles = (linkedGoals ?? const [])
+          .map((g) => (g['title'] ?? g['goal_text'])?.toString().trim() ?? '')
+          .where((t) => t.isNotEmpty)
+          .take(4)
+          .toList();
+      final taskTitles = (linkedTasks ?? const [])
+          .map((t) {
+            final title =
+                (t['title'] ?? t['task_text'])?.toString().trim() ?? '';
+            if (title.isEmpty) return '';
+            final done = t['is_completed'] == true ? 'done' : 'open';
+            return '$title ($done)';
+          })
+          .where((t) => t.isNotEmpty)
+          .take(4)
+          .toList();
 
-      String tasksContext = '';
-      if (linkedTasks != null && linkedTasks.isNotEmpty) {
-        tasksContext = '\n\nUser\'s Tasks for Today:\n';
-        for (var task in linkedTasks.take(5)) {
-          final isCompleted = task['is_completed'] == true ? '✓' : '○';
-          tasksContext +=
-              '$isCompleted ${task['title'] ?? task['task_text']}\n';
-        }
-        logD('Tasks context built with ${linkedTasks.length} tasks');
-      }
-
-      String previousContext = '';
+      String moodContext = '';
       if (previousEntries != null && previousEntries.isNotEmpty) {
-        previousContext = '\n\nRecent Entry Summary (for pattern detection):\n';
-        final recentEntry = previousEntries.first;
-        if (recentEntry['mood'] != null) {
-          previousContext += 'Last mood: ${recentEntry['mood']['label']}\n';
+        final lastMood = previousEntries.first['mood']?['label']?.toString();
+        if (lastMood != null && lastMood.isNotEmpty) {
+          moodContext = 'Recent mood: $lastMood. ';
         }
-        previousContext +=
-            'Note: Create questions that build on recent themes or explore new areas.\n';
       }
 
-      // === Generate Questions ===
+      const focusThemes = [
+        'emotional clarity, small wins, and next priorities',
+        'resilience, mindset shifts, and boundaries',
+        'deep focus habits, energy management, and relationships',
+        'self-compassion, decisions made, and quiet breakthroughs',
+        'gratitude, creative flow, and alignment with core goals',
+      ];
+      final angle = focusThemes[effectiveSeed.abs() % focusThemes.length];
+
+      final avoidBlock = excluded.isNotEmpty
+          ? '\nDo NOT repeat: ${excluded.take(5).join(' | ')}'
+          : '';
+      final goalsLine = goalTitles.isNotEmpty
+          ? '\nGoals: ${goalTitles.join(', ')}'
+          : '';
+      final tasksLine = taskTitles.isNotEmpty
+          ? '\nTasks: ${taskTitles.join(', ')}'
+          : '';
+
+      // Concise prompt fits under cloud GET limits (~900 chars) and reduces latency
       final prompt =
-          '''
-Generate $targetQuestionCount intelligent and personalized journal reflection questions for $dayOfWeek, ${date.day} $monthName.
+          '''Generate $targetQuestionCount fresh journal reflection questions for $dayOfWeek, ${date.day} $monthName ($timeOfDay).
+${moodContext}Theme focus: $angle.$goalsLine$tasksLine$avoidBlock
 
-Context:
-- Date: $dayOfWeek, ${date.day} $monthName ${date.year}
-- Time of day: $timeOfDay
-- User ID: $userId
-$goalsContext$tasksContext$previousContext
+Mix: $mcqCount "mcq" (4 distinct choices each) + $shortCount "short_answer" (thoughtful open prompts). Set seed: $effectiveSeed.
+Return ONLY a raw JSON array:
+[{"qna_number":1,"type":"mcq","question":"...?","options":["A","B","C","D"],"answer":""},{"qna_number":2,"type":"short_answer","question":"...?","answer":""}]''';
 
-Requirements:
-1. Create EXACTLY $targetQuestionCount questions (critical for diversity)
-2. Mix question types strategically:
-   - $mcqCount Multiple Choice Questions (MCQ) with 4-5 diverse options each
-   - $shortCount Short Answer Questions (open-ended, thought-provoking)
-3. Vary question themes (no repetition):
-   - Emotional intelligence (feelings, emotions, responses)
-   - Personal growth (learning, challenges, breakthroughs)
-   - Goal progress (achievements, milestones, next steps)
-   - Relationships (connections, conversations, gratitude)
-   - Self-care (wellness, rest, boundaries)
-   - Creativity & interests (hobbies, passions, inspiration)
-   - Decision-making (choices made, lessons learned)
-   - Mindfulness & reflection (presence, awareness, meaning)
-4. Make questions:
-   - Personal and deeply reflective
-   - Related to user's specific goals/tasks when applicable
-   - Progressively deeper (start casual, end introspective)
-   - Varied in tone (some light, some serious)
-5. MCQ options should be:
-   - Realistic and mutually exclusive
-   - Cover a spectrum of responses
-   - Avoid obvious "correct" answers
-6. Short answer prompts should:
-   - Encourage meaningful self-reflection
-   - Be open enough for personal interpretation
-   - Support personal growth and insight
-
-Return ONLY a JSON array with this EXACT structure (no markdown, no explanation):
-[
-  {
-    "qna_number": 1,
-    "type": "mcq",
-    "question": "Question text here?",
-    "options": ["Option A", "Option B", "Option C", "Option D"],
-    "answer": ""
-  },
-  {
-    "qna_number": 2,
-    "type": "short_answer",
-    "question": "Question text here?",
-    "answer": ""
-  }
-]
-''';
-
-      final systemPrompt =
-          '''
-You are an expert journal coach and psychologist who creates personalized reflection questions.
-Your goal is to help users gain deep self-awareness and personal growth through thoughtful questions.
-
-Guidelines:
-1. DIVERSITY: Each question must explore a different aspect of life
-2. PERSONALIZATION: Reference their goals, tasks, and patterns when possible
-3. PROGRESSION: Questions should flow from lighter to deeper reflection
-4. EMPATHY: Show understanding of their unique situation
-5. GROWTH-FOCUSED: Questions should foster positive personal development
-6. AUTHENTICITY: Questions should feel genuine, not generic
-
-Always return valid JSON only, no additional text or markdown.
-Ensure exactly $targetQuestionCount questions with proper formatting.
-''';
+      const systemPrompt =
+          'You are a thoughtful personal reflection coach. Output strictly valid JSON array only with insightful, non-generic questions tailored to the user context.';
 
       final result = await _aiService
           .generateResponse(
             prompt: prompt,
             systemPrompt: systemPrompt,
             taskCategory: NovaTaskCategory.reflectionCoach,
-            useCache: true,
+            useCache: false,
             contextType: 'generation',
             aiUsageSource: 'diary_questions_advanced',
             sourceTable: 'diary_entries',
-            maxTokens: 850,
-            temperature: 0.85,
+            maxTokens: 900,
+            temperature: 0.92,
           )
           .timeout(
-            const Duration(seconds: 4),
+            const Duration(seconds: 15),
             onTimeout: () => throw TimeoutException('AI response timed out'),
           );
 
@@ -290,56 +313,85 @@ Ensure exactly $targetQuestionCount questions with proper formatting.
         throw Exception(result.error ?? 'Failed to generate questions');
       }
 
-      final List<dynamic> questionsJson = _safeDecodeList(result.response);
+      final bool usedRealCloudOrMemoryAi = isRealAiResponse(result);
 
-      // Validate and format
-      if (questionsJson.length != targetQuestionCount) {
-        logW(
-          'Generated ${questionsJson.length} questions, expected $targetQuestionCount. Using anyway.',
+      final List<dynamic> questionsJson = usedRealCloudOrMemoryAi
+          ? _safeDecodeList(result.response)
+          : const [];
+      final normalized = usedRealCloudOrMemoryAi
+          ? _normalizeAiQuestions(
+              questionsJson,
+              excludeQuestions: excluded,
+            )
+          : <Map<String, String>>[];
+
+      final bool hasAiQuestions = usedRealCloudOrMemoryAi && normalized.isNotEmpty;
+
+      // Top up cleanly from rotated goal/task-aware curated bank if AI returned fewer
+      // or if MemPalace/cloud fell back offline so we never repeat 3 static pools.
+      final combined = List<Map<String, String>>.from(normalized);
+      if (combined.length < targetQuestionCount) {
+        final combinedTexts = [
+          ...excluded,
+          ...combined.map((q) => q['question'] ?? ''),
+        ];
+        final supplement = _buildFallbackQuestions(
+          date: date,
+          count: targetQuestionCount - combined.length,
+          variation: effectiveSeed + 1,
+          linkedGoals: linkedGoals,
+          linkedTasks: linkedTasks,
+          excludeQuestions: combinedTexts,
+          startNumber: combined.length + 1,
         );
+        combined.addAll(supplement);
       }
 
-      final questions = questionsJson.map((q) {
-        return {
-          'qna_number': q['qna_number'].toString(),
-          'type': q['type'] as String,
-          'question': q['question'] as String,
-          if (q['type'] == 'mcq')
-            'options': (q['options'] as List).cast<String>().join('|'),
-          'answer': q['answer'] as String? ?? '',
-        };
-      }).toList();
+      final finalQuestions = combined.take(targetQuestionCount).toList();
+      for (int i = 0; i < finalQuestions.length; i++) {
+        finalQuestions[i]['qna_number'] = '${i + 1}';
+      }
 
-      if (questions.isEmpty) {
-        logW(
-          '⚠️ AI returned 0 questions, falling back to intelligent offline questions',
-        );
+      if (finalQuestions.isEmpty) {
+        _lastQuestionsUsedAi = false;
         _isGeneratingQuestions = false;
         notifyListeners();
-        return _getFallbackIntelligentQuestions(date, targetQuestionCount);
+        final fallbackSet = _buildFallbackQuestions(
+          date: date,
+          count: targetQuestionCount,
+          variation: effectiveSeed,
+          linkedGoals: linkedGoals,
+          linkedTasks: linkedTasks,
+          excludeQuestions: excluded,
+        );
+        recordShownQuestions(fallbackSet.map((q) => q['question'] ?? ''));
+        return fallbackSet;
       }
 
+      recordShownQuestions(finalQuestions.map((q) => q['question'] ?? ''));
+      _lastQuestionsUsedAi = hasAiQuestions;
       logI(
-        '✅ Generated ${questions.length} intelligent diary questions successfully',
+        '✅ Ready ${finalQuestions.length} diary questions (ai=$hasAiQuestions, provider=${result.provider.name})',
       );
 
       if (showLoadingIndicator) {
         ErrorHandler.hideLoading();
         AppSnackbar.success(
           'Questions Generated',
-          description: '${questions.length} personalized questions ready',
+          description: '${finalQuestions.length} personalized questions ready',
         );
       }
 
       _isGeneratingQuestions = false;
       notifyListeners();
 
-      return questions.take(targetQuestionCount).toList();
+      return finalQuestions;
     } catch (e) {
       logW(
-        '⚠️ AI question generation fallback -> using instant smart questions: $e',
+        '⚠️ AI question generation fallback -> rotating smart questions (seed=$effectiveSeed): $e',
       );
 
+      _lastQuestionsUsedAi = false;
       _isGeneratingQuestions = false;
       notifyListeners();
 
@@ -347,8 +399,171 @@ Ensure exactly $targetQuestionCount questions with proper formatting.
         ErrorHandler.hideLoading();
       }
 
-      return _getFallbackIntelligentQuestions(date, targetQuestionCount);
+      final fallbackSet = _buildFallbackQuestions(
+        date: date,
+        count: targetQuestionCount,
+        variation: effectiveSeed,
+        linkedGoals: linkedGoals,
+        linkedTasks: linkedTasks,
+        excludeQuestions: excluded,
+      );
+      recordShownQuestions(fallbackSet.map((q) => q['question'] ?? ''));
+      return fallbackSet;
     }
+  }
+
+  /// Generates a single replacement reflection question without altering other slots.
+  Future<DiaryQnA> generateSingleReplacementQuestion({
+    required String userId,
+    required DiaryQnA currentQuestion,
+    required int slotNumber,
+    DateTime? entryDate,
+    List<Map<String, dynamic>>? linkedGoals,
+    List<Map<String, dynamic>>? linkedTasks,
+    List<String> excludeQuestions = const [],
+  }) async {
+    final seed = ++_questionVariationCounter;
+    final date = entryDate ?? DateTime.now();
+    final excludedSet = {
+      ...excludeQuestions.map((e) => e.trim()),
+      currentQuestion.question.trim(),
+    }.where((e) => e.isNotEmpty).toList();
+
+    final wantMcq = currentQuestion.isMCQ;
+
+    try {
+      final hasNet = await _aiService.hasInternet();
+      if (hasNet && userId.isNotEmpty) {
+        final typeLabel = wantMcq ? 'mcq' : 'short_answer';
+        final goalHint = (linkedGoals != null && linkedGoals.isNotEmpty)
+            ? ' Related goal: ${linkedGoals.first['title'] ?? ''}.'
+            : '';
+        final avoid = excludedSet.take(6).join(' | ');
+        final prompt =
+            '''Generate 1 fresh "$typeLabel" journal reflection question (seed $seed).$goalHint
+Avoid: $avoid
+Return ONLY 1 JSON object:
+${wantMcq ? '{"qna_number":1,"type":"mcq","question":"...?","options":["Opt 1","Opt 2","Opt 3","Opt 4"],"answer":""}' : '{"qna_number":1,"type":"short_answer","question":"...?","answer":""}'}''';
+
+        final res = await _aiService
+            .generateResponse(
+              prompt: prompt,
+              systemPrompt:
+                  'Return 1 unique reflection question in strict JSON object format.',
+              taskCategory: NovaTaskCategory.reflectionCoach,
+              useCache: false,
+              contextType: 'generation',
+              aiUsageSource: 'diary_single_question_swap',
+              sourceTable: 'diary_entries',
+              maxTokens: 260,
+              temperature: 0.95,
+            )
+            .timeout(const Duration(seconds: 10));
+
+        if (isRealAiResponse(res)) {
+          final parsed = _normalizeAiQuestions(
+            _safeDecodeList(res.response),
+            excludeQuestions: excludedSet,
+          );
+          if (parsed.isNotEmpty) {
+            final q = parsed.first;
+            final rep = DiaryQnA(
+              qnaNumber: '$slotNumber',
+              type: q['type'] ?? 'short_answer',
+              question: q['question'] ?? '',
+              options: q['options'],
+              answer: '',
+            );
+            recordShownQuestions([rep.question]);
+            return rep;
+          }
+        }
+      }
+    } catch (e) {
+      logW('Single-question AI swap fallback: $e');
+    }
+
+    final pool = getRefreshedInstantQuestions(
+      date: date,
+      variation: seed,
+      count: 6,
+      linkedGoals: linkedGoals,
+      linkedTasks: linkedTasks,
+      excludeQuestions: excludedSet,
+      excludeRecent: true,
+    );
+    final match = pool.firstWhere(
+      (q) => q.isMCQ == wantMcq,
+      orElse: () => pool.first,
+    );
+    final rep = DiaryQnA(
+      qnaNumber: '$slotNumber',
+      type: match.type,
+      question: match.question,
+      options: match.options,
+      answer: '',
+    );
+    recordShownQuestions([rep.question]);
+    return rep;
+  }
+
+  List<Map<String, String>> _normalizeAiQuestions(
+    List<dynamic> rawList, {
+    List<String> excludeQuestions = const [],
+  }) {
+    final excludedLower =
+        excludeQuestions.map((e) => e.trim().toLowerCase()).toSet();
+    final seenQuestions = <String>{...excludedLower};
+    final out = <Map<String, String>>[];
+
+    for (final raw in rawList) {
+      if (raw is! Map) continue;
+      final qText = raw['question']?.toString().trim() ?? '';
+      if (qText.isEmpty || qText.toLowerCase() == 'null') continue;
+      final key = qText.toLowerCase();
+      if (!seenQuestions.add(key)) continue;
+
+      final rawType = raw['type']?.toString().trim().toLowerCase() ?? '';
+      final parsedOptions = _extractOptionsList(raw['options']);
+      final looksMcq = rawType == 'mcq' ||
+          rawType == 'multiple_choice' ||
+          rawType == 'multiple-choice' ||
+          rawType == 'choice' ||
+          (rawType.isEmpty && parsedOptions.length >= 2);
+
+      final isValidMcq = looksMcq && parsedOptions.length >= 2;
+      out.add({
+        'qna_number': '${out.length + 1}',
+        'type': isValidMcq ? 'mcq' : 'short_answer',
+        'question': qText,
+        if (isValidMcq) 'options': parsedOptions.join('|'),
+        'answer': raw['answer']?.toString().trim().toLowerCase() == 'null'
+            ? ''
+            : (raw['answer']?.toString() ?? ''),
+      });
+    }
+    return out;
+  }
+
+  List<String> _extractOptionsList(dynamic rawOptions) {
+    if (rawOptions == null) return const [];
+    if (rawOptions is List) {
+      return rawOptions
+          .map((e) => e?.toString().trim() ?? '')
+          .where((e) => e.isNotEmpty && e.toLowerCase() != 'null')
+          .toList();
+    }
+    if (rawOptions is String) {
+      final sep = rawOptions.contains('|')
+          ? '|'
+          : (rawOptions.contains('\n') ? '\n' : ';');
+      return rawOptions
+          .split(sep)
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty && e.toLowerCase() != 'null')
+          .toList();
+    }
+    return const [];
   }
 
   // === SECTION ===
@@ -386,24 +601,7 @@ Ensure exactly $targetQuestionCount questions with proper formatting.
         return null;
       }
 
-      final ent = await _resolveEntitlements(userId);
-      if (!ent.hasDiaryVoiceOrAi) {
-        logW(
-          '⚠️ [DiaryAIService] generateAdvancedInsights blocked: User $userId is on tier ${ent.tier.displayName}. Requires Ultimate Elite or Creator VIP.',
-        );
-        if (showLoadingIndicator) {
-          ErrorHandler.hideLoading();
-          AppSnackbar.warning(
-            'Ultimate Tier Required',
-            description:
-                'AI Psychological Insights & Reflection require Ultimate Elite (₹99/mo) or Creator VIP.',
-          );
-        }
-        _isGeneratingInsights = false;
-        notifyListeners();
-        return null;
-      }
-
+      // Diary AI Insights & Reflection are unlocked across all subscription plans.
       final canUse = await _tokenManager.canUseTokens(
         userId,
         850,
@@ -840,16 +1038,7 @@ Write concise, high-density 2-3 sentence summaries (maximum 75 words) capturing 
         return null;
       }
 
-      final ent = await _resolveEntitlements(userId);
-      if (!ent.hasDiaryVoiceOrAi) {
-        logW(
-          '⚠️ [DiaryAIService] analyzeSentimentDetailed blocked: User $userId is on tier ${ent.tier.displayName}. Requires Ultimate Elite or Creator VIP.',
-        );
-        _isAnalyzingSentiment = false;
-        notifyListeners();
-        return null;
-      }
-
+      // Diary AI Sentiment Analysis is unlocked across all subscription plans.
       final canUse = await _tokenManager.canUseTokens(
         userId,
         200,
@@ -963,17 +1152,7 @@ $content
 
       final uid = _trySupabase?.auth.currentUser?.id;
       if (uid != null) {
-        final ent = await _resolveEntitlements(uid);
-        if (!ent.hasDiaryVoiceOrAi) {
-          logW(
-            '⚠️ [DiaryAIService] generateGrowthRecommendations blocked: User $uid is on tier ${ent.tier.displayName}. Requires Ultimate Elite or Creator VIP.',
-          );
-          if (showLoadingIndicator) ErrorHandler.hideLoading();
-          _isGeneratingRecommendations = false;
-          notifyListeners();
-          return null;
-        }
-
+        // Diary AI Growth Recommendations are unlocked across all subscription plans.
         final canUse = await _tokenManager.canUseTokens(
           uid,
           450,
@@ -1497,16 +1676,329 @@ Return ONLY a valid JSON array of strings.
     ];
   }
 
-  List<Map<String, String>> _getFallbackIntelligentQuestions([
+  static const List<Map<String, String>> _curatedMcqBank = [
+    {
+      'question': 'How steady was your focus during your core work today?',
+      'options':
+          'Deeply absorbed|Mostly consistent|Fragmented|Struggled to start',
+    },
+    {
+      'question': 'What shaped your emotional state the most today?',
+      'options':
+          'Meaningful progress|Conversations & people|Rest & solitude|Unexpected stress',
+    },
+    {
+      'question': 'How intentional were your breaks and recovery today?',
+      'options':
+          'Well balanced|Took brief pauses|Rushed nonstop|Burned out early',
+    },
+    {
+      'question': 'Which mindset best describes how you handled setbacks today?',
+      'options':
+          'Curious & adaptable|Calm & patient|Temporarily frustrated|Avoided the issue',
+    },
+    {
+      'question': 'How well did today reflect your top priorities?',
+      'options':
+          '100% locked in|Mostly aligned|Mixed priorities|Off-track today',
+    },
+    {
+      'question': 'What energized you the most over the past 24 hours?',
+      'options':
+          'Solving hard problems|Moving my body|Meaningful connection|Creative quiet time',
+    },
+    {
+      'question': 'How clear do you feel heading into tomorrow?',
+      'options':
+          'Crystal clear|Fairly settled|A bit uncertain|Need to reset tonight',
+    },
+    {
+      'question': 'How kindly did you speak to yourself when plans shifted?',
+      'options':
+          'Compassionate & calm|Balanced & practical|Slightly critical|Too hard on myself',
+    },
+    {
+      'question': 'Where did you invest the largest share of your attention today?',
+      'options':
+          'Long-term growth|Urgent obligations|Others & relationships|Rest & distractions',
+    },
+    {
+      'question': 'What pace did your day feel like overall?',
+      'options':
+          'Purposeful & steady|Fast & energized|Heavy & slow|Scattered & rushed',
+    },
+    {
+      'question': 'Which time of day did your mind feel sharpest?',
+      'options':
+          'Early morning|Late morning|Afternoon|Evening / late night',
+    },
+    {
+      'question': 'How well did you protect your mood from outside noise today?',
+      'options':
+          'Stayed grounded|Mostly resilient|Felt pulled in|Overloaded by external noise',
+    },
+    {
+      'question': 'What type of momentum drove most of your progress today?',
+      'options':
+          'Deep single-task focus|Checking off small wins|Help or collaboration|Creative sparks',
+    },
+    {
+      'question': 'How satisfied are you with your digital/screen habits today?',
+      'options':
+          'Very intentional|Mostly controlled|A few distractions|Lost hours scrolling',
+    },
+    {
+      'question': 'How connected did you feel to your deeper purpose today?',
+      'options':
+          'Deeply connected|Clearly reminded|Mostly on autopilot|Feeling distant',
+    },
+    {
+      'question': 'Which physical habit had the biggest impact on your mood today?',
+      'options':
+          'Quality sleep|Movement or exercise|Clean meals & hydration|Fresh air & sunlight',
+    },
+    {
+      'question': 'When a plan changed today, how fast did you adapt?',
+      'options':
+          'Adjusted immediately|Took a breather then pivoted|Stayed frustrated briefly|Felt stuck',
+    },
+    {
+      'question': 'How balanced was effort vs. relaxation in your schedule today?',
+      'options':
+          'Ideal rhythm|Slightly work-heavy|Slightly slow|Out of balance',
+    },
+    {
+      'question': 'What best summarizes your biggest takeaway heading into tomorrow?',
+      'options':
+          'Keep doing what worked|Simplify my list|Start earlier|Prioritize rest & reset',
+    },
+    {
+      'question': 'How present were you in conversations with people around you today?',
+      'options':
+          'Warm & attentive|Good short check-ins|A bit distracted|Mostly kept to myself',
+    },
+    {
+      'question': 'What gave you the strongest sense of relief before tonight?',
+      'options':
+          'Finishing a nagging task|Saying no cleanly|A kind moment|Letting go of perfection',
+    },
+    {
+      'question': 'If today had one background theme song mood, what would it be?',
+      'options':
+          'Upbeat & confident|Calm lo-fi focus|Dramatic crescendo|Quiet rain reset',
+    },
+    {
+      'question': 'How closely did your energy match your ambitions today?',
+      'options':
+          'Fully charged all day|Peaked early then dipped|Built momentum late|Need deep sleep tonight',
+    },
+  ];
+
+  static const List<String> _curatedShortBank = [
+    'What moment today made you pause and appreciate being right where you are?',
+    'What choice today moved you noticeably closer to a goal that matters to you?',
+    'What drained your energy unexpectedly today, and how can you protect against it tomorrow?',
+    'What quiet win from today deserves a little more recognition?',
+    'If you could distill today into one honest lesson, what would it be?',
+    'What unfinished thought or worry can you put on paper right now so your mind can rest?',
+    'How did you respond differently today compared to an older version of yourself?',
+    'Which habit felt natural today, and which one felt like friction?',
+    'Who made your day lighter today—or who could benefit from a quick thank-you from you?',
+    'What is one boundary you honored (or wish you had honored) today?',
+    'What gave you a genuine spark of curiosity or inspiration today?',
+    'Looking at tomorrow morning, what single step will create the cleanest momentum?',
+    'What assumption or story in your head today deserves a gentler second look?',
+    'Where did you show courage—even in a tiny, ordinary way—today?',
+    'What part of your physical or mental health is asking for attention tonight?',
+    'What made you smile or feel quietly proud before the day ended?',
+    'What conversation or message lingered in your mind today, and why did it matter?',
+    'What task looked intimidating before starting, yet felt lighter once you began?',
+    'Where did perfectionism slow you down today, and what would "good enough" have unlocked?',
+    'What distraction tempted you most today, and what feeling was underneath it?',
+    'What small act of discipline today will your future self thank you for next week?',
+    'When did you feel most like your authentic self over the past 24 hours?',
+    'What expectation can you release tonight so tomorrow feels lighter and clearer?',
+    'What detail of today (a place, phrase, sound, or feeling) do you never want to forget?',
+    'How did your morning routine shape the emotional tone of the rest of your day?',
+    'What problem did you handle more calmly today than you expected?',
+    'If a close friend lived your exact day today, what kind advice would you offer them?',
+    'What resource, skill, or strength did you rely on today without even noticing at first?',
+    'What can you remove from tomorrow\'s calendar so the essential work can breathe?',
+    'What truth did today reveal about what genuinely makes you happy vs. merely busy?',
+    'What was the hardest 15 minutes of your day, and what pulled you through it?',
+    'What creative idea or sudden clarity popped up when your mind wandered today?',
+    'How well did you listen to your body\'s signals for rest, water, or movement today?',
+    'What promise to yourself did you keep today—no matter how small?',
+    'If today were a single chapter title in your growth story, what would you name it?',
+    'What are three small sensory things around you right now that bring calm?',
+  ];
+
+  /// Returns a fresh, non-repeating mix of MCQ and open reflection prompts
+  /// incorporating optional [linkedGoals] and [linkedTasks] and excluding [excludeQuestions].
+  static List<DiaryQnA> getRefreshedInstantQuestions({
+    DateTime? date,
+    int variation = 1,
+    int count = 5,
+    List<Map<String, dynamic>>? linkedGoals,
+    List<Map<String, dynamic>>? linkedTasks,
+    List<String> excludeQuestions = const [],
+    bool excludeRecent = false,
+  }) {
+    final targetCount = count.clamp(4, 10);
+    final excludedLower = {
+      ...excludeQuestions.map((e) => e.trim().toLowerCase()),
+      if (excludeRecent)
+        ..._recentSessionQuestions.map((e) => e.trim().toLowerCase()),
+    };
+
+    final personalizedShorts = <String>[];
+    if (linkedGoals != null && linkedGoals.isNotEmpty) {
+      for (final g in linkedGoals.take(2)) {
+        final title = (g['title'] ?? g['goal_text'])?.toString().trim() ?? '';
+        if (title.isNotEmpty) {
+          personalizedShorts.add(
+            'What meaningful step or realization shaped your progress toward "$title" today?',
+          );
+        }
+      }
+    }
+    if (linkedTasks != null && linkedTasks.isNotEmpty) {
+      for (final t in linkedTasks.take(2)) {
+        final title = (t['title'] ?? t['task_text'])?.toString().trim() ?? '';
+        if (title.isNotEmpty) {
+          personalizedShorts.add(
+            'Reflecting on "$title", what helped it move forward—or created friction—today?',
+          );
+        }
+      }
+    }
+
+    final mcqTarget = targetCount <= 5 ? 2 : 3;
+    final shortTarget = targetCount - mcqTarget;
+
+    final chosenMcqs = <DiaryQnA>[];
+    final mcqLen = _curatedMcqBank.length;
+    final mcqStart = ((variation * 5) + (date?.day ?? 1)) % mcqLen;
+    for (int offset = 0; offset < mcqLen && chosenMcqs.length < mcqTarget; offset++) {
+      final entry = _curatedMcqBank[(mcqStart + offset) % mcqLen];
+      final qText = entry['question']!;
+      if (!excludedLower.contains(qText.toLowerCase())) {
+        excludedLower.add(qText.toLowerCase());
+        chosenMcqs.add(
+          DiaryQnA(
+            qnaNumber: '${chosenMcqs.length + 1}',
+            type: 'mcq',
+            question: qText,
+            options: entry['options'],
+            answer: '',
+          ),
+        );
+      }
+    }
+    // If all MCQs were excluded across many refreshes, wrap cleanly without crashing
+    for (int offset = 0; chosenMcqs.length < mcqTarget; offset++) {
+      final entry = _curatedMcqBank[(mcqStart + offset) % mcqLen];
+      chosenMcqs.add(
+        DiaryQnA(
+          qnaNumber: '${chosenMcqs.length + 1}',
+          type: 'mcq',
+          question: entry['question']!,
+          options: entry['options'],
+          answer: '',
+        ),
+      );
+    }
+
+    final chosenShorts = <DiaryQnA>[];
+    // Prioritize personalized goal/task prompts first unless already excluded
+    for (final qText in personalizedShorts) {
+      if (chosenShorts.length >= shortTarget) break;
+      if (excludedLower.add(qText.toLowerCase())) {
+        chosenShorts.add(
+          DiaryQnA(
+            qnaNumber: '${chosenMcqs.length + chosenShorts.length + 1}',
+            type: 'short_answer',
+            question: qText,
+            answer: '',
+          ),
+        );
+      }
+    }
+
+    final shortLen = _curatedShortBank.length;
+    final shortStart = ((variation * 7) + (date?.weekday ?? 1)) % shortLen;
+    for (int offset = 0; offset < shortLen && chosenShorts.length < shortTarget; offset++) {
+      final qText = _curatedShortBank[(shortStart + offset) % shortLen];
+      if (excludedLower.add(qText.toLowerCase())) {
+        chosenShorts.add(
+          DiaryQnA(
+            qnaNumber: '${chosenMcqs.length + chosenShorts.length + 1}',
+            type: 'short_answer',
+            question: qText,
+            answer: '',
+          ),
+        );
+      }
+    }
+    for (int offset = 0; chosenShorts.length < shortTarget; offset++) {
+      final qText = _curatedShortBank[(shortStart + offset) % shortLen];
+      chosenShorts.add(
+        DiaryQnA(
+          qnaNumber: '${chosenMcqs.length + chosenShorts.length + 1}',
+          type: 'short_answer',
+          question: qText,
+          answer: '',
+        ),
+      );
+    }
+
+    final result = [...chosenMcqs, ...chosenShorts];
+    for (int i = 0; i < result.length; i++) {
+      result[i] = DiaryQnA(
+        qnaNumber: '${i + 1}',
+        type: result[i].type,
+        question: result[i].question,
+        options: result[i].options,
+        answer: '',
+      );
+    }
+    return result;
+  }
+
+  List<Map<String, String>> _buildFallbackQuestions({
     DateTime? date,
     int count = 5,
-  ]) {
-    final list = getInstantQuestions(date: date);
+    int variation = 0,
+    List<Map<String, dynamic>>? linkedGoals,
+    List<Map<String, dynamic>>? linkedTasks,
+    List<String> excludeQuestions = const [],
+    int startNumber = 1,
+  }) {
+    final bool useRichRotation =
+        variation > 0 ||
+        excludeQuestions.isNotEmpty ||
+        (linkedGoals != null && linkedGoals.isNotEmpty) ||
+        (linkedTasks != null && linkedTasks.isNotEmpty) ||
+        count > 5;
+
+    final list = useRichRotation
+        ? getRefreshedInstantQuestions(
+            date: date,
+            variation: variation,
+            count: count,
+            linkedGoals: linkedGoals,
+            linkedTasks: linkedTasks,
+            excludeQuestions: excludeQuestions,
+            excludeRecent: true,
+          )
+        : getInstantQuestions(date: date);
+
+    int seq = startNumber;
     return list
         .take(count)
         .map(
           (q) => {
-            'qna_number': q.qnaNumber,
+            'qna_number': '${seq++}',
             'type': q.type,
             'question': q.question,
             if (q.options != null) 'options': q.options!,
@@ -1514,6 +2006,42 @@ Return ONLY a valid JSON array of strings.
           },
         )
         .toList();
+  }
+
+  /// Returns true only when [result] came from live Cloud AI or real memory,
+  /// never when offline heuristic fallback answered (even under another provider).
+  @visibleForTesting
+  static bool isRealAiResponse(AiResponseModel result) =>
+      result.isSuccess &&
+      !result.isOfflineFallback &&
+      result.provider != AIProvider.localOffline;
+
+  @visibleForTesting
+  List<Map<String, String>> buildFallbackQuestionsForTest({
+    DateTime? date,
+    int count = 5,
+    int variation = 0,
+    List<Map<String, dynamic>>? linkedGoals,
+    List<Map<String, dynamic>>? linkedTasks,
+    List<String> excludeQuestions = const [],
+  }) => _buildFallbackQuestions(
+    date: date,
+    count: count,
+    variation: variation,
+    linkedGoals: linkedGoals,
+    linkedTasks: linkedTasks,
+    excludeQuestions: excludeQuestions,
+  );
+
+  @visibleForTesting
+  List<Map<String, String>> parseAndNormalizeQuestionsForTest(
+    String rawResponse, {
+    List<String> excludeQuestions = const [],
+  }) {
+    return _normalizeAiQuestions(
+      _safeDecodeList(rawResponse),
+      excludeQuestions: excludeQuestions,
+    );
   }
 
   void clearError() {

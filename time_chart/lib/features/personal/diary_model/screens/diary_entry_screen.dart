@@ -62,6 +62,9 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
   String? _generatedSummary;
   bool _isLoading = false;
   bool _isGeneratingQuestions = false;
+  bool _questionsFromAi = false;
+  int _questionRefreshSeed = 0;
+  final Set<int> _refreshingQuestionIndices = {};
 
   // Media management
   final List<EnhancedMediaFile> _selectedMedia = [];
@@ -149,10 +152,17 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
     _scrollController.addListener(_onScroll);
 
     logD(
-      'Loading instant reflection questions for date: ${_entryDate.toIso8601String()}',
+      'Loading fresh reflection questions for date: ${_entryDate.toIso8601String()}',
     );
     if (widget.entry == null) {
-      final instantQna = DiaryAIService.getInstantQuestions(date: _entryDate);
+      final initialSeed = DiaryAIService.nextVariationSeed();
+      final instantQna = DiaryAIService.getRefreshedInstantQuestions(
+        date: _entryDate,
+        variation: initialSeed,
+        count: 5,
+        excludeRecent: true,
+      );
+      DiaryAIService.recordShownQuestions(instantQna.map((q) => q.question));
       _questions = List.from(instantQna);
       for (int i = 0; i < instantQna.length; i++) {
         _answerControllers[i] = TextEditingController(
@@ -232,6 +242,11 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
           _allBucketItems = buckets;
           _isLoadingLinkedItems = false;
         });
+
+        // Automatically upgrade initial instant questions with personalized AI prompts
+        if (widget.entry == null && !_isGeneratingQuestions) {
+          unawaited(_generateQuestions(isAutoInitialLoad: true));
+        }
       }
     } catch (e) {
       logE('Error loading linked items', error: e);
@@ -341,22 +356,137 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
   }
 
   // ============================================================
-  // 📌 GENERATE QUESTIONS
+  // 📌 GENERATE & REFRESH QUESTIONS
   // ============================================================
-  Future<void> _generateQuestions() async {
+  void _applyRefreshedQuestions(
+    List<DiaryQnA> nextQuestions, {
+    required bool preserveAnswered,
+    required bool fromAi,
+  }) {
+    if (!mounted || nextQuestions.isEmpty) return;
+
+    final updated = List<DiaryQnA>.from(nextQuestions);
+    if (preserveAnswered && _questions.isNotEmpty) {
+      final usedTexts = <String>{};
+      for (int i = 0; i < _questions.length && i < updated.length; i++) {
+        final typed = _answerControllers[i]?.text.trim() ?? '';
+        final currentAns = _questions[i].answer.trim();
+        final hasAnswer = typed.isNotEmpty || currentAns.isNotEmpty;
+        if (hasAnswer) {
+          final preserved = DiaryQnA(
+            qnaNumber: '${i + 1}',
+            type: _questions[i].type,
+            question: _questions[i].question,
+            options: _questions[i].options,
+            answer: currentAns.isNotEmpty ? _questions[i].answer : typed,
+          );
+          updated[i] = preserved;
+          usedTexts.add(preserved.question.toLowerCase());
+        }
+      }
+      for (int i = 0; i < updated.length; i++) {
+        if (updated[i].isAnswered) continue;
+        if (usedTexts.contains(updated[i].question.toLowerCase())) {
+          final alt = nextQuestions.firstWhere(
+            (cand) => !usedTexts.contains(cand.question.toLowerCase()),
+            orElse: () => updated[i],
+          );
+          updated[i] = DiaryQnA(
+            qnaNumber: '${i + 1}',
+            type: alt.type,
+            question: alt.question,
+            options: alt.options,
+            answer: '',
+          );
+        }
+        usedTexts.add(updated[i].question.toLowerCase());
+      }
+    }
+
+    setState(() {
+      _questions = updated;
+      _questionsFromAi = fromAi;
+      for (int i = 0; i < updated.length; i++) {
+        final existing = _answerControllers[i];
+        if (existing != null) {
+          if (existing.text != updated[i].answer) {
+            existing.text = updated[i].answer;
+          }
+        } else {
+          _answerControllers[i] = TextEditingController(
+            text: updated[i].answer,
+          );
+        }
+      }
+      final staleKeys = _answerControllers.keys
+          .where((k) => k >= updated.length)
+          .toList();
+      for (final k in staleKeys) {
+        _answerControllers.remove(k)?.dispose();
+      }
+    });
+  }
+
+  Future<void> _generateQuestions({
+    bool isAutoInitialLoad = false,
+    bool replaceAll = false,
+  }) async {
+    if (_isGeneratingQuestions) return;
     if (!EntitlementGuard.canUseAiDiaryQuestions(context: context)) {
       return;
     }
 
+    final existingTexts = (isAutoInitialLoad && !replaceAll)
+        ? DiaryAIService.recentSessionQuestions
+        : _questions
+              .map((q) => q.question.trim())
+              .where((q) => q.isNotEmpty)
+              .toList();
+    final seed = DiaryAIService.nextVariationSeed() + (++_questionRefreshSeed);
+
     final user = _tryCurrentUser;
-    if (user == null) return;
+    if (user == null) {
+      if (!isAutoInitialLoad && mounted) {
+        final refreshed = DiaryAIService.getRefreshedInstantQuestions(
+          date: _entryDate,
+          variation: seed,
+          count: _questions.isNotEmpty ? _questions.length : 5,
+          linkedGoals: _allGoals,
+          linkedTasks: _allDayTasks,
+          excludeQuestions: existingTexts,
+          excludeRecent: true,
+        );
+        DiaryAIService.recordShownQuestions(refreshed.map((q) => q.question));
+        _applyRefreshedQuestions(
+          refreshed,
+          preserveAnswered: false,
+          fromAi: false,
+        );
+        HapticFeedback.selectionClick();
+        AppSnackbar.success('Refreshed all reflection questions ✨');
+      }
+      return;
+    }
+
     final userId = user.id;
     final aiService = DiaryAIService();
+    List<Map<String, dynamic>>? previousEntriesContext;
+    try {
+      final diaryProvider = context.read<DiaryProvider>();
+      if (diaryProvider.entries.isNotEmpty) {
+        previousEntriesContext = diaryProvider.entries
+            .take(3)
+            .map((e) => {'mood': e.mood?.toJson(), 'title': e.title})
+            .toList();
+      }
+    } catch (_) {}
 
+    if (!isAutoInitialLoad) {
+      HapticFeedback.selectionClick();
+    }
     setState(() => _isGeneratingQuestions = true);
 
     try {
-      // Re-use already loaded goals and tasks to eliminate duplicate DB round-trips
       final linkedGoals = _allGoals.isNotEmpty
           ? _allGoals
           : await _fetchUserGoals(userId);
@@ -364,16 +494,19 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
           ? _allDayTasks
           : await _fetchUserTasks(userId);
 
-      logI('🤖 Starting AI question generation...');
+      logI('🤖 Starting AI question generation (auto=$isAutoInitialLoad, replaceAll=$replaceAll, seed=$seed)...');
       final questionsMap = await aiService.generateDailyQuestions(
         userId: userId,
         linkedGoals: linkedGoals,
         linkedTasks: linkedTasks,
+        previousEntries: previousEntriesContext,
         entryDate: _entryDate,
-        showLoadingIndicator: false, // Non-blocking: uses inline spinner
+        showLoadingIndicator: false,
+        forceRefresh: !isAutoInitialLoad || replaceAll,
+        refreshSeed: seed,
+        excludeQuestions: existingTexts,
       );
 
-      // Convert Map<String, String> to DiaryQnA
       final questions = questionsMap.map((q) {
         return DiaryQnA(
           qnaNumber: q['qna_number'] ?? '0',
@@ -385,40 +518,122 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
       }).toList();
 
       if (mounted && questions.isNotEmpty) {
-        setState(() {
-          _questions = questions;
-          for (int i = 0; i < questions.length; i++) {
-            final existing = _answerControllers[i];
-            if (existing != null) {
-              existing.text = questions[i].answer;
-            } else {
-              _answerControllers[i] = TextEditingController(
-                text: questions[i].answer,
-              );
-            }
-          }
-          _isGeneratingQuestions = false;
-        });
-        AppSnackbar.success('Refreshed reflection questions ✨');
-        logI('✅ Generated ${questions.length} diary questions');
+        final hasLinkedContext =
+            linkedGoals.isNotEmpty || linkedTasks.isNotEmpty;
+        final shouldApply =
+            !isAutoInitialLoad ||
+            replaceAll ||
+            _questions.isEmpty ||
+            aiService.lastQuestionsUsedAi ||
+            hasLinkedContext;
+        if (shouldApply) {
+          _applyRefreshedQuestions(
+            questions,
+            preserveAnswered: isAutoInitialLoad && !replaceAll,
+            fromAi: aiService.lastQuestionsUsedAi,
+          );
+        }
+        if (mounted) {
+          setState(() => _isGeneratingQuestions = false);
+        }
+        if (!isAutoInitialLoad) {
+          AppSnackbar.success('Refreshed all reflection questions ✨');
+        }
+        logI(
+          '✅ Loaded ${questions.length} diary questions '
+          '(ai=${aiService.lastQuestionsUsedAi}, applied=$shouldApply)',
+        );
+      } else if (mounted) {
+        setState(() => _isGeneratingQuestions = false);
       }
     } catch (e) {
       logW(
-        '⚠️ Non-fatal issue generating questions, keeping instant questions: $e',
+        '⚠️ Non-fatal issue generating questions, rotating smart prompts: $e',
       );
       if (mounted) {
+        final fallback = DiaryAIService.getRefreshedInstantQuestions(
+          date: _entryDate,
+          variation: seed,
+          count: _questions.isNotEmpty ? _questions.length : 5,
+          linkedGoals: _allGoals,
+          linkedTasks: _allDayTasks,
+          excludeQuestions: existingTexts,
+          excludeRecent: true,
+        );
+        DiaryAIService.recordShownQuestions(fallback.map((q) => q.question));
+        _applyRefreshedQuestions(
+          fallback,
+          preserveAnswered: isAutoInitialLoad && !replaceAll,
+          fromAi: false,
+        );
         setState(() => _isGeneratingQuestions = false);
-        if (_questions.isEmpty) {
-          final fallback = DiaryAIService.getInstantQuestions(date: _entryDate);
-          setState(() {
-            _questions = fallback;
-            for (int i = 0; i < fallback.length; i++) {
-              _answerControllers[i] = TextEditingController(
-                text: fallback[i].answer,
-              );
-            }
-          });
+        if (!isAutoInitialLoad) {
+          AppSnackbar.success('Refreshed all reflection questions ✨');
         }
+      }
+    }
+  }
+
+  Future<void> _refreshSingleQuestion(int index) async {
+    if (index < 0 || index >= _questions.length) return;
+    if (_refreshingQuestionIndices.contains(index)) return;
+
+    HapticFeedback.selectionClick();
+    setState(() => _refreshingQuestionIndices.add(index));
+
+    try {
+      final current = _questions[index];
+      final existingTexts = _questions
+          .map((q) => q.question.trim())
+          .where((q) => q.isNotEmpty)
+          .toList();
+      final user = _tryCurrentUser;
+
+      DiaryQnA replacement;
+      if (user != null) {
+        final aiService = DiaryAIService();
+        replacement = await aiService.generateSingleReplacementQuestion(
+          userId: user.id,
+          currentQuestion: current,
+          slotNumber: index + 1,
+          entryDate: _entryDate,
+          linkedGoals: _allGoals,
+          linkedTasks: _allDayTasks,
+          excludeQuestions: existingTexts,
+        );
+      } else {
+        final seed = ++_questionRefreshSeed;
+        final pool = DiaryAIService.getRefreshedInstantQuestions(
+          date: _entryDate,
+          variation: seed,
+          count: 6,
+          linkedGoals: _allGoals,
+          linkedTasks: _allDayTasks,
+          excludeQuestions: existingTexts,
+        );
+        final pick = pool.firstWhere(
+          (q) => q.isMCQ == current.isMCQ,
+          orElse: () => pool.first,
+        );
+        replacement = DiaryQnA(
+          qnaNumber: '${index + 1}',
+          type: pick.type,
+          question: pick.question,
+          options: pick.options,
+          answer: '',
+        );
+      }
+
+      if (!mounted || index >= _questions.length) return;
+      setState(() {
+        _questions[index] = replacement;
+        _answerControllers[index]?.text = '';
+        _refreshingQuestionIndices.remove(index);
+      });
+    } catch (e) {
+      logW('Error swapping single question at $index: $e');
+      if (mounted) {
+        setState(() => _refreshingQuestionIndices.remove(index));
       }
     }
   }
@@ -485,7 +700,7 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
     final aiService = DiaryAIService();
     final hasAiVoiceAccess = EntitlementGuard.getEntitlements(
       context,
-    ).hasDiaryVoiceOrAi;
+    ).hasDiaryAiInsights;
     final title = _titleController.text.trim();
     final feedbackText = _contentController.text.trim();
     final keyLearnings = _keyLearningsController.text
@@ -784,7 +999,7 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
               );
             } else {
               logI(
-                'ℹ️ Background AI insights skipped: User plan does not include Diary AI Insights (Requires Ultimate/VIP).',
+                'ℹ️ Background AI insights skipped for empty entry content.',
               );
             }
           } else if (diaryProvider.error == null) {
@@ -839,6 +1054,40 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
           elevation: 0,
           scrolledUnderElevation: 2,
           actions: [
+            Container(
+              margin: const EdgeInsets.only(right: 6),
+              child: IconButton(
+                key: const Key('diary_appbar_refresh_questions_btn'),
+                onPressed: _isGeneratingQuestions
+                    ? null
+                    : () => _generateQuestions(
+                        isAutoInitialLoad: false,
+                        replaceAll: true,
+                      ),
+                tooltip: 'Change all reflection questions',
+                icon: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.teal.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: _isGeneratingQuestions
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: FuturisticLoadingIndicator(
+                            strokeWidth: 2,
+                            color: Colors.teal,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.refresh_rounded,
+                          color: Colors.teal,
+                          size: 20,
+                        ),
+                ),
+              ),
+            ),
             if (_generatedSummary != null)
               Container(
                 margin: const EdgeInsets.only(right: 8),
@@ -1942,7 +2191,9 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
       icon: Icons.psychology_rounded,
       iconColor: Colors.teal,
       title: 'AI Reflections',
-      subtitle: 'Answer personalized questions',
+      subtitle: _questionsFromAi
+          ? 'Personalized with AI'
+          : 'Answer daily prompts',
       trailing: _isGeneratingQuestions
           ? const SizedBox(
               width: 24,
@@ -1957,9 +2208,9 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
               children: [
                 if (_questions.isNotEmpty)
                   Container(
-                    margin: const EdgeInsets.only(right: 8),
+                    margin: const EdgeInsets.only(right: 6),
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
+                      horizontal: 9,
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
@@ -1976,11 +2227,17 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
                     ),
                   ),
                 IconButton(
+                  key: const Key('diary_header_refresh_questions_btn'),
                   onPressed: _generateQuestions,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 36,
+                    height: 36,
+                  ),
+                  padding: EdgeInsets.zero,
                   icon: Container(
-                    padding: const EdgeInsets.all(8),
+                    padding: const EdgeInsets.all(7),
                     decoration: BoxDecoration(
-                      color: Colors.teal.withValues(alpha: 0.1),
+                      color: Colors.teal.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: const Icon(
@@ -1989,53 +2246,138 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
                       color: Colors.teal,
                     ),
                   ),
-                  tooltip: 'Generate new questions',
+                  tooltip: 'Refresh questions',
                 ),
               ],
             ),
       child: _questions.isEmpty
           ? Container(
-              padding: const EdgeInsets.all(40),
+              padding: const EdgeInsets.all(32),
               child: Column(
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(24),
+                    padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
                       color: Colors.teal.withValues(alpha: 0.1),
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(
                       Icons.auto_awesome_rounded,
-                      size: 48,
+                      size: 42,
                       color: Colors.teal,
                     ),
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'Generating personalized questions...',
+                    _isGeneratingQuestions
+                        ? 'Generating personalized questions...'
+                        : 'Ready for reflection prompts',
+                    textAlign: TextAlign.center,
                     style: TextStyle(
                       color: colorScheme.onSurfaceVariant,
                       fontWeight: FontWeight.w500,
                       fontSize: 15,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'AI is crafting questions just for you',
-                    style: TextStyle(
-                      color: colorScheme.onSurfaceVariant.withValues(
-                        alpha: 0.7,
-                      ),
-                      fontSize: 13,
-                    ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    key: const Key('diary_empty_refresh_questions_btn'),
+                    onPressed: _isGeneratingQuestions ? null : _generateQuestions,
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: const Text('Load Questions'),
                   ),
                 ],
               ),
             )
           : Column(
-              children: _questions.asMap().entries.map((entry) {
-                return _buildQuestionItem(entry.key, entry.value, colorScheme);
-              }).toList(),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: (_questionsFromAi ? Colors.teal : Colors.blueGrey)
+                            .withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            _questionsFromAi
+                                ? Icons.auto_awesome_rounded
+                                : Icons.lightbulb_outline_rounded,
+                            size: 14,
+                            color: _questionsFromAi
+                                ? Colors.teal
+                                : colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            _questionsFromAi
+                                ? 'AI Personalized'
+                                : 'Smart Mix',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: _questionsFromAi
+                                  ? Colors.teal
+                                  : colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    FilledButton.tonalIcon(
+                      key: const Key('diary_refresh_questions_btn'),
+                      onPressed: _isGeneratingQuestions
+                          ? null
+                          : _generateQuestions,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.teal.withValues(alpha: 0.12),
+                        foregroundColor: Colors.teal,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: _isGeneratingQuestions
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: FuturisticLoadingIndicator(
+                                strokeWidth: 2,
+                                color: Colors.teal,
+                              ),
+                            )
+                          : const Icon(Icons.refresh_rounded, size: 16),
+                      label: Text(
+                        _isGeneratingQuestions
+                            ? 'Refreshing...'
+                            : 'Change Questions',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                ..._questions.asMap().entries.map((entry) {
+                  return _buildQuestionItem(entry.key, entry.value, colorScheme);
+                }),
+              ],
             ),
     );
   }
@@ -2047,6 +2389,7 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
   ) {
     final isMCQ = question.isMCQ;
     final isAnswered = question.isAnswered;
+    final isSwapping = _refreshingQuestionIndices.contains(index);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -2160,6 +2503,33 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
                       ],
                     ],
                   ),
+                ),
+                const SizedBox(width: 4),
+                IconButton(
+                  key: Key('diary_swap_question_$index'),
+                  onPressed: isSwapping
+                      ? null
+                      : () => _refreshSingleQuestion(index),
+                  constraints: const BoxConstraints.tightFor(
+                    width: 32,
+                    height: 32,
+                  ),
+                  padding: EdgeInsets.zero,
+                  tooltip: 'Swap this question',
+                  icon: isSwapping
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: FuturisticLoadingIndicator(
+                            strokeWidth: 2,
+                            color: Colors.teal,
+                          ),
+                        )
+                      : Icon(
+                          Icons.swap_horiz_rounded,
+                          size: 18,
+                          color: Colors.teal.withValues(alpha: 0.85),
+                        ),
                 ),
               ],
             ),

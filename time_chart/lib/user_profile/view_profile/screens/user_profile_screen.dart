@@ -271,20 +271,11 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
 
             try {
               final targetBattles = await BattleChallengeRepository()
-                  .getBattlesForUser(targetAuthId)
+                  .getBattlesForUser(targetAuthId, forceRemote: true)
                   .timeout(const Duration(seconds: 5), onTimeout: () => []);
-              int targetComps = 0;
-              final Set<String> seenIds = {};
-              for (final b in targetBattles) {
-                if (b.isActive &&
-                    b.userId != targetAuthId &&
-                    b.isParticipant(targetAuthId) &&
-                    !seenIds.contains(b.userId)) {
-                  seenIds.add(b.userId);
-                  targetComps++;
-                }
-              }
-              competitions = targetComps;
+              competitions = BattleChallengeRepository
+                  .extractBattlesAddingUser(targetBattles, targetAuthId)
+                  .length;
             } catch (e, s) {
               logE(
                 'Error loading target user competition count',
@@ -294,10 +285,9 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
             }
           } else if (currentAuthId != null &&
               (profile.id == currentAuthId || profile.userId == currentAuthId)) {
-            if (!competitionProvider.isInitialized) {
-              await competitionProvider.initialize(currentAuthId)
-                  .timeout(const Duration(seconds: 5), onTimeout: () {});
-            }
+            await competitionProvider
+                .initialize(currentAuthId, force: true, silent: true)
+                .timeout(const Duration(seconds: 5), onTimeout: () {});
             competitions = competitionProvider.battlingMeCount;
           }
         } catch (e, stackTrace) {
@@ -944,6 +934,10 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
   /// Stats Row - Horizontal layout
   Widget _buildStatsRow(ThemeData theme) {
     final currentUserId = Supabase.instance.client.auth.currentUser?.id ?? '';
+    final compProvider = context.watch<BattleChallengeProvider>();
+    final displayedComps = (_isOwnProfile && compProvider.isInitialized)
+        ? compProvider.battlingMeCount
+        : _competitionsCount;
 
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
@@ -990,17 +984,45 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
           Expanded(
             child: _buildStatItem(
               theme,
-              _competitionsCount.toString(),
+              displayedComps.toString(),
               'Competitions',
-              onTap: () {
+              onTap: () async {
                 if (_profile != null) {
-                  Navigator.push(
+                  final targetAuthId = _profile!.userId.isNotEmpty
+                      ? _profile!.userId
+                      : _profile!.id;
+                  await Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) =>
-                          CompetitionsListScreen(userId: _profile!.id),
+                      builder: (_) => CompetitionsListScreen(
+                        userId: targetAuthId,
+                        isOwnProfile: _isOwnProfile,
+                      ),
                     ),
                   );
+                  if (mounted) {
+                    final compProvider = context.read<BattleChallengeProvider>();
+                    if (_isOwnProfile) {
+                      compProvider.refresh(silent: true).ignore();
+                    } else {
+                      final targetBattles = await BattleChallengeRepository()
+                          .getBattlesForUser(targetAuthId, forceRemote: true)
+                          .timeout(
+                            const Duration(seconds: 5),
+                            onTimeout: () => [],
+                          );
+                      if (mounted) {
+                        setState(() {
+                          _competitionsCount = BattleChallengeRepository
+                              .extractBattlesAddingUser(
+                                targetBattles,
+                                targetAuthId,
+                              )
+                              .length;
+                        });
+                      }
+                    }
+                  }
                 }
               },
             ),

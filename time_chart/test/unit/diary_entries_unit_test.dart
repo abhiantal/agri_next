@@ -10,7 +10,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:time_chart/ai_services/constants/ai_constants.dart';
 import 'package:time_chart/ai_services/features/personal/diary_ai_service.dart';
+import 'package:time_chart/ai_services/models/ai_response_model.dart';
+import 'package:time_chart/ai_services/services/nova_offline_engine.dart';
 import 'package:time_chart/features/personal/diary_model/models/diary_entry_model.dart';
 import 'package:time_chart/features/personal/shared_widgets/helper_widgets/section_view_data.dart';
 import 'package:time_chart/notifications/services/diary_notification_service.dart';
@@ -409,6 +412,108 @@ void main() {
     );
 
     test(
+      'getRefreshedInstantQuestions rotates non-repeating goal/task-aware questions across refreshes',
+      () {
+        final date = DateTime(2026, 12, 1);
+        final goals = [
+          {'id': 'g1', 'title': 'Ship Production Release'},
+        ];
+        final tasks = [
+          {'id': 't1', 'title': 'Write Integration Tests'},
+        ];
+
+        final initial = DiaryAIService.getInstantQuestions(date: date);
+        final refresh1 = DiaryAIService.getRefreshedInstantQuestions(
+          date: date,
+          variation: 1,
+          count: 6,
+          linkedGoals: goals,
+          linkedTasks: tasks,
+          excludeQuestions: initial.map((q) => q.question).toList(),
+        );
+        final refresh2 = DiaryAIService.getRefreshedInstantQuestions(
+          date: date,
+          variation: 2,
+          count: 6,
+          linkedGoals: goals,
+          linkedTasks: tasks,
+          excludeQuestions: [
+            ...initial.map((q) => q.question),
+            ...refresh1.map((q) => q.question),
+          ],
+        );
+
+        expect(refresh1.length, 6);
+        expect(refresh2.length, 6);
+        expect(
+          refresh1.any((q) => q.question.contains('Ship Production Release')),
+          isTrue,
+        );
+        expect(
+          refresh1.map((q) => q.question).toSet().intersection(
+                initial.map((q) => q.question).toSet(),
+              ),
+          isEmpty,
+        );
+        expect(
+          refresh2.map((q) => q.question).toSet().intersection(
+                refresh1.map((q) => q.question).toSet(),
+              ),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'DiaryAIService normalizes multiple_choice, pipe-separated options, and filters duplicates safely',
+      () {
+        final ai = DiaryAIService();
+        final normalized = ai.parseAndNormalizeQuestionsForTest(
+          jsonEncode([
+            {
+              'qna_number': null,
+              'type': 'multiple_choice',
+              'question': 'How focused were you today?',
+              'options': ['Laser sharp', 'Steady', 'Scattered', 'Drained'],
+              'answer': null,
+            },
+            {
+              'qna_number': 2,
+              'type': 'MCQ',
+              'question': 'What shaped your energy?',
+              'options': 'Sleep|Exercise|Nutrition|Focus blocks',
+              'answer': '',
+            },
+            {
+              'qna_number': 3,
+              'type': 'mcq',
+              // Too few options -> safely promoted to short_answer instead of crashing
+              'question': 'What is one lesson from today?',
+              'options': ['Single item'],
+            },
+            {
+              'qna_number': 4,
+              'type': 'short_answer',
+              'question': 'Duplicate question',
+            },
+          ]),
+          excludeQuestions: ['Duplicate question'],
+        );
+
+        expect(normalized.length, 3);
+        expect(normalized[0]['type'], 'mcq');
+        expect(
+          normalized[0]['options'],
+          'Laser sharp|Steady|Scattered|Drained',
+        );
+        expect(normalized[1]['type'], 'mcq');
+        expect(normalized[1]['options'], 'Sleep|Exercise|Nutrition|Focus blocks');
+        expect(normalized[2]['type'], 'short_answer');
+        expect(normalized[2].containsKey('options'), isFalse);
+      },
+    );
+
+    test(
       'DiaryNotificationService rejects empty userId and non-positive streaks without throwing',
       () async {
         SharedPreferences.setMockInitialValues({});
@@ -419,6 +524,156 @@ void main() {
         await service.triggerStreakNotification('', 7);
         await service.triggerStreakNotification('u-1', 0);
         await service.cancelAllNotifications('');
+      },
+    );
+
+    test(
+      'nextVariationSeed + excludeRecent produce fresh non-repeating questions across consecutive openings',
+      () {
+        final date = DateTime(2026, 12, 1);
+        final first = DiaryAIService.getRefreshedInstantQuestions(
+          date: date,
+          variation: DiaryAIService.nextVariationSeed(),
+          count: 5,
+          excludeRecent: true,
+        );
+        DiaryAIService.recordShownQuestions(first.map((q) => q.question));
+
+        final second = DiaryAIService.getRefreshedInstantQuestions(
+          date: date,
+          variation: DiaryAIService.nextVariationSeed(),
+          count: 5,
+          excludeRecent: true,
+        );
+
+        expect(first.length, 5);
+        expect(second.length, 5);
+        expect(
+          second.map((q) => q.question).toSet().intersection(
+                first.map((q) => q.question).toSet(),
+              ),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'AiResponseModel preserves isOfflineFallback JSON round-trip and defaults to false',
+      () {
+        final ts = DateTime.utc(2026, 12, 2, 1, 0);
+        final fallback = AiResponseModel(
+          isSuccess: true,
+          response: '[]',
+          totalTokens: 12,
+          provider: AIProvider.mempalace,
+          processingTime: const Duration(milliseconds: 45),
+          isOfflineFallback: true,
+          timestamp: ts,
+        );
+
+        final jsonMap = fallback.toJson();
+        expect(jsonMap['isOfflineFallback'], isTrue);
+        final decoded = AiResponseModel.fromJson(jsonMap);
+        expect(decoded.isOfflineFallback, isTrue);
+        expect(decoded.provider, AIProvider.mempalace);
+
+        final legacyJson = Map<String, dynamic>.from(jsonMap)
+          ..remove('isOfflineFallback');
+        final decodedLegacy = AiResponseModel.fromJson(legacyJson);
+        expect(decodedLegacy.isOfflineFallback, isFalse);
+      },
+    );
+
+    test(
+      'DiaryAIService treats MemPalace offline fallback as non-cloud and rotates fallback questions without repeats',
+      () {
+        final memPalaceOfflineFallback = AiResponseModel(
+          isSuccess: true,
+          response: '[]',
+          totalTokens: 10,
+          provider: AIProvider.mempalace,
+          processingTime: const Duration(milliseconds: 20),
+          isOfflineFallback: true,
+        );
+        final realCloudResponse = AiResponseModel(
+          isSuccess: true,
+          response: '[]',
+          totalTokens: 80,
+          provider: AIProvider.novaOnline,
+          processingTime: const Duration(milliseconds: 420),
+          isOfflineFallback: false,
+        );
+        final localOfflineResponse = AiResponseModel(
+          isSuccess: true,
+          response: '[]',
+          totalTokens: 0,
+          provider: AIProvider.localOffline,
+          processingTime: const Duration(milliseconds: 5),
+        );
+
+        expect(
+          DiaryAIService.isRealAiResponse(memPalaceOfflineFallback),
+          isFalse,
+        );
+        expect(DiaryAIService.isRealAiResponse(localOfflineResponse), isFalse);
+        expect(DiaryAIService.isRealAiResponse(realCloudResponse), isTrue);
+
+        final service = DiaryAIService();
+        final date = DateTime(2026, 12, 2);
+        final batch1 = service.buildFallbackQuestionsForTest(
+          date: date,
+          count: 5,
+          variation: DiaryAIService.nextVariationSeed(),
+          linkedGoals: const [],
+          linkedTasks: const [],
+        );
+        DiaryAIService.recordShownQuestions(
+          batch1.map((q) => q['question'] ?? ''),
+        );
+
+        final batch2 = service.buildFallbackQuestionsForTest(
+          date: date,
+          count: 5,
+          variation: DiaryAIService.nextVariationSeed(),
+          linkedGoals: const [],
+          linkedTasks: const [],
+        );
+
+        expect(batch1.length, 5);
+        expect(batch2.length, 5);
+        expect(
+          batch2.map((q) => q['question']).toSet().intersection(
+                batch1.map((q) => q['question']).toSet(),
+              ),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'NovaOfflineEngine generates structured Diary Insights & Sentiment JSON cleanly without returning questions array',
+      () {
+        final engine = NovaOfflineEngine();
+        final insightsRaw = engine.generateContextualFallback(
+          taskCategory: NovaTaskCategory.reflectionCoach,
+          prompt:
+              'Perform an elite behavioral and cognitive analysis.\nDiary Content:\nFocused session.\n- Ship v2.0\n"goal_alignment" "primary_emotions"',
+        );
+        final decodedInsights = jsonDecode(insightsRaw);
+        expect(decodedInsights, isA<Map<String, dynamic>>());
+        expect(decodedInsights['summary'], isNotEmpty);
+        expect(decodedInsights['strengths'], isA<List>());
+        expect(decodedInsights['goal_alignment'], isA<List>());
+
+        final sentimentRaw = engine.generateContextualFallback(
+          taskCategory: NovaTaskCategory.strictJudge,
+          prompt:
+              'Analyze the emotional tone and sentiment of this text. "emotional_state"\nText:\nFelt grateful and focused today.',
+        );
+        final decodedSentiment = jsonDecode(sentimentRaw);
+        expect(decodedSentiment, isA<Map<String, dynamic>>());
+        expect(decodedSentiment['score'], isA<num>());
+        expect(decodedSentiment['emotional_state'], isNotEmpty);
       },
     );
   });

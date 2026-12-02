@@ -30,6 +30,7 @@ import '../presentation/widgets/firebase_options.dart';
 import '../presentation/repository/notification_repository.dart';
 import 'notification_avatar_helper.dart';
 import 'notification_handler_interface.dart';
+import 'notification_text_registry.dart';
 import 'notification_types.dart';
 import '../handlers/generic_notification_handler.dart';
 import '../../features/chats/repositories/chat_repository.dart';
@@ -503,7 +504,9 @@ class FirebaseNotificationCore {
           final cp = activeContext.read<CallProvider>();
           final call = CallModel.fromJson(message.data);
           cp.handleIncomingCallFromNotification(call);
-          activeContext.pushNamed('callScreen');
+          if (!cp.isCallScreenVisible) {
+            activeContext.pushNamed('callScreen');
+          }
         } catch (e) {
           logE('Failed to open incoming call on tap', error: e);
         }
@@ -562,7 +565,9 @@ class FirebaseNotificationCore {
             final call = CallModel.fromJson(decoded);
             await cp.handleIncomingCallFromNotification(call);
             unawaited(cp.acceptIncomingCall());
-            if (activeContext.mounted && cp.activeCall != null) {
+            if (activeContext.mounted &&
+                cp.activeCall != null &&
+                !cp.isCallScreenVisible) {
               activeContext.pushNamed('callScreen');
             }
           } catch (e) {
@@ -586,7 +591,9 @@ class FirebaseNotificationCore {
         final call = CallModel.fromJson(decoded);
         Future.microtask(() async {
           await cp.handleIncomingCallFromNotification(call);
-          if (activeContext.mounted && cp.activeCall != null) {
+          if (activeContext.mounted &&
+              cp.activeCall != null &&
+              !cp.isCallScreenVisible) {
             activeContext.pushNamed('callScreen');
           }
         });
@@ -666,36 +673,26 @@ class FirebaseNotificationCore {
         notification?.title ?? data['title']?.toString() ?? '';
     final String rawBody = notification?.body ?? data['body']?.toString() ?? '';
 
-    // Resolve true item name (e.g. "📝 IA-1 Examination"), avoiding generated headlines like "🗓️ Day Task · Reminder"
-    String itemName =
-        (data['item_name'] ??
-                data['task_name'] ??
-                data['goal_name'] ??
-                data['bucket_name'] ??
-                '')
-            .toString()
-            .trim();
-    if (itemName.isEmpty) {
-      final candidate = (data['title'] ?? rawTitle).toString().trim();
-      final bool isHeadline =
-          candidate.contains('·') ||
-          candidate.startsWith('Day Task') ||
-          candidate.startsWith('Weekly Task') ||
-          candidate.startsWith('Long Goal');
-      if (!isHeadline && candidate.isNotEmpty) {
-        itemName = candidate;
-      }
-    }
-
-    final copy = NotificationContentBuilder.build(
+    final copy = NotificationContentBuilder.buildFromRemoteData(
       typeValue: typeValue,
-      itemName: itemName,
-      content: rawBody,
-      extra: data,
+      rawTitle: rawTitle,
+      rawBody: rawBody,
+      data: data,
+      time: message.sentTime,
     );
 
     final finalTitle = customDisplay?['title'] ?? copy.title;
     final finalBody = customDisplay?['body'] ?? copy.body;
+
+    Color accentColor = const Color(0xFF2196F3);
+    final hexColor = customDisplay?['color']?.toString() ??
+        NotificationTextRegistry.getDisplayData(
+          notificationData.notificationType,
+        )?.colorHex;
+    if (hexColor != null && hexColor.isNotEmpty) {
+      final parsed = int.tryParse('FF${hexColor.replaceAll('#', '')}', radix: 16);
+      if (parsed != null) accentColor = Color(parsed);
+    }
 
     // Resolve avatar (if this notification type is people-driven and the
     // backend included a photo URL under any of these common key names —
@@ -720,6 +717,7 @@ class FirebaseNotificationCore {
       channelDescription: NotificationChannels.getChannelDescription(channelId),
       importance: Importance.max,
       priority: Priority.max,
+      color: accentColor,
       icon:
           (customDisplay?['icon'] == '@mipmap/ic_notification' ||
               customDisplay?['icon'] == '@mipmap/launcher_icon' ||
@@ -740,9 +738,9 @@ class FirebaseNotificationCore {
           customDisplay?['styleInformation'] ??
           BigTextStyleInformation(
             finalBody,
-            htmlFormatBigText: true,
+            htmlFormatBigText: false,
             contentTitle: finalTitle,
-            htmlFormatContentTitle: true,
+            htmlFormatContentTitle: false,
           ),
     );
 
@@ -1100,16 +1098,16 @@ Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
     if (userId != null) {
       final typeValue = notificationData.type;
       final rawTitle =
-          message.notification?.title ?? message.data['title'] ?? '';
-      final rawBody = message.notification?.body ?? message.data['body'] ?? '';
-      final itemName =
-          (message.data['item_name'] ?? message.data['title'] ?? rawTitle)
+          (message.notification?.title ?? message.data['title'] ?? '')
               .toString();
-      final copy = NotificationContentBuilder.build(
+      final rawBody =
+          (message.notification?.body ?? message.data['body'] ?? '').toString();
+      final copy = NotificationContentBuilder.buildFromRemoteData(
         typeValue: typeValue,
-        itemName: itemName,
-        content: rawBody,
-        extra: message.data,
+        rawTitle: rawTitle,
+        rawBody: rawBody,
+        data: message.data,
+        time: message.sentTime,
       );
 
       final notifInboxId =
@@ -1252,7 +1250,13 @@ Future<void> _showBackgroundCallKit(RemoteMessage message) async {
             .toString();
     final callerAvatar = (data['caller_avatar'] ?? data['callerAvatar'])
         ?.toString();
-    final isVideo = data['is_video'] == true || data['is_video'] == 'true';
+    final isVideo =
+        data['is_video'] == true ||
+        data['is_video'] == 'true' ||
+        data['is_video'] == '1' ||
+        data['isVideo'] == true ||
+        data['isVideo'] == 'true' ||
+        data['isVideo'] == '1';
 
     final params = CallKitParams(
       id: callId,
@@ -1268,6 +1272,9 @@ Future<void> _showBackgroundCallKit(RemoteMessage message) async {
         'callId': callId,
         'chatId': data['chat_id'] ?? data['chatId'] ?? '',
         'callerId': data['caller_id'] ?? data['callerId'] ?? '',
+        'callerName': callerName,
+        'callerAvatar': ?callerAvatar,
+        'is_video': isVideo,
         'isVideo': isVideo,
       },
       missedCallNotification: const NotificationParams(

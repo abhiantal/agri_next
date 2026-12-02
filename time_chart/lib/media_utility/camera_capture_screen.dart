@@ -17,6 +17,7 @@ import 'package:image/image.dart' as img;
 import 'package:photo_manager/photo_manager.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'gallery_picker_screen.dart';
+import 'image_rotation_fixer.dart';
 import 'media_asset_model.dart';
 import '../widgets/logger.dart';
 import '../widgets/app_snackbar.dart';
@@ -41,92 +42,117 @@ class CameraCaptureScreen extends StatefulWidget {
 
 class _CameraCaptureScreenState extends State<CameraCaptureScreen>
     with WidgetsBindingObserver, TickerProviderStateMixin {
-  static bool _isIdentityMatrix(List<double>? m) {
-    if (m == null || m.length != 20) return true;
-    return m[0] == 1.0 &&
-        m[1] == 0.0 &&
-        m[2] == 0.0 &&
-        m[3] == 0.0 &&
-        m[4] == 0.0 &&
-        m[5] == 0.0 &&
-        m[6] == 1.0 &&
-        m[7] == 0.0 &&
-        m[8] == 0.0 &&
-        m[9] == 0.0 &&
-        m[10] == 0.0 &&
-        m[11] == 0.0 &&
-        m[12] == 1.0 &&
-        m[13] == 0.0 &&
-        m[14] == 0.0 &&
-        m[15] == 0.0 &&
-        m[16] == 0.0 &&
-        m[17] == 0.0 &&
-        m[18] == 1.0 &&
-        m[19] == 0.0;
-  }
+  static bool _isIdentityMatrix(List<double>? m) =>
+      ColorFilters.isIdentityMatrix(m);
 
-  // Isolate processing params — optimized for ultra-fast response
+  static List<CameraDescription>? _cachedCameras;
+
+  // Compact isolate fallback used only when GPU Canvas or native JPEG compression is unavailable
   static Future<File> _processPhotoIsolate(Map<String, dynamic> params) async {
     try {
       final String path = params['path'];
       final bool isRearCamera = params['isRearCamera'];
       final List<double>? matrix = params['matrix'];
+      final String? filterName = params['filterName'] as String?;
       final String tempDirPath = params['tempDirPath'];
 
       final fileToUse = File(path);
-
       final bool hasFilter =
           matrix != null && matrix.length == 20 && !_isIdentityMatrix(matrix);
 
-      // Instant 0ms return for standard rear camera capture without color filter
       if (isRearCamera && !hasFilter) {
         return fileToUse;
       }
 
-      // Fast image decode
       final bytes = await fileToUse.readAsBytes();
       var image = img.decodeImage(bytes);
       if (image == null) return fileToUse;
 
-      // Front selfie camera: flip horizontally
+      image = img.bakeOrientation(image);
+
+      // Cap working resolution to 1440px so pure-Dart fallback stays fast
+      const int maxDim = 1440;
+      final longest = image.width > image.height ? image.width : image.height;
+      if (longest > maxDim) {
+        image = image.width >= image.height
+            ? img.copyResize(
+                image,
+                width: maxDim,
+                interpolation: img.Interpolation.linear,
+              )
+            : img.copyResize(
+                image,
+                height: maxDim,
+                interpolation: img.Interpolation.linear,
+              );
+      }
+
       if (!isRearCamera) {
         image = img.flipHorizontal(image);
       }
 
-      // If no color filter, save flipped selfie and return
-      if (!hasFilter) {
-        final flippedPath =
-            '$tempDirPath/flipped_${DateTime.now().millisecondsSinceEpoch}.jpg';
-        final out = File(flippedPath);
-        await out.writeAsBytes(img.encodeJpg(image, quality: 85));
-        return out;
-      }
+      if (hasFilter) {
+        final m0 = matrix[0], m1 = matrix[1], m2 = matrix[2], m4 = matrix[4];
+        final m5 = matrix[5], m6 = matrix[6], m7 = matrix[7], m9 = matrix[9];
+        final m10 = matrix[10],
+            m11 = matrix[11],
+            m12 = matrix[12],
+            m14 = matrix[14];
+        final spec = ColorFilters.getLiveOverlaySpec(filterName);
+        final solid = spec?.color;
+        final grad = spec?.gradientColors;
+        final wDenom = (image.width - 1).clamp(1, image.width);
+        final hDenom = (image.height - 1).clamp(1, image.height);
+        final bx = ((spec?.begin?.x ?? -1.0) + 1.0) * 0.5;
+        final by = ((spec?.begin?.y ?? -1.0) + 1.0) * 0.5;
+        final ex = ((spec?.end?.x ?? 1.0) + 1.0) * 0.5;
+        final ey = ((spec?.end?.y ?? 1.0) + 1.0) * 0.5;
+        final dx = ex - bx;
+        final dy = ey - by;
+        final lenSq = dx * dx + dy * dy;
 
-      // 2. High-speed in-place matrix transformation
-      final m0 = matrix[0], m1 = matrix[1], m2 = matrix[2], m4 = matrix[4];
-      final m5 = matrix[5], m6 = matrix[6], m7 = matrix[7], m9 = matrix[9];
-      final m10 = matrix[10],
-          m11 = matrix[11],
-          m12 = matrix[12],
-          m14 = matrix[14];
+        for (final pixel in image) {
+          double r = (pixel.r * m0 + pixel.g * m1 + pixel.b * m2 + m4).clamp(
+            0.0,
+            255.0,
+          );
+          double g = (pixel.r * m5 + pixel.g * m6 + pixel.b * m7 + m9).clamp(
+            0.0,
+            255.0,
+          );
+          double b = (pixel.r * m10 + pixel.g * m11 + pixel.b * m12 + m14)
+              .clamp(0.0, 255.0);
 
-      for (final pixel in image) {
-        final r = pixel.r;
-        final g = pixel.g;
-        final b = pixel.b;
+          if (solid != null) {
+            final a = solid.a;
+            final invA = 1.0 - a;
+            r = (solid.r * 255.0 * a + r * invA).clamp(0.0, 255.0);
+            g = (solid.g * 255.0 * a + g * invA).clamp(0.0, 255.0);
+            b = (solid.b * 255.0 * a + b * invA).clamp(0.0, 255.0);
+          } else if (grad != null && grad.length >= 2 && lenSq > 0) {
+            final nx = pixel.x / wDenom;
+            final ny = pixel.y / hDenom;
+            final t = (((nx - bx) * dx + (ny - by) * dy) / lenSq).clamp(
+              0.0,
+              1.0,
+            );
+            final oc = Color.lerp(grad.first, grad.last, t)!;
+            final a = oc.a;
+            final invA = 1.0 - a;
+            r = (oc.r * 255.0 * a + r * invA).clamp(0.0, 255.0);
+            g = (oc.g * 255.0 * a + g * invA).clamp(0.0, 255.0);
+            b = (oc.b * 255.0 * a + b * invA).clamp(0.0, 255.0);
+          }
 
-        final nr = (r * m0 + g * m1 + b * m2 + m4).clamp(0, 255).toInt();
-        final ng = (r * m5 + g * m6 + b * m7 + m9).clamp(0, 255).toInt();
-        final nb = (r * m10 + g * m11 + b * m12 + m14).clamp(0, 255).toInt();
-
-        pixel.r = nr;
-        pixel.g = ng;
-        pixel.b = nb;
+          pixel.r = r.round();
+          pixel.g = g.round();
+          pixel.b = b.round();
+        }
       }
 
       final outputBytes = img.encodeJpg(image, quality: 85);
       final outputPath =
-          '$tempDirPath/captured_${DateTime.now().millisecondsSinceEpoch}.jpg';
+          '$tempDirPath/captured_${DateTime.now().microsecondsSinceEpoch}.jpg';
       final outputFile = File(outputPath);
       await outputFile.writeAsBytes(outputBytes);
       return outputFile;
@@ -180,6 +206,8 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
   // ✅ Scroll controller to snap filter to center
   final ScrollController _filterScrollController = ScrollController();
   bool _isInitializingCamera = false;
+  bool _isSwitchingCamera = false;
+  bool _zoomUpdateInFlight = false;
 
   @override
   void initState() {
@@ -329,24 +357,25 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
     _isInitializingCamera = true;
 
     try {
-      // 1. Request needed permissions together to prevent concurrent dialog collision
+      // 1. Check required permissions in parallel (single roundtrip)
+      final statusList = await Future.wait<PermissionStatus>([
+        Permission.camera.status,
+        if (widget.allowVideo) Permission.microphone.status,
+      ]);
       final permissionsToRequest = <Permission>[];
-      final cameraStatus = await Permission.camera.status;
-      if (!cameraStatus.isGranted) {
+      if (!statusList[0].isGranted) {
         permissionsToRequest.add(Permission.camera);
       }
-      if (widget.allowVideo) {
-        final micStatus = await Permission.microphone.status;
-        if (!micStatus.isGranted) {
-          permissionsToRequest.add(Permission.microphone);
-        }
+      if (widget.allowVideo && !statusList[1].isGranted) {
+        permissionsToRequest.add(Permission.microphone);
       }
 
+      PermissionStatus finalCameraStatus = statusList[0];
       if (permissionsToRequest.isNotEmpty) {
-        await permissionsToRequest.request();
+        final results = await permissionsToRequest.request();
+        finalCameraStatus = results[Permission.camera] ?? finalCameraStatus;
       }
 
-      final finalCameraStatus = await Permission.camera.status;
       if (!finalCameraStatus.isGranted) {
         if (mounted) {
           setState(() {
@@ -367,7 +396,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
         });
       }
 
-      final cameras = await availableCameras();
+      final cameras = _cachedCameras ??= await availableCameras();
       if (cameras.isEmpty) {
         snackbarService.showWarning('No cameras available');
         return;
@@ -398,10 +427,13 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
         return;
       }
 
-      await newController.lockCaptureOrientation(DeviceOrientation.portraitUp);
-
-      _minZoom = await newController.getMinZoomLevel();
-      _maxZoom = await newController.getMaxZoomLevel();
+      final zoomResults = await Future.wait<dynamic>([
+        newController.lockCaptureOrientation(DeviceOrientation.portraitUp),
+        newController.getMinZoomLevel(),
+        newController.getMaxZoomLevel(),
+      ]);
+      _minZoom = zoomResults[1] as double;
+      _maxZoom = zoomResults[2] as double;
 
       if (mounted) {
         setState(() {
@@ -437,7 +469,8 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
   }
 
   Future<void> _switchCamera() async {
-    if (_cameras == null || _cameras!.length < 2) return;
+    if (_isSwitchingCamera || _cameras == null || _cameras!.length < 2) return;
+    _isSwitchingCamera = true;
 
     HapticFeedback.lightImpact();
 
@@ -478,15 +511,21 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
         return;
       }
 
-      await newController.lockCaptureOrientation(DeviceOrientation.portraitUp);
-      _minZoom = await newController.getMinZoomLevel();
-      _maxZoom = await newController.getMaxZoomLevel();
+      final zoomResults = await Future.wait<dynamic>([
+        newController.lockCaptureOrientation(DeviceOrientation.portraitUp),
+        newController.getMinZoomLevel(),
+        newController.getMaxZoomLevel(),
+      ]);
+      _minZoom = zoomResults[1] as double;
+      _maxZoom = zoomResults[2] as double;
       _currentZoom = 1.0;
 
       if (mounted) setState(() => _isCameraInitialized = true);
     } catch (e) {
       logE('Camera switch error: $e');
       if (mounted) snackbarService.showError('Failed to switch camera');
+    } finally {
+      _isSwitchingCamera = false;
     }
   }
 
@@ -544,20 +583,56 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
 
   Future<File> _processPhoto(XFile photo) async {
     try {
-      final tempDir = await getTemporaryDirectory();
-      final matrix = _filters[_selectedFilterIndex]['matrix'] as List<double>?;
+      final rawFile = File(photo.path);
+      final selectedFilter = _filters[_selectedFilterIndex];
+      final matrix = selectedFilter['matrix'] as List<double>?;
+      final filterName = selectedFilter['name'] as String?;
+      final hasFilter =
+          matrix != null && matrix.length == 20 && !_isIdentityMatrix(matrix);
 
-      final Map<String, dynamic> params = {
-        'path': photo.path,
+      // 1. Rear camera without filter: zero-cost when already compact, otherwise single native resize/orient
+      if (_isRearCamera && !hasFilter) {
+        final results = await Future.wait<dynamic>([
+          rawFile.length(),
+          ImageRotationFixer.needsRotationFix(rawFile),
+        ]);
+        final rawSize = results[0] as int;
+        final needsOrient = results[1] as bool;
+        if (!needsOrient && rawSize <= 1800 * 1024) {
+          return rawFile;
+        }
+        return await ImageRotationFixer.fixRotation(
+          rawFile,
+          maxDimension: 1440,
+          quality: 86,
+        );
+      }
+
+      // 2. Hardware GPU Canvas flip + ColorFilter matrix + overlay in one pass
+      final bakedFile = await ImageRotationFixer.bakeFilteredImageFile(
+        rawFile,
+        matrix: hasFilter ? matrix : null,
+        filterName: hasFilter ? filterName : null,
+        mirrorHorizontally: !_isRearCamera,
+        maxDimension: 1440,
+        quality: 85,
+        filePrefix: 'captured',
+      );
+      if (bakedFile != null) {
+        return bakedFile;
+      }
+
+      // 3. Compact isolate fallback (max 1280px, includes overlay tint)
+      final tempDir = await getTemporaryDirectory();
+      return await compute(_processPhotoIsolate, <String, dynamic>{
+        'path': rawFile.path,
         'isRearCamera': _isRearCamera,
         'matrix': matrix,
+        'filterName': filterName,
         'tempDirPath': tempDir.path,
-      };
-
-      // Import flutter/foundation.dart to use compute
-      return await compute(_processPhotoIsolate, params);
+      });
     } catch (e) {
-      logE('Error processing photo in compute: $e');
+      logE('Error processing photo: $e');
       return File(photo.path);
     }
   }
@@ -674,15 +749,18 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
             _baseZoom = _currentZoom;
           },
           onScaleUpdate: (details) {
-            if (_controller == null) return;
+            if (_controller == null || _zoomUpdateInFlight) return;
             final newZoom = (_baseZoom * details.scale).clamp(
               _minZoom,
               _maxZoom,
             );
             if ((newZoom - _currentZoom).abs() > 0.05) {
               _currentZoom = newZoom;
-              _controller!.setZoomLevel(newZoom);
               _zoomNotifier.value = newZoom;
+              _zoomUpdateInFlight = true;
+              _controller!.setZoomLevel(newZoom).whenComplete(() {
+                _zoomUpdateInFlight = false;
+              });
             }
           },
           child: Stack(
@@ -830,33 +908,30 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
       );
     }
 
-    // ✅ Wrap entire camera preview with selected color filter and live overlay
+    // ✅ Keep constant widget tree depth so CameraPreview never remounts/flickers across filters
     final currentFilter =
         _filters[_selectedFilterIndex]['filter'] as ColorFilter?;
     final filterName = _filters[_selectedFilterIndex]['name'] as String;
 
-    Widget preview = CameraPreview(
-      _controller!,
-      key: ValueKey('camera_preview_${_controller!.hashCode}'),
+    final Widget preview = Stack(
+      fit: StackFit.expand,
+      children: [
+        ColorFiltered(
+          colorFilter:
+              currentFilter ??
+              ColorFilter.matrix(ColorFilters.identityMatrix()),
+          child: CameraPreview(
+            _controller!,
+            key: ValueKey('camera_preview_${_controller!.hashCode}'),
+          ),
+        ),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ColorFilters.buildLiveFilterOverlay(filterName),
+          ),
+        ),
+      ],
     );
-
-    if (currentFilter != null) {
-      preview = Stack(
-        fit: StackFit.expand,
-        children: [
-          ColorFiltered(
-            key: ValueKey('filter_$_selectedFilterIndex'),
-            colorFilter: currentFilter,
-            child: preview,
-          ),
-          Positioned.fill(
-            child: IgnorePointer(
-              child: ColorFilters.buildLiveFilterOverlay(filterName),
-            ),
-          ),
-        ],
-      );
-    }
 
     return GestureDetector(
       onDoubleTap: _switchCamera,
@@ -894,7 +969,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
       if (mounted) setState(() => _activeFilterToastName = null);
     });
 
-    const itemWidth = 76.0;
+    const itemWidth = 82.0;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final offset = (index * itemWidth) - (screenWidth / 2) + (itemWidth / 2);
     if (_filterScrollController.hasClients) {
@@ -908,6 +983,8 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
 
   Widget _buildFilterToast() {
     if (_activeFilterToastName == null) return const SizedBox.shrink();
+    final emoji = ColorFilters.getFilterEmoji(_activeFilterToastName);
+    final accent = ColorFilters.getFilterAccentColor(_activeFilterToastName);
     return Positioned(
       top: MediaQuery.of(context).padding.top + 65,
       left: 0,
@@ -916,15 +993,15 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
           decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.65),
-            borderRadius: BorderRadius.circular(20),
+            color: Colors.black.withValues(alpha: 0.72),
+            borderRadius: BorderRadius.circular(24),
             border: Border.all(
-              color: const Color(0xFF00E5FF).withValues(alpha: 0.5),
-              width: 1,
+              color: accent.withValues(alpha: 0.65),
+              width: 1.2,
             ),
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF00E5FF).withValues(alpha: 0.25),
+                color: accent.withValues(alpha: 0.28),
                 blurRadius: 12,
               ),
             ],
@@ -932,12 +1009,8 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
-                Icons.auto_awesome,
-                color: Color(0xFF00E5FF),
-                size: 15,
-              ),
-              const SizedBox(width: 6),
+              Text(emoji, style: const TextStyle(fontSize: 16)),
+              const SizedBox(width: 7),
               Text(
                 _activeFilterToastName!,
                 style: const TextStyle(
@@ -1100,11 +1173,11 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
   }
 
   // ============================================================
-  // ✅ FILTER SELECTOR — horizontal filter carousel (Matched with Editor Suite)
+  // ✅ FILTER SELECTOR — Snapchat-style circular emoji lens carousel
   // ============================================================
   Widget _buildFilterSelector() {
     return SizedBox(
-      height: 110,
+      height: 100,
       child: ListView.builder(
         controller: _filterScrollController,
         scrollDirection: Axis.horizontal,
@@ -1113,149 +1186,24 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
         itemCount: _filters.length,
         itemBuilder: (context, index) {
           final isSelected = index == _selectedFilterIndex;
-          final filterName = _filters[index]['name'] as String;
-          final colorFilter = _filters[index]['filter'] as ColorFilter?;
+          final filter = _filters[index];
+          final filterName = filter['name'] as String;
+          final emoji = filter['emoji'] as String?;
+          final accent = filter['accent'] as Color?;
 
-          return GestureDetector(
-            onTap: () => _selectFilter(index),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              margin: const EdgeInsets.only(right: 12),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    width: isSelected ? 70 : 60,
-                    height: isSelected ? 70 : 60,
-                    decoration: BoxDecoration(
-                      border: Border.all(
-                        color: isSelected
-                            ? const Color(0xFF00E5FF)
-                            : Colors.white38,
-                        width: isSelected ? 3 : 1.5,
-                      ),
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: isSelected
-                          ? [
-                              BoxShadow(
-                                color: const Color(
-                                  0xFF00E5FF,
-                                ).withValues(alpha: 0.5),
-                                blurRadius: 10,
-                                spreadRadius: 2,
-                              ),
-                            ]
-                          : [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.3),
-                                blurRadius: 4,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          _buildFilterThumbnail(colorFilter, filterName),
-                          if (isSelected)
-                            Container(
-                              color: Colors.black.withValues(alpha: 0.2),
-                              child: const Center(
-                                child: Icon(
-                                  Icons.check_circle_rounded,
-                                  color: Color(0xFF00E5FF),
-                                  size: 26,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  AnimatedDefaultTextStyle(
-                    duration: const Duration(milliseconds: 200),
-                    style: TextStyle(
-                      color: isSelected
-                          ? const Color(0xFF00E5FF)
-                          : Colors.white70,
-                      fontWeight: isSelected
-                          ? FontWeight.bold
-                          : FontWeight.normal,
-                      fontSize: isSelected ? 12 : 11,
-                      shadows: isSelected
-                          ? [
-                              const Shadow(
-                                color: Color(0xFF00E5FF),
-                                blurRadius: 8,
-                              ),
-                            ]
-                          : [],
-                    ),
-                    child: Text(
-                      filterName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                ],
-              ),
+          return Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: SnapchatFilterLensCard(
+              filterName: filterName,
+              emoji: emoji,
+              accentColor: accent,
+              isSelected: isSelected,
+              size: 62,
+              onTap: () => _selectFilter(index),
             ),
           );
         },
       ),
-    );
-  }
-
-  Widget _buildFilterThumbnail(ColorFilter? colorFilter, String filterName) {
-    Widget baseThumbnail;
-    if (_latestMediaThumbnailBytes != null) {
-      baseThumbnail = Image.memory(
-        _latestMediaThumbnailBytes!,
-        fit: BoxFit.cover,
-        width: double.infinity,
-        height: double.infinity,
-        gaplessPlayback: true,
-        cacheWidth: 140,
-        cacheHeight: 140,
-      );
-    } else {
-      baseThumbnail = Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF1E293B), Color(0xFF0F172A)],
-          ),
-        ),
-        child: const Center(
-          child: Icon(Icons.auto_awesome, color: Colors.white38, size: 22),
-        ),
-      );
-    }
-
-    if (colorFilter != null) {
-      baseThumbnail = ColorFiltered(
-        colorFilter: colorFilter,
-        child: baseThumbnail,
-      );
-    }
-
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        baseThumbnail,
-        if (colorFilter != null)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: ColorFilters.buildLiveFilterOverlay(filterName),
-            ),
-          ),
-      ],
     );
   }
 

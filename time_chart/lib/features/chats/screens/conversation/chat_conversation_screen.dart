@@ -39,6 +39,7 @@ import '../../widgets/conversation/components/chat_typing_indicator.dart';
 import '../../bottom_sheets/chat_info_bottom_sheet.dart';
 import '../../../calling/models/call_model.dart';
 import '../../../calling/providers/call_provider.dart';
+import '../../../calling/services/call_permission_service.dart';
 import '../../../../user_profile/create_edit_profile/profile_provider.dart';
 
 class ChatConversationScreen extends StatefulWidget {
@@ -65,6 +66,7 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
 
   Timer? _typingDebounceTimer;
   ChatMessageProvider? _chatMessageProvider;
+  bool _isInitiatingCall = false;
 
   @override
   void initState() {
@@ -442,139 +444,186 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
     );
   }
 
-  void _initiateCall(ChatModel chat, {required bool isVideo}) {
-    final currentUserId = Supabase.instance.client.auth.currentUser?.id ?? '';
-    final profileProvider = context.read<ProfileProvider>();
-    final currentProfile = profileProvider.currentProfile;
-    final currentUserName =
-        (currentProfile != null && currentProfile.displayName.trim().isNotEmpty)
-        ? currentProfile.displayName.trim()
-        : ((currentProfile != null && currentProfile.username.trim().isNotEmpty)
-              ? currentProfile.username.trim()
-              : (Supabase
-                            .instance
-                            .client
-                            .auth
-                            .currentUser
-                            ?.userMetadata?['full_name']
-                        as String? ??
-                    Supabase
-                            .instance
-                            .client
-                            .auth
-                            .currentUser
-                            ?.userMetadata?['name']
-                        as String? ??
-                    'User'));
-    final currentUserAvatar =
-        currentProfile?.profileUrl ??
-        (Supabase.instance.client.auth.currentUser?.userMetadata?['avatar_url']
-            as String?);
+  Future<void> _initiateCall(ChatModel chat, {required bool isVideo}) async {
+    if (_isInitiatingCall) return;
+    _isInitiatingCall = true;
+    try {
+      final currentUserId =
+          Supabase.instance.client.auth.currentUser?.id ?? '';
+      if (currentUserId.isEmpty) {
+        AppSnackbar.warning('Please sign in to place a call.');
+        return;
+      }
 
-    // 🚀 Group / Community call check (Feature Flag: P7)
-    if (chat.isGroup) {
-      const bool enableGroupCalls = bool.fromEnvironment(
-        'ENABLE_GROUP_CALLS',
-        defaultValue: false,
-      );
-      if (enableGroupCalls) {
-        final provider = context.read<ChatMessageProvider>();
-        final membersSource = provider.members.isNotEmpty
-            ? provider.members
-            : chat.members;
+      final callProvider = context.read<CallProvider>();
+      final existingCall = callProvider.activeCall;
+      if (existingCall != null && !existingCall.isTerminated) {
+        if (!callProvider.isCallScreenVisible && mounted) {
+          context.pushNamed('callScreen');
+        } else {
+          AppSnackbar.info(title: 'A call is already in progress');
+        }
+        return;
+      }
 
-        final List<GroupCallParticipant> participants = [];
+      final profileProvider = context.read<ProfileProvider>();
+      final currentProfile = profileProvider.currentProfile;
+      final currentUserName =
+          (currentProfile != null &&
+              currentProfile.displayName.trim().isNotEmpty)
+          ? currentProfile.displayName.trim()
+          : ((currentProfile != null &&
+                    currentProfile.username.trim().isNotEmpty)
+                ? currentProfile.username.trim()
+                : (Supabase
+                              .instance
+                              .client
+                              .auth
+                              .currentUser
+                              ?.userMetadata?['full_name']
+                          as String? ??
+                      Supabase
+                              .instance
+                              .client
+                              .auth
+                              .currentUser
+                              ?.userMetadata?['name']
+                          as String? ??
+                      'User'));
+      final currentUserAvatar =
+          currentProfile?.profileUrl ??
+          (Supabase
+                  .instance
+                  .client
+                  .auth
+                  .currentUser
+                  ?.userMetadata?['avatar_url']
+              as String?);
 
-        // 1. Current user (Host)
-        participants.add(
-          GroupCallParticipant(
-            id: currentUserId,
-            name: '$currentUserName (Host)',
-            avatar: currentUserAvatar,
-            isSpeaking: false,
-            isMuted: false,
-            isVideoOn: isVideo,
-            spatialPan: 0.0,
-          ),
+      // 🚀 Group / Community call check (Feature Flag: P7)
+      if (chat.isGroup) {
+        const bool enableGroupCalls = bool.fromEnvironment(
+          'ENABLE_GROUP_CALLS',
+          defaultValue: false,
         );
+        if (enableGroupCalls) {
+          final provider = context.read<ChatMessageProvider>();
+          final membersSource = provider.members.isNotEmpty
+              ? provider.members
+              : chat.members;
 
-        // 2. Real Group Members
-        final otherMembers = membersSource
-            .where((m) => m.userId != currentUserId)
-            .toList();
-        for (int i = 0; i < otherMembers.length; i++) {
-          final m = otherMembers[i];
-          final memberName = (m.fullName != null && m.fullName!.isNotEmpty)
-              ? m.fullName!
-              : ((m.username != null && m.username!.isNotEmpty)
-                    ? m.username!
-                    : 'Member ${i + 1}');
-          final pan = otherMembers.length > 1
-              ? (i / (otherMembers.length - 1)) * 1.8 - 0.9
-              : 0.0;
+          final List<GroupCallParticipant> participants = [];
+
+          // 1. Current user (Host)
           participants.add(
             GroupCallParticipant(
-              id: m.userId,
-              name: memberName,
-              avatar: m.avatarUrl,
+              id: currentUserId,
+              name: '$currentUserName (Host)',
+              avatar: currentUserAvatar,
               isSpeaking: false,
-              isMuted: true,
+              isMuted: false,
               isVideoOn: isVideo,
-              spatialPan: pan,
+              spatialPan: 0.0,
             ),
           );
+
+          // 2. Real Group Members
+          final otherMembers = membersSource
+              .where((m) => m.userId != currentUserId)
+              .toList();
+          for (int i = 0; i < otherMembers.length; i++) {
+            final m = otherMembers[i];
+            final memberName = (m.fullName != null && m.fullName!.isNotEmpty)
+                ? m.fullName!
+                : ((m.username != null && m.username!.isNotEmpty)
+                      ? m.username!
+                      : 'Member ${i + 1}');
+            final pan = otherMembers.length > 1
+                ? (i / (otherMembers.length - 1)) * 1.8 - 0.9
+                : 0.0;
+            participants.add(
+              GroupCallParticipant(
+                id: m.userId,
+                name: memberName,
+                avatar: m.avatarUrl,
+                isSpeaking: false,
+                isMuted: true,
+                isVideoOn: isVideo,
+                spatialPan: pan,
+              ),
+            );
+          }
+
+          context.pushNamed(
+            'groupCallScreen',
+            extra: {
+              'callTitle': chat.displayName,
+              'channelId': chat.id,
+              'isHost': true,
+              'isVideo': isVideo,
+              'initialParticipants': participants,
+              'currentUserId': currentUserId,
+              'currentUserName': currentUserName,
+              'currentUserAvatar': currentUserAvatar,
+            },
+          );
+        } else {
+          AppSnackbar.info(
+            title: 'Group Calling Coming Soon',
+            message:
+                'Group calling is being upgraded for multi-party video conferencing. 1-on-1 voice & video calls are fully active.',
+          );
         }
-
-        context.pushNamed(
-          'groupCallScreen',
-          extra: {
-            'callTitle': chat.displayName,
-            'channelId': chat.id,
-            'isHost': true,
-            'isVideo': isVideo,
-            'initialParticipants': participants,
-            'currentUserId': currentUserId,
-            'currentUserName': currentUserName,
-            'currentUserAvatar': currentUserAvatar,
-          },
-        );
-      } else {
-        AppSnackbar.info(
-          title: 'Group Calling Coming Soon',
-          message:
-              'Group calling is being upgraded for multi-party video conferencing. 1-on-1 voice & video calls are fully active.',
-        );
+        return;
       }
-      return;
-    }
 
-    // Standard 1-on-1 private call
-    final receiverId =
-        chat.resolvedOtherUserId ??
-        (chat.isOneOnOne ? (chat.otherUserId ?? '') : '');
-    if (receiverId.isEmpty) {
-      AppSnackbar.warning(
-        'Unable to identify call recipient. Please check contact profile.',
+      // Standard 1-on-1 private call
+      final receiverId =
+          chat.resolvedOtherUserId ??
+          (chat.isOneOnOne ? (chat.otherUserId ?? '') : '');
+      if (receiverId.isEmpty) {
+        AppSnackbar.warning(
+          'Unable to identify call recipient. Please check contact profile.',
+        );
+        return;
+      }
+
+      // Enforce microphone & camera permissions BEFORE entering CallScreen
+      final hasPermissions = await CallPermissionService().checkPermissions(
+        context: context,
+        isVideo: isVideo,
+        onProceedAsVoice: () {
+          if (mounted) {
+            unawaited(_initiateCall(chat, isVideo: false));
+          }
+        },
       );
-      return;
+      if (!hasPermissions || !mounted) return;
+
+      final receiverName = chat.displayName;
+      final receiverAvatar = chat.isOneOnOne
+          ? (chat.otherUserAvatarUrl ?? chat.avatar)
+          : chat.avatar;
+
+      unawaited(
+        callProvider.startCall(
+          callerId: currentUserId,
+          callerName: currentUserName,
+          callerAvatar: currentUserAvatar,
+          receiverId: receiverId,
+          receiverName: receiverName,
+          receiverAvatar: receiverAvatar,
+          chatId: chat.id,
+          type: isVideo ? CallType.video : CallType.voice,
+        ),
+      );
+
+      if (!callProvider.isCallScreenVisible) {
+        context.pushNamed('callScreen');
+      }
+    } finally {
+      _isInitiatingCall = false;
     }
-    final receiverName = chat.displayName;
-    final receiverAvatar = chat.isOneOnOne
-        ? (chat.otherUserAvatarUrl ?? chat.avatar)
-        : chat.avatar;
-
-    context.read<CallProvider>().startCall(
-      callerId: currentUserId,
-      callerName: currentUserName,
-      callerAvatar: currentUserAvatar,
-      receiverId: receiverId,
-      receiverName: receiverName,
-      receiverAvatar: receiverAvatar,
-      chatId: chat.id,
-      type: isVideo ? CallType.video : CallType.voice,
-    );
-
-    context.pushNamed('callScreen');
   }
 
   Widget _buildSubtitle(

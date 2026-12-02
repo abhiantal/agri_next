@@ -357,7 +357,7 @@ class PlanCardData {
         icon: Icons.shield_outlined,
         features: [
           '10 Day Tasks per week',
-          'Personal Diary: Up to 15 entries / mo (2 photos, 2 links, 5 AI questions)',
+          'Personal Diary: Up to 15 entries / mo (2 photos, 2 links, AI Insights, 5 AI questions)',
           '1 Active Challenge / Duel (1-on-1)',
           '2 Mentor / Mentee Connections',
           'Create up to 2 Group Chats',
@@ -365,7 +365,7 @@ class PlanCardData {
           '1 Bucket List item',
           'Basic Leaderboard (Own rank only)',
           '1-on-1 Direct Chat',
-          '10,000 Nova AI Tokens/day (Task captions & offline fallback)',
+          '10,000 Nova AI Tokens/day (Diary AI insights, questions & task captions)',
           '2 Social Posts per day',
         ],
       ),
@@ -387,7 +387,7 @@ class PlanCardData {
         features: [
           'Full Pro Access for 24 Hours',
           'Unlimited Day Tasks',
-          'Personal Diary: Full Access (4 media with video/audio, 5 links, 7 AI questions)',
+          'Personal Diary: Full Access + AI Insights (4 media with video/audio, 5 links, 7 AI questions)',
           'Full Main & Detail Analytics',
           'Group Chats & Community Access',
           'Zero recurring auto-debit risk',
@@ -411,7 +411,7 @@ class PlanCardData {
         features: [
           'Full Pro Access for 7 Days',
           'Unlimited Day Tasks',
-          'Personal Diary: Full Access (4 media with video/audio, 5 links, 7 AI questions)',
+          'Personal Diary: Full Access + AI Insights (4 media with video/audio, 5 links, 7 AI questions)',
           '3 Weekly Tasks & 2 Goals',
           'Join & Create 1 Community (50 members)',
           'One-time UPI payment',
@@ -435,12 +435,12 @@ class PlanCardData {
         features: [
           'Unlimited Day Tasks',
           '3 Weekly Tasks, 2 Goals, 3 Buckets',
-          'Personal Diary: Full Access (4 media with video/audio, 5 links, 7 AI questions)',
+          'Personal Diary: Full Access + AI Insights (4 media with video/audio, 5 links, 7 AI questions)',
           'Up to 3 Active Challenges (2 members/event)',
           'Full Main & Detail Analytics Dashboard',
           '1 Community (Up to 50 members)',
           'Create up to 5 Group Chats',
-          '50,000 Nova AI Tokens/day (Auto diary questions, task & goal breakdown)',
+          '50,000 Nova AI Tokens/day (Auto diary insights, questions & breakdown)',
           'Up to 5 Mentors / Mentees',
           '🥉 Pro Bronze Profile Badge',
         ],
@@ -687,9 +687,9 @@ class UserEntitlements {
   int get maxBuckets => isUltimateOrHigher ? 999999 : (isProOrHigher ? 3 : 1);
 
   // 5. Personal Diary Limits & Capabilities
-  // - Free: 15 entries/mo, 2 images/entry (no video/audio), 2 item links, no AI insights, up to 5 AI questions
-  // - Pro: Unlimited entries, 4 media/entry (video & audio), 5 item links, no AI insights, up to 7 AI questions
-  // - Ultimate / VIP: Unlimited entries, 4 media/entry (video & audio), unlimited item links, AI insights, up to 8 AI questions
+  // - Free: 15 entries/mo, 2 images/entry (no video/audio), 2 item links, AI insights included, up to 5 AI questions
+  // - Pro: Unlimited entries, 4 media/entry (video & audio), 5 item links, AI insights included, up to 7 AI questions
+  // - Ultimate / VIP: Unlimited entries, 4 media/entry (video & audio), unlimited item links, AI insights included, up to 8 AI questions
   bool get hasDiaryAccess => true;
   bool get hasUnlimitedDiaryAccess => isProOrHigher;
   int get maxDiaryEntriesPerMonth => isProOrHigher ? 999999 : 15;
@@ -697,8 +697,8 @@ class UserEntitlements {
   int get maxDiaryMediaPerEntry => isProOrHigher ? 4 : 2;
   bool get canDiaryAttachVideoAndAudio => isProOrHigher;
   int get maxDiaryLinkedItems => isUltimateOrHigher ? 999999 : (isProOrHigher ? 5 : 2);
-  bool get hasDiaryVoiceOrAi => isUltimateOrHigher;
-  bool get hasDiaryAiInsights => isUltimateOrHigher;
+  bool get hasDiaryVoiceOrAi => true;
+  bool get hasDiaryAiInsights => true;
   int get maxDiaryAiQuestions => isUltimateOrHigher ? 8 : (isProOrHigher ? 7 : 5);
   bool get canUseAiDiaryQuestions => true;
 
@@ -835,13 +835,13 @@ class UserEntitlements {
       case SubscriptionTier.ultimate:
         return 'Deep reasoning audits & vision verification';
       case SubscriptionTier.pro:
-        return 'Auto diary questions, task & goal breakdown';
+        return 'Auto diary insights, questions & breakdown';
       case SubscriptionTier.free:
-        return 'Task captions & offline fallback';
+        return 'Diary AI insights, questions & task captions';
     }
   }
 
-  bool get canUseAiAutoDiaryQuestionsAndBreakdown => isProOrHigher;
+  bool get canUseAiAutoDiaryQuestionsAndBreakdown => true;
   bool get canUseAiDeepReasoningAndVision => isUltimateOrHigher;
   bool get canUseAiMenteeAnalysisAndChallenges => isCreatorVip;
 

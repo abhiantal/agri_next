@@ -676,7 +676,10 @@ class SettingsProvider extends ChangeNotifier {
           : notifications.alarmModules,
     );
 
-    final success = await updateNotifications(updated);
+    final success = await updateNotifications(
+      updated,
+      triggerReschedule: false,
+    );
     await notificationSetup.forceRescheduleSweep();
     return success;
   }
@@ -727,8 +730,9 @@ class SettingsProvider extends ChangeNotifier {
 
   /// Update full notification settings
   Future<bool> updateNotifications(
-    NotificationSettings newNotifications,
-  ) async {
+    NotificationSettings newNotifications, {
+    bool triggerReschedule = true,
+  }) async {
     if (!await _ensureInitialized()) return false;
 
     // Short delay to allow tap animations (e.g. switch ripple) to begin rendering
@@ -752,7 +756,9 @@ class SettingsProvider extends ChangeNotifier {
 
     try {
       final success = await _repository.updateNotifications(newNotifications);
-      unawaited(notificationSetup.forceRescheduleSweep());
+      if (triggerReschedule) {
+        unawaited(notificationSetup.forceRescheduleSweep());
+      }
       return success;
     } catch (e, stackTrace) {
       ErrorHandler.handleError(

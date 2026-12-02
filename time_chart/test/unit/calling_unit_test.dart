@@ -304,6 +304,111 @@ void main() {
 
       provider.dispose();
     });
+
+    test('isNonRetryableRealtimeError detects publication/config errors accurately', () {
+      expect(
+        SupabaseService.isNonRetryableRealtimeError(
+          Exception(
+            'Unable to subscribe to changes with given parameters. Please check Realtime is enabled for the given connect parameters: [event: *, schema: public, table: battle_challenges, filters: [], select: nil]',
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        SupabaseService.isNonRetryableRealtimeError(
+          Exception('SocketException: Network is unreachable'),
+        ),
+        isFalse,
+      );
+      expect(
+        SupabaseService.isNonRetryableRealtimeError(
+          Exception('"InvalidJWTToken: Token has expired 120 seconds ago"'),
+        ),
+        isFalse,
+      );
+    });
+
+    test('ManagedRealtimeSubscription halts immediately on non-retryable table config error and tears down before retry on transient errors', () async {
+      final mockClient = _MockSupabaseClient();
+      final mockAuth = _MockGoTrueClient();
+      final mockRealtime = _MockRealtimeClient();
+      final authController = StreamController<AuthState>.broadcast();
+      addTearDown(authController.close);
+
+      final fresh = buildSession(offsetSeconds: 3600);
+      when(() => mockClient.auth).thenReturn(mockAuth);
+      when(() => mockClient.realtime).thenReturn(mockRealtime);
+      when(() => mockAuth.currentSession).thenReturn(fresh);
+      when(() => mockAuth.onAuthStateChange).thenAnswer((_) => authController.stream);
+      when(() => mockRealtime.setAuth(any())).thenAnswer((_) async {});
+      when(() => mockClient.removeChannel(any())).thenAnswer((_) async => 'ok');
+
+      final List<_StubRealtimeChannel> createdChannels = [];
+      when(() => mockClient.channel(any())).thenAnswer((invocation) {
+        final ch = _StubRealtimeChannel(
+          invocation.positionalArguments.first as String,
+        );
+        createdChannels.add(ch);
+        return ch;
+      });
+
+      final battleSub = ManagedRealtimeSubscription(
+        tag: 'BattleProviderTest',
+        clientResolver: () => mockClient,
+        buildChannel: (client) => client
+            .channel('public:battle_challenges:test')
+            .onPostgresChanges(
+              event: PostgresChangeEvent.all,
+              schema: 'public',
+              table: 'battle_challenges',
+              callback: (_) {},
+            ),
+      )..start();
+
+      expect(createdChannels.length, 1);
+      final firstChannel = createdChannels.first;
+      firstChannel.emitStatus(
+        RealtimeSubscribeStatus.channelError,
+        Exception(
+          'Unable to subscribe to changes with given parameters. Please check Realtime is enabled for the given connect parameters: [event: *, schema: public, table: battle_challenges, filters: [], select: nil]',
+        ),
+      );
+
+      expect(battleSub.isSubscribed, isFalse);
+      expect(battleSub.isDisabledByConfig, isTrue);
+      expect(battleSub.channel, isNull);
+      expect(firstChannel.unsubscribeCount, 1);
+      verify(() => mockClient.removeChannel(firstChannel)).called(1);
+
+      // Auth refresh + waiting past 1s backoff must NOT open another channel
+      authController.add(AuthState(AuthChangeEvent.tokenRefreshed, fresh));
+      await Future<void>.delayed(const Duration(milliseconds: 1150));
+      expect(createdChannels.length, 1);
+      battleSub.disposeSync();
+
+      // Transient error: must tear down failing channel immediately before scheduling retry
+      final transientSub = ManagedRealtimeSubscription(
+        tag: 'TransientTest',
+        clientResolver: () => mockClient,
+        buildChannel: (client) => client.channel('public:transient:test'),
+      )..start();
+
+      expect(createdChannels.length, 2);
+      final failingCh = createdChannels[1];
+      failingCh.emitStatus(
+        RealtimeSubscribeStatus.channelError,
+        Exception('Temporary WebSocket drop'),
+      );
+      expect(transientSub.isDisabledByConfig, isFalse);
+      expect(failingCh.unsubscribeCount, 1);
+      verify(() => mockClient.removeChannel(failingCh)).called(1);
+
+      await Future<void>.delayed(const Duration(milliseconds: 1150));
+      expect(createdChannels.length, 3);
+      createdChannels[2].emitStatus(RealtimeSubscribeStatus.subscribed);
+      expect(transientSub.isSubscribed, isTrue);
+      transientSub.disposeSync();
+    });
   });
 }
 
@@ -316,6 +421,7 @@ class _MockRealtimeClient extends Mock implements RealtimeClient {}
 class _StubRealtimeChannel extends Fake implements RealtimeChannel {
   @override
   final String topic;
+  int unsubscribeCount = 0;
 
   void Function(RealtimeSubscribeStatus status, Object? error)? _statusCallback;
 
@@ -348,5 +454,8 @@ class _StubRealtimeChannel extends Fake implements RealtimeChannel {
   }
 
   @override
-  Future<String> unsubscribe([Duration? timeout]) async => 'ok';
+  Future<String> unsubscribe([Duration? timeout]) async {
+    unsubscribeCount++;
+    return 'ok';
+  }
 }

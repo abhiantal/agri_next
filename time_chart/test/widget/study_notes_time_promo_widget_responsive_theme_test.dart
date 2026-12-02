@@ -18,9 +18,11 @@ import 'package:time_chart/features/study_notes/notebook/repositories/note_repos
 import 'package:time_chart/features/study_notes/notebook/screens/note_sketch_screen.dart';
 import 'package:time_chart/features/study_notes/notebook/widgets/note_card.dart';
 import 'package:time_chart/features/study_notes/studybook/bottom_sheets/link_curriculum_note_bottom_sheet.dart';
+import 'package:time_chart/features/study_notes/studybook/bottom_sheets/study_ai_context_bottom_sheet.dart';
 import 'package:time_chart/features/study_notes/studybook/models/study_subject_model.dart';
 import 'package:time_chart/features/study_notes/studybook/providers/study_library_provider.dart';
 import 'package:time_chart/features/study_notes/studybook/repositories/study_subject_repository.dart';
+import 'package:time_chart/features/study_notes/studybook/screens/tabs/study_exam_practice_tab.dart';
 import 'package:time_chart/features/study_notes/studybook/widgets/academic_callout_box.dart';
 import 'package:time_chart/features/study_notes/studybook/widgets/study_stat_banner.dart';
 import 'package:time_chart/features/study_notes/studybook/widgets/subject_card.dart';
@@ -379,5 +381,183 @@ void main() {
         );
       }
     }
+  });
+
+  group('StudyBook Context Sheet & Exam Practice Regression Tests', () {
+    testWidgets(
+      'StudyAiContextBottomSheet wraps ListTiles directly in Material without DecoratedBox ink-splash assertions',
+      (tester) async {
+        final testNote = NoteModel(
+          id: 'ctx-note-1',
+          userId: 'test-uid',
+          title: 'Cell Injury Summary Note',
+          content: 'Coagulative vs liquefactive necrosis key features.',
+          noteType: 'text',
+          tags: const ['#Path'],
+          createdAt: DateTime(2026, 11, 25),
+          updatedAt: DateTime(2026, 11, 25),
+        );
+        when(() => mockNoteRepo.getNotes(any())).thenAnswer(
+          (_) async => [testNote],
+        );
+        when(
+          () => mockNoteRepo.watchNotes(any()),
+        ).thenAnswer((_) => Stream.value([testNote]));
+
+        final noteProv = NoteProvider.withRepository(
+          repository: mockNoteRepo,
+          autoLoad: true,
+        );
+        final libProv = StudyLibraryProvider(repository: mockSubjectRepo);
+
+        for (final theme in [
+          AppTheme.getDarkTheme(),
+          AppTheme.getLightTheme(),
+        ]) {
+          await tester.pumpWidget(
+            MultiProvider(
+              providers: [
+                ChangeNotifierProvider<NoteProvider>.value(value: noteProv),
+                ChangeNotifierProvider<StudyLibraryProvider>.value(
+                  value: libProv,
+                ),
+              ],
+              child: MaterialApp(
+                theme: theme,
+                home: Scaffold(
+                  body: Builder(
+                    builder: (ctx) => Center(
+                      child: ElevatedButton(
+                        onPressed: () {
+                          StudyAiContextBottomSheet.show(ctx, initialTab: 0);
+                        },
+                        child: const Text('Open Context'),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+          await tester.tap(find.text('Open Context'));
+          await tester.pumpAndSettle();
+          expect(find.text('Apoptosis and Necrosis Pathways'), findsOneWidget);
+
+          final topicTile = find.byType(ListTile).first;
+          final nearestMaterial = tester.widget<Material>(
+            find.ancestor(
+              of: topicTile,
+              matching: find.byType(Material),
+            ).first,
+          );
+          expect(nearestMaterial.shape, isA<RoundedRectangleBorder>());
+
+          await tester.tap(find.textContaining('Study Notes'));
+          await tester.pump();
+          expect(find.text('Cell Injury Summary Note'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+
+          // Close modal before next theme iteration
+          Navigator.of(tester.element(find.byType(StudyAiContextBottomSheet)))
+              .pop();
+          await tester.pumpAndSettle();
+        }
+      },
+    );
+
+    testWidgets(
+      'StudyExamPracticeTab context attachment bar renders long topic & subject without Row overflow on 320px width',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        when(() => mockSubjectRepo.watchSubjects(any())).thenAnswer(
+          (_) => Stream.value([
+            StudySubjectModel(
+              id: 'sub-long',
+              userId: 'test-uid',
+              name: 'Clinical Pathology & Molecular Diagnostics',
+              code: 'PATH201',
+              courseName: 'MBBS',
+              semester: 'Prof 2',
+              syllabusTree: const [
+                SyllabusUnit(
+                  unitId: 'u1',
+                  unitTitle: 'General',
+                  chapters: [
+                    SyllabusChapter(
+                      chapterId: 'ch1',
+                      title: 'Cell Injury',
+                      weightageMarks: 15,
+                      topics: [
+                        SyllabusTopic(
+                          topicId: 'top-long',
+                          name:
+                              'Apoptosis and Necrosis Pathways Ultra Long Title',
+                          status: TopicStatus.mastered,
+                          confidenceLevel: 5,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+              totalTopicsCount: 1,
+              completedTopicsCount: 1,
+              createdAt: DateTime(2026, 11, 25),
+              updatedAt: DateTime(2026, 11, 25),
+            ),
+          ]),
+        );
+
+        final noteProv = NoteProvider.withRepository(
+          repository: mockNoteRepo,
+          autoLoad: false,
+        );
+        final libProv = StudyLibraryProvider(repository: mockSubjectRepo);
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<NoteProvider>.value(value: noteProv),
+              ChangeNotifierProvider<StudyLibraryProvider>.value(
+                value: libProv,
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.getDarkTheme(),
+              home: const StudyExamPracticeTab(),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.text('Attach'));
+        await tester.pumpAndSettle();
+
+        final topicFinder = find.text(
+          'Apoptosis and Necrosis Pathways Ultra Long Title',
+        );
+        await tester.ensureVisible(topicFinder);
+        await tester.tap(topicFinder);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('TOPIC: Apoptosis and Necrosis Pathways Ultra Long Title'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.text('AI Master Notes'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

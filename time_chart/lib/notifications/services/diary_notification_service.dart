@@ -207,25 +207,17 @@ class DiaryNotificationService {
     if (userId.trim().isEmpty) return;
     try {
       logW('🗑️ Cancelling all diary notifications for user: $userId');
-      await AlarmController.cancelAlert(
-        (userId.hashCode ^ 1001) & 0x7FFFFFFF,
+      final tagsById = <int, String>{
+        (userId.hashCode ^ 1001) & 0x7FFFFFFF: 'diary',
+        (userId.hashCode ^ 1002) & 0x7FFFFFFF: 'diary_evening_reminder',
+        (userId.hashCode ^ 1003) & 0x7FFFFFFF: 'diary_streak_milestone',
+        (userId.hashCode ^ 1004) & 0x7FFFFFFF: 'diary_locked_soon',
+      };
+      await AlarmController.cancelAlertsBatch(
+        tagsById.keys,
         _localNotifications,
-        tag: 'diary',
-      );
-      await AlarmController.cancelAlert(
-        (userId.hashCode ^ 1002) & 0x7FFFFFFF,
-        _localNotifications,
-        tag: 'diary_evening_reminder',
-      );
-      await AlarmController.cancelAlert(
-        (userId.hashCode ^ 1003) & 0x7FFFFFFF,
-        _localNotifications,
-        tag: 'diary_streak_milestone',
-      );
-      await AlarmController.cancelAlert(
-        (userId.hashCode ^ 1004) & 0x7FFFFFFF,
-        _localNotifications,
-        tag: 'diary_locked_soon',
+        tagsById: tagsById,
+        targetId: userId,
       );
       logI('✅ Successfully cancelled all scheduled diary notifications');
     } catch (e, stack) {

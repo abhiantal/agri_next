@@ -181,27 +181,15 @@ class EntitlementGuard {
   }
 
   // ============================================================
-  // 5b. DIARY VOICE & AI INSIGHTS (Ultimate Elite / VIP)
+  // 5b. DIARY AI INSIGHTS & REFLECTION (Included on ALL subscription tiers)
   // ============================================================
   static bool canAccessDiaryVoiceOrAi({
     required BuildContext context,
     UserEntitlements? entitlements,
     ValueChanged<String>? onPlanSelected,
   }) {
-    final ent = entitlements ?? getEntitlements(context);
-    if (ent.hasDiaryVoiceOrAi) {
-      return true;
-    }
-
-    PaywallBottomSheet.show(
-      context,
-      featureName: 'AI Reflection & Voice Journaling',
-      description:
-          'Generate deep psychological insights, voice journaling, and comprehensive reflections with Ultimate Elite (₹99/mo).',
-      currentTier: ent.tier.dbValue,
-      onPlanSelected: onPlanSelected,
-    );
-    return false;
+    // AI Insights & Reflection are available across all subscription plans.
+    return true;
   }
 
   // ============================================================

@@ -940,7 +940,10 @@ class DiaryStatsMock {
 }
 
 class BattleMemberStats {
-  String get username => displayName;
+  final String rawUsername;
+  String get username => rawUsername.isNotEmpty ? rawUsername : displayName;
+  final DateTime? joinedAt;
+  final bool hasProgressData;
   final int totalScore;
   final int totalPoints;
   final String displayName;
@@ -975,6 +978,9 @@ class BattleMemberStats {
   final int streakScore;
 
   BattleMemberStats({
+    this.rawUsername = '',
+    this.joinedAt,
+    this.hasProgressData = false,
     this.totalScore = 0,
     this.totalPoints = 0,
     this.displayName = 'Unknown',
@@ -1014,19 +1020,36 @@ class BattleMemberStats {
     final overviewJson = json['overview'] as Map<String, dynamic>? ?? {};
     final summaryJson = overviewJson['summary'] as Map<String, dynamic>? ?? {};
 
+    final rawDisplay = (profileJson['display_name'] as String?)?.trim() ?? '';
+    final rawUsername = (profileJson['username'] as String?)?.trim() ?? '';
+    final resolvedDisplay = rawDisplay.isNotEmpty
+        ? rawDisplay
+        : (rawUsername.isNotEmpty ? rawUsername : 'Competitor');
+    final avgProg =
+        (summaryJson['average_progress'] as num?)?.toInt() ??
+        (summaryJson['progress_average'] as num?)?.toInt() ??
+        (summaryJson['completion_rate_all'] as num?)?.round() ??
+        0;
+    final hasData =
+        summaryJson.containsKey('average_progress') ||
+        summaryJson.containsKey('progress_average') ||
+        summaryJson.containsKey('completion_rate_all') ||
+        summaryJson.containsKey('total_points');
+
     return BattleMemberStats(
+      rawUsername: rawUsername,
+      joinedAt: profileJson['joined_at'] != null
+          ? DateTime.tryParse(profileJson['joined_at'].toString())
+          : null,
+      hasProgressData: hasData,
       totalScore: (summaryJson['total_points'] as num?)?.toInt() ?? 0,
       totalPoints: (summaryJson['total_points'] as num?)?.toInt() ?? 0,
-      displayName: (profileJson['display_name'] as String?)?.isNotEmpty == true
-          ? profileJson['display_name'] as String
-          : 'Competitor',
+      displayName: resolvedDisplay,
       profileUrl: profileJson['profile_url'] as String? ?? '',
-      progressAverage: (summaryJson['average_progress'] as num?)?.toInt() ?? 0,
+      progressAverage: avgProg,
       profile: BattleMemberProfile(
         id: profileJson['id'] as String? ?? '',
-        name: (profileJson['display_name'] as String?)?.isNotEmpty == true
-            ? profileJson['display_name'] as String
-            : 'Competitor',
+        name: resolvedDisplay,
         profileUrl: profileJson['profile_url'] as String?,
       ),
       globalRank: (summaryJson['global_rank'] as num?)?.toInt() ?? 0,

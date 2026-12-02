@@ -189,6 +189,7 @@ class CallModel {
       'receiverAvatar': receiverAvatar,
       'chatId': chatId,
       'type': type.name,
+      'is_video': isVideo,
       'status': status.name,
       'startedAt': startedAt?.toUtc().toIso8601String(),
       'connectedAt': connectedAt?.toUtc().toIso8601String(),
@@ -241,10 +242,12 @@ class CallModel {
     final chatId =
         json['chatId']?.toString() ?? json['chat_id']?.toString() ?? '';
 
+    bool parseBoolFlag(dynamic v) =>
+        v == true || v == 1 || v == 'true' || v == '1';
+
     final isVideoVal =
-        json['is_video'] == 1 ||
-        json['is_video'] == true ||
-        json['is_video'] == 'true' ||
+        parseBoolFlag(json['is_video']) ||
+        parseBoolFlag(json['isVideo']) ||
         json['type'] == 'video';
     final typeStr = json['type']?.toString();
     final callType = isVideoVal
@@ -292,9 +295,6 @@ class CallModel {
       }
       return null;
     }
-
-    bool parseBoolFlag(dynamic v) =>
-        v == true || v == 1 || v == 'true' || v == '1';
 
     return CallModel(
       callId: id,

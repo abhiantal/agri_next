@@ -1223,14 +1223,57 @@ class PowerSyncService {
     if (!_isInitialized) throw PowerSyncException('PowerSync not initialized');
   }
 
-  dynamic _normalizeNumericValues(dynamic value) {
+  /// Columns on `user_profiles` protected by the server-side anti-tamper trigger.
+  /// Client PowerSync uploads must never modify these directly on UPDATE/UPSERT.
+  static const Set<String> protectedUserProfileColumns = <String>{
+    'subscription_tier',
+    'subscription_expires_at',
+    'subscription_status',
+    'badge_type',
+    'score',
+    'global_rank',
+    'social_stats',
+  };
+
+  /// Core user tables whose local SQLite records must never be wiped on upload error.
+  static const Set<String> neverDeleteLocalTables = <String>{
+    'user_profiles',
+    'user_settings',
+  };
+
+  /// Test hook delegating to [_SupabaseConnector._sanitizeDataForSupabaseStatic].
+  @visibleForTesting
+  static Map<String, dynamic> sanitizeUploadDataForTest(
+    String tableName,
+    Map<String, dynamic> rawData,
+  ) => _SupabaseConnector._sanitizeDataForSupabaseStatic(tableName, rawData);
+
+  /// Test hook checking whether a Postgrest error is a server anti-tamper rejection
+  /// on `user_profiles`.
+  @visibleForTesting
+  static bool isProtectedUserProfileRejectionForTest(
+    String tableName,
+    String? code,
+    String message,
+  ) => _SupabaseConnector._isProtectedUserProfileRejection(
+    tableName,
+    code,
+    message,
+  );
+
+  /// Test hook verifying whether local deletion is blocked for a core table.
+  @visibleForTesting
+  static bool shouldPreserveLocalRecordForTest(String tableName) =>
+      neverDeleteLocalTables.contains(tableName);
+
+  static dynamic normalizeNumericValues(dynamic value) {
     if (value == null) return null;
     if (value is Map) {
       return value.map(
-        (k, v) => MapEntry(k.toString(), _normalizeNumericValues(v)),
+        (k, v) => MapEntry(k.toString(), normalizeNumericValues(v)),
       );
     } else if (value is List) {
-      return value.map((v) => _normalizeNumericValues(v)).toList();
+      return value.map((v) => normalizeNumericValues(v)).toList();
     } else if (value is double) {
       final rounded = value.round();
       if ((value - rounded).abs() < 1e-9 && !value.isInfinite && !value.isNaN) {
@@ -1254,6 +1297,9 @@ class PowerSyncService {
     }
     return value;
   }
+
+  dynamic _normalizeNumericValues(dynamic value) =>
+      normalizeNumericValues(value);
 
   dynamic _deepNormalize(dynamic value) => _normalizeNumericValues(value);
 
@@ -1394,12 +1440,7 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
       'id',
       'push_token',
       'last_login',
-      'score',
-      'global_rank',
-      'subscription_tier',
-      'subscription_status',
-      'subscription_expires_at',
-      'badge_type',
+      ...PowerSyncService.protectedUserProfileColumns,
     },
     'bucket_models': {'search_vector'},
     'long_goals': {'search_vector'},
@@ -1651,7 +1692,7 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
           logI('✓ Synced PUT ${op.table}/$opId');
           break;
         case UpdateType.patch:
-          await table.update(data).eq('id', opId);
+          await _updateForTable(table, op.table, data, opId);
           logI('✓ Synced PATCH ${op.table}/$opId');
           break;
         case UpdateType.delete:
@@ -1696,7 +1737,29 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
     }
   }
 
+  static bool _isProtectedUserProfileRejection(
+    String tableName,
+    String? code,
+    String rawMessage,
+  ) {
+    final normalizedCode = (code ?? '').toLowerCase();
+    final message = rawMessage.toLowerCase();
+    if (message.contains('protected subscription') ||
+        message.contains('cannot be modified directly') ||
+        message.contains('user_id cannot be reassigned')) {
+      return true;
+    }
+    return tableName == 'user_profiles' &&
+        normalizedCode == 'p0001' &&
+        message.contains('unauthorized');
+  }
+
   Map<String, dynamic> _sanitizeDataForSupabase(
+    String tableName,
+    Map<String, dynamic> rawData,
+  ) => _sanitizeDataForSupabaseStatic(tableName, rawData);
+
+  static Map<String, dynamic> _sanitizeDataForSupabaseStatic(
     String tableName,
     Map<String, dynamic> rawData,
   ) {
@@ -1801,7 +1864,7 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
       if (finalValue is DateTime) {
         sanitized[effectiveKey] = finalValue.toIso8601String();
       } else {
-        final normalized = _normalizeNumericValues(finalValue);
+        final normalized = PowerSyncService.normalizeNumericValues(finalValue);
         sanitized[effectiveKey] = normalized;
       }
     });
@@ -1847,9 +1910,91 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
     return sanitized;
   }
 
-  dynamic _normalizeNumericValues(dynamic value) =>
-      service._normalizeNumericValues(value);
   dynamic _deepNormalize(dynamic value) => service._deepNormalize(value);
+
+  Future<void> _upsertForTable(
+    SupabaseQueryBuilder table,
+    String tableName,
+    Map<String, dynamic> data,
+    String opId,
+  ) async {
+    final payload = Map<String, dynamic>.from(data);
+    if (tableName == 'user_profiles' || tableName == 'user_settings') {
+      payload.remove('id');
+      if (tableName == 'user_profiles') {
+        _injectEmailIfMissing(payload);
+        for (final col in PowerSyncService.protectedUserProfileColumns) {
+          payload.remove(col);
+        }
+      }
+      final existingUid = payload['user_id'] as String?;
+      if (existingUid == null || existingUid.isEmpty) {
+        final currentUid = Supabase.instance.client.auth.currentUser?.id;
+        if (currentUid != null && currentUid.isNotEmpty) {
+          payload['user_id'] = currentUid;
+        }
+      }
+      await table.upsert(payload, onConflict: 'user_id');
+    } else if (tableName == 'fcm_tokens') {
+      payload.remove('id');
+      await table.upsert(payload, onConflict: 'user_id, token');
+    } else if (tableName == 'mentorship_connections') {
+      if (payload.containsKey('owner_id') &&
+          payload.containsKey('mentor_id')) {
+        await table.upsert(payload, onConflict: 'owner_id, mentor_id');
+      } else {
+        await _updateForTable(table, tableName, payload, opId);
+      }
+    } else {
+      if (!payload.containsKey('id')) payload['id'] = opId;
+      await table.upsert(payload);
+    }
+  }
+
+  Future<void> _updateForTable(
+    SupabaseQueryBuilder table,
+    String tableName,
+    Map<String, dynamic> data,
+    String opId,
+  ) async {
+    final updateData = Map<String, dynamic>.from(data)..remove('id');
+    if (tableName == 'user_profiles' || tableName == 'user_settings') {
+      if (tableName == 'user_profiles') {
+        for (final col in PowerSyncService.protectedUserProfileColumns) {
+          updateData.remove(col);
+        }
+      }
+      final ownerUserId =
+          (updateData.remove('user_id') as String?) ??
+          Supabase.instance.client.auth.currentUser?.id;
+      if (updateData.isEmpty) {
+        logI('SYNC: Skipping empty UPDATE $tableName/$opId after sanitization');
+        return;
+      }
+      if (ownerUserId != null && ownerUserId.isNotEmpty) {
+        await table.update(updateData).eq('user_id', ownerUserId);
+      } else {
+        await table.update(updateData).eq('id', opId);
+      }
+      return;
+    }
+
+    if (updateData.isEmpty) {
+      logI('SYNC: Skipping empty UPDATE $tableName/$opId after sanitization');
+      return;
+    }
+
+    if (tableName == 'mentorship_connections' &&
+        updateData.containsKey('owner_id') &&
+        updateData.containsKey('mentor_id')) {
+      await table
+          .update(updateData)
+          .eq('owner_id', updateData['owner_id'])
+          .eq('mentor_id', updateData['mentor_id']);
+    } else {
+      await table.update(updateData).eq('id', opId);
+    }
+  }
 
   Future<void> _executePut(
     SupabaseQueryBuilder table,
@@ -1875,19 +2020,7 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
     logI('SYNC: Upserting $tableName → ${data.keys.join(', ')}');
 
     try {
-      if (tableName == 'user_profiles' || tableName == 'user_settings') {
-        await table.upsert(data, onConflict: 'user_id');
-      } else if (tableName == 'fcm_tokens') {
-        await table.upsert(data, onConflict: 'user_id, token');
-      } else if (tableName == 'mentorship_connections') {
-        if (data.containsKey('owner_id') && data.containsKey('mentor_id')) {
-          await table.upsert(data, onConflict: 'owner_id, mentor_id');
-        } else {
-          await table.update(data).eq('id', opId);
-        }
-      } else {
-        await table.upsert(data);
-      }
+      await _upsertForTable(table, tableName, data, opId);
     } catch (e) {
       if (e is PostgrestException) {
         final code = (e.code ?? '').toLowerCase();
@@ -1897,18 +2030,8 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
             code == '23505' ||
             message.contains('duplicate key')) {
           logI('⚠️ Upsert conflict for $tableName/$opId → UPDATE fallback');
-          data.remove('id');
           try {
-            if (tableName == 'mentorship_connections' &&
-                data.containsKey('owner_id') &&
-                data.containsKey('mentor_id')) {
-              await table
-                  .update(data)
-                  .eq('owner_id', data['owner_id'])
-                  .eq('mentor_id', data['mentor_id']);
-            } else {
-              await table.update(data).eq('id', opId);
-            }
+            await _updateForTable(table, tableName, data, opId);
             return;
           } catch (updateError) {
             logE('❌ UPDATE fallback failed', error: updateError);
@@ -1954,7 +2077,7 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
       logW('⚠️ Auto-removing "$badColumn" from $tableName and retrying...');
       data.remove(badColumn);
       try {
-        await table.upsert(data);
+        await _upsertForTable(table, tableName, data, opId);
         logI('✓ Retry without "$badColumn" succeeded for $tableName/$opId');
       } catch (retryError) {
         logE('❌ Retry without "$badColumn" also failed', error: retryError);
@@ -2069,15 +2192,9 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
           data.remove(badColumn);
           final table = Supabase.instance.client.from(op.table);
           if (op.op == UpdateType.put) {
-            if (!data.containsKey('id') &&
-                op.table != 'user_profiles' &&
-                op.table != 'user_settings' &&
-                op.table != 'fcm_tokens') {
-              data['id'] = op.id;
-            }
-            await table.upsert(data);
+            await _upsertForTable(table, op.table, data, op.id);
           } else if (op.op == UpdateType.patch) {
-            await table.update(data).eq('id', op.id);
+            await _updateForTable(table, op.table, data, op.id);
           }
           logI('✓ Retry succeeded for ${op.table}/${op.id}');
           return true;
@@ -2164,11 +2281,8 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
       logI('⚠️ Permission/conflict for ${op.table}/${op.id} → UPDATE fallback');
       try {
         final data = _sanitizeDataForSupabase(op.table, op.opData ?? {});
-        data.remove('id');
-        await Supabase.instance.client
-            .from(op.table)
-            .update(data)
-            .eq('id', op.id);
+        final table = Supabase.instance.client.from(op.table);
+        await _updateForTable(table, op.table, data, op.id);
         return true;
       } catch (updateError) {
         logE('❌ Fallback UPDATE failed', error: updateError);
@@ -2191,20 +2305,16 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
         '⚠️ Invalid input syntax or array error for ${op.table}/${op.id}: ${e.message}',
       );
       try {
-        final aggressiveData = _deepNormalize(
-          _sanitizeDataForSupabase(op.table, op.opData ?? {}),
+        final aggressiveData = Map<String, dynamic>.from(
+          _deepNormalize(
+            _sanitizeDataForSupabase(op.table, op.opData ?? {}),
+          ) as Map,
         );
         final table = Supabase.instance.client.from(op.table);
         if (op.op == UpdateType.put) {
-          if (!aggressiveData.containsKey('id') &&
-              op.table != 'user_profiles' &&
-              op.table != 'user_settings' &&
-              op.table != 'fcm_tokens') {
-            aggressiveData['id'] = op.id;
-          }
-          await table.upsert(aggressiveData);
+          await _upsertForTable(table, op.table, aggressiveData, op.id);
         } else if (op.op == UpdateType.patch) {
-          await table.update(aggressiveData).eq('id', op.id);
+          await _updateForTable(table, op.table, aggressiveData, op.id);
         }
         logI(
           '✓ Retry with aggressive normalization succeeded for ${op.table}/${op.id}',
@@ -2234,6 +2344,30 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
       return true;
     }
 
+    if (_isProtectedUserProfileRejection(op.table, code, e.message)) {
+      logW(
+        '⚠️ Protected field rejection on ${op.table}/${op.id} (${e.message}) → stripping protected columns & retrying UPDATE',
+      );
+      try {
+        final sanitized = _sanitizeDataForSupabase(op.table, op.opData ?? {});
+        for (final col in PowerSyncService.protectedUserProfileColumns) {
+          sanitized.remove(col);
+        }
+        final table = Supabase.instance.client.from(op.table);
+        await _updateForTable(table, op.table, sanitized, op.id);
+        logI(
+          '✓ Protected-field recovery UPDATE succeeded for ${op.table}/${op.id}',
+        );
+      } catch (retryError, st) {
+        logE(
+          '⚠️ Protected-field recovery failed for ${op.table}/${op.id}; preserving local record & skipping rejected mutation',
+          error: retryError,
+          stackTrace: st,
+        );
+      }
+      return true;
+    }
+
     if (code == '23514' ||
         message.contains('violates check constraint') ||
         code == 'p0001' ||
@@ -2246,6 +2380,12 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
       logE(
         '⛔ Check constraint or limit rejection for ${op.table}/${op.id}: ${e.message}',
       );
+      if (PowerSyncService.neverDeleteLocalTables.contains(op.table)) {
+        logW(
+          '⚠️ Preserving local ${op.table}/${op.id} despite constraint rejection.',
+        );
+        return true;
+      }
       logW(
         '⚠️ Record rejected by database constraint. Deleting un-synced local record to unblock sync queue.',
       );
@@ -2308,6 +2448,12 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
   }
 
   Future<void> _deleteLocalRecord(String tableName, String id) async {
+    if (PowerSyncService.neverDeleteLocalTables.contains(tableName)) {
+      logW(
+        '⚠️ Skipping local delete for protected core table $tableName/$id; preserving local cache.',
+      );
+      return;
+    }
     try {
       await service.db.writeTransaction((tx) async {
         await tx.execute('DELETE FROM $tableName WHERE id = ?', [id]);

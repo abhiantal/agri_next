@@ -59,7 +59,10 @@ class WeeklyTaskNotificationService {
     );
   }
 
-  Future<void> scheduleNotificationsForTask(WeekTaskModel task) async {
+  Future<void> scheduleNotificationsForTask(
+    WeekTaskModel task, {
+    bool skipCancel = false,
+  }) async {
     try {
       final taskId = task.id;
       final timeline = task.timeline;
@@ -72,7 +75,9 @@ class WeeklyTaskNotificationService {
       final taskName = task.aboutTask?.taskName ?? 'Weekly Task';
       logI('🔔 Scheduling notifications for weekly task: $taskName ($taskId)');
 
-      await cancelNotificationsForTask(taskId);
+      if (!skipCancel) {
+        await cancelNotificationsForTask(taskId);
+      }
 
       if (task.isCompleted) {
         logI('🔔 Task is complete, skipping scheduling: $taskName');
@@ -87,6 +92,8 @@ class WeeklyTaskNotificationService {
         await SettingsProvider().initialize();
       }
       final navSettings = SettingsProvider().notifications;
+      final scheduledAlarmIds =
+          await AlarmController.getScheduledAlarmIdsSafely();
 
       tz.Location location;
       try {
@@ -166,6 +173,7 @@ class WeeklyTaskNotificationService {
               localNotifications: _localNotifications,
               notificationDetails: details,
               location: location,
+              knownScheduledAlarmIds: scheduledAlarmIds,
             );
           }
 
@@ -191,6 +199,7 @@ class WeeklyTaskNotificationService {
               localNotifications: _localNotifications,
               notificationDetails: details,
               location: location,
+              knownScheduledAlarmIds: scheduledAlarmIds,
             );
           }
 
@@ -225,6 +234,7 @@ class WeeklyTaskNotificationService {
                 localNotifications: _localNotifications,
                 notificationDetails: details,
                 location: location,
+                knownScheduledAlarmIds: scheduledAlarmIds,
               );
             }
           }
@@ -251,6 +261,7 @@ class WeeklyTaskNotificationService {
               localNotifications: _localNotifications,
               notificationDetails: details,
               location: location,
+              knownScheduledAlarmIds: scheduledAlarmIds,
             );
           }
         }
@@ -264,6 +275,7 @@ class WeeklyTaskNotificationService {
         navSettings,
         details,
         location,
+        knownScheduledAlarmIds: scheduledAlarmIds,
       );
 
       logI('✅ Weekly task local notifications successfully scheduled');
@@ -283,8 +295,9 @@ class WeeklyTaskNotificationService {
     DateTime now,
     dynamic navSettings,
     NotificationDetails details,
-    tz.Location location,
-  ) async {
+    tz.Location location, {
+    Set<int>? knownScheduledAlarmIds,
+  }) async {
     final endDateStr = task.timeline?.endDate;
     if (endDateStr == null) return;
     final endDate = DateTime.tryParse(endDateStr);
@@ -328,6 +341,7 @@ class WeeklyTaskNotificationService {
           localNotifications: _localNotifications,
           notificationDetails: details,
           location: location,
+          knownScheduledAlarmIds: knownScheduledAlarmIds,
         );
       }
     }
@@ -337,51 +351,24 @@ class WeeklyTaskNotificationService {
     try {
       logI('🗑️ Cancelling local notifications for weekly task: $taskId');
       final baseHash = taskId.hashCode;
+      final ids = <int>{};
+
+      void addRangeIds(int baseId) {
+        ids.add((baseId ^ 3000) & 0x7FFFFFFF);
+        ids.add((baseId ^ 3100) & 0x7FFFFFFF);
+        ids.add((baseId ^ 3300) & 0x7FFFFFFF);
+        for (int s = 1; s <= 30; s++) {
+          ids.add((baseId ^ (3200 + s)) & 0x7FFFFFFF);
+          ids.add((baseId ^ 5000 ^ s) & 0x7FFFFFFF);
+        }
+        ids.add((baseId ^ 1000) & 0x7FFFFFFF);
+        ids.add((baseId ^ 2000) & 0x7FFFFFFF);
+        ids.add((baseId ^ 4000) & 0x7FFFFFFF);
+        ids.add((baseId ^ 6000) & 0x7FFFFFFF);
+      }
 
       for (int dayIndex = 0; dayIndex < 7; dayIndex++) {
-        final baseId = baseHash ^ dayIndex;
-        // Clean 3000-range
-        await AlarmController.cancelAlert(
-          (baseId ^ 3000) & 0x7FFFFFFF,
-          _localNotifications,
-        );
-        await AlarmController.cancelAlert(
-          (baseId ^ 3100) & 0x7FFFFFFF,
-          _localNotifications,
-        );
-        await AlarmController.cancelAlert(
-          (baseId ^ 3300) & 0x7FFFFFFF,
-          _localNotifications,
-        );
-        for (int s = 1; s <= 30; s++) {
-          await AlarmController.cancelAlert(
-            (baseId ^ (3200 + s)) & 0x7FFFFFFF,
-            _localNotifications,
-          );
-        }
-        // Legacy sweeps
-        await AlarmController.cancelAlert(
-          (baseId ^ 1000) & 0x7FFFFFFF,
-          _localNotifications,
-        );
-        await AlarmController.cancelAlert(
-          (baseId ^ 2000) & 0x7FFFFFFF,
-          _localNotifications,
-        );
-        await AlarmController.cancelAlert(
-          (baseId ^ 4000) & 0x7FFFFFFF,
-          _localNotifications,
-        );
-        await AlarmController.cancelAlert(
-          (baseId ^ 6000) & 0x7FFFFFFF,
-          _localNotifications,
-        );
-        for (int s = 1; s <= 30; s++) {
-          await AlarmController.cancelAlert(
-            (baseId ^ 5000 ^ s) & 0x7FFFFFFF,
-            _localNotifications,
-          );
-        }
+        addRangeIds(baseHash ^ dayIndex);
       }
 
       final today = DateTime.now();
@@ -391,63 +378,21 @@ class WeeklyTaskNotificationService {
           today.month,
           today.day,
         ).add(Duration(days: offset));
-        final baseId = baseHash ^ d.difference(DateTime(1970, 1, 1)).inDays;
-        // Clean 3000-range
-        await AlarmController.cancelAlert(
-          (baseId ^ 3000) & 0x7FFFFFFF,
-          _localNotifications,
-        );
-        await AlarmController.cancelAlert(
-          (baseId ^ 3100) & 0x7FFFFFFF,
-          _localNotifications,
-        );
-        await AlarmController.cancelAlert(
-          (baseId ^ 3300) & 0x7FFFFFFF,
-          _localNotifications,
-        );
-        for (int s = 1; s <= 30; s++) {
-          await AlarmController.cancelAlert(
-            (baseId ^ (3200 + s)) & 0x7FFFFFFF,
-            _localNotifications,
-          );
-        }
-        // Legacy sweeps
-        await AlarmController.cancelAlert(
-          (baseId ^ 1000) & 0x7FFFFFFF,
-          _localNotifications,
-        );
-        await AlarmController.cancelAlert(
-          (baseId ^ 2000) & 0x7FFFFFFF,
-          _localNotifications,
-        );
-        await AlarmController.cancelAlert(
-          (baseId ^ 4000) & 0x7FFFFFFF,
-          _localNotifications,
-        );
-        await AlarmController.cancelAlert(
-          (baseId ^ 6000) & 0x7FFFFFFF,
-          _localNotifications,
-        );
-        for (int s = 1; s <= 30; s++) {
-          await AlarmController.cancelAlert(
-            (baseId ^ 5000 ^ s) & 0x7FFFFFFF,
-            _localNotifications,
-          );
-        }
+        addRangeIds(baseHash ^ d.difference(DateTime(1970, 1, 1)).inDays);
       }
 
       for (int i = 0; i <= 7; i++) {
-        await AlarmController.cancelAlert(
-          (baseHash ^ (3400 + i)) & 0x7FFFFFFF,
-          _localNotifications,
-        );
+        ids.add((baseHash ^ (3400 + i)) & 0x7FFFFFFF);
       }
       for (int i = 0; i < 3; i++) {
-        await AlarmController.cancelAlert(
-          (baseHash ^ (9000 + i)) & 0x7FFFFFFF,
-          _localNotifications,
-        );
+        ids.add((baseHash ^ (9000 + i)) & 0x7FFFFFFF);
       }
+
+      await AlarmController.cancelAlertsBatch(
+        ids,
+        _localNotifications,
+        targetId: taskId,
+      );
 
       logI(
         '✅ Cancelled all scheduled notifications for weekly task ID: $taskId',

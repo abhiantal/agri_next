@@ -22,8 +22,13 @@ class SignalingService {
   final Set<String> _processedSignalIds = {};
   final List<Map<String, dynamic>> _candidateBuffer = [];
   Timer? _candidateDebounceTimer;
+  Timer? _catchUpTimer;
 
-  /// Send an individual signaling message (offer, answer, ready, media_state, bye)
+  String? _activeCallId;
+  int _generation = 0;
+  CallStatus? _lastObservedSessionStatus;
+
+  /// Send an individual signaling message (offer, answer, reoffer, reanswer, ready, media_state, bye)
   Future<void> sendSignal({
     required String callId,
     required String toUser,
@@ -32,7 +37,7 @@ class SignalingService {
   }) async {
     try {
       final currentUserId = _client.auth.currentUser?.id;
-      if (currentUserId == null) return;
+      if (currentUserId == null || toUser.isEmpty || callId.isEmpty) return;
 
       await _client.from('call_signals').insert({
         'call_id': callId,
@@ -55,18 +60,20 @@ class SignalingService {
     }
   }
 
-  /// Batch ICE candidates and debounce inserts (100ms) to prevent database row flooding
+  /// Batch ICE candidates and debounce inserts (80ms) to prevent database row flooding
   void sendCandidate({
     required String callId,
     required String toUser,
     required Map<String, dynamic> candidate,
   }) {
+    if (_activeCallId != null && _activeCallId != callId) return;
     _candidateBuffer.add(candidate);
     _candidateDebounceTimer?.cancel();
+    final gen = _generation;
     _candidateDebounceTimer = Timer(
-      const Duration(milliseconds: 100),
+      const Duration(milliseconds: 80),
       () async {
-        if (_candidateBuffer.isEmpty) return;
+        if (gen != _generation || _candidateBuffer.isEmpty) return;
         final candidatesToSend = List<Map<String, dynamic>>.from(
           _candidateBuffer,
         );
@@ -82,6 +89,12 @@ class SignalingService {
     );
   }
 
+  /// Stop periodic catch-up sync once WebRTC peer connection is established
+  void stopCatchUpSync() {
+    _catchUpTimer?.cancel();
+    _catchUpTimer = null;
+  }
+
   /// Subscribe to signaling messages and session updates for an active call
   Future<void> subscribe({
     required String callId,
@@ -95,44 +108,73 @@ class SignalingService {
     required Function(CallStatus status) onStatusChanged,
   }) async {
     await unsubscribe();
+    final gen = ++_generation;
+    _activeCallId = callId;
+    _lastObservedSessionStatus = null;
     _processedSignalIds.clear();
 
     // 0. Ensure JWT token is fresh & synced to Realtime before subscribing
     if (_client.auth.currentSession != null) {
       await SupabaseService.ensureFreshRealtimeSession(_client);
     }
+    if (gen != _generation) return;
 
-    // 1. Fetch historical signals for late joiner support (e.g. cold start Accept)
-    try {
-      final historical = await _client
-          .from('call_signals')
-          .select('id, type, payload, from_user, created_at')
-          .eq('call_id', callId)
-          .order('created_at', ascending: true);
+    // Helper to fetch & replay any missed signals + check authoritative call status
+    Future<void> syncMissedSignalsAndStatus() async {
+      if (gen != _generation) return;
+      try {
+        final historical = await _client
+            .from('call_signals')
+            .select('id, type, payload, from_user, created_at')
+            .eq('call_id', callId)
+            .order('created_at', ascending: true);
 
-      for (final row in historical) {
-        final id = row['id']?.toString() ?? '';
-        final fromUser = row['from_user']?.toString() ?? '';
-        final type = row['type']?.toString() ?? '';
-        final payload = row['payload'] is Map
-            ? Map<String, dynamic>.from(row['payload'])
-            : <String, dynamic>{};
+        if (gen != _generation) return;
+        for (final row in historical) {
+          final id = row['id']?.toString() ?? '';
+          final fromUser = row['from_user']?.toString() ?? '';
+          final type = row['type']?.toString() ?? '';
+          final rawPayload = row['payload'];
+          final payload = rawPayload is Map
+              ? Map<String, dynamic>.from(rawPayload)
+              : <String, dynamic>{};
 
-        if (id.isNotEmpty && !_processedSignalIds.contains(id)) {
+          if (id.isEmpty || _processedSignalIds.contains(id)) continue;
           _processedSignalIds.add(id);
-          // Only process signals destined for or relevant to current user
           if (fromUser != currentUserId) {
             onSignalReceived(type, payload, fromUser);
           }
         }
+      } catch (e) {
+        logW(
+          '⚠️ [SignalingService] Catch-up signal sync note for $callId: $e',
+        );
       }
-    } catch (e) {
-      logW(
-        '⚠️ [SignalingService] Failed to fetch historical signals for $callId: $e',
-      );
+
+      if (gen != _generation) return;
+      try {
+        final sessionRow = await _client
+            .from('call_sessions')
+            .select('status')
+            .eq('id', callId)
+            .maybeSingle();
+        if (gen != _generation || sessionRow == null) return;
+        final statusStr = sessionRow['status']?.toString();
+        if (statusStr != null) {
+          final status = CallStatus.values.firstWhere(
+            (s) => s.name == statusStr,
+            orElse: () => CallStatus.calling,
+          );
+          if (_lastObservedSessionStatus != status) {
+            _lastObservedSessionStatus = status;
+            onStatusChanged(status);
+          }
+        }
+      } catch (_) {}
     }
 
-    // 2. Subscribe to realtime postgres_changes on call_signals
+    // 1. Subscribe to realtime postgres_changes on call_signals BEFORE fetching backlog
+    //    so zero signals slip between initial select and WebSocket subscription.
     _signalsChannel = _client.channel('signals_$callId');
     _signalsChannel!
         .onPostgresChanges(
@@ -145,13 +187,15 @@ class SignalingService {
             value: callId,
           ),
           callback: (payload) {
+            if (gen != _generation) return;
             try {
               final newRecord = payload.newRecord;
               final id = newRecord['id']?.toString() ?? '';
               final fromUser = newRecord['from_user']?.toString() ?? '';
               final type = newRecord['type']?.toString() ?? '';
-              final recordPayload = newRecord['payload'] is Map
-                  ? Map<String, dynamic>.from(newRecord['payload'])
+              final rawRecordPayload = newRecord['payload'];
+              final recordPayload = rawRecordPayload is Map
+                  ? Map<String, dynamic>.from(rawRecordPayload)
                   : <String, dynamic>{};
 
               if (fromUser == currentUserId) return; // Skip own signals
@@ -171,17 +215,25 @@ class SignalingService {
           },
         )
         .subscribe((status, [error]) {
-          if (error != null) {
+          if (gen != _generation) return;
+          if (status == RealtimeSubscribeStatus.subscribed) {
+            unawaited(syncMissedSignalsAndStatus());
+          } else if (error != null) {
             if (SupabaseService.isJwtExpiredError(error)) {
               logI('🔄 [SignalingService] Refreshing expired JWT on call_signals channel');
-              unawaited(SupabaseService.ensureFreshRealtimeSession(_client, forceRefresh: true));
+              unawaited(
+                SupabaseService.ensureFreshRealtimeSession(
+                  _client,
+                  forceRefresh: true,
+                ),
+              );
             } else {
               logW('⚠️ [SignalingService] call_signals channel status $status: $error');
             }
           }
         });
 
-    // 3. Subscribe to realtime postgres_changes on call_sessions row for status changes
+    // 2. Subscribe to realtime postgres_changes on call_sessions row for status changes
     _sessionRowChannel = _client.channel('session_status_$callId');
     _sessionRowChannel!
         .onPostgresChanges(
@@ -194,6 +246,7 @@ class SignalingService {
             value: callId,
           ),
           callback: (payload) {
+            if (gen != _generation) return;
             try {
               final newRecord = payload.newRecord;
               final statusStr = newRecord['status']?.toString();
@@ -202,10 +255,13 @@ class SignalingService {
                   (s) => s.name == statusStr,
                   orElse: () => CallStatus.calling,
                 );
-                logI(
-                  '🔄 [SignalingService] Call session status updated: ${status.name}',
-                );
-                onStatusChanged(status);
+                if (_lastObservedSessionStatus != status) {
+                  _lastObservedSessionStatus = status;
+                  logI(
+                    '🔄 [SignalingService] Call session status updated: ${status.name}',
+                  );
+                  onStatusChanged(status);
+                }
               }
             } catch (e) {
               logE(
@@ -216,21 +272,45 @@ class SignalingService {
           },
         )
         .subscribe((status, [error]) {
+          if (gen != _generation) return;
           if (error != null) {
             if (SupabaseService.isJwtExpiredError(error)) {
               logI('🔄 [SignalingService] Refreshing expired JWT on session_status channel');
-              unawaited(SupabaseService.ensureFreshRealtimeSession(_client, forceRefresh: true));
+              unawaited(
+                SupabaseService.ensureFreshRealtimeSession(
+                  _client,
+                  forceRefresh: true,
+                ),
+              );
             } else {
               logW('⚠️ [SignalingService] session_status channel status $status: $error');
             }
           }
         });
+
+    // 3. Immediate backlog sync + periodic safety catch-up until connected
+    await syncMissedSignalsAndStatus();
+    if (gen != _generation) return;
+
+    _catchUpTimer?.cancel();
+    _catchUpTimer = Timer.periodic(const Duration(milliseconds: 1200), (_) {
+      if (gen != _generation) {
+        _catchUpTimer?.cancel();
+        return;
+      }
+      unawaited(syncMissedSignalsAndStatus());
+    });
   }
 
   /// Cleanly unsubscribe and release all channel resources
   Future<void> unsubscribe() async {
+    ++_generation;
+    _activeCallId = null;
+    _lastObservedSessionStatus = null;
     _candidateDebounceTimer?.cancel();
     _candidateDebounceTimer = null;
+    _catchUpTimer?.cancel();
+    _catchUpTimer = null;
     _candidateBuffer.clear();
     _processedSignalIds.clear();
 

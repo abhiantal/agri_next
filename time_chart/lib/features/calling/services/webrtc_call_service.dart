@@ -18,8 +18,11 @@ class WebRTCCallService {
   factory WebRTCCallService() => _instance;
   WebRTCCallService._internal();
 
-  final RTCVideoRenderer localRenderer = RTCVideoRenderer();
-  final RTCVideoRenderer remoteRenderer = RTCVideoRenderer();
+  RTCVideoRenderer _localRenderer = RTCVideoRenderer();
+  RTCVideoRenderer _remoteRenderer = RTCVideoRenderer();
+
+  RTCVideoRenderer get localRenderer => _localRenderer;
+  RTCVideoRenderer get remoteRenderer => _remoteRenderer;
 
   final CallApiService _callApi = CallApiService();
   final IceServerService _iceService = IceServerService();
@@ -27,25 +30,59 @@ class WebRTCCallService {
 
   CallSession? _activeSession;
   String? _currentCallId;
+  Completer<String?>? _pendingOfferCompleter;
+  Future<void>? _initRenderersFuture;
   bool _renderersInitialized = false;
   bool get areRenderersInitialized => _renderersInitialized;
 
+  Function(MediaStream stream)? onLocalStreamReceived;
   Function(MediaStream stream)? onRemoteStreamReceived;
   Function(bool isMuted)? onRemoteMuteChanged;
   Function(bool isCameraOff)? onRemoteCameraChanged;
+  Function()? onLocalCameraFallback;
+  Function(CallStatus status)? onSessionStatusChanged;
+  Function(bool isReconnecting)? onReconnectingChanged;
 
   final bool _isScreenSharing = false;
   bool get isScreenSharing => _isScreenSharing;
 
-  /// Initialize video renderers once
-  Future<void> initializeRenderers() async {
-    if (_renderersInitialized) return;
+  /// Initialize video renderers safely (coalesces concurrent attempts and resets
+  /// failed renderers so RTCVideoRenderer's internal Completer never deadlocks).
+  Future<void> initializeRenderers() {
+    if (_renderersInitialized &&
+        _localRenderer.textureId != null &&
+        _remoteRenderer.textureId != null) {
+      return Future.value();
+    }
+    if (_initRenderersFuture != null) {
+      return _initRenderersFuture!;
+    }
+    final future = _doInitializeRenderers();
+    _initRenderersFuture = future;
+    future.whenComplete(() {
+      if (identical(_initRenderersFuture, future)) {
+        _initRenderersFuture = null;
+      }
+    });
+    return future;
+  }
+
+  Future<void> _doInitializeRenderers() async {
     try {
-      await localRenderer.initialize();
-      await remoteRenderer.initialize();
-      _renderersInitialized = true;
+      if (_localRenderer.textureId == null) {
+        await _localRenderer.initialize();
+      }
+      if (_remoteRenderer.textureId == null) {
+        await _remoteRenderer.initialize();
+      }
+      _renderersInitialized =
+          _localRenderer.textureId != null && _remoteRenderer.textureId != null;
       logI('✅ [WebRTCCallService] Video renderers initialized successfully');
     } catch (e) {
+      _renderersInitialized = false;
+      // Discard partially-initialized renderers whose internal Completer never completed
+      _localRenderer = RTCVideoRenderer();
+      _remoteRenderer = RTCVideoRenderer();
       logE(
         '❌ [WebRTCCallService] Failed to initialize video renderers',
         error: e,
@@ -65,14 +102,17 @@ class WebRTCCallService {
     _currentCallId = call.callId;
 
     await initializeRenderers();
+    if (_currentCallId != call.callId) return false;
+
     final iceServers = await _iceService.getIceServers();
+    if (_currentCallId != call.callId) return false;
 
     final session = CallSession(
       callId: call.callId,
       isVideo: call.isVideo,
       isCaller: true,
-      localRenderer: localRenderer,
-      remoteRenderer: remoteRenderer,
+      localRenderer: _localRenderer,
+      remoteRenderer: _remoteRenderer,
       onLocalCandidate: (candidate) {
         if (_currentCallId == call.callId) {
           _signalingService.sendCandidate(
@@ -84,7 +124,8 @@ class WebRTCCallService {
       },
       onConnected: () {
         if (_currentCallId == call.callId) {
-          _callApi.markConnected(call.callId);
+          _signalingService.stopCatchUpSync();
+          unawaited(_callApi.markConnected(call.callId));
           onConnected();
         }
       },
@@ -98,6 +139,37 @@ class WebRTCCallService {
           onEnded();
         }
       },
+      onLocalStreamReady: (stream) {
+        if (_currentCallId == call.callId) {
+          onLocalStreamReceived?.call(stream);
+        }
+      },
+      onLocalCameraFallback: () {
+        if (_currentCallId == call.callId) {
+          onLocalCameraFallback?.call();
+        }
+      },
+      onReconnectingChanged: (isReconnecting) {
+        if (_currentCallId == call.callId) {
+          onReconnectingChanged?.call(isReconnecting);
+        }
+      },
+      onRenegotiationOffer: (sdp) {
+        if (_currentCallId == call.callId) {
+          unawaited(
+            _signalingService.sendSignal(
+              callId: call.callId,
+              toUser: call.receiverId,
+              type: 'offer',
+              payload: {
+                'sdp': sdp,
+                'isVideo': call.isVideo,
+                'renegotiation': true,
+              },
+            ),
+          );
+        }
+      },
       onRemoteStreamReceived: (stream) {
         if (_currentCallId == call.callId) {
           onRemoteStreamReceived?.call(stream);
@@ -107,8 +179,15 @@ class WebRTCCallService {
 
     _activeSession = session;
     final ready = await session.initialize(iceServers);
+    if (_currentCallId != call.callId) {
+      await session.dispose();
+      if (identical(_activeSession, session)) _activeSession = null;
+      return false;
+    }
     if (!ready) {
-      onFailed('Hardware capture failed');
+      await session.dispose();
+      if (identical(_activeSession, session)) _activeSession = null;
+      onFailed('Microphone or camera access unavailable');
       return false;
     }
 
@@ -122,8 +201,12 @@ class WebRTCCallService {
 
         if (type == 'answer') {
           final sdp = payload['sdp']?.toString();
+          final isRenegotiation = payload['renegotiation'] == true;
           if (sdp != null && sdp.isNotEmpty) {
-            await session.handleRemoteAnswer(sdp);
+            await session.handleRemoteAnswer(
+              sdp,
+              isRenegotiation: isRenegotiation,
+            );
           }
         } else if (type == 'candidate') {
           final candidates = payload['candidates'] as List<dynamic>?;
@@ -145,7 +228,9 @@ class WebRTCCallService {
       },
       onStatusChanged: (status) {
         if (_currentCallId != call.callId) return;
-        if (status == CallStatus.rejected) {
+        if (status == CallStatus.ringing || status == CallStatus.connecting) {
+          onSessionStatusChanged?.call(status);
+        } else if (status == CallStatus.rejected) {
           onRejected('Call declined');
         } else if (status == CallStatus.busy) {
           onRejected('User busy');
@@ -153,12 +238,27 @@ class WebRTCCallService {
             status == CallStatus.missed ||
             status == CallStatus.cancelled) {
           onEnded();
+        } else if (status == CallStatus.failed) {
+          onFailed('Call failed');
         }
       },
     );
 
+    if (_currentCallId != call.callId) {
+      await _signalingService.unsubscribe();
+      await session.dispose();
+      if (identical(_activeSession, session)) _activeSession = null;
+      return false;
+    }
+
     // Create SDP offer
     final offerSdp = await session.createOffer();
+    if (_currentCallId != call.callId) {
+      await _signalingService.unsubscribe();
+      await session.dispose();
+      if (identical(_activeSession, session)) _activeSession = null;
+      return false;
+    }
     if (offerSdp == null || offerSdp.isEmpty) {
       onFailed('SDP offer generation failed');
       return false;
@@ -171,6 +271,8 @@ class WebRTCCallService {
       type: 'offer',
       payload: {'sdp': offerSdp, 'isVideo': call.isVideo},
     );
+
+    if (_currentCallId != call.callId) return false;
 
     // Initial audio route: Speakerphone for video, Earpiece for voice
     await setSpeakerphoneOn(call.isVideo);
@@ -188,14 +290,17 @@ class WebRTCCallService {
     _currentCallId = call.callId;
 
     await initializeRenderers();
+    if (_currentCallId != call.callId) return false;
+
     final iceServers = await _iceService.getIceServers();
+    if (_currentCallId != call.callId) return false;
 
     final session = CallSession(
       callId: call.callId,
       isVideo: call.isVideo,
       isCaller: false,
-      localRenderer: localRenderer,
-      remoteRenderer: remoteRenderer,
+      localRenderer: _localRenderer,
+      remoteRenderer: _remoteRenderer,
       onLocalCandidate: (candidate) {
         if (_currentCallId == call.callId) {
           _signalingService.sendCandidate(
@@ -207,7 +312,8 @@ class WebRTCCallService {
       },
       onConnected: () {
         if (_currentCallId == call.callId) {
-          _callApi.markConnected(call.callId);
+          _signalingService.stopCatchUpSync();
+          unawaited(_callApi.markConnected(call.callId));
           onConnected();
         }
       },
@@ -221,6 +327,21 @@ class WebRTCCallService {
           onEnded();
         }
       },
+      onLocalStreamReady: (stream) {
+        if (_currentCallId == call.callId) {
+          onLocalStreamReceived?.call(stream);
+        }
+      },
+      onLocalCameraFallback: () {
+        if (_currentCallId == call.callId) {
+          onLocalCameraFallback?.call();
+        }
+      },
+      onReconnectingChanged: (isReconnecting) {
+        if (_currentCallId == call.callId) {
+          onReconnectingChanged?.call(isReconnecting);
+        }
+      },
       onRemoteStreamReceived: (stream) {
         if (_currentCallId == call.callId) {
           onRemoteStreamReceived?.call(stream);
@@ -230,12 +351,20 @@ class WebRTCCallService {
 
     _activeSession = session;
     final ready = await session.initialize(iceServers);
+    if (_currentCallId != call.callId) {
+      await session.dispose();
+      if (identical(_activeSession, session)) _activeSession = null;
+      return false;
+    }
     if (!ready) {
-      onFailed('Hardware capture failed');
+      await session.dispose();
+      if (identical(_activeSession, session)) _activeSession = null;
+      onFailed('Microphone or camera access unavailable');
       return false;
     }
 
     final completerOffer = Completer<String?>();
+    _pendingOfferCompleter = completerOffer;
 
     // Subscribe to signals
     final currentUserId = Supabase.instance.client.auth.currentUser?.id ?? '';
@@ -247,8 +376,23 @@ class WebRTCCallService {
 
         if (type == 'offer') {
           final sdp = payload['sdp']?.toString();
-          if (sdp != null && !completerOffer.isCompleted) {
-            completerOffer.complete(sdp);
+          final isRenegotiation = payload['renegotiation'] == true;
+          if (sdp != null && sdp.isNotEmpty) {
+            if (!completerOffer.isCompleted) {
+              completerOffer.complete(sdp);
+            } else if (isRenegotiation) {
+              final reAnswer = await session.createAnswer(sdp);
+              if (reAnswer != null &&
+                  reAnswer.isNotEmpty &&
+                  _currentCallId == call.callId) {
+                await _signalingService.sendSignal(
+                  callId: call.callId,
+                  toUser: call.callerId,
+                  type: 'answer',
+                  payload: {'sdp': reAnswer, 'renegotiation': true},
+                );
+              }
+            }
           }
         } else if (type == 'candidate') {
           final candidates = payload['candidates'] as List<dynamic>?;
@@ -265,6 +409,7 @@ class WebRTCCallService {
           if (isMuted != null) onRemoteMuteChanged?.call(isMuted);
           if (isCameraOff != null) onRemoteCameraChanged?.call(isCameraOff);
         } else if (type == 'bye') {
+          if (!completerOffer.isCompleted) completerOffer.complete(null);
           onEnded();
         }
       },
@@ -273,20 +418,43 @@ class WebRTCCallService {
         if (status == CallStatus.ended ||
             status == CallStatus.cancelled ||
             status == CallStatus.missed) {
+          if (!completerOffer.isCompleted) completerOffer.complete(null);
           onEnded();
+        } else if (status == CallStatus.failed) {
+          if (!completerOffer.isCompleted) completerOffer.complete(null);
+          onFailed('Call failed');
         }
       },
     );
 
-    // Wait up to 8s for offer signal
+    if (_currentCallId != call.callId) {
+      if (!completerOffer.isCompleted) completerOffer.complete(null);
+      _pendingOfferCompleter = null;
+      await _signalingService.unsubscribe();
+      await session.dispose();
+      if (identical(_activeSession, session)) _activeSession = null;
+      return false;
+    }
+
+    // Wait up to 15s for offer signal (with periodic catch-up sync running)
     final offerSdp = await completerOffer.future.timeout(
-      const Duration(seconds: 8),
+      const Duration(seconds: 15),
       onTimeout: () => null,
     );
+    if (identical(_pendingOfferCompleter, completerOffer)) {
+      _pendingOfferCompleter = null;
+    }
+
+    if (_currentCallId != call.callId) {
+      await _signalingService.unsubscribe();
+      await session.dispose();
+      if (identical(_activeSession, session)) _activeSession = null;
+      return false;
+    }
 
     if (offerSdp == null || offerSdp.isEmpty) {
       logE(
-        '❌ [WebRTCCallService] No SDP offer received within 8s for call: ${call.callId}',
+        '❌ [WebRTCCallService] No SDP offer received within 15s for call: ${call.callId}',
       );
       onFailed('Could not retrieve call offer');
       return false;
@@ -294,6 +462,12 @@ class WebRTCCallService {
 
     // Generate answer
     final answerSdp = await session.createAnswer(offerSdp);
+    if (_currentCallId != call.callId) {
+      await _signalingService.unsubscribe();
+      await session.dispose();
+      if (identical(_activeSession, session)) _activeSession = null;
+      return false;
+    }
     if (answerSdp == null || answerSdp.isEmpty) {
       onFailed('Failed to create SDP answer');
       return false;
@@ -306,6 +480,8 @@ class WebRTCCallService {
       type: 'answer',
       payload: {'sdp': answerSdp},
     );
+
+    if (_currentCallId != call.callId) return false;
 
     await setSpeakerphoneOn(call.isVideo);
     return true;
@@ -356,6 +532,11 @@ class WebRTCCallService {
     final callId = _currentCallId;
     _currentCallId = null;
 
+    if (_pendingOfferCompleter != null && !_pendingOfferCompleter!.isCompleted) {
+      _pendingOfferCompleter!.complete(null);
+    }
+    _pendingOfferCompleter = null;
+
     if (callId != null && targetUserId != null) {
       try {
         await _signalingService.sendSignal(
@@ -368,9 +549,10 @@ class WebRTCCallService {
     }
 
     await _signalingService.unsubscribe();
-    if (_activeSession != null) {
-      await _activeSession!.dispose();
-      _activeSession = null;
+    final session = _activeSession;
+    _activeSession = null;
+    if (session != null) {
+      await session.dispose();
     }
 
     // Reset speakerphone back to normal
@@ -382,13 +564,21 @@ class WebRTCCallService {
   }
 
   void dispose() {
+    onLocalStreamReceived = null;
     onRemoteStreamReceived = null;
     onRemoteMuteChanged = null;
     onRemoteCameraChanged = null;
-    endCall();
+    onLocalCameraFallback = null;
+    onSessionStatusChanged = null;
+    onReconnectingChanged = null;
+    unawaited(endCall());
     if (_renderersInitialized) {
-      localRenderer.dispose();
-      remoteRenderer.dispose();
+      try {
+        _localRenderer.dispose();
+      } catch (_) {}
+      try {
+        _remoteRenderer.dispose();
+      } catch (_) {}
       _renderersInitialized = false;
     }
   }

@@ -317,36 +317,59 @@ class NotificationProvider extends ChangeNotifier {
   }
 
   // ── Grouping helpers ──────────────────────────────────────────
-  Map<String, List<NotificationModel>> get groupedNotifications {
-    if (_notifications.isEmpty) return {};
+  /// Groups [items] strictly chronologically into `Today`, `Yesterday`,
+  /// `Earlier`, and (only if future-dated rows >5m ahead exist) `Upcoming`
+  /// placed after past items so anomalous future timestamps never appear above `now`.
+  static Map<String, List<NotificationModel>> groupChronologically(
+    List<NotificationModel> items, {
+    DateTime? now,
+  }) {
+    if (items.isEmpty) return {};
 
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final refNow = now ?? DateTime.now();
+    final today = DateTime(refNow.year, refNow.month, refNow.day);
     final yesterday = today.subtract(const Duration(days: 1));
-    final Map<String, List<NotificationModel>> grouped = {};
+    final skewCutoff = refNow.add(const Duration(minutes: 5));
 
-    for (final notif in _notifications) {
+    final todayList = <NotificationModel>[];
+    final yesterdayList = <NotificationModel>[];
+    final earlierList = <NotificationModel>[];
+    final upcomingList = <NotificationModel>[];
+
+    for (final notif in items) {
       final local = notif.createdAt.toLocal();
       final d = DateTime(local.year, local.month, local.day);
-      final group = (d.isAtSameMomentAs(today) || d.isAfter(today))
-          ? 'Today'
-          : d.isAtSameMomentAs(yesterday)
-          ? 'Yesterday'
-          : 'Earlier';
-      grouped.putIfAbsent(group, () => []).add(notif);
+      if (local.isAfter(skewCutoff) && d.isAfter(today)) {
+        upcomingList.add(notif);
+      } else if (d.isAtSameMomentAs(today) || d.isAfter(today)) {
+        todayList.add(notif);
+      } else if (d.isAtSameMomentAs(yesterday)) {
+        yesterdayList.add(notif);
+      } else {
+        earlierList.add(notif);
+      }
     }
 
-    for (final list in grouped.values) {
-      list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    }
+    int newestFirst(NotificationModel a, NotificationModel b) =>
+        b.createdAt.toUtc().compareTo(a.createdAt.toUtc());
+    int soonestFirst(NotificationModel a, NotificationModel b) =>
+        a.createdAt.toUtc().compareTo(b.createdAt.toUtc());
 
-    // Preserve order: Today → Yesterday → Earlier
+    todayList.sort(newestFirst);
+    yesterdayList.sort(newestFirst);
+    earlierList.sort(newestFirst);
+    upcomingList.sort(soonestFirst);
+
     return {
-      if (grouped.containsKey('Today')) 'Today': grouped['Today']!,
-      if (grouped.containsKey('Yesterday')) 'Yesterday': grouped['Yesterday']!,
-      if (grouped.containsKey('Earlier')) 'Earlier': grouped['Earlier']!,
+      if (todayList.isNotEmpty) 'Today': todayList,
+      if (yesterdayList.isNotEmpty) 'Yesterday': yesterdayList,
+      if (earlierList.isNotEmpty) 'Earlier': earlierList,
+      if (upcomingList.isNotEmpty) 'Upcoming': upcomingList,
     };
   }
+
+  Map<String, List<NotificationModel>> get groupedNotifications =>
+      groupChronologically(_notifications);
 
   List<NotificationModel> getByType(String type) =>
       _notifications.where((n) => n.type == type).toList();

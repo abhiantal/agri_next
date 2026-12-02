@@ -11,11 +11,11 @@ import 'package:photo_manager_image_provider/photo_manager_image_provider.dart';
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
-import 'package:image/image.dart' as img;
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import '../widgets/app_snackbar.dart';
 import '../widgets/logger.dart';
 import 'bottom_sheets/album_picker_bottom_sheet.dart';
+import 'image_rotation_fixer.dart';
 import 'media_asset_model.dart';
 
 class GalleryPickerScreen extends StatefulWidget {
@@ -229,31 +229,36 @@ class _GalleryPickerScreenState extends State<GalleryPickerScreen> {
     bool popped = false;
 
     try {
-      final assets = <MediaAssetModel>[];
+      final tempDir = await getTemporaryDirectory();
       int rejectedCount = 0;
-      for (final asset in _selectedMedia) {
-        final file = await asset.file ?? await asset.originFile;
-        if (file != null) {
+
+      // Process selected items in parallel for sub-second batch handling
+      final processed = await Future.wait<MediaAssetModel?>(
+        _selectedMedia.map((asset) async {
+          final file = await asset.file ?? await asset.originFile;
+          if (file == null) return null;
+
           if (widget.maxFileSizeMB != null) {
             final maxBytes = widget.maxFileSizeMB! * 1024 * 1024;
-            if (file.lengthSync() > maxBytes) {
+            if (await file.length() > maxBytes) {
               rejectedCount++;
-              continue;
+              return null;
             }
           }
+
           final isImage = asset.type == AssetType.image;
           File finalFile;
           if (isImage) {
-            finalFile = await _fixImageRotation(file);
+            finalFile = await _fixImageRotation(file, tempDir: tempDir);
           } else {
-            // For video files, ensure the file path preserves or has a valid video extension
-            // because photo_manager cache files on Android can be extensionless
             final ext = p.extension(file.path).toLowerCase();
-            if (ext.isEmpty || !['.mp4', '.mov', '.avi', '.mkv', '.webm', '.3gp'].contains(ext)) {
-              final tempDir = await getTemporaryDirectory();
-              final videoExt = (asset.title != null && asset.title!.contains('.'))
-                  ? p.extension(asset.title!).toLowerCase()
-                  : '.mp4';
+            if (ext.isEmpty ||
+                !['.mp4', '.mov', '.avi', '.mkv', '.webm', '.3gp']
+                    .contains(ext)) {
+              final videoExt =
+                  (asset.title != null && asset.title!.contains('.'))
+                      ? p.extension(asset.title!).toLowerCase()
+                      : '.mp4';
               final validExt = videoExt.isNotEmpty ? videoExt : '.mp4';
               final seq = ++_tempFileSeq;
               final targetPath =
@@ -264,16 +269,16 @@ class _GalleryPickerScreenState extends State<GalleryPickerScreen> {
             }
           }
 
-          assets.add(
-            MediaAssetModel(
-              id: asset.id,
-              file: finalFile,
-              type: isImage ? MediaType.image : MediaType.video,
-              videoDuration: isImage ? null : Duration(seconds: asset.duration),
-            ),
+          return MediaAssetModel(
+            id: asset.id,
+            file: finalFile,
+            type: isImage ? MediaType.image : MediaType.video,
+            videoDuration: isImage ? null : Duration(seconds: asset.duration),
           );
-        }
-      }
+        }),
+      );
+
+      final assets = processed.whereType<MediaAssetModel>().toList();
 
       if (rejectedCount > 0 && mounted) {
         AppSnackbar.warning(
@@ -297,45 +302,48 @@ class _GalleryPickerScreenState extends State<GalleryPickerScreen> {
     }
   }
 
-  Future<File> _fixImageRotation(File file) async {
+  Future<File> _fixImageRotation(File file, {Directory? tempDir}) async {
     try {
-      final isPng = file.path.toLowerCase().endsWith('.png');
-      final tempDir = await getTemporaryDirectory();
+      final lower = file.path.toLowerCase();
+      final isJpg = lower.endsWith('.jpg') || lower.endsWith('.jpeg');
+      final isPng = lower.endsWith('.png');
+      final fileSize = await file.length();
+
+      // Instant 0ms fast-path for already-upright compact photos
+      if (isJpg && fileSize <= 1500 * 1024) {
+        final needsFix = await ImageRotationFixer.needsRotationFix(file);
+        if (!needsFix) return file;
+      }
+
+      final dir = tempDir ?? await getTemporaryDirectory();
       final seq = ++_tempFileSeq;
       final outputPath =
-          '${tempDir.path}/fixed_${DateTime.now().microsecondsSinceEpoch}_$seq.${isPng ? 'png' : 'jpg'}';
-      
-      final format = isPng ? CompressFormat.png : CompressFormat.jpeg;
+          '${dir.path}/fixed_${DateTime.now().microsecondsSinceEpoch}_$seq.${isPng ? 'png' : 'jpg'}';
 
       final result = await FlutterImageCompress.compressAndGetFile(
         file.absolute.path,
         outputPath,
-        quality: 90,
-        format: format,
-        // autoCorrectionAngle is true by default in flutter_image_compress, 
-        // which fixes the EXIF rotation natively and very fast.
+        quality: 88,
+        minWidth: 1920,
+        minHeight: 1920,
+        format: isPng ? CompressFormat.png : CompressFormat.jpeg,
+        keepExif: false,
+        autoCorrectionAngle: true,
       );
 
-      if (result != null && File(result.path).existsSync() && File(result.path).lengthSync() > 0) {
+      if (result != null &&
+          await File(result.path).exists() &&
+          await File(result.path).length() > 0) {
         return File(result.path);
       }
 
-      // Fallback for formats where flutter_image_compress returns null (e.g. HEIC on certain Android devices)
-      final lower = file.path.toLowerCase();
-      if (!lower.endsWith('.jpg') && !lower.endsWith('.jpeg') && !lower.endsWith('.png')) {
-        try {
-          final bytes = await file.readAsBytes();
-          final decoded = img.decodeImage(bytes);
-          if (decoded != null) {
-            final fallbackPath =
-                '${tempDir.path}/transcoded_${DateTime.now().microsecondsSinceEpoch}_$seq.jpg';
-            final fallbackFile = File(fallbackPath);
-            await fallbackFile.writeAsBytes(img.encodeJpg(decoded, quality: 90));
-            return fallbackFile;
-          }
-        } catch (convErr) {
-          logW('Fallback image transcode failed: $convErr');
-        }
+      // Off-thread fallback via single-isolate helper (e.g. HEIC on older Android)
+      if (!isJpg && !isPng) {
+        return await ImageRotationFixer.fixRotation(
+          file,
+          maxDimension: 1920,
+          quality: 88,
+        );
       }
 
       return file;

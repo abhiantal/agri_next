@@ -48,7 +48,7 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
   void initState() {
     super.initState();
     _filters = ColorFilters.getAllFilters()
-        .where((f) => f['filter'] != null)
+        .where((f) => !ColorFilters.isIdentityOrNoFilter(f['name'] as String?))
         .toList();
   }
 
@@ -74,56 +74,6 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
       return widget.assets[widget.activeIndex];
     }
     return widget.assets.first;
-  }
-
-  Widget _buildFilterThumbnail(ColorFilter? filter) {
-    final asset = _activeAsset;
-    final file = asset != null ? (asset.editedFile ?? asset.file) : null;
-    final isVideo = asset?.type == MediaType.video;
-
-    Widget visual;
-    if (!isVideo && file != null && file.existsSync()) {
-      visual = Image.file(
-        file,
-        width: 52,
-        height: 52,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => _buildFallbackSample(),
-      );
-    } else {
-      visual = _buildFallbackSample();
-    }
-
-    if (filter != null) {
-      visual = ColorFiltered(colorFilter: filter, child: visual);
-    }
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(9),
-      child: visual,
-    );
-  }
-
-  Widget _buildFallbackSample() {
-    return Container(
-      width: 52,
-      height: 52,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color(0xFFFF7E5F),
-            Color(0xFFFEB47B),
-            Color(0xFF86A8E7),
-            Color(0xFF91EAE4),
-          ],
-        ),
-      ),
-      child: const Center(
-        child: Icon(Icons.palette_rounded, size: 20, color: Colors.white),
-      ),
-    );
   }
 
   String _formatPercent(double val) {
@@ -218,21 +168,28 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Icon(Icons.auto_fix_high_rounded,
-                      size: 16, color: colorScheme.primary),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Color Grading Presets',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: colorScheme.onSurface,
+              Expanded(
+                child: Row(
+                  children: [
+                    Icon(Icons.auto_fix_high_rounded,
+                        size: 16, color: colorScheme.primary),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'Color Grading Presets',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: colorScheme.onSurface,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              if (widget.activeFilterName != null)
+              if (!ColorFilters.isIdentityOrNoFilter(widget.activeFilterName)) ...[
+                const SizedBox(width: 8),
                 GestureDetector(
                   onTap: () {
                     HapticFeedback.lightImpact();
@@ -263,153 +220,68 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
                     ),
                   ),
                 ),
+              ],
             ],
           ),
+          if (_activeAsset?.type == MediaType.video)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'Video filters apply in live preview & Grab Frame snapshots.',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
           const SizedBox(height: 10),
 
-          // Horizontal Filter Selector with Real Live Thumbnails
+          // Horizontal Snapchat-Style Emoji Filter Selector
           SizedBox(
-            height: 94,
+            height: 76 +
+                24 * MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.5),
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
               itemCount: _filters.length + 1,
-              separatorBuilder: (_, _) => const SizedBox(width: 10),
+              separatorBuilder: (_, _) => const SizedBox(width: 6),
               itemBuilder: (context, index) {
                 if (index == 0) {
-                  final isNoneSelected = widget.activeFilterName == null;
-                  return GestureDetector(
+                  final isNoneSelected = ColorFilters.isIdentityOrNoFilter(
+                    widget.activeFilterName,
+                  );
+                  return SnapchatFilterLensCard(
+                    filterName: 'Original',
+                    emoji: '✨',
+                    accentColor: colorScheme.primary,
+                    isSelected: isNoneSelected,
+                    size: 56,
+                    unselectedLabelColor: colorScheme.onSurfaceVariant,
                     onTap: () {
                       HapticFeedback.selectionClick();
                       widget.onFilterChanged(null, null);
                     },
-                    child: Container(
-                      width: 64,
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      decoration: BoxDecoration(
-                        color: isNoneSelected
-                            ? colorScheme.primary.withValues(alpha: 0.12)
-                            : colorScheme.surfaceContainer,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: isNoneSelected
-                              ? colorScheme.primary
-                              : colorScheme.outline.withValues(alpha: 0.15),
-                          width: isNoneSelected ? 2 : 1,
-                        ),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              _buildFilterThumbnail(null),
-                              if (isNoneSelected)
-                                Positioned(
-                                  top: 2,
-                                  right: 2,
-                                  child: Container(
-                                    padding: const EdgeInsets.all(2),
-                                    decoration: BoxDecoration(
-                                      color: colorScheme.primary,
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Icon(Icons.check,
-                                        size: 10,
-                                        color: colorScheme.onPrimary),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            'Normal',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: isNoneSelected
-                                  ? FontWeight.bold
-                                  : FontWeight.normal,
-                              color: isNoneSelected
-                                  ? colorScheme.primary
-                                  : colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                   );
                 }
 
                 final filterMap = _filters[index - 1];
                 final name = filterMap['name'] as String;
+                final emoji = filterMap['emoji'] as String?;
+                final accent = filterMap['accent'] as Color?;
                 final filter = filterMap['filter'] as ColorFilter?;
                 final isSelected = widget.activeFilterName == name;
 
-                return GestureDetector(
+                return SnapchatFilterLensCard(
+                  filterName: name,
+                  emoji: emoji,
+                  accentColor: accent,
+                  isSelected: isSelected,
+                  size: 56,
+                  unselectedLabelColor: colorScheme.onSurfaceVariant,
                   onTap: () {
                     HapticFeedback.selectionClick();
                     widget.onFilterChanged(name, filter);
                   },
-                  child: Container(
-                    width: 64,
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? colorScheme.primary.withValues(alpha: 0.12)
-                          : colorScheme.surfaceContainer,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: isSelected
-                            ? colorScheme.primary
-                            : colorScheme.outline.withValues(alpha: 0.15),
-                        width: isSelected ? 2 : 1,
-                      ),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            _buildFilterThumbnail(filter),
-                            if (isSelected)
-                              Positioned(
-                                top: 2,
-                                right: 2,
-                                child: Container(
-                                  padding: const EdgeInsets.all(2),
-                                  decoration: BoxDecoration(
-                                    color: colorScheme.primary,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Icon(Icons.check,
-                                      size: 10,
-                                      color: colorScheme.onPrimary),
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 5),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 2),
-                          child: Text(
-                            name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: isSelected
-                                  ? FontWeight.bold
-                                  : FontWeight.normal,
-                              color: isSelected
-                                  ? colorScheme.primary
-                                  : colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 );
               },
             ),
@@ -432,22 +304,29 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        Icon(Icons.tune_rounded,
-                            size: 15, color: colorScheme.primary),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Color & Tone Adjustments',
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: colorScheme.onSurface,
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Icon(Icons.tune_rounded,
+                              size: 15, color: colorScheme.primary),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              'Color & Tone Adjustments',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: colorScheme.onSurface,
+                              ),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                    if (hasActiveToneAdjustments)
+                    if (hasActiveToneAdjustments) ...[
+                      const SizedBox(width: 8),
                       GestureDetector(
                         onTap: () {
                           HapticFeedback.lightImpact();
@@ -480,6 +359,7 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
                           ),
                         ),
                       ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 10),

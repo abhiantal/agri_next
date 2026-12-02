@@ -358,20 +358,27 @@ class LongGoalModel {
     return weeks.first;
   }
 
+  static String? _breakdownTextForWeek(Weeks? week, String dayName) {
+    final breakdown = week?.weeklyPlan?.dailyBreakdown;
+    if (breakdown == null || breakdown.isEmpty) return null;
+    final lower = dayName.trim().toLowerCase();
+    final short = lower.length >= 3 ? lower.substring(0, 3) : lower;
+    for (final entry in breakdown.entries) {
+      final k = entry.key.trim().toLowerCase();
+      if ((k == lower || k == short) && entry.value.trim().isNotEmpty) {
+        return entry.value.trim();
+      }
+    }
+    return null;
+  }
+
   /// Resolves the scheduled daily task action text for [date] from the week's
   /// `dailyBreakdown`, falling back to `weeklyGoal` or goal title/hours.
   String? dailyTaskForDate(DateTime date) {
     final week = weekForDate(date);
     final dayName = weekdayName(date.weekday);
-    final breakdown = week?.weeklyPlan?.dailyBreakdown;
-    if (breakdown != null && breakdown.isNotEmpty) {
-      for (final entry in breakdown.entries) {
-        if (entry.key.trim().toLowerCase() == dayName.toLowerCase() &&
-            entry.value.trim().isNotEmpty) {
-          return entry.value.trim();
-        }
-      }
-    }
+    final breakdownText = _breakdownTextForWeek(week, dayName);
+    if (breakdownText != null) return breakdownText;
     final milestone = week?.weeklyPlan?.milestone?.trim();
     final weeklyGoal = week?.weeklyGoal?.trim();
     if (weeklyGoal != null && weeklyGoal.isNotEmpty) {
@@ -387,14 +394,11 @@ class LongGoalModel {
     return title?.trim().isNotEmpty == true ? title!.trim() : null;
   }
 
-  /// Builds the full list of [FeedbackEntryViewData] cards for this goal up to
-  /// [now], combining persisted entries with synthesized past-due/missed/today
-  /// scheduled entries so every past scheduled date and its daily task & penalty
-  /// is visible in `FeedbackSection`.
-  List<FeedbackEntryViewData> buildFeedbackEntries({DateTime? now}) {
-    final refNow = now ?? DateTime.now();
-    final today = DateTime(refNow.year, refNow.month, refNow.day);
-
+  ({
+    Map<String, DailyFeedbackEntry> byDate,
+    List<DailyFeedbackEntry> unkeyed,
+  })
+  _indexPersistedFeedback() {
     // Index persisted entries by normalized date key (preferring real entries
     // over unsubmitted placeholders if both exist for the same day).
     final persistedByDate = <String, DailyFeedbackEntry>{};
@@ -411,10 +415,13 @@ class LongGoalModel {
           if (offset != null) {
             final matchingWeek = weeklyInfo?.weeks
                 ?.where(
-                  (w) => w.weekId == wLog.weekId || w.weekNumber == wLog.weekNumber,
+                  (w) =>
+                      w.weekId == wLog.weekId || w.weekNumber == wLog.weekNumber,
                 )
                 .firstOrNull;
-            final ws = parseDateOnly(matchingWeek?.startDate ?? timeline?.startDate);
+            final ws = parseDateOnly(
+              matchingWeek?.startDate ?? timeline?.startDate,
+            );
             if (ws != null) {
               parsed = DateTime(ws.year, ws.month, ws.day + offset);
             }
@@ -432,6 +439,559 @@ class LongGoalModel {
         }
       }
     }
+    return (byDate: persistedByDate, unkeyed: unkeyedEntries);
+  }
+
+  ({DateTime? start, DateTime? end}) _resolveWeekRange(Weeks week) {
+    var wStart = parseDateOnly(week.startDate);
+    var wEnd = parseDateOnly(week.endDate);
+    final goalStart = parseDateOnly(timeline?.startDate);
+    final goalEnd = parseDateOnly(timeline?.endDate);
+
+    if (wStart == null && goalStart != null && (week.weekNumber ?? 0) > 0) {
+      wStart = DateTime(
+        goalStart.year,
+        goalStart.month,
+        goalStart.day + ((week.weekNumber! - 1) * 7),
+      );
+    }
+    if (wStart != null && wEnd == null) {
+      wEnd = DateTime(wStart.year, wStart.month, wStart.day + 6);
+      if (goalEnd != null && wEnd.isAfter(goalEnd)) {
+        wEnd = goalEnd;
+      }
+    } else if (wEnd != null && wStart == null) {
+      wStart = DateTime(wEnd.year, wEnd.month, wEnd.day - 6);
+      if (goalStart != null && wStart.isBefore(goalStart)) {
+        wStart = goalStart;
+      }
+    }
+    return (start: wStart, end: wEnd);
+  }
+
+  static WeekDayPlanStatus _statusForRealFeedback(DailyFeedbackEntry entry) {
+    final raw = (entry.metrics?.status ?? '').trim().toLowerCase();
+    if (raw == 'skipped') return WeekDayPlanStatus.skipped;
+    if (raw == 'in_progress' || raw == 'inprogress') {
+      return WeekDayPlanStatus.inProgress;
+    }
+    if (raw == 'partial' ||
+        (entry.metrics?.isComplete == false &&
+            (entry.metrics?.progress ?? 0) > 0 &&
+            raw != 'completed')) {
+      return WeekDayPlanStatus.partial;
+    }
+    return WeekDayPlanStatus.completed;
+  }
+
+  static String? _truncateSnippet(String? raw, {int maxChars = 72}) {
+    if (raw == null) return null;
+    final clean = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (clean.isEmpty) return null;
+    if (clean.length <= maxChars) return clean;
+    return '${clean.substring(0, maxChars - 1)}…';
+  }
+
+  /// Builds day-by-day plan and completion status items for [week], combining
+  /// `weekly_plan.daily_breakdown`, schedule working days, and feedback logs.
+  List<WeekDayPlanItem> buildWeekDayPlans(
+    Weeks week, {
+    DateTime? now,
+    Map<String, DailyFeedbackEntry>? indexedByDate,
+  }) {
+    final refNow = now ?? DateTime.now();
+    final today = DateTime(refNow.year, refNow.month, refNow.day);
+    final persistedByDate = indexedByDate ?? _indexPersistedFeedback().byDate;
+
+    final endOnly = parseDateOnly(timeline?.endDate);
+    final endOfGoal = endOnly != null
+        ? DateTime(endOnly.year, endOnly.month, endOnly.day, 23, 59, 59, 999)
+        : null;
+    final isGoalEnded = endOfGoal != null && refNow.isAfter(endOfGoal);
+
+    final range = _resolveWeekRange(week);
+    final wStart = range.start;
+    final wEnd = range.end;
+
+    if (wStart == null || wEnd == null || wStart.isAfter(wEnd)) {
+      // Date-less fallback: build items from dailyBreakdown keys ordered Mon-Sun
+      const order = {
+        'monday': 1,
+        'tuesday': 2,
+        'wednesday': 3,
+        'thursday': 4,
+        'friday': 5,
+        'saturday': 6,
+        'sunday': 7,
+      };
+      final entries =
+          (week.weeklyPlan?.dailyBreakdown ?? const <String, String>{}).entries
+              .toList()
+            ..sort((a, b) {
+              final oa = order[a.key.trim().toLowerCase()] ?? 99;
+              final ob = order[b.key.trim().toLowerCase()] ?? 99;
+              return oa.compareTo(ob);
+            });
+      final defaultStatus = week.isCompleted == true
+          ? WeekDayPlanStatus.completed
+          : WeekDayPlanStatus.upcoming;
+      return entries
+          .map(
+            (e) => WeekDayPlanItem(
+              dayName: e.key.trim(),
+              status: defaultStatus,
+              planText: e.value.trim(),
+              progress: defaultStatus == WeekDayPlanStatus.completed ? 100 : 0,
+            ),
+          )
+          .toList();
+    }
+
+    // Detect if this week has any persisted feedback entries in range or matching week log
+    bool weekHasPersistedEntries = false;
+    for (final wl in feedback?.weeklyLogs ?? const <WeeklyLog>[]) {
+      if ((wl.weekId != null && wl.weekId == week.weekId) ||
+          (wl.weekNumber != null && wl.weekNumber == week.weekNumber)) {
+        if ((wl.dailyFeedbacks ?? const <DailyFeedbackEntry>[]).isNotEmpty) {
+          weekHasPersistedEntries = true;
+          break;
+        }
+      }
+    }
+    if (!weekHasPersistedEntries) {
+      var probe = wStart;
+      var probeGuard = 0;
+      while (!probe.isAfter(wEnd) && probeGuard < 31) {
+        probeGuard++;
+        if (persistedByDate.containsKey(formatDateKey(probe))) {
+          weekHasPersistedEntries = true;
+          break;
+        }
+        probe = DateTime(probe.year, probe.month, probe.day + 1);
+      }
+    }
+
+    final m = week.metrics;
+    final syntheticCompletedWeek =
+        !weekHasPersistedEntries &&
+        week.isCompleted == true &&
+        (m?.missedDays ?? 0) == 0 &&
+        (m?.totalScheduledDays ?? 0) > 0 &&
+        (m?.completedDays ?? 0) >= (m?.totalScheduledDays ?? 0);
+
+    final items = <WeekDayPlanItem>[];
+    var cursor = wStart;
+    var guard = 0;
+    final dueTimeFormatted = timeline?.dailyTimeSlot?.endTime != null
+        ? TimePickerHelper.formatTimeString(timeline!.dailyTimeSlot!.endTime)
+        : '';
+
+    while (!cursor.isAfter(wEnd) && guard < 31) {
+      guard++;
+      final key = formatDateKey(cursor);
+      final dayName = weekdayName(cursor.weekday);
+      final isToday = cursor == today;
+      final scheduled = isDateScheduled(cursor);
+      final persisted = persistedByDate[key];
+      final hasReal = hasRealFeedbackContent(persisted);
+      final customPlan = _breakdownTextForWeek(week, dayName);
+      final fallbackTask = scheduled
+          ? (week.weeklyGoal?.trim().isNotEmpty == true
+                ? week.weeklyGoal!.trim()
+                : (title?.trim().isNotEmpty == true ? title!.trim() : null))
+          : null;
+      final planText = customPlan ?? fallbackTask;
+
+      if (hasReal && persisted != null) {
+        final st = _statusForRealFeedback(persisted);
+        final earned = persisted.metrics?.pointsEarned ?? 0;
+        final penalty = persisted.metrics?.penaltyPoints ?? 0;
+        final prog =
+            (persisted.metrics?.progress ??
+                    (st == WeekDayPlanStatus.completed ? 100 : 0))
+                .clamp(0, 100);
+        final fbSnippet = _truncateSnippet(persisted.content?.feedbackText);
+        final note = fbSnippet ??
+            (penalty > 0
+                ? 'Late submission · -$penalty pts'
+                : (st == WeekDayPlanStatus.completed
+                      ? 'Completed on schedule'
+                      : null));
+        items.add(
+          WeekDayPlanItem(
+            dayName: dayName,
+            date: cursor,
+            status: st,
+            planText: planText,
+            note: note,
+            pointsEarned: earned,
+            penaltyPoints: penalty,
+            progress: prog,
+            isToday: isToday,
+            isScheduled: scheduled,
+          ),
+        );
+      } else if (!scheduled) {
+        final explicitSt = persisted?.metrics?.status?.trim().toLowerCase();
+        final st = switch (explicitSt) {
+          'missed' || 'failed' => WeekDayPlanStatus.missed,
+          'overdue' => WeekDayPlanStatus.overdue,
+          'skipped' => WeekDayPlanStatus.skipped,
+          _ => WeekDayPlanStatus.restDay,
+        };
+        items.add(
+          WeekDayPlanItem(
+            dayName: dayName,
+            date: cursor,
+            status: st,
+            planText: planText,
+            note: customPlan != null ? null : 'Rest / off day',
+            penaltyPoints: persisted?.metrics?.penaltyPoints ?? 0,
+            isToday: isToday,
+            isScheduled: false,
+          ),
+        );
+      } else {
+        final explicitSt = persisted?.metrics?.status?.trim().toLowerCase();
+        final deadline = slotDeadlineForDate(
+          cursor,
+          timeline?.dailyTimeSlot?.endTime,
+        );
+        final hasSlotEnded = refNow.isAfter(deadline);
+
+        if (explicitSt == 'skipped') {
+          items.add(
+            WeekDayPlanItem(
+              dayName: dayName,
+              date: cursor,
+              status: WeekDayPlanStatus.skipped,
+              planText: planText,
+              note: 'Day skipped',
+              isToday: isToday,
+              isScheduled: true,
+            ),
+          );
+        } else if (explicitSt == 'missed' || explicitSt == 'failed') {
+          final penalty = persisted?.metrics?.penaltyPoints ?? 100;
+          items.add(
+            WeekDayPlanItem(
+              dayName: dayName,
+              date: cursor,
+              status: WeekDayPlanStatus.missed,
+              planText: planText,
+              note: 'Missed · -$penalty pts',
+              penaltyPoints: penalty,
+              isToday: isToday,
+              isScheduled: true,
+            ),
+          );
+        } else if (syntheticCompletedWeek) {
+          items.add(
+            WeekDayPlanItem(
+              dayName: dayName,
+              date: cursor,
+              status: WeekDayPlanStatus.completed,
+              planText: planText,
+              note: 'Week completed',
+              progress: 100,
+              isToday: isToday,
+              isScheduled: true,
+            ),
+          );
+        } else if (isGoalEnded &&
+            (cursor.isBefore(today) || isToday || hasSlotEnded)) {
+          final penalty = persisted?.metrics?.penaltyPoints ?? 100;
+          items.add(
+            WeekDayPlanItem(
+              dayName: dayName,
+              date: cursor,
+              status: WeekDayPlanStatus.missed,
+              planText: planText,
+              note: 'Missed · Goal ended (-$penalty pts)',
+              penaltyPoints: penalty,
+              isToday: isToday,
+              isScheduled: true,
+            ),
+          );
+        } else if (cursor.isBefore(today) || (isToday && hasSlotEnded)) {
+          final penalty =
+              persisted?.metrics?.penaltyPoints ??
+              calculateDailyOverduePenalty(
+                cursor,
+                referenceNow: refNow,
+                isGoalEnded: isGoalEnded,
+              );
+          items.add(
+            WeekDayPlanItem(
+              dayName: dayName,
+              date: cursor,
+              status: WeekDayPlanStatus.overdue,
+              planText: planText,
+              note: 'Overdue · -$penalty pts (late submit available)',
+              penaltyPoints: penalty,
+              isToday: isToday,
+              isScheduled: true,
+            ),
+          );
+        } else if (isToday) {
+          final partialProg = (persisted?.metrics?.progress ?? 0).clamp(0, 100);
+          final isPartial = explicitSt == 'in_progress' ||
+              explicitSt == 'inprogress' ||
+              explicitSt == 'partial' ||
+              partialProg > 0;
+          items.add(
+            WeekDayPlanItem(
+              dayName: dayName,
+              date: cursor,
+              status: isPartial
+                  ? WeekDayPlanStatus.inProgress
+                  : WeekDayPlanStatus.pending,
+              planText: planText,
+              note: dueTimeFormatted.isNotEmpty
+                  ? 'Pending today · due by $dueTimeFormatted'
+                  : 'Pending today',
+              progress: partialProg,
+              isToday: true,
+              isScheduled: true,
+            ),
+          );
+        } else {
+          items.add(
+            WeekDayPlanItem(
+              dayName: dayName,
+              date: cursor,
+              status: WeekDayPlanStatus.upcoming,
+              planText: planText,
+              note: 'Upcoming scheduled session',
+              isToday: false,
+              isScheduled: true,
+            ),
+          );
+        }
+      }
+
+      cursor = DateTime(cursor.year, cursor.month, cursor.day + 1);
+    }
+
+    return items;
+  }
+
+  /// Maps all weeks of this goal into [WeekViewData] objects enriched with
+  /// day-by-day plan & completion states for [WeeklyInfoSection].
+  List<WeekViewData> buildWeekViewDataList({DateTime? now}) {
+    final refNow = now ?? DateTime.now();
+    final today = DateTime(refNow.year, refNow.month, refNow.day);
+    final endOnly = parseDateOnly(timeline?.endDate);
+    final endOfGoal = endOnly != null
+        ? DateTime(endOnly.year, endOnly.month, endOnly.day, 23, 59, 59, 999)
+        : null;
+    final indexed = _indexPersistedFeedback();
+    final weeks = weeklyInfo?.weeks ?? const <Weeks>[];
+
+    if (weeks.isNotEmpty) {
+      return weeks.map((w) {
+        final m = w.metrics;
+        final wp = w.weeklyPlan;
+        final wi = w.weeklyInsights;
+        final range = _resolveWeekRange(w);
+        final wStart = range.start;
+        final wEnd = range.end;
+        final isWeekPast =
+            wEnd != null &&
+            refNow.isAfter(
+              DateTime(wEnd.year, wEnd.month, wEnd.day, 23, 59, 59, 999)
+                  .add(const Duration(days: 1)),
+            );
+        final isGoalPast = endOfGoal != null && refNow.isAfter(endOfGoal);
+        final isLocked = (w.isCompleted == true) || isWeekPast || isGoalPast;
+
+        final inDateRange =
+            wStart != null &&
+            wEnd != null &&
+            !today.isBefore(wStart) &&
+            !today.isAfter(wEnd);
+        final curTag = weeklyInfo?.currentWeek?.trim().toLowerCase();
+        final matchesTag =
+            curTag != null &&
+            curTag.isNotEmpty &&
+            (curTag == w.weekId?.trim().toLowerCase() ||
+                (w.weekNumber != null &&
+                    (curTag == 'week_${w.weekNumber}' ||
+                        curTag == '${w.weekNumber}' ||
+                        curTag == 'week ${w.weekNumber}')));
+        final isCurrentWeek = inDateRange || (wStart == null && matchesTag);
+
+        final dayPlans = buildWeekDayPlans(
+          w,
+          now: refNow,
+          indexedByDate: indexed.byDate,
+        );
+        final scheduledPlans = dayPlans.where((d) => d.isScheduled).toList();
+        final calcCompleted = scheduledPlans
+            .where((d) => d.status == WeekDayPlanStatus.completed)
+            .length;
+        final calcMissed = scheduledPlans
+            .where((d) => d.status == WeekDayPlanStatus.missed)
+            .length;
+        final calcOverdue = scheduledPlans
+            .where((d) => d.status == WeekDayPlanStatus.overdue)
+            .length;
+        final calcPending = scheduledPlans
+            .where(
+              (d) =>
+                  d.status == WeekDayPlanStatus.pending ||
+                  d.status == WeekDayPlanStatus.inProgress ||
+                  d.status == WeekDayPlanStatus.partial ||
+                  d.status == WeekDayPlanStatus.upcoming,
+            )
+            .length;
+
+        final derivedPendingDates = scheduledPlans
+            .where(
+              (d) =>
+                  d.date != null &&
+                  (d.status == WeekDayPlanStatus.pending ||
+                      d.status == WeekDayPlanStatus.overdue ||
+                      d.status == WeekDayPlanStatus.inProgress ||
+                      d.status == WeekDayPlanStatus.partial),
+            )
+            .map((d) => formatDateKey(d.date!))
+            .toList();
+
+        final totalScheduled = (m?.totalScheduledDays ?? 0) > 0
+            ? m!.totalScheduledDays!
+            : scheduledPlans.length;
+        final completedCount = scheduledPlans.isNotEmpty
+            ? calcCompleted
+            : (m?.completedDays ?? 0);
+        final missedCount = scheduledPlans.isNotEmpty
+            ? calcMissed
+            : (m?.missedDays ?? 0);
+        final pendingCount = scheduledPlans.isNotEmpty
+            ? calcPending
+            : (m?.pendingDays ?? 0);
+        final progress = (m?.progress ?? 0) > 0
+            ? m!.progress!
+            : (totalScheduled > 0
+                  ? ((completedCount / totalScheduled) * 100)
+                        .round()
+                        .clamp(0, 100)
+                  : 0);
+
+        return WeekViewData(
+          weekLabel: w.weekNumber != null ? 'Week ${w.weekNumber}' : 'Week',
+          weekNumber: w.weekNumber ?? 0,
+          startDate: wStart,
+          endDate: wEnd,
+          isCompleted: w.isCompleted == true,
+          isLocked: isLocked,
+          isCurrentWeek: isCurrentWeek,
+          mood: w.mood,
+          goalText: w.weeklyGoal,
+          milestone: wp?.milestone,
+          focusAreas: wp?.focusAreas ?? const [],
+          dailyBreakdown: wp?.dailyBreakdown ?? const {},
+          dayPlans: dayPlans,
+          targetMetrics: wp?.targetMetrics ?? const {},
+          motivationalNote: wp?.motivationalNote,
+          bestDay: wi?.patterns?.bestDay,
+          challengingDay: wi?.patterns?.challengingDay,
+          progress: progress,
+          pointsEarned: m?.pointsEarned ?? 0,
+          penaltyPoints: m?.penaltyPoints ?? 0,
+          netPoints: m?.netPoints ?? 0,
+          rating: m?.rating ?? 0.0,
+          completedDays: completedCount,
+          missedDays: missedCount,
+          overdueDays: calcOverdue,
+          pendingDays: pendingCount,
+          totalScheduledDays: totalScheduled,
+          streakDays: m?.streakDays ?? 0,
+          consistencyPercentage: m?.consistencyPercentage ?? 0,
+          pendingDates: (m?.pendingDates?.isNotEmpty ?? false)
+              ? m!.pendingDates!
+              : derivedPendingDates,
+          strengths: wi?.strengths ?? const [],
+          recommendations: wi?.recommendations ?? const [],
+          areasForImprovement: wi?.areasForImprovement ?? const [],
+          achievements: wi?.achievements ?? const [],
+          isVisibleToPublic: m?.isVisibleToPublic ?? true,
+        );
+      }).toList();
+    }
+
+    // Fallback if weeklyInfo is missing but we have feedback weeklyLogs
+    if (feedback?.weeklyLogs?.isNotEmpty ?? false) {
+      return feedback!.weeklyLogs!.map((wl) {
+        final entries = wl.dailyFeedbacks ?? const <DailyFeedbackEntry>[];
+        final dayPlans = <WeekDayPlanItem>[];
+        for (final d in entries) {
+          final parsed =
+              parseDateOnly(d.scheduledDate) ??
+              parseDateOnly(d.feedbackDate) ??
+              parseDateOnly(d.dayId);
+          final hasReal = hasRealFeedbackContent(d);
+          final rawSt = (d.metrics?.status ?? '').trim().toLowerCase();
+          final st = hasReal
+              ? _statusForRealFeedback(d)
+              : switch (rawSt) {
+                  'missed' || 'failed' => WeekDayPlanStatus.missed,
+                  'overdue' => WeekDayPlanStatus.overdue,
+                  'skipped' => WeekDayPlanStatus.skipped,
+                  _ => WeekDayPlanStatus.pending,
+                };
+          dayPlans.add(
+            WeekDayPlanItem(
+              dayName:
+                  d.dayOfWeek ??
+                  (parsed != null ? weekdayName(parsed.weekday) : 'Day'),
+              date: parsed,
+              status: st,
+              planText: parsed != null ? dailyTaskForDate(parsed) : null,
+              note: _truncateSnippet(d.content?.feedbackText),
+              pointsEarned: d.metrics?.pointsEarned ?? 0,
+              penaltyPoints: d.metrics?.penaltyPoints ?? 0,
+              progress: (d.metrics?.progress ?? 0).clamp(0, 100),
+              isToday: parsed == today,
+              isScheduled: true,
+            ),
+          );
+        }
+        return WeekViewData(
+          weekLabel: wl.weekNumber != null ? 'Week ${wl.weekNumber}' : 'Week',
+          weekNumber: wl.weekNumber ?? 0,
+          dayPlans: dayPlans,
+          completedDays: dayPlans
+              .where((d) => d.status == WeekDayPlanStatus.completed)
+              .length,
+          missedDays: dayPlans
+              .where((d) => d.status == WeekDayPlanStatus.missed)
+              .length,
+          overdueDays: dayPlans
+              .where((d) => d.status == WeekDayPlanStatus.overdue)
+              .length,
+          pendingDays: dayPlans
+              .where((d) => d.status == WeekDayPlanStatus.pending)
+              .length,
+          totalScheduledDays: dayPlans.length,
+        );
+      }).toList();
+    }
+
+    return const [];
+  }
+
+  /// Builds the full list of [FeedbackEntryViewData] cards for this goal up to
+  /// [now], combining persisted entries with synthesized past-due/missed/today
+  /// scheduled entries so every past scheduled date and its daily task & penalty
+  /// is visible in `FeedbackSection`.
+  List<FeedbackEntryViewData> buildFeedbackEntries({DateTime? now}) {
+    final refNow = now ?? DateTime.now();
+    final today = DateTime(refNow.year, refNow.month, refNow.day);
+
+    final indexed = _indexPersistedFeedback();
+    final persistedByDate = indexed.byDate;
+    final unkeyedEntries = indexed.unkeyed;
 
     final startOnly = parseDateOnly(timeline?.startDate);
     final endOnly = parseDateOnly(timeline?.endDate);

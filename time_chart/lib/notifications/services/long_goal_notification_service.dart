@@ -122,11 +122,23 @@ class LongGoalNotificationService {
     );
   }
 
-  Future<void> scheduleNotificationsForGoal(LongGoalModel goal) async {
+  Future<void> scheduleNotificationsForGoal(
+    LongGoalModel goal, {
+    bool skipCancel = false,
+  }) async {
     try {
       final goalId = goal.id;
       if (goalId == null || goalId.trim().isEmpty) {
         logW('⚠️ Cannot schedule notifications: Goal has empty ID.');
+        return;
+      }
+
+      if (!skipCancel) {
+        await cancelNotificationsForGoal(goalId);
+      }
+
+      if (goal.isCompleted) {
+        logI('🔔 Goal is complete, skipping scheduling: ${goal.title}');
         return;
       }
 
@@ -157,13 +169,6 @@ class LongGoalNotificationService {
 
       logI('🔔 Scheduling local notifications for goal: $goalName ($goalId)');
 
-      await cancelNotificationsForGoal(goalId);
-
-      if (goal.isCompleted) {
-        logI('🔔 Goal is complete, skipping scheduling: $goalName');
-        return;
-      }
-
       final now = DateTime.now();
       final today = _dateOnly(now);
       final details = _getNotificationDetails();
@@ -172,6 +177,7 @@ class LongGoalNotificationService {
         await SettingsProvider().initialize();
       }
       final navSettings = SettingsProvider().notifications;
+      final scheduledAlarmIds = await AlarmController.getScheduledAlarmIdsSafely();
 
       tz.Location location;
       try {
@@ -227,6 +233,7 @@ class LongGoalNotificationService {
                   localNotifications: _localNotifications,
                   notificationDetails: details,
                   location: location,
+                  knownScheduledAlarmIds: scheduledAlarmIds,
                 );
               }
 
@@ -252,6 +259,7 @@ class LongGoalNotificationService {
                   localNotifications: _localNotifications,
                   notificationDetails: details,
                   location: location,
+                  knownScheduledAlarmIds: scheduledAlarmIds,
                 );
               }
 
@@ -293,6 +301,7 @@ class LongGoalNotificationService {
                     localNotifications: _localNotifications,
                     notificationDetails: details,
                     location: location,
+                    knownScheduledAlarmIds: scheduledAlarmIds,
                   );
                 }
               }
@@ -334,6 +343,7 @@ class LongGoalNotificationService {
             localNotifications: _localNotifications,
             notificationDetails: details,
             location: location,
+            knownScheduledAlarmIds: scheduledAlarmIds,
           );
         }
       }
@@ -370,6 +380,7 @@ class LongGoalNotificationService {
               localNotifications: _localNotifications,
               notificationDetails: details,
               location: location,
+              knownScheduledAlarmIds: scheduledAlarmIds,
             );
           }
         }
@@ -405,6 +416,7 @@ class LongGoalNotificationService {
           localNotifications: _localNotifications,
           notificationDetails: details,
           location: location,
+          knownScheduledAlarmIds: scheduledAlarmIds,
         );
       }
 
@@ -506,7 +518,7 @@ class LongGoalNotificationService {
     try {
       logI('🗑️ Cancelling notifications for goal: $goalId');
       final baseHash = goalId.hashCode;
-      final ids = <int>[];
+      final ids = <int>{};
 
       for (int i = 0; i < 35; i++) {
         ids.add((baseHash ^ i ^ 5000) & 0x7FFFFFFF);
@@ -533,8 +545,10 @@ class LongGoalNotificationService {
         ids.add((baseHash ^ (5700 + m)) & 0x7FFFFFFF);
       }
 
-      await Future.wait(
-        ids.map((id) => AlarmController.cancelAlert(id, _localNotifications)),
+      await AlarmController.cancelAlertsBatch(
+        ids,
+        _localNotifications,
+        targetId: goalId,
       );
 
       logI('✅ Cancelled all scheduled notifications for goal ID: $goalId');
@@ -551,6 +565,7 @@ class LongGoalNotificationService {
     final goalId = goal.id;
     if (goalId == null || goalId.trim().isEmpty) return;
     await cancelNotificationsForGoal(goalId);
-    await scheduleNotificationsForGoal(goal);
+    if (goal.isCompleted) return;
+    await scheduleNotificationsForGoal(goal, skipCancel: true);
   }
 }

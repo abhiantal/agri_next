@@ -645,13 +645,27 @@ class ProfileRepository {
 
   /// Update last login timestamp
   Future<void> updateLastLogin() async {
-    if (!isLoggedIn) return;
+    if (!isLoggedIn || currentUserId == null) return;
 
+    final now = DateTime.now().toIso8601String();
     try {
-      await _powerSync.update(_table, {
-        'last_login': DateTime.now().toIso8601String(),
-        'updated_at': DateTime.now().toIso8601String(),
-      }, currentUserId!);
+      await _powerSync.updateWhere(
+        _table,
+        {'last_login': now, 'updated_at': now},
+        'user_id = ?',
+        [currentUserId!],
+      );
+
+      if (_powerSync.isOnline) {
+        try {
+          await _supabase.client
+              .from(_table)
+              .update({'last_login': now})
+              .eq('user_id', currentUserId!);
+        } catch (remoteErr) {
+          logW('Direct Supabase last_login update skipped: $remoteErr');
+        }
+      }
     } catch (e, s) {
       logE('Failed to update last login', error: e, stackTrace: s);
     }

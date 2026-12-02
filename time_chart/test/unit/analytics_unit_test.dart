@@ -4,11 +4,46 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:time_chart/features/analytics/competition/models/competition_model.dart'
     hide LeaderboardEntry;
+import 'package:time_chart/features/analytics/competition/providers/competition_provider.dart';
+import 'package:time_chart/features/analytics/competition/repositories/competitions_repository.dart';
 import 'package:time_chart/features/analytics/dashboard/models/dashboard_model.dart';
+import 'package:time_chart/user_profile/create_edit_profile/profile_models.dart';
 import 'package:time_chart/features/analytics/dashboard/services/pages/active_portfolio.dart';
 import 'package:time_chart/features/analytics/leaderboard/models/user_stats_model.dart';
 import 'package:time_chart/features/analytics/mentoring/models/mentorship_model.dart';
 import 'package:time_chart/features/analytics/mentoring/widgets/mentoring_utils.dart';
+
+class _SpyForceRemoteRepo extends BattleChallengeRepository {
+  _SpyForceRemoteRepo() : super.forTesting();
+
+  final List<bool> forceRemoteCalls = [];
+
+  @override
+  Future<List<BattleChallenge>> getBattlesForUser(
+    String userId, {
+    bool forceRemote = false,
+  }) async {
+    forceRemoteCalls.add(forceRemote);
+    if (!forceRemote) {
+      return [
+        BattleChallenge(
+          id: 'battle-cached',
+          userId: 'abhi-auth-1',
+          title: 'Sprint',
+          status: BattleStatus.active,
+          startsAt: DateTime.utc(2026, 12, 1),
+          member1Id: userId,
+        ),
+      ];
+    }
+    return const [];
+  }
+
+  @override
+  Stream<List<BattleChallenge>> watchBattlesForUser(String userId) {
+    return const Stream.empty();
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -167,6 +202,144 @@ void main() {
       );
       expect(bar.values.fold<double>(0, (s, v) => s + v), 0.0);
     });
+
+    test(
+      'extractBattlesAddingUser matches Followers direction (Abhi adds Nimit -> Nimit sees Abhi, Abhi does not see Nimit)',
+      () {
+        final abhiBattleAddingNimitAndCharlie = BattleChallenge(
+          id: 'battle-abhi',
+          userId: 'abhi-auth-1',
+          title: 'Daily Arena',
+          status: BattleStatus.active,
+          startsAt: DateTime.utc(2026, 12, 1),
+          updatedAt: DateTime.utc(2026, 12, 2, 1, 0),
+          member1Id: 'nimit-auth-2',
+          member2Id: 'charlie-auth-3',
+        );
+        final inactiveCancelledBattle = BattleChallenge(
+          id: 'battle-dave-old',
+          userId: 'dave-auth-4',
+          title: 'Old Arena',
+          status: BattleStatus.cancelled,
+          startsAt: DateTime.utc(2026, 11, 20),
+          member1Id: 'nimit-auth-2',
+        );
+
+        final nimitChallengers =
+            BattleChallengeRepository.extractBattlesAddingUser(
+              [abhiBattleAddingNimitAndCharlie, inactiveCancelledBattle],
+              'nimit-auth-2',
+            );
+        expect(nimitChallengers.map((b) => b.userId).toList(), ['abhi-auth-1']);
+
+        final abhiChallengersBeforeReciprocation =
+            BattleChallengeRepository.extractBattlesAddingUser(
+              [abhiBattleAddingNimitAndCharlie, inactiveCancelledBattle],
+              'abhi-auth-1',
+            );
+        expect(abhiChallengersBeforeReciprocation, isEmpty);
+
+        // Once Nimit adds Abhi back, Abhi sees Nimit too
+        final nimitBattleAddingAbhi = BattleChallenge(
+          id: 'battle-nimit',
+          userId: 'nimit-auth-2',
+          title: 'Return Battle',
+          status: BattleStatus.active,
+          startsAt: DateTime.utc(2026, 12, 2, 2, 0),
+          member1Id: 'abhi-auth-1',
+        );
+        final abhiChallengersAfterReciprocation =
+            BattleChallengeRepository.extractBattlesAddingUser(
+              [abhiBattleAddingNimitAndCharlie, nimitBattleAddingAbhi],
+              'abhi-auth-1',
+            );
+        expect(
+          abhiChallengersAfterReciprocation.map((b) => b.userId).toList(),
+          ['nimit-auth-2'],
+        );
+      },
+    );
+
+    test(
+      'buildRealChallengersFromBattles hydrates genuine profiles & analytics without placeholder defaults',
+      () async {
+        final repo = BattleChallengeRepository.forTesting();
+        final joinedAt = DateTime.utc(2026, 12, 1, 20, 0);
+        final battleWithNullStats = BattleChallenge(
+          id: 'battle-1',
+          userId: 'abhi-auth-1',
+          title: 'Focus Battle',
+          status: BattleStatus.active,
+          startsAt: DateTime.utc(2026, 12, 1),
+          updatedAt: DateTime.utc(2026, 12, 2),
+          member1Id: 'nimit-auth-2',
+          member1Stats: BattleMemberStats(
+            profile: BattleMemberProfile(id: 'nimit-auth-2', name: 'Nimit'),
+            joinedAt: joinedAt,
+            diaryStats: DiaryStatsMock(),
+          ),
+        );
+        final ghostBattleWithoutIdentity = BattleChallenge(
+          id: 'battle-ghost',
+          userId: 'ghost-auth-9',
+          title: 'Ghost Battle',
+          status: BattleStatus.active,
+          startsAt: DateTime.utc(2026, 12, 1),
+          member1Id: 'nimit-auth-2',
+        );
+
+        final abhiProfile = UserProfile(
+          id: 'abhi-profile-row',
+          userId: 'abhi-auth-1',
+          email: 'abhi@example.com',
+          username: 'abhi_k',
+          displayName: 'Abhi Kumar',
+          badgeType: 'verified',
+          score: 540,
+          globalRank: 3,
+          createdAt: DateTime.utc(2026, 1, 1),
+          updatedAt: DateTime.utc(2026, 12, 2),
+        );
+
+        final items = await repo.buildRealChallengersFromBattles(
+          battles: [battleWithNullStats, ghostBattleWithoutIdentity],
+          targetAuthUserId: 'nimit-auth-2',
+          preloadedProfiles: {'abhi-auth-1': abhiProfile},
+          preloadedAnalytics: {'abhi-auth-1': (progress: 82, points: 910)},
+          allowRemoteLookup: false,
+        );
+
+        expect(items.length, 1);
+        expect(items.first.userId, 'abhi-auth-1');
+        expect(items.first.profileId, 'abhi-profile-row');
+        expect(items.first.displayName, 'Abhi Kumar');
+        expect(items.first.username, 'abhi_k');
+        expect(items.first.isVerified, isTrue);
+        expect(items.first.averageProgress, 82);
+        expect(items.first.totalPoints, 910);
+        expect(items.first.addedAt, joinedAt);
+      },
+    );
+
+    test(
+      'BattleChallengeProvider forwards forceRemote on initialize(force: true) and guards uninitialized Supabase in isCompetingWith',
+      () async {
+        final fakeRepo = _SpyForceRemoteRepo();
+        final provider = BattleChallengeProvider(repository: fakeRepo);
+
+        expect(provider.isCompetingWith('target-1'), isFalse);
+
+        await provider.initialize('nimit-auth-2');
+        expect(fakeRepo.forceRemoteCalls, [false]);
+        expect(provider.battlingMeCount, 1);
+
+        await provider.initialize('nimit-auth-2', force: true);
+        expect(fakeRepo.forceRemoteCalls, [false, true]);
+        expect(provider.battlingMeCount, 0);
+
+        provider.dispose();
+      },
+    );
   });
 
   group('LeaderboardEntry Hardening & Formatting', () {

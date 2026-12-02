@@ -324,6 +324,27 @@ void main() {
             await tester.pump(const Duration(milliseconds: 100));
             streamCtrl.add([entry]);
             await tester.pump(const Duration(milliseconds: 100));
+
+            final headerRow = find.byKey(
+              const ValueKey('diary_search_inactive'),
+            );
+            final searchBtn = find.byTooltip('Search Entries');
+            expect(headerRow, findsOneWidget);
+            expect(searchBtn, findsOneWidget);
+            final headerRect = tester.getRect(headerRow);
+            final searchRect = tester.getRect(searchBtn);
+            expect(
+              searchRect.right,
+              greaterThanOrEqualTo(headerRect.right - 24),
+              reason:
+                  'Search button should align to the trailing edge on ${vp.$1}',
+            );
+            expect(
+              searchRect.left - headerRect.left,
+              greaterThan(headerRect.width * 0.55),
+              reason:
+                  'Spacer should push search button away from Diary Entries pill on ${vp.$1}',
+            );
           } finally {
             FlutterError.onError = oldOnError;
             tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
@@ -392,6 +413,97 @@ void main() {
           reason:
               'Overflow in Dashboard/Entry screen: ${overflows.join(' | ')}',
         );
+      },
+    );
+
+    testWidgets(
+      'DiaryEntryScreen refreshes all questions & swaps individual question cleanly at 320x568 @ 1.3x',
+      (tester) async {
+        final overflows = <String>[];
+        final oldOnError = FlutterError.onError;
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        await tester.binding.setSurfaceSize(const Size(320, 568));
+        FlutterError.onError = (details) {
+          final msg = details.exceptionAsString();
+          if (msg.contains('overflowed')) {
+            overflows.add(describeOverflow(details));
+          } else {
+            oldOnError?.call(details);
+          }
+        };
+
+        try {
+          await tester.pumpWidget(
+            wrapWithProviders(
+              theme: AppTheme.getLightTheme(),
+              size: const Size(320, 568),
+              textScale: 1.3,
+              child: const DiaryEntryScreen(),
+            ),
+          );
+          await tester.pump(const Duration(milliseconds: 200));
+
+          final refreshBtn = find.byKey(
+            const Key('diary_refresh_questions_btn'),
+          );
+          await tester.ensureVisible(refreshBtn);
+          await tester.pump();
+
+          final initialSwapFinder = find.byKey(
+            const Key('diary_swap_question_0'),
+          );
+          expect(refreshBtn, findsOneWidget);
+          expect(initialSwapFinder, findsOneWidget);
+
+          // Collect initial question texts by finding first Text after Q&A number circle
+          String? q0Before;
+          for (final w in tester.widgetList<Text>(find.byType(Text))) {
+            final t = w.data ?? '';
+            if (t.endsWith('?') && t.length > 20) {
+              q0Before = t;
+              break;
+            }
+          }
+          expect(q0Before, isNotNull);
+
+          // Swap single question 0
+          await tester.tap(initialSwapFinder);
+          await tester.pump(const Duration(milliseconds: 100));
+
+          String? q0AfterSingleSwap;
+          for (final w in tester.widgetList<Text>(find.byType(Text))) {
+            final t = w.data ?? '';
+            if (t.endsWith('?') && t.length > 20) {
+              q0AfterSingleSwap = t;
+              break;
+            }
+          }
+          expect(q0AfterSingleSwap, isNotNull);
+          expect(q0AfterSingleSwap, isNot(equals(q0Before)));
+
+          // Refresh all questions via Change Questions button
+          await tester.ensureVisible(refreshBtn);
+          await tester.tap(refreshBtn);
+          await tester.pump(const Duration(milliseconds: 100));
+
+          String? q0AfterFullRefresh;
+          for (final w in tester.widgetList<Text>(find.byType(Text))) {
+            final t = w.data ?? '';
+            if (t.endsWith('?') && t.length > 20) {
+              q0AfterFullRefresh = t;
+              break;
+            }
+          }
+          expect(q0AfterFullRefresh, isNotNull);
+          expect(q0AfterFullRefresh, isNot(equals(q0AfterSingleSwap)));
+        } finally {
+          FlutterError.onError = oldOnError;
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+          await tester.binding.setSurfaceSize(null);
+        }
+
+        expect(overflows, isEmpty);
       },
     );
   });
@@ -494,6 +606,65 @@ void main() {
         final amazing = CardColorHelper.moodColorForValue(10);
 
         expect({rough, sad, okay, good, amazing}.length, 5);
+      },
+    );
+
+    testWidgets(
+      'DiaryEntryScreen renders AppBar refresh button and rotates all questions cleanly on tap',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final repo = _MockDiaryRepository();
+        final mockProfile = _MockProfileProvider();
+        final mockChat = _MockChatMessageProvider();
+        final mockSettings = _MockSettingsProvider();
+
+        when(
+          () => repo.watchUserEntries(any(), limit: any(named: 'limit')),
+        ).thenAnswer((_) => const Stream.empty());
+        when(
+          () => repo.getUserEntries(any(), limit: any(named: 'limit')),
+        ).thenAnswer((_) async => []);
+        when(() => mockProfile.myProfile).thenReturn(null);
+        when(() => mockProfile.currentProfile).thenReturn(null);
+        when(
+          () => mockChat.getShareCountForSharedContent(any()),
+        ).thenAnswer((_) async => 0);
+        when(() => mockSettings.security).thenReturn(SecuritySettings());
+
+        final provider = DiaryProvider(repository: repo);
+        await provider.initialize('usr-refresh-test');
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<DiaryProvider>.value(value: provider),
+              ChangeNotifierProvider<ProfileProvider>.value(value: mockProfile),
+              ChangeNotifierProvider<ChatMessageProvider>.value(value: mockChat),
+              ChangeNotifierProvider<SettingsProvider>.value(
+                value: mockSettings,
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.getLightTheme(),
+              home: const MediaQuery(
+                data: MediaQueryData(disableAnimations: true),
+                child: DiaryEntryScreen(),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final refreshBtn = find.byKey(
+          const Key('diary_appbar_refresh_questions_btn'),
+        );
+        expect(refreshBtn, findsOneWidget);
+
+        await tester.tap(refreshBtn);
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        provider.dispose();
       },
     );
   });

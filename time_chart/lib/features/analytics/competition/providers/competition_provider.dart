@@ -46,6 +46,7 @@ class BattleChallengeProvider extends ChangeNotifier {
   bool _busy = false; // write op in flight
   bool _initialised = false;
   String _userId = '';
+  String _streamUserId = '';
   String? _error;
   bool _disposed = false;
 
@@ -159,7 +160,9 @@ class BattleChallengeProvider extends ChangeNotifier {
   bool isCompetingWith(String targetUserId, {String? targetProfileId}) {
     final effectiveUserId = _userId.isNotEmpty
         ? _userId
-        : (Supabase.instance.client.auth.currentUser?.id ?? '');
+        : (SupabaseService().isInitialized
+              ? (Supabase.instance.client.auth.currentUser?.id ?? '')
+              : '');
     if (effectiveUserId.isEmpty) return false;
 
     final targetIds = {
@@ -221,7 +224,9 @@ class BattleChallengeProvider extends ChangeNotifier {
   Future<bool> _toggleCompetitor(String targetUserId) async {
     final effectiveUserId = _userId.isNotEmpty
         ? _userId
-        : (Supabase.instance.client.auth.currentUser?.id ?? '');
+        : (SupabaseService().isInitialized
+              ? (Supabase.instance.client.auth.currentUser?.id ?? '')
+              : '');
     if (effectiveUserId.isEmpty || targetUserId.isEmpty) return false;
     if (_busy) return false;
 
@@ -348,7 +353,9 @@ class BattleChallengeProvider extends ChangeNotifier {
 
   /// Called by [AppSetup] update to keep userId in sync.
   void updateAuth(AuthProvider auth) {
-    final newId = Supabase.instance.client.auth.currentUser?.id ?? '';
+    final newId = SupabaseService().isInitialized
+        ? (Supabase.instance.client.auth.currentUser?.id ?? '')
+        : '';
     if (newId.isNotEmpty && newId != _userId) {
       logI('🔄 [Battle Provider] Auth update: $newId');
       initialize(newId);
@@ -379,12 +386,17 @@ class BattleChallengeProvider extends ChangeNotifier {
     if (_battles.isEmpty && !silent) _setLoading(true);
 
     try {
-      // Step 1: load from local cache immediately (no network)
-      final cached = await _repo.getBattlesForUser(userId);
-      if (cached.isNotEmpty) {
+      // Step 1: load from local cache immediately (or remote when forced)
+      final cached = await _repo.getBattlesForUser(
+        userId,
+        forceRemote: force,
+      );
+      if (cached.isNotEmpty || force) {
         _battles = cached;
         _notify();
-        logI('✅ [Battle Provider] ${cached.length} battles from local cache');
+        logI(
+          '✅ [Battle Provider] ${cached.length} battles (${force ? 'remote/cache' : 'local cache'})',
+        );
       }
 
       _initialised = true;
@@ -395,8 +407,10 @@ class BattleChallengeProvider extends ChangeNotifier {
       if (_loading) _setLoading(false);
     }
 
-    // Step 2: subscribe to real-time updates
-    _startListStream(userId);
+    // Step 2: subscribe to real-time updates (reuse active streams on same-user refresh)
+    if (_listSub == null || _streamUserId != userId) {
+      _startListStream(userId);
+    }
   }
 
   // ============================================================
@@ -796,6 +810,7 @@ class BattleChallengeProvider extends ChangeNotifier {
   // ============================================================
 
   void _startListStream(String userId) {
+    _streamUserId = userId;
     _listSub?.cancel();
     _listSub = _repo.watchBattlesForUser(userId).listen(
       (incoming) {
@@ -842,7 +857,7 @@ class BattleChallengeProvider extends ChangeNotifier {
               _realtimeDebounce = Timer(const Duration(milliseconds: 350), () {
                 if (_disposed || _userId.isEmpty) return;
                 _repo
-                    .getBattlesForUser(_userId)
+                    .getBattlesForUser(_userId, forceRemote: true)
                     .then((fresh) {
                       if (_disposed) return;
                       _battles = fresh;
@@ -956,6 +971,7 @@ class BattleChallengeProvider extends ChangeNotifier {
     _initialised = false;
     _error = null;
     _userId = '';
+    _streamUserId = '';
     if (!_disposed) notifyListeners();
   }
 

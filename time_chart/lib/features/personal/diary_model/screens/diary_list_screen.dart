@@ -417,7 +417,7 @@ class _DiaryListScreenState extends State<DiaryListScreen> {
         _searchQuery.isNotEmpty;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
       child: AnimatedSwitcher(
         duration: const Duration(milliseconds: 250),
         child: _isSearching
@@ -508,7 +508,8 @@ class _DiaryListScreenState extends State<DiaryListScreen> {
                       ),
                     ),
                   ),
-                  if (hasActiveFilter) const Spacer(),
+                  const Spacer(),
+                  const SizedBox(width: 8),
                   if (hasActiveFilter) ...[
                     TextButton.icon(
                       onPressed: () {

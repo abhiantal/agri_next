@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:time_chart/core/theme/app_theme.dart';
+import 'package:time_chart/notifiations_alarm/alarm_manager_service.dart';
 import 'package:time_chart/notifiations_alarm/alarm_screen.dart';
 import 'package:time_chart/notifications/notifications_screen.dart';
 import 'package:time_chart/notifications/presentation/models/notification_model.dart';
@@ -436,6 +437,376 @@ void main() {
             );
           }
         }
+      },
+    );
+  });
+
+  group('Alarm Duplicate-Presentation & Lifecycle Regression Tests', () {
+    tearDown(() {
+      AlarmManagerService.resetForTesting();
+    });
+
+    native_alarm.AlarmSettings makeAlarm(int id) => native_alarm.AlarmSettings(
+      id: id,
+      dateTime: DateTime.now(),
+      assetAudioPath: 'assets/sounds/gentle_chime.mp3',
+      loopAudio: true,
+      vibrate: true,
+      payload: '{"type":"day_task_reminder","taskId":"task-$id"}',
+      androidFullScreenIntent: true,
+      volumeSettings: native_alarm.VolumeSettings.fixed(volume: 0.0),
+      notificationSettings: native_alarm.NotificationSettings(
+        title: 'Task Alarm $id',
+        body: 'Scheduled task starting now',
+        stopButton: 'Stop',
+        icon: 'ic_notification',
+      ),
+    );
+
+    Widget buildHostApp({
+      required GlobalKey<NavigatorState> navKey,
+      required UserProfile profile,
+    }) {
+      return MultiProvider(
+        providers: [
+          ChangeNotifierProvider<ProfileProvider>.value(
+            value: _FakeProfileProvider(profile),
+          ),
+          ChangeNotifierProvider<NotificationProvider>.value(
+            value: _FakeNotificationProvider(const []),
+          ),
+        ],
+        child: MaterialApp(
+          navigatorKey: navKey,
+          theme: AppTheme.getLightTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
+          home: const Scaffold(body: Center(child: Text('HomeHost'))),
+        ),
+      );
+    }
+
+    void configurePortraitPhoneView(WidgetTester tester) {
+      tester.view.physicalSize = const Size(390, 900);
+      tester.view.devicePixelRatio = 1.0;
+    }
+
+    final testProfile = UserProfile(
+      id: 'u-test-1',
+      userId: 'u-test-1',
+      email: 'tester@example.com',
+      username: 'tester_achiever',
+      displayName: 'Test Achiever',
+      subscriptionTier: 'free',
+      createdAt: DateTime(2026, 11, 26),
+      updatedAt: DateTime(2026, 11, 26),
+    );
+
+    testWidgets(
+      'Concurrent triggers push only one AlarmScreen and Dismiss closes cleanly without re-opening',
+      (tester) async {
+        configurePortraitPhoneView(tester);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final navKey = GlobalKey<NavigatorState>();
+        final stoppedIds = <int>[];
+        final inboxRecordedIds = <int>[];
+        final alarm = makeAlarm(777);
+
+        AlarmManagerService.navigatorContextResolver = () =>
+            navKey.currentContext;
+        AlarmManagerService.currentUserIdResolver = () async {
+          await Future.delayed(const Duration(milliseconds: 15));
+          return 'u-test-1';
+        };
+        AlarmManagerService.shouldShowAlarmOverride = (_) async {
+          await Future.delayed(const Duration(milliseconds: 15));
+          return true;
+        };
+        AlarmManagerService.bringToForegroundHandler = () async => true;
+        AlarmManagerService.alarmStopHandler = (id) async {
+          stoppedIds.add(id);
+          return true;
+        };
+        AlarmManagerService.getAlarmsHandler = () async => [alarm];
+        AlarmManagerService.isRingingHandler = (id) async => id == 777;
+        AlarmManagerService.inboxRecorderForTesting = (settings, _) async {
+          inboxRecordedIds.add(settings.id);
+        };
+
+        await tester.pumpWidget(
+          buildHostApp(navKey: navKey, profile: testProfile),
+        );
+
+        // Simulate race between ringStream, foreground checkAndPresentActiveAlarm, and duplicate init.
+        final f1 = AlarmManagerService.presentAlarmForTesting(alarm);
+        final f2 = AlarmManagerService.presentAlarmForTesting(alarm);
+        final f3 = AlarmManagerService.checkAndPresentActiveAlarm();
+
+        await tester.pump(const Duration(milliseconds: 40));
+        await Future.wait([f1, f2, f3]);
+        await tester.pump();
+
+        expect(find.byType(AlarmScreen), findsOneWidget);
+        expect(inboxRecordedIds, equals([777]));
+        expect(AlarmManagerService.activeAlarmId, 777);
+        expect(AlarmManagerService.pendingAlarmSettings, isNull);
+
+        // Simulate AppLifecycleState.resumed calling checkAndPresentActiveAlarm while AlarmScreen is open.
+        await AlarmManagerService.checkAndPresentActiveAlarm();
+        await AlarmManagerService.presentAlarmForTesting(alarm);
+        await tester.pump();
+        expect(find.byType(AlarmScreen), findsOneWidget);
+        expect(AlarmManagerService.pendingAlarmSettings, isNull);
+
+        // Tap Dismiss: must stop alarm, pop once, and never show a second AlarmScreen.
+        await tester.tap(find.text('Dismiss'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+
+        expect(stoppedIds, contains(777));
+        expect(find.byType(AlarmScreen), findsNothing);
+        expect(find.text('HomeHost'), findsOneWidget);
+        expect(AlarmManagerService.isShowingAlarm, isFalse);
+        expect(AlarmManagerService.activeAlarmId, isNull);
+        expect(AlarmManagerService.isAlarmActiveNotifier.value, isFalse);
+      },
+    );
+
+    testWidgets(
+      'Tapping Open stops alarm cleanly and subsequent resume checks never re-open it',
+      (tester) async {
+        configurePortraitPhoneView(tester);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final navKey = GlobalKey<NavigatorState>();
+        final stoppedIds = <int>[];
+        final alarm = makeAlarm(778);
+
+        AlarmManagerService.navigatorContextResolver = () =>
+            navKey.currentContext;
+        AlarmManagerService.currentUserIdResolver = () async => 'u-test-1';
+        AlarmManagerService.shouldShowAlarmOverride = (_) async => true;
+        AlarmManagerService.bringToForegroundHandler = () async => true;
+        AlarmManagerService.alarmStopHandler = (id) async {
+          stoppedIds.add(id);
+          return true;
+        };
+        AlarmManagerService.getAlarmsHandler = () async => [alarm];
+        AlarmManagerService.isRingingHandler = (id) async => id == 778;
+        AlarmManagerService.inboxRecorderForTesting = (_, _) async {};
+
+        await tester.pumpWidget(
+          buildHostApp(navKey: navKey, profile: testProfile),
+        );
+
+        await AlarmManagerService.presentAlarmForTesting(alarm);
+        await tester.pump();
+        expect(find.byType(AlarmScreen), findsOneWidget);
+
+        await tester.tap(find.text('Open'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(stoppedIds, contains(778));
+        expect(find.byType(AlarmScreen), findsNothing);
+        expect(find.text('HomeHost'), findsOneWidget);
+        expect(AlarmManagerService.isShowingAlarm, isFalse);
+        expect(AlarmManagerService.activeAlarmId, isNull);
+
+        // Subsequent ringStream / resume check for same alarm must stay suppressed.
+        await AlarmManagerService.presentAlarmForTesting(alarm);
+        await AlarmManagerService.checkAndPresentActiveAlarm();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.byType(AlarmScreen), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'Android back button via PopScope dismisses and stops alarm without re-pushing it',
+      (tester) async {
+        configurePortraitPhoneView(tester);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final navKey = GlobalKey<NavigatorState>();
+        final stoppedIds = <int>[];
+        final alarm = makeAlarm(779);
+
+        AlarmManagerService.navigatorContextResolver = () =>
+            navKey.currentContext;
+        AlarmManagerService.currentUserIdResolver = () async => 'u-test-1';
+        AlarmManagerService.shouldShowAlarmOverride = (_) async => true;
+        AlarmManagerService.bringToForegroundHandler = () async => true;
+        AlarmManagerService.alarmStopHandler = (id) async {
+          stoppedIds.add(id);
+          return true;
+        };
+        AlarmManagerService.getAlarmsHandler = () async => [alarm];
+        AlarmManagerService.isRingingHandler = (id) async => id == 779;
+        AlarmManagerService.inboxRecorderForTesting = (_, _) async {};
+
+        await tester.pumpWidget(
+          buildHostApp(navKey: navKey, profile: testProfile),
+        );
+
+        await AlarmManagerService.presentAlarmForTesting(alarm);
+        await tester.pump();
+        expect(find.byType(AlarmScreen), findsOneWidget);
+
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+
+        expect(stoppedIds, contains(779));
+        expect(find.byType(AlarmScreen), findsNothing);
+        expect(AlarmManagerService.isShowingAlarm, isFalse);
+        expect(AlarmManagerService.isAlarmActiveNotifier.value, isFalse);
+      },
+    );
+
+    testWidgets(
+      'stopAlarm and stopAlarmAudio invoke native stop even when saved list is empty, and triggerImmediateAlarm respects active/dismissed guards',
+      (tester) async {
+        configurePortraitPhoneView(tester);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final navKey = GlobalKey<NavigatorState>();
+        final stoppedIds = <int>[];
+        final setSettings = <native_alarm.AlarmSettings>[];
+
+        AlarmManagerService.navigatorContextResolver = () =>
+            navKey.currentContext;
+        AlarmManagerService.currentUserIdResolver = () async => 'u-test-1';
+        AlarmManagerService.shouldShowAlarmOverride = (_) async => true;
+        AlarmManagerService.bringToForegroundHandler = () async => true;
+        AlarmManagerService.getAlarmsHandler = () async =>
+            const <native_alarm.AlarmSettings>[];
+        AlarmManagerService.alarmStopHandler = (id) async {
+          stoppedIds.add(id);
+          return true;
+        };
+        AlarmManagerService.setAlarmHandler = (settings) async {
+          setSettings.add(settings);
+          return true;
+        };
+        AlarmManagerService.inboxRecorderForTesting = (_, _) async {};
+
+        await AlarmManagerService.stopAlarmAudio(880);
+        await AlarmManagerService.stopAlarm(881);
+        expect(stoppedIds, equals([880, 881]));
+
+        await tester.pumpWidget(
+          buildHostApp(navKey: navKey, profile: testProfile),
+        );
+
+        await AlarmManagerService.triggerImmediateAlarm(
+          id: 882,
+          title: 'Immediate Task',
+          body: 'Starting right now',
+          payload: '{"type":"day_task_reminder","taskId":"task-882"}',
+        );
+        await tester.pump();
+
+        expect(setSettings.length, 1);
+        expect(
+          setSettings.first.dateTime.difference(DateTime.now()).inMilliseconds,
+          lessThanOrEqualTo(500),
+        );
+        expect(find.byType(AlarmScreen), findsOneWidget);
+
+        // Duplicate immediate trigger for same active alarm must be ignored.
+        await AlarmManagerService.triggerImmediateAlarm(
+          id: 882,
+          title: 'Immediate Task',
+          body: 'Starting right now',
+          payload: '{"type":"day_task_reminder","taskId":"task-882"}',
+        );
+        expect(setSettings.length, 1);
+        expect(find.byType(AlarmScreen), findsOneWidget);
+
+        // Dismiss by user, then ensure immediate delayed FCM replay within cooldown is suppressed.
+        await tester.tap(find.text('Dismiss'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(find.byType(AlarmScreen), findsNothing);
+
+        await AlarmManagerService.triggerImmediateAlarm(
+          id: 882,
+          title: 'Immediate Task',
+          body: 'Starting right now',
+          payload: '{"type":"day_task_reminder","taskId":"task-882"}',
+        );
+        await tester.pump();
+        expect(setSettings.length, 1);
+        expect(find.byType(AlarmScreen), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'NotificationsScreen orders Today above Earlier/Upcoming and NotificationItem sanitizes legacy quotes cleanly',
+      (tester) async {
+        configurePortraitPhoneView(tester);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final profileProvider = _FakeProfileProvider(testProfile);
+        final current = DateTime.now();
+        final disorderedItems = <NotificationModel>[
+          NotificationModel(
+            id: 'future-status',
+            userId: 'u-test-1',
+            title: '📊 Long Goal · Status Summary',
+            body: "Long goal session for 'data science' ended. Great focus today!",
+            payload: const {'goal_id': 'g-1'},
+            type: 'long_goal_status',
+            isRead: false,
+            createdAt: current.add(const Duration(days: 28)),
+          ),
+          NotificationModel(
+            id: 'today-now',
+            userId: 'u-test-1',
+            title: '📅 Day Task · Reminder',
+            body: "'📅 Day Task • Reminder' starts in 10 minutes. Get ready to begin!",
+            payload: const {'task_name': 'Morning Calculus Sprint'},
+            type: 'day_task_reminder',
+            isRead: false,
+            createdAt: current.subtract(const Duration(seconds: 20)),
+          ),
+          NotificationModel(
+            id: 'today-5m',
+            userId: 'u-test-1',
+            title: '✅ Analytics · Streak Status',
+            body: 'Streak status update: You are building strong consistency.',
+            payload: const {'streak_days': 6},
+            type: 'dashboard_streak_status',
+            isRead: false,
+            createdAt: current.subtract(const Duration(minutes: 5)),
+          ),
+        ];
+
+        await tester.pumpWidget(
+          wrapWithApp(
+            width: 360,
+            scale: 1.0,
+            isDark: true,
+            profileProvider: profileProvider,
+            notificationProvider: _FakeNotificationProvider(disorderedItems),
+            child: const NotificationsScreen(),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('TODAY'), findsOneWidget);
+        expect(find.text('UPCOMING'), findsOneWidget);
+        expect(find.text('Morning Calculus Sprint'), findsOneWidget);
+        expect(find.text('data science'), findsOneWidget);
+
+        // Today header and current notification appear strictly above Upcoming future item
+        final todayDy = tester.getTopLeft(find.text('Morning Calculus Sprint')).dy;
+        final futureDy = tester.getTopLeft(find.text('data science')).dy;
+        expect(todayDy, lessThan(futureDy));
       },
     );
   });

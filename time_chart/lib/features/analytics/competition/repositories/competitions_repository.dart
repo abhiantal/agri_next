@@ -44,8 +44,41 @@ import '../../../../user_profile/create_edit_profile/profile_models.dart';
 import 'package:time_chart/notifications/services/subscription_notification_service.dart';
 import '../models/competition_model.dart';
 
+/// Represents a verified challenger (owner of an active battle who added the target user).
+class CompetitorChallengerItem {
+  final String userId;
+  final String? profileId;
+  final String displayName;
+  final String username;
+  final String? profileUrl;
+  final bool isVerified;
+  final int? averageProgress;
+  final int? totalPoints;
+  final DateTime? addedAt;
+
+  const CompetitorChallengerItem({
+    required this.userId,
+    this.profileId,
+    required this.displayName,
+    this.username = '',
+    this.profileUrl,
+    this.isVerified = false,
+    this.averageProgress,
+    this.totalPoints,
+    this.addedAt,
+  });
+}
+
 class BattleChallengeRepository {
-  final PowerSyncService _ps;
+  final PowerSyncService? _psOverride;
+  final bool _disableDefaultPs;
+  PowerSyncService? _cachedDefaultPs;
+
+  PowerSyncService get _ps =>
+      _psOverride ?? (_cachedDefaultPs ??= PowerSyncService());
+
+  bool get _isPsReady =>
+      (_disableDefaultPs && _psOverride == null) ? false : _ps.isReady;
 
   static const String _table = 'battle_challenges';
 
@@ -68,10 +101,20 @@ class BattleChallengeRepository {
       ? BattleChallengeRepository._withService(powerSync)
       : _instance;
 
-  BattleChallengeRepository._internal() : _ps = PowerSyncService();
-  BattleChallengeRepository._withService(this._ps);
+  BattleChallengeRepository._internal()
+    : _psOverride = null,
+      _disableDefaultPs = false;
+  BattleChallengeRepository._withService(PowerSyncService ps)
+    : _psOverride = ps,
+      _disableDefaultPs = false;
+  BattleChallengeRepository.forTesting({PowerSyncService? powerSync})
+    : _psOverride = powerSync,
+      _disableDefaultPs = powerSync == null;
 
-  String get _currentUserId => _ps.currentUserId ?? '';
+  String get _currentUserId =>
+      (_disableDefaultPs && _psOverride == null)
+          ? ''
+          : (_ps.currentUserId ?? '');
 
   // ============================================================
   // CREATE
@@ -143,7 +186,7 @@ class BattleChallengeRepository {
       Map<String, dynamic>? raw;
 
       // ── Step 1: local SQLite ───────────────────────────────────
-      if (!forceServer && _ps.isReady) {
+      if (!forceServer && _isPsReady) {
         final rows = await _ps.executeQuery(
           'SELECT * FROM $_table WHERE id = ? LIMIT 1',
           parameters: [battleId],
@@ -194,7 +237,7 @@ class BattleChallengeRepository {
         logI('✅ [Battle Repo] loaded from Supabase RPC: $battleId');
 
         // ── Step 3: write RPC result to local cache ────────────────
-        if (_ps.isReady) {
+        if (_isPsReady) {
           try {
             final localData = _encode(raw);
             final exists = await _ps.exists(_table, battleId);
@@ -220,13 +263,16 @@ class BattleChallengeRepository {
   // READ — all battles for a user
   // ============================================================
 
-  Future<List<BattleChallenge>> getBattlesForUser(String userId) async {
+  Future<List<BattleChallenge>> getBattlesForUser(
+    String userId, {
+    bool forceRemote = false,
+  }) async {
     if (userId.isEmpty) return [];
     try {
-      List<Map<String, dynamic>> rows = [];
+      List<Map<String, dynamic>> localRows = [];
 
-      if (_ps.isReady) {
-        rows = await _ps.executeQuery('''
+      if (_isPsReady) {
+        localRows = await _ps.executeQuery('''
           SELECT * FROM $_table
           WHERE  user_id = ?
              OR  member1_id = ?
@@ -238,33 +284,44 @@ class BattleChallengeRepository {
           ''', parameters: List.filled(6, userId));
       }
 
-      if (rows.isEmpty) {
-        // Supabase direct query fallback (RLS filters by participant)
+      List<Map<String, dynamic>> rows = localRows;
+      final safeRemoteId = _safeFilterId(userId);
+      if ((forceRemote || localRows.isEmpty) && safeRemoteId != null) {
         final supabase = SupabaseService();
         final connectivity = await Connectivity().checkConnectivity();
         final hasInternet = connectivity.any(
           (r) => r != ConnectivityResult.none,
         );
-        if (!supabase.isInitialized || !hasInternet) return [];
+        if (supabase.isInitialized && hasInternet) {
+          try {
+            final result = await supabase.client
+                .from(_table)
+                .select()
+                .or(
+                  'user_id.eq.$safeRemoteId,'
+                  'member1_id.eq.$safeRemoteId,'
+                  'member2_id.eq.$safeRemoteId,'
+                  'member3_id.eq.$safeRemoteId,'
+                  'member4_id.eq.$safeRemoteId,'
+                  'member5_id.eq.$safeRemoteId',
+                )
+                .order('updated_at', ascending: false)
+                .timeout(const Duration(seconds: 6));
 
-        final result = await supabase.client
-            .from(_table)
-            .select()
-            .or(
-              'user_id.eq.$userId,'
-              'member1_id.eq.$userId,'
-              'member2_id.eq.$userId,'
-              'member3_id.eq.$userId,'
-              'member4_id.eq.$userId,'
-              'member5_id.eq.$userId',
-            )
-            .order('updated_at', ascending: false);
+            rows = List<Map<String, dynamic>>.from(result as List);
+            logI(
+              '✅ [Battle Repo] ${rows.length} battles from Supabase for $userId',
+            );
+          } catch (remoteErr) {
+            logW(
+              '⚠️ [Battle Repo] remote fetch fallback to local (${localRows.length}): $remoteErr',
+            );
+            rows = localRows;
+          }
+        }
+      }
 
-        rows = List<Map<String, dynamic>>.from(result as List);
-        logI(
-          '✅ [Battle Repo] ${rows.length} battles from Supabase for $userId',
-        );
-      } else {
+      if (rows.isNotEmpty && rows == localRows) {
         logI(
           '✅ [Battle Repo] ${rows.length} battles from local cache for $userId',
         );
@@ -277,12 +334,305 @@ class BattleChallengeRepository {
     }
   }
 
+  /// Resolves either `user_profiles.id` or `user_profiles.user_id` into canonical auth `user_id`.
+  Future<String> resolveAuthUserId(String userOrProfileId) async {
+    final cleanId = userOrProfileId.trim();
+    if (cleanId.isEmpty) return '';
+
+    if (_isPsReady) {
+      try {
+        final rows = await _ps.executeQuery(
+          'SELECT user_id FROM user_profiles WHERE user_id = ? OR id = ? LIMIT 1',
+          parameters: [cleanId, cleanId],
+        );
+        if (rows.isNotEmpty && rows.first['user_id'] != null) {
+          final uid = rows.first['user_id'].toString().trim();
+          if (uid.isNotEmpty) return uid;
+        }
+      } catch (_) {}
+    }
+
+    final safeRemoteId = _safeFilterId(cleanId);
+    final supabase = SupabaseService();
+    if (supabase.isInitialized && safeRemoteId != null) {
+      try {
+        final row = await supabase.client
+            .from('user_profiles')
+            .select('user_id')
+            .or('user_id.eq.$safeRemoteId,id.eq.$safeRemoteId')
+            .maybeSingle()
+            .timeout(const Duration(seconds: 4));
+        if (row != null && row['user_id'] != null) {
+          final uid = row['user_id'].toString().trim();
+          if (uid.isNotEmpty) return uid;
+        }
+      } catch (_) {}
+    }
+
+    return cleanId;
+  }
+
+  static final RegExp _idFilterPattern = RegExp(r'^[A-Za-z0-9_-]{1,80}$');
+
+  static String? _safeFilterId(String raw) {
+    final trimmed = raw.trim();
+    if (!_idFilterPattern.hasMatch(trimmed)) return null;
+    return trimmed;
+  }
+
+  /// Extracts unique active battles whose owner added [targetAuthUserId]
+  /// (Followers equivalent: excludes battles created by [targetAuthUserId]).
+  static List<BattleChallenge> extractBattlesAddingUser(
+    List<BattleChallenge> battles,
+    String targetAuthUserId,
+  ) {
+    final target = targetAuthUserId.trim();
+    if (target.isEmpty) return const [];
+
+    final byOwner = <String, BattleChallenge>{};
+    for (final b in battles) {
+      if (!b.isActive) continue;
+      if (b.userId.isEmpty || b.userId == target) continue;
+      if (!b.isParticipant(target)) continue;
+
+      final existing = byOwner[b.userId];
+      if (existing == null) {
+        byOwner[b.userId] = b;
+      } else {
+        final bTime = b.updatedAt ?? b.startsAt;
+        final existingTime = existing.updatedAt ?? existing.startsAt;
+        if (bTime.isAfter(existingTime)) {
+          byOwner[b.userId] = b;
+        }
+      }
+    }
+    return byOwner.values.toList();
+  }
+
+  /// Hydrates real profile & analytics fields for every challenger owner who added [targetAuthUserId].
+  Future<List<CompetitorChallengerItem>> buildRealChallengersFromBattles({
+    required List<BattleChallenge> battles,
+    required String targetAuthUserId,
+    Map<String, UserProfile>? preloadedProfiles,
+    Map<String, ({int? progress, int? points})>? preloadedAnalytics,
+    bool allowRemoteLookup = true,
+  }) async {
+    final challengerBattles = extractBattlesAddingUser(battles, targetAuthUserId);
+    if (challengerBattles.isEmpty) return const [];
+
+    final ownerIds = challengerBattles.map((b) => b.userId).toSet().toList();
+    final profilesByUserId = <String, UserProfile>{...?preloadedProfiles};
+    final analyticsByUserId = <String, ({int? progress, int? points})>{
+      ...?preloadedAnalytics,
+    };
+
+    final missingProfileIds = ownerIds
+        .where((id) => !profilesByUserId.containsKey(id))
+        .toList();
+
+    if (missingProfileIds.isNotEmpty && _isPsReady) {
+      try {
+        final placeholders = List.filled(missingProfileIds.length, '?').join(',');
+        final rows = await _ps.executeQuery(
+          'SELECT * FROM user_profiles WHERE user_id IN ($placeholders)',
+          parameters: missingProfileIds,
+        );
+        for (final row in rows) {
+          final p = UserProfile.fromJson(row);
+          if (p.userId.isNotEmpty) {
+            profilesByUserId[p.userId] = p;
+          }
+        }
+      } catch (e) {
+        logW('⚠️ [Battle Repo] local challenger profile lookup failed: $e');
+      }
+    }
+
+    final stillMissingProfileIds = ownerIds
+        .where((id) => !profilesByUserId.containsKey(id))
+        .toList();
+    if (stillMissingProfileIds.isNotEmpty && allowRemoteLookup) {
+      final supabase = SupabaseService();
+      if (supabase.isInitialized) {
+        try {
+          final remoteRows = await supabase.client
+              .from('user_profiles')
+              .select(
+                'id, user_id, username, display_name, profile_url, badge_type, score, global_rank',
+              )
+              .inFilter('user_id', stillMissingProfileIds)
+              .timeout(const Duration(seconds: 5));
+          for (final rawRow in remoteRows) {
+            final p = UserProfile.fromJson(Map<String, dynamic>.from(rawRow));
+            if (p.userId.isNotEmpty) {
+              profilesByUserId[p.userId] = p;
+            }
+          }
+        } catch (e) {
+          logW('⚠️ [Battle Repo] remote challenger profile lookup failed: $e');
+        }
+      }
+    }
+
+    // Look up real performance_analytics for any challenger without stats snapshot
+    final idsNeedingAnalytics = challengerBattles
+        .where(
+          (b) =>
+              !analyticsByUserId.containsKey(b.userId) &&
+              !(b.userStats?.hasProgressData ?? false),
+        )
+        .map((b) => b.userId)
+        .toSet()
+        .toList();
+
+    void parseOverviewRow(String uid, dynamic rawOverview) {
+      Map<String, dynamic> overview = {};
+      if (rawOverview is String && rawOverview.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(rawOverview);
+          if (decoded is Map) overview = Map<String, dynamic>.from(decoded);
+        } catch (_) {}
+      } else if (rawOverview is Map) {
+        overview = Map<String, dynamic>.from(rawOverview);
+      }
+      final summary = overview['summary'] is Map
+          ? Map<String, dynamic>.from(overview['summary'] as Map)
+          : const <String, dynamic>{};
+      final rawProg =
+          summary['average_progress'] ??
+          summary['progress_average'] ??
+          summary['completion_rate_all'];
+      final rawPts = summary['total_points'];
+      analyticsByUserId[uid] = (
+        progress: rawProg is num ? rawProg.round() : null,
+        points: rawPts is num ? rawPts.toInt() : null,
+      );
+    }
+
+    if (idsNeedingAnalytics.isNotEmpty && _isPsReady) {
+      try {
+        final placeholders = List.filled(idsNeedingAnalytics.length, '?').join(',');
+        final rows = await _ps.executeQuery(
+          'SELECT user_id, overview FROM performance_analytics WHERE user_id IN ($placeholders)',
+          parameters: idsNeedingAnalytics,
+        );
+        for (final row in rows) {
+          final uid = row['user_id']?.toString() ?? '';
+          if (uid.isNotEmpty) {
+            parseOverviewRow(uid, row['overview']);
+          }
+        }
+      } catch (_) {}
+    }
+
+    final remoteAnalyticsIds = idsNeedingAnalytics
+        .where((id) => !analyticsByUserId.containsKey(id))
+        .toList();
+    if (remoteAnalyticsIds.isNotEmpty && allowRemoteLookup) {
+      final supabase = SupabaseService();
+      if (supabase.isInitialized) {
+        try {
+          final remoteRows = await supabase.client
+              .from('performance_analytics')
+              .select('user_id, overview')
+              .inFilter('user_id', remoteAnalyticsIds)
+              .timeout(const Duration(seconds: 5));
+          for (final rawRow in remoteRows) {
+            final row = Map<String, dynamic>.from(rawRow);
+            final uid = row['user_id']?.toString() ?? '';
+            if (uid.isNotEmpty) {
+              parseOverviewRow(uid, row['overview']);
+            }
+          }
+        } catch (_) {}
+      }
+    }
+
+    final items = <CompetitorChallengerItem>[];
+    for (final b in challengerBattles) {
+      final profile = profilesByUserId[b.userId];
+      final ownerStats = b.userStats;
+      final analytics = analyticsByUserId[b.userId];
+
+      final rawUsername = (profile?.username ?? ownerStats?.rawUsername ?? '').trim();
+      final statsDisplay = ownerStats != null &&
+              ownerStats.displayName.trim().isNotEmpty &&
+              ownerStats.displayName.trim() != 'Competitor'
+          ? ownerStats.displayName.trim()
+          : '';
+      final profileDisplay = profile?.displayName.trim() ?? '';
+
+      final effectiveDisplayName = profileDisplay.isNotEmpty
+          ? profileDisplay
+          : (statsDisplay.isNotEmpty
+              ? statsDisplay
+              : (rawUsername.isNotEmpty ? '@$rawUsername' : ''));
+
+      // Skip entries without any genuine identity data rather than rendering fake labels
+      if (effectiveDisplayName.isEmpty) continue;
+
+      final badge = profile?.badgeType?.trim().toLowerCase();
+      final isVerified = badge != null && badge.isNotEmpty && badge != 'none';
+
+      final avatarUrl = (profile?.profileUrl != null &&
+              profile!.profileUrl!.trim().isNotEmpty)
+          ? profile.profileUrl!.trim()
+          : ((ownerStats?.profileUrl.trim().isNotEmpty ?? false)
+              ? ownerStats!.profileUrl.trim()
+              : null);
+
+      final int? progress = analytics?.progress ??
+          ((ownerStats?.hasProgressData ?? false)
+              ? ownerStats!.progressAverage
+              : null);
+      final int? points = analytics?.points ??
+          ((ownerStats?.hasProgressData ?? false)
+              ? ownerStats!.totalPoints
+              : (profile != null && profile.score > 0 ? profile.score : null));
+
+      DateTime? targetJoinedAt;
+      if (b.member1Id == targetAuthUserId) {
+        targetJoinedAt = b.member1Stats?.joinedAt;
+      } else if (b.member2Id == targetAuthUserId) {
+        targetJoinedAt = b.member2Stats?.joinedAt;
+      } else if (b.member3Id == targetAuthUserId) {
+        targetJoinedAt = b.member3Stats?.joinedAt;
+      } else if (b.member4Id == targetAuthUserId) {
+        targetJoinedAt = b.member4Stats?.joinedAt;
+      } else if (b.member5Id == targetAuthUserId) {
+        targetJoinedAt = b.member5Stats?.joinedAt;
+      }
+
+      items.add(
+        CompetitorChallengerItem(
+          userId: b.userId,
+          profileId: profile?.id,
+          displayName: effectiveDisplayName,
+          username: rawUsername,
+          profileUrl: avatarUrl,
+          isVerified: isVerified,
+          averageProgress: progress?.clamp(0, 100),
+          totalPoints: points,
+          addedAt: targetJoinedAt ?? b.updatedAt ?? b.startsAt,
+        ),
+      );
+    }
+
+    items.sort((a, b) {
+      final aTime = a.addedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final bTime = b.addedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      return bTime.compareTo(aTime);
+    });
+
+    return items;
+  }
+
   // ============================================================
   // WATCH — real-time stream for one battle
   // ============================================================
 
   Stream<BattleChallenge?> watchBattle(String battleId) {
-    if (!_ps.isReady) {
+    if (!_isPsReady) {
       return Stream.fromFuture(getBattleById(battleId));
     }
     return _ps
@@ -306,7 +656,7 @@ class BattleChallengeRepository {
   // ============================================================
 
   Stream<List<BattleChallenge>> watchBattlesForUser(String userId) {
-    if (userId.isEmpty || !_ps.isReady) {
+    if (userId.isEmpty || !_isPsReady) {
       return Stream.fromFuture(getBattlesForUser(userId));
     }
     return _ps
@@ -511,6 +861,8 @@ class BattleChallengeRepository {
         }
       }
 
+      if (!_isPsReady) return [];
+
       // 2. PowerSync SQLite fallback (escape LIKE wildcards)
       final lowerQuery = cleanQuery
           .toLowerCase()
@@ -596,7 +948,7 @@ class BattleChallengeRepository {
 
   Future<bool> updateStatus(String battleId, BattleStatus status) async {
     try {
-      if (!_ps.isReady) {
+      if (!_isPsReady) {
         logW('⚠️ [Battle Repo] updateStatus: PowerSync not ready');
         return false;
       }
@@ -628,7 +980,7 @@ class BattleChallengeRepository {
     DateTime? endsAt,
   }) async {
     try {
-      if (!_ps.isReady) return false;
+      if (!_isPsReady) return false;
 
       final updates = <String, dynamic>{
         'updated_at': DateTime.now().toIso8601String(),
@@ -674,7 +1026,7 @@ class BattleChallengeRepository {
 
   Future<bool> needsRefresh(String battleId) async {
     try {
-      if (!_ps.isReady) return true;
+      if (!_isPsReady) return true;
       final rows = await _ps.executeQuery(
         "SELECT CASE "
         "  WHEN datetime(updated_at) < datetime('now', '-5 minutes') THEN 1 "

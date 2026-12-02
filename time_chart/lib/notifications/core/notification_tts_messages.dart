@@ -10,6 +10,8 @@
 //    Crafted to sound empathetic, supportive, inspiring, and natural.
 //  - Kept 100% synchronized with notification_copy.ts on the server.
 
+import 'notification_content_builder.dart';
+
 class NotificationMessageStrings {
   final String displayBody;
   final String spokenBody;
@@ -20,6 +22,20 @@ class NotificationMessageStrings {
 class NotificationTtsMessages {
   NotificationTtsMessages._();
 
+  static final RegExp _selfQuotedHeaderPattern = RegExp(
+    r"""^['"][^'"]*[·•][^'"]*['"]""",
+  );
+
+  static bool _hasSelfQuotedHeader(String b) =>
+      _selfQuotedHeaderPattern.hasMatch(b.trim());
+
+  static bool _hasEntity(String t) {
+    final trimmed = t.trim();
+    if (trimmed.isEmpty) return false;
+    if (trimmed.toLowerCase() == 'this item') return false;
+    return !NotificationContentBuilder.isHeaderOrPlaceholder(trimmed);
+  }
+
   static NotificationMessageStrings getStrings({
     required String typeValue,
     required String title,
@@ -28,8 +44,10 @@ class NotificationTtsMessages {
     String assistantName = 'Nova',
   }) {
     final builder = _messages[typeValue];
-    final cleanTitle = title.trim().isEmpty ? 'this item' : title.trim();
-    final cleanBody = body.trim();
+    final cleanRawTitle = NotificationContentBuilder.stripLeadingEmoji(title);
+    final hasValidEntity = _hasEntity(cleanRawTitle);
+    final cleanTitle = hasValidEntity ? cleanRawTitle : 'this item';
+    final cleanBody = NotificationContentBuilder.sanitizeContent(body);
     final name = assistantName.trim().isEmpty ? 'Nova' : assistantName.trim();
     if (builder != null) {
       return builder(cleanTitle, cleanBody, extra, name);
@@ -42,13 +60,19 @@ class NotificationTtsMessages {
     String body, [
     String assistantName = 'Nova',
   ]) {
+    final hasEntity = _hasEntity(title);
     if (body.isEmpty) {
       return NotificationMessageStrings(
-        title,
-        "Here's a quick update for you: $title.",
+        hasEntity ? "You have a new update regarding $title." : "You have a new update.",
+        hasEntity
+            ? "Here's a quick update for you regarding $title."
+            : "Here's a quick update for you from $assistantName.",
       );
     }
-    return NotificationMessageStrings(body, "$title. $body");
+    return NotificationMessageStrings(
+      body,
+      hasEntity ? "$title. $body" : body,
+    );
   }
 
   static String _extractActor(String t, Map<String, dynamic> e, {String fallback = 'Someone'}) {
@@ -71,124 +95,228 @@ class NotificationTtsMessages {
   >
   _messages = {
     // ── Bucket List ──────────────────────────────────────────────
-    'bucket_morning_reminder': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty &&
-              !b.contains('starts soon') &&
-              !b.toLowerCase().contains('nudge') &&
-              !b.toLowerCase().contains('morning reminder')
-          ? b
-          : "Take a step toward your bucket list goal '$t' today.",
-      "Good morning. This is $a. Don't forget your bucket list dream, $t. Even taking one small action today brings you closer.",
-    ),
-    'bucket_completed': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty
-          ? b
-          : "Congratulations! You checked '$t' off your bucket list.",
-      "Beautifully done! You have officially completed $t from your bucket list. Take a moment to celebrate this achievement!",
-    ),
-    'bucket_overdue_evening': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty
-          ? b
-          : "'$t' is still open — take a quick look before your day ends.",
-      "As your day winds down, $t is still waiting on your bucket list. Whenever you're ready, take a moment to review it.",
-    ),
-    'bucket_missed_year': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty
-          ? b
-          : "'$t' wasn't completed this year. Let's roll it over to your upcoming goals.",
-      "We didn't quite get to $t this year, and that's okay. We will carry it forward and make time for it soon.",
-    ),
-    'bucket_deadline': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty && !b.contains('starts soon')
-          ? b
-          : "Target date approaching for '$t' — wrap up remaining milestones!",
-      "A timely reminder that the target date for $t is approaching soon. You have everything you need to cross the finish line.",
-    ),
-    'bucket_milestone': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty ? b : "Milestone reached on '$t'! Keep the momentum going.",
-      "Incredible progress! You've just reached a major milestone on $t. Keep that wonderful momentum going.",
-    ),
-    'bucket_status': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty
-          ? b
-          : "Review time for '$t' — check your progress and set your next milestone.",
-      "It is time to reflect on $t. Let's check where you stand and choose your next step.",
-    ),
-    'bucket_reminder': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty && !b.contains('starts soon')
-          ? b
-          : "Keep your dream '$t' alive — see what step you can take today.",
-      "I was looking over your bucket list. $t is waiting for you whenever you are ready to take action.",
-    ),
-    'bucket_reward_tier_earned': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty
-          ? b
-          : "New reward tier unlocked for '$t'! Check your rewards tab to claim it.",
-      "Outstanding work! You've unlocked a new reward tier for $t. You've certainly earned it.",
-    ),
-
-    // ── Day Tasks ────────────────────────────────────────────────
-    'day_task_reminder': (t, b, e, a) {
-      final String reminderType = (e['reminder_type'] ?? '').toString();
-      if (reminderType == '1h') {
-        return NotificationMessageStrings(
-          b.isNotEmpty && !b.contains('starts soon')
-              ? b
-              : "'$t' starts in 1 hour. Get ready to begin!",
-          "Hello! Your session for $t is starting in 1 hour. Wrap up your current thoughts so you can transition smoothly.",
-        );
-      } else if (reminderType == '30m') {
-        return NotificationMessageStrings(
-          b.isNotEmpty && !b.contains('starts soon')
-              ? b
-              : "'$t' starts in 30 minutes. Get ready to begin!",
-          "Hello! Your session for $t is starting in 30 minutes. Get ready to begin.",
-        );
-      }
+    'bucket_morning_reminder': (t, b, e, a) {
+      final has = _hasEntity(t);
       return NotificationMessageStrings(
-        b.isNotEmpty && !b.contains('starts soon') && !b.contains('starts in')
+        b.isNotEmpty &&
+                !b.contains('starts soon') &&
+                !b.toLowerCase().contains('nudge') &&
+                !b.toLowerCase().contains('morning reminder')
             ? b
-            : "'$t' starts in 10 minutes. Get ready to begin!",
-        "Hello! Your session for $t is starting in 10 minutes. Wrap up your current thoughts so you can transition smoothly.",
+            : (has
+                ? "Take one small step toward '$t' today."
+                : "Take one small step toward your bucket list dream today."),
+        has
+            ? "Good morning. This is $a. Don't forget your bucket list dream, $t. Even taking one small action today brings you closer."
+            : "Good morning. This is $a. Take one small action toward your bucket list dreams today.",
       );
     },
-    'day_task_started': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty && !b.contains('starts soon')
-          ? b
-          : "'$t' has started — focus in and make great progress!",
-      "It's time. Your focused session for $t begins now. Let's bring full energy and get it done.",
-    ),
-    'day_task_feedback_window': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty
-          ? b
-          : "Progress check for '$t' — log a quick update to keep your momentum going.",
-      "Time for a quick progress check on $t. Log your feedback to stay on track.",
-    ),
-    'day_task_verification_failed': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty
-          ? b
-          : "Task verification issue on '$t' — review details to resolve it.",
-      "I had a slight issue verifying your task $t. Whenever you have a moment, please check the details.",
-    ),
-    'day_task_overdue': (t, b, e, a) {
-      final isGeneric = t.toLowerCase() == 'day task' || t.toLowerCase() == 'overdue' || t.trim().isEmpty;
+    'bucket_completed': (t, b, e, a) {
+      final has = _hasEntity(t);
       return NotificationMessageStrings(
         b.isNotEmpty
             ? b
-            : (isGeneric
-                ? "Your task is past its scheduled time. Jump in whenever you're ready!"
-                : "'$t' is past its scheduled time. Jump in whenever you're ready!"),
-        isGeneric
-            ? "Your task has slipped past its scheduled end time. Whenever you are ready to resume, I'm right here with you."
-            : "$t has slipped past its scheduled end time. Whenever you are ready to resume, I'm right here with you.",
+            : (has
+                ? "Congratulations! You checked '$t' off your bucket list."
+                : "Congratulations! You checked off a bucket list goal."),
+        has
+            ? "Beautifully done! You have officially completed $t from your bucket list. Take a moment to celebrate this achievement!"
+            : "Beautifully done! You have completed a bucket list goal. Take a moment to celebrate this achievement!",
       );
     },
-    'day_task_status': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty
-          ? b
-          : "'$t' session concluded. Check your completion status and stats.",
-      "Your dedicated time for $t has wrapped up. Great effort today!",
-    ),
+    'bucket_overdue_evening': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty
+            ? b
+            : (has
+                ? "'$t' is still open — take a quick look before your day ends."
+                : "Your bucket list goal is still open — review it before your day ends."),
+        has
+            ? "As your day winds down, $t is still waiting on your bucket list. Whenever you're ready, take a moment to review it."
+            : "As your day winds down, a bucket list dream is still waiting for you. Take a moment to review it.",
+      );
+    },
+    'bucket_missed_year': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty
+            ? b
+            : (has
+                ? "'$t' wasn't completed this year. Roll it over to your upcoming goals."
+                : "An open bucket list goal wasn't completed this year — roll it into your new plan."),
+        has
+            ? "We didn't quite get to $t this year, and that's okay. We will carry it forward and make time for it soon."
+            : "Some goals carry forward into a new year. Let's roll them over and make time for them soon.",
+      );
+    },
+    'bucket_deadline': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty && !b.contains('starts soon')
+            ? b
+            : (has
+                ? "Target date approaching for '$t' — wrap up remaining milestones!"
+                : "Target date approaching — wrap up your remaining bucket list milestones!"),
+        has
+            ? "A timely reminder that the target date for $t is approaching soon. You have everything you need to cross the finish line."
+            : "A timely reminder that your bucket list target date is approaching soon.",
+      );
+    },
+    'bucket_milestone': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty
+            ? b
+            : (has
+                ? "Milestone reached on '$t'! Keep the momentum going."
+                : "Bucket list milestone reached! Keep the momentum going."),
+        has
+            ? "Incredible progress! You've just reached a major milestone on $t. Keep that wonderful momentum going."
+            : "Incredible progress! You've reached a major bucket list milestone.",
+      );
+    },
+    'bucket_status': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty
+            ? b
+            : (has
+                ? "Review time for '$t' — check your progress and set your next milestone."
+                : "Review time — check your bucket list progress and set your next milestone."),
+        has
+            ? "It is time to reflect on $t. Let's check where you stand and choose your next step."
+            : "It is time to reflect on your bucket list progress and choose your next step.",
+      );
+    },
+    'bucket_reminder': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty && !b.contains('starts soon')
+            ? b
+            : (has
+                ? "Keep your dream '$t' alive — pick one step to take today."
+                : "Keep your bucket list dream alive — pick one step to take today."),
+        has
+            ? "I was looking over your bucket list. $t is waiting for you whenever you are ready to take action."
+            : "Your bucket list is waiting for you whenever you are ready to take action.",
+      );
+    },
+    'bucket_reward_tier_earned': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty
+            ? b
+            : (has
+                ? "New reward tier unlocked for '$t'! Tap to claim it."
+                : "New bucket list reward tier unlocked! Tap to claim it."),
+        has
+            ? "Outstanding work! You've unlocked a new reward tier for $t. You've certainly earned it."
+            : "Outstanding work! You've unlocked a new bucket list reward tier.",
+      );
+    },
+
+    // ── Day Tasks ────────────────────────────────────────────────
+    'day_task_reminder': (t, b, e, a) {
+      final bool has = _hasEntity(t);
+      final String reminderType = (e['reminder_type'] ?? '').toString().toLowerCase();
+      final bool cleanCustomBody = b.isNotEmpty &&
+          !b.contains('Almost time!') &&
+          !b.contains('starts soon') &&
+          !_hasSelfQuotedHeader(b);
+      if (reminderType == '1h') {
+        return NotificationMessageStrings(
+          cleanCustomBody
+              ? b
+              : (has
+                  ? "Starts in 1 hour — get ready to begin '$t'!"
+                  : "Your scheduled task starts in 1 hour — get ready to begin!"),
+          has
+              ? "Hello! Your session for $t is starting in 1 hour. Wrap up your current thoughts so you can transition smoothly."
+              : "Hello! Your scheduled task starts in 1 hour. Wrap up and get ready to begin.",
+        );
+      } else if (reminderType == '30m') {
+        return NotificationMessageStrings(
+          cleanCustomBody
+              ? b
+              : (has
+                  ? "Starts in 30 minutes — get ready to begin '$t'!"
+                  : "Your scheduled task starts in 30 minutes — get ready to begin!"),
+          has
+              ? "Hello! Your session for $t is starting in 30 minutes. Get ready to begin."
+              : "Hello! Your scheduled task starts in 30 minutes. Get ready to begin.",
+        );
+      }
+      return NotificationMessageStrings(
+        cleanCustomBody
+            ? b
+            : (has
+                ? "Starts in 10 minutes — get ready to begin!"
+                : "Your scheduled task starts in 10 minutes — get ready to begin!"),
+        has
+            ? "Hello! Your session for $t is starting in 10 minutes. Wrap up your current thoughts so you can transition smoothly."
+            : "Hello! Your scheduled task starts in 10 minutes. Get ready to begin.",
+      );
+    },
+    'day_task_started': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty && !b.contains('starts soon')
+            ? b
+            : (has
+                ? "Task has started — focus in and make great progress!"
+                : "Your scheduled task has started — focus in and make great progress!"),
+        has
+            ? "It's time. Your focused session for $t begins now. Let's bring full energy and get it done."
+            : "It's time. Your focused task session begins now.",
+      );
+    },
+    'day_task_feedback_window': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty
+            ? b
+            : "Halfway check — log a quick progress note to stay on track.",
+        has
+            ? "Time for a quick progress check on $t. Log your feedback to stay on track."
+            : "Time for a quick progress check. Log your feedback to stay on track.",
+      );
+    },
+    'day_task_verification_failed': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty
+            ? b
+            : (has
+                ? "Verification issue on '$t' — review details to resolve it."
+                : "Task verification issue — review details to resolve it."),
+        has
+            ? "I had a slight issue verifying your task $t. Whenever you have a moment, please check the details."
+            : "I had a slight issue verifying your task. Please check the details.",
+      );
+    },
+    'day_task_overdue': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty
+            ? b
+            : "Past its scheduled time. Jump back in whenever you're ready!",
+        has
+            ? "$t has slipped past its scheduled end time. Whenever you are ready to resume, I'm right here with you."
+            : "Your task has slipped past its scheduled end time. Whenever you are ready to resume, I'm right here with you.",
+      );
+    },
+    'day_task_status': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty
+            ? b
+            : "Session concluded. Check your completion status and stats.",
+        has
+            ? "Your dedicated time for $t has wrapped up. Great effort today!"
+            : "Your dedicated task session has wrapped up. Great effort today!",
+      );
+    },
 
     // ── Diary ────────────────────────────────────────────────────
     'diary_evening_reminder': (t, b, e, a) => NotificationMessageStrings(
@@ -211,92 +339,171 @@ class NotificationTtsMessages {
     ),
 
     // ── Long Goals ───────────────────────────────────────────────
-    'long_goal_deadline': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty && !b.contains('starts soon') && !b.startsWith('Goal "')
-          ? b
-          : "Target deadline closing in for '$t' — push through the final steps!",
-      "The target date for $t is approaching. Stay steady and focused—you are closer than you think.",
-    ),
-    'long_goal_milestone': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty
-          ? b
-          : "Major milestone unlocked for '$t'! You're moving closer to the finish line.",
-      "Thrilling news! You've unlocked a major milestone on $t. Celebrate this victory and keep going.",
-    ),
-    'long_goal_reminder': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty && !b.contains('starts soon')
-          ? b
-          : "Session for '$t' starts soon — set up your workspace and goals.",
-      "Your dedicated session for $t is just around the corner. Center your focus and get ready to dive in.",
-    ),
-    'long_goal_started': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty && !b.contains('starts soon')
-          ? b
-          : "Session started for '$t'. Time for deep, distraction-free work!",
-      "Your session for $t is now active. I believe in what you can achieve today. Let's begin.",
-    ),
-    'long_goal_feedback': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty
-          ? b
-          : "How is '$t' going? Log your work update to record your momentum.",
-      "Checking in on $t. Taking a quick moment to log your progress helps maintain strong momentum.",
-    ),
-    'long_goal_overdue': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty
-          ? b
-          : "'$t' had a missed slot — reset your plan today to keep the goal alive.",
-      "It looks like $t missed a session. That's okay—let's gracefully reset and get back on track today.",
-    ),
-    'long_goal_status': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty
-          ? b
-          : "Long goal session for '$t' ended. Great focus and dedication today!",
-      "Your deep work session for $t is complete. Take a well-deserved break to recharge your mind.",
-    ),
-    'long_goal_week_complete': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty
-          ? b
-          : "Weekly goal target for '$t' accomplished! Outstanding consistency all week.",
-      "A flawless finish to the week for $t! Building long-term mastery requires this exact dedication. Super proud of you.",
-    ),
+    'long_goal_deadline': (t, b, e, a) {
+      final has = _hasEntity(t);
+      final daysLeft = e['days_left'];
+      final prefix = daysLeft != null ? '$daysLeft days left — ' : '';
+      return NotificationMessageStrings(
+        b.isNotEmpty && !b.contains('starts soon') && !b.startsWith('Goal "')
+            ? b
+            : (has
+                ? "${prefix}Target deadline closing in — push through the final steps!"
+                : "${prefix}Your long goal deadline is closing in — push through the final steps!"),
+        has
+            ? "The target date for $t is approaching. Stay steady and focused—you are closer than you think."
+            : "Your long goal target date is approaching. Stay steady and focused—you are closer than you think.",
+      );
+    },
+    'long_goal_milestone': (t, b, e, a) {
+      final has = _hasEntity(t);
+      final pct = e['percentage'];
+      final pctText = pct != null ? '$pct% milestone unlocked' : 'Major milestone unlocked';
+      return NotificationMessageStrings(
+        b.isNotEmpty
+            ? b
+            : "$pctText! You're moving closer to the finish line.",
+        has
+            ? "Thrilling news! You've unlocked a major milestone on $t. Celebrate this victory and keep going."
+            : "Thrilling news! You've unlocked a major milestone on your long goal. Celebrate this victory and keep going.",
+      );
+    },
+    'long_goal_reminder': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty && !b.contains('starts soon') && !_hasSelfQuotedHeader(b)
+            ? b
+            : "Session starts soon — set up your workspace and goals.",
+        has
+            ? "Your dedicated session for $t is just around the corner. Center your focus and get ready to dive in."
+            : "Your dedicated goal session is just around the corner. Center your focus and get ready to dive in.",
+      );
+    },
+    'long_goal_started': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty && !b.contains('starts soon')
+            ? b
+            : "Session started. Time for deep, distraction-free work!",
+        has
+            ? "Your session for $t is now active. I believe in what you can achieve today. Let's begin."
+            : "Your goal session is now active. Let's begin.",
+      );
+    },
+    'long_goal_feedback': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty
+            ? b
+            : "How is your session going? Log a quick progress update to stay aligned.",
+        has
+            ? "Checking in on $t. Taking a quick moment to log your progress helps maintain strong momentum."
+            : "Checking in on your goal progress. Take a moment to record your momentum.",
+      );
+    },
+    'long_goal_overdue': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty
+            ? b
+            : "Missed a scheduled slot — reset your plan today to keep momentum alive.",
+        has
+            ? "It looks like $t missed a session. That's okay—let's gracefully reset and get back on track today."
+            : "It looks like your goal missed a session. Let's reset and get back on track today.",
+      );
+    },
+    'long_goal_status': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty
+            ? b
+            : "Session ended. Great focus and dedication today!",
+        has
+            ? "Your deep work session for $t is complete. Take a well-deserved break to recharge your mind."
+            : "Your deep work session is complete. Take a well-deserved break to recharge your mind.",
+      );
+    },
+    'long_goal_week_complete': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty
+            ? b
+            : "Weekly goal target accomplished! Outstanding consistency all week.",
+        has
+            ? "A flawless finish to the week for $t! Building long-term mastery requires this exact dedication. Super proud of you."
+            : "A flawless finish to your goal week! Building mastery requires this exact dedication.",
+      );
+    },
 
     // ── Weekly Tasks ─────────────────────────────────────────────
-    'weekly_task_reminder': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty && !b.contains('starts soon') && !b.contains('starts in')
-          ? b
-          : "'$t' commitment starts soon. Get ready for your weekly focus time.",
-      "Your weekly slot for $t is coming up. I'll be right here to support you when you begin.",
-    ),
-    'weekly_task_started': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty && !b.contains('starts soon')
-          ? b
-          : "'$t' is now underway. Stay focused and make every minute count!",
-      "$t is officially underway. Find your flow, stay focused, and let's get to work.",
-    ),
-    'weekly_task_feedback': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty
-          ? b
-          : "Checking in on '$t' — record a quick note on how you're progressing.",
-      "How is $t going? Take a brief moment to record your progress while it's fresh.",
-    ),
-    'weekly_task_deadline': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty && !b.contains('starts soon')
-          ? b
-          : "Deadline closing in for '$t' — ensure your weekly checklist is complete!",
-      "The window to complete $t is narrowing. Let's find some time soon to finish your weekly checklist.",
-    ),
-    'weekly_task_status': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty
-          ? b
-          : "Session concluded for '$t'. Check your weekly progress breakdown.",
-      "Your session for $t has ended. Here's a quick summary of what you've accomplished.",
-    ),
-    'weekly_task_week_complete': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty
-          ? b
-          : "All weekly targets for '$t' completed! You crushed your weekly plan.",
-      "You showed up for $t all week long. That steady effort is what creates massive long-term results.",
-    ),
+    'weekly_task_reminder': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty &&
+                !b.contains('Almost time!') &&
+                !b.contains('starts soon') &&
+                !_hasSelfQuotedHeader(b)
+            ? b
+            : "Commitment starts soon — get ready for your weekly focus time.",
+        has
+            ? "Your weekly slot for $t is coming up. I'll be right here to support you when you begin."
+            : "Your weekly task slot is coming up. Get ready to begin.",
+      );
+    },
+    'weekly_task_started': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty && !b.contains('starts soon')
+            ? b
+            : "Now underway! Stay focused and make every minute count.",
+        has
+            ? "$t is officially underway. Find your flow, stay focused, and let's get to work."
+            : "Your weekly task is officially underway. Let's get to work.",
+      );
+    },
+    'weekly_task_feedback': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty
+            ? b
+            : "Checking in — record a quick note on how you're progressing.",
+        has
+            ? "How is $t going? Take a brief moment to record your progress while it's fresh."
+            : "How is your weekly task going? Take a moment to record your progress.",
+      );
+    },
+    'weekly_task_deadline': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty && !b.contains('starts soon')
+            ? b
+            : "Deadline closing in — ensure your weekly checklist is complete!",
+        has
+            ? "The window to complete $t is narrowing. Let's find some time soon to finish your weekly checklist."
+            : "The window to complete your weekly task is narrowing. Finish strong!",
+      );
+    },
+    'weekly_task_status': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty
+            ? b
+            : "Session concluded. Check your weekly progress breakdown.",
+        has
+            ? "Your session for $t has ended. Here's a quick summary of what you've accomplished."
+            : "Your weekly task session has ended. Check your progress breakdown.",
+      );
+    },
+    'weekly_task_week_complete': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty
+            ? b
+            : "All weekly targets completed! You crushed your weekly plan.",
+        has
+            ? "You showed up for $t all week long. That steady effort is what creates massive long-term results."
+            : "You showed up all week long! That steady effort creates massive results.",
+      );
+    },
 
     // ── Chat ─────────────────────────────────────────────────────
     'chat_new_message': (t, b, e, a) {
@@ -473,12 +680,19 @@ class NotificationTtsMessages {
     ),
 
     // ── Dashboard & Analytics ────────────────────────────────────
-    'dashboard_new_reward': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty
-          ? b
-          : "New reward earned: '$t'! Visit your rewards showcase to view it.",
-      "Congratulations! You have earned a beautiful new reward—$t. I hope this brings a smile to your face.",
-    ),
+    'dashboard_new_reward': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty
+            ? b
+            : (has
+                ? "New reward earned: '$t'! Visit your rewards showcase to view it."
+                : "New achievement reward earned! Visit your rewards showcase to claim it."),
+        has
+            ? "Congratulations! You have earned a beautiful new reward—$t. I hope this brings a smile to your face."
+            : "Congratulations! You have earned a new achievement reward.",
+      );
+    },
     'dashboard_streak_lost': (t, b, e, a) => NotificationMessageStrings(
       b.isNotEmpty
           ? b
@@ -521,12 +735,19 @@ class NotificationTtsMessages {
         fallbackSpoken,
       );
     },
-    'dashboard_streak_status': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty
-          ? b
-          : "Streak status update: You are building strong consistency. Keep the momentum alive!",
-      "Here is a look at your current streak. You are building something remarkable, day by day.",
-    ),
+    'dashboard_streak_status': (t, b, e, a) {
+      final days = int.tryParse((e['streak_days'] ?? '').toString());
+      final defaultDisplay = (days != null && days >= 2)
+          ? "You're on a $days-day consistency streak! Keep building unstoppable momentum."
+          : "You are building strong consistency. Keep the momentum alive!";
+      final defaultSpoken = (days != null && days >= 2)
+          ? "Amazing work! You are on a $days-day streak. Keep building day by day."
+          : "Here is a look at your current streak. You are building something remarkable, day by day.";
+      return NotificationMessageStrings(
+        b.isNotEmpty ? b : defaultDisplay,
+        defaultSpoken,
+      );
+    },
     'dashboard_monthly_report': (t, b, e, a) => NotificationMessageStrings(
       b.isNotEmpty
           ? b
@@ -959,17 +1180,31 @@ class NotificationTtsMessages {
     'subscription_expiry_warn': (t, b, e, a) =>
         _messages['subscription_expiry_warning']!(t, b, e, a),
 
-    'default_type': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty ? b : "You have a new notification for '$t'.",
-      b.isNotEmpty
-          ? "$t. $b"
-          : "Hello, this is $a. You have an update regarding $t.",
-    ),
-    'default': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty ? b : "You have a new notification for '$t'.",
-      b.isNotEmpty
-          ? "$t. $b"
-          : "Hello, this is $a. You have an update regarding $t.",
-    ),
+    'default_type': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty
+            ? b
+            : (has ? "You have a new update regarding '$t'." : "You have a new notification."),
+        b.isNotEmpty
+            ? (has ? "$t. $b" : b)
+            : (has
+                ? "Hello, this is $a. You have an update regarding $t."
+                : "Hello, this is $a. You have a new update."),
+      );
+    },
+    'default': (t, b, e, a) {
+      final has = _hasEntity(t);
+      return NotificationMessageStrings(
+        b.isNotEmpty
+            ? b
+            : (has ? "You have a new update regarding '$t'." : "You have a new notification."),
+        b.isNotEmpty
+            ? (has ? "$t. $b" : b)
+            : (has
+                ? "Hello, this is $a. You have an update regarding $t."
+                : "Hello, this is $a. You have a new update."),
+      );
+    },
   };
 }

@@ -6,6 +6,44 @@
 // adapters in lib/shared/adapters/ — and every screen then renders the
 // exact same polished UI.
 
+enum WeekDayPlanStatus {
+  completed,
+  missed,
+  overdue,
+  pending,
+  inProgress,
+  partial,
+  upcoming,
+  skipped,
+  restDay,
+}
+
+class WeekDayPlanItem {
+  final String dayName;
+  final DateTime? date;
+  final WeekDayPlanStatus status;
+  final String? planText;
+  final String? note;
+  final int pointsEarned;
+  final int penaltyPoints;
+  final int progress;
+  final bool isToday;
+  final bool isScheduled;
+
+  const WeekDayPlanItem({
+    required this.dayName,
+    this.date,
+    required this.status,
+    this.planText,
+    this.note,
+    this.pointsEarned = 0,
+    this.penaltyPoints = 0,
+    this.progress = 0,
+    this.isToday = false,
+    this.isScheduled = true,
+  });
+}
+
 class WeekViewData {
   final String weekLabel; // "Week 1"
   final int weekNumber;
@@ -13,11 +51,13 @@ class WeekViewData {
   final DateTime? endDate;
   final bool isCompleted;
   final bool isLocked;
+  final bool isCurrentWeek;
   final String? mood;
   final String? goalText; // weekly_goal
   final String? milestone;
   final List<String> focusAreas;
   final Map<String, String> dailyBreakdown;
+  final List<WeekDayPlanItem> dayPlans;
   final Map<String, dynamic> targetMetrics;
   final String? motivationalNote;
   final String? bestDay;
@@ -30,6 +70,7 @@ class WeekViewData {
   final double rating; // 0-5
   final int completedDays;
   final int missedDays;
+  final int overdueDays;
   final int pendingDays;
   final int totalScheduledDays;
   final int streakDays;
@@ -49,11 +90,13 @@ class WeekViewData {
     this.endDate,
     this.isCompleted = false,
     this.isLocked = false,
+    this.isCurrentWeek = false,
     this.mood,
     this.goalText,
     this.milestone,
     this.focusAreas = const [],
     this.dailyBreakdown = const {},
+    this.dayPlans = const [],
     this.targetMetrics = const {},
     this.motivationalNote,
     this.bestDay,
@@ -65,6 +108,7 @@ class WeekViewData {
     this.rating = 0,
     this.completedDays = 0,
     this.missedDays = 0,
+    this.overdueDays = 0,
     this.pendingDays = 0,
     this.totalScheduledDays = 0,
     this.streakDays = 0,

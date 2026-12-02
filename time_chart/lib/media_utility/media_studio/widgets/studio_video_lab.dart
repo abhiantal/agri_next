@@ -67,12 +67,13 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
   ];
 
   // Filmstrip thumbnail cache
+  static final Map<String, List<File?>> _filmstripCache = {};
   final List<File?> _filmstripThumbnails = [];
   bool _isLoadingThumbnails = false;
   String? _loadedVideoPath;
   bool _isCapturingFrame = false;
 
-  static const int _filmstripSegments = 8;
+  static const int _filmstripSegments = 6;
   static const int _assumedFps = 30; // Standard 30fps
 
   @override
@@ -94,32 +95,51 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
     if (video == null || !video.existsSync()) return;
     if (_isLoadingThumbnails) return;
 
-    _loadedVideoPath = video.path;
-    _isLoadingThumbnails = true;
-    _filmstripThumbnails.clear();
-
     final durMs = widget.totalDurationSeconds > 0
         ? (widget.totalDurationSeconds * 1000).toInt()
         : 1000;
+    final cacheKey = '${video.path}|$durMs';
+    final cached = _filmstripCache[cacheKey];
+    if (cached != null && cached.isNotEmpty) {
+      _loadedVideoPath = video.path;
+      setState(() {
+        _filmstripThumbnails
+          ..clear()
+          ..addAll(cached);
+      });
+      return;
+    }
+
+    _loadedVideoPath = video.path;
+    _isLoadingThumbnails = true;
+    _filmstripThumbnails.clear();
 
     final stepMs = (durMs / _filmstripSegments).floor();
 
     try {
       for (int i = 0; i < _filmstripSegments; i++) {
+        if (!mounted || _loadedVideoPath != video.path) return;
         final posMs = (i * stepMs).clamp(0, durMs > 100 ? durMs - 100 : 0);
         try {
           final thumb = await VideoCompress.getFileThumbnail(
             video.path,
-            quality: 35,
+            quality: 20,
             position: posMs,
           );
-          if (mounted) {
-            _filmstripThumbnails.add(thumb);
+          if (!mounted || _loadedVideoPath != video.path) return;
+          _filmstripThumbnails.add(thumb);
+          if (i == 0 || i == _filmstripSegments - 1 || i.isOdd) {
             setState(() {});
           }
         } catch (_) {
           if (mounted) _filmstripThumbnails.add(null);
         }
+      }
+      if (_filmstripThumbnails.isNotEmpty) {
+        if (_filmstripCache.length >= 8) {
+          _filmstripCache.remove(_filmstripCache.keys.first);
+        }
+        _filmstripCache[cacheKey] = List<File?>.from(_filmstripThumbnails);
       }
     } catch (_) {
     } finally {
@@ -222,7 +242,7 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
       final currentMs = ctrl.value.position.inMilliseconds;
       final stillFile = await VideoCompress.getFileThumbnail(
         video.path,
-        quality: 95,
+        quality: 88,
         position: currentMs,
       );
 
@@ -248,6 +268,17 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
 
   @override
   Widget build(BuildContext context) {
+    final ctrl = widget.controller;
+    if (ctrl == null) {
+      return _buildLabContent(context);
+    }
+    return ValueListenableBuilder<VideoPlayerValue>(
+      valueListenable: ctrl,
+      builder: (context, _, _) => _buildLabContent(context),
+    );
+  }
+
+  Widget _buildLabContent(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;

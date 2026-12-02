@@ -77,20 +77,24 @@ void main() {
         expect(free.canDiaryAttachVideoAndAudio, isFalse);
         expect(free.maxDiaryLinkedItems, 2);
         expect(free.maxDiaryAiQuestions, 5);
-        expect(free.hasDiaryVoiceOrAi, isFalse);
+        expect(free.hasDiaryVoiceOrAi, isTrue);
+        expect(free.hasDiaryAiInsights, isTrue);
+        expect(free.canUseAiAutoDiaryQuestionsAndBreakdown, isTrue);
 
         expect(pro.hasUnlimitedDiaryAccess, isTrue);
         expect(pro.maxDiaryMediaPerEntry, 4);
         expect(pro.canDiaryAttachVideoAndAudio, isTrue);
         expect(pro.maxDiaryLinkedItems, 5);
         expect(pro.maxDiaryAiQuestions, 7);
-        expect(pro.hasDiaryVoiceOrAi, isFalse);
+        expect(pro.hasDiaryVoiceOrAi, isTrue);
+        expect(pro.hasDiaryAiInsights, isTrue);
 
         expect(ultimate.maxDiaryLinkedItems, greaterThan(100));
         expect(ultimate.maxDiaryAiQuestions, 8);
         expect(ultimate.hasDiaryVoiceOrAi, isTrue);
         expect(ultimate.hasDiaryAiInsights, isTrue);
         expect(vip.hasDiaryVoiceOrAi, isTrue);
+        expect(vip.hasDiaryAiInsights, isTrue);
       },
     );
 

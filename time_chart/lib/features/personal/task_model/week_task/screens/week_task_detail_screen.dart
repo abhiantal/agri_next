@@ -1494,56 +1494,8 @@ class _Tab2Weekly extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final weeks = t.weeklyInfo?.weeks ?? [];
-    final now = DateTime.now();
-    final isTaskLocked = t.isTaskLocked();
-
-    final weekData = weeks.map((w) {
-      final m = w.metrics;
-      final wEnd = w.endDate != null ? DateTime.tryParse(w.endDate!) : null;
-      final isWeekPast =
-          wEnd != null && now.isAfter(wEnd.add(const Duration(days: 1)));
-      final isLocked = (w.isCompleted == true) || isWeekPast || isTaskLocked;
-
-      final achievementTitles = (w.weeklyInsights?.achievements ?? [])
-          .map((a) => a.title ?? '')
-          .where((s) => s.isNotEmpty)
-          .toList();
-
-      final goalText = w.weeklyInsights?.milestones?.isNotEmpty == true
-          ? w.weeklyInsights!.milestones!.join(', ')
-          : null;
-
-      return WeekViewData(
-        weekLabel: w.weekNumber != null ? 'Week ${w.weekNumber}' : 'Week',
-        weekNumber: w.weekNumber ?? 0,
-        startDate: w.startDate != null ? DateTime.tryParse(w.startDate!) : null,
-        endDate: wEnd,
-        isCompleted: w.isCompleted == true,
-        isLocked: isLocked,
-        mood: null,
-        goalText: goalText,
-        bestDay: w.weeklyInsights?.patterns?.bestDay,
-        challengingDay: w.weeklyInsights?.patterns?.challengingDay,
-        progress: m?.progress ?? 0,
-        pointsEarned: m?.pointsEarned ?? 0,
-        penaltyPoints: m?.penaltyPoints ?? 0,
-        netPoints: m?.netPoints ?? 0,
-        rating: m?.rating ?? 0.0,
-        completedDays: m?.completedDays ?? 0,
-        missedDays: m?.missedDays ?? 0,
-        pendingDays: 0,
-        totalScheduledDays: m?.totalScheduledDays ?? 0,
-        streakDays: m?.streakDays ?? 0,
-        consistencyPercentage: m?.consistencyPercentage ?? 0,
-        pendingDates: [],
-        strengths: w.weeklyInsights?.strengths ?? [],
-        recommendations: w.weeklyInsights?.recommendations ?? [],
-        areasForImprovement: w.weeklyInsights?.areasForImprovement ?? [],
-        achievements: achievementTitles,
-        isVisibleToPublic: m?.isVisibleToPublic ?? true,
-      );
-    }).toList();
+    final weekData = t.buildWeekViewDataList();
+    final currentWeek = weekData.where((w) => w.isCurrentWeek).firstOrNull;
 
     return CustomScrollView(
       slivers: [
@@ -1558,6 +1510,7 @@ class _Tab2Weekly extends StatelessWidget {
               accent: _C.cyan,
               isVisible: true,
               isOwner: isOwner,
+              currentWeekLabel: currentWeek?.weekLabel,
             ),
           ),
         ),

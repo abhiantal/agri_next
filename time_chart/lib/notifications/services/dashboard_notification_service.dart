@@ -80,21 +80,15 @@ class DashboardNotificationService {
         logI(
           '⏭️ Items scheduled today, cancelling any pending no activity checks.',
         );
-        await AlarmController.cancelAlert(
-          (baseHash ^ 100) & 0x7FFFFFFF,
+        await AlarmController.cancelAlertsBatch(
+          [
+            (baseHash ^ 100) & 0x7FFFFFFF,
+            (baseHash ^ 120) & 0x7FFFFFFF,
+            (baseHash ^ 150) & 0x7FFFFFFF,
+            (baseHash ^ 170) & 0x7FFFFFFF,
+          ],
           _localNotifications,
-        );
-        await AlarmController.cancelAlert(
-          (baseHash ^ 120) & 0x7FFFFFFF,
-          _localNotifications,
-        );
-        await AlarmController.cancelAlert(
-          (baseHash ^ 150) & 0x7FFFFFFF,
-          _localNotifications,
-        );
-        await AlarmController.cancelAlert(
-          (baseHash ^ 170) & 0x7FFFFFFF,
-          _localNotifications,
+          defaultTag: 'dashboard_no_activity',
         );
         return;
       }
@@ -105,6 +99,8 @@ class DashboardNotificationService {
       }
       final navSettings = SettingsProvider().notifications;
       final loc = _getLocalLocation();
+      final scheduledAlarmIds =
+          await AlarmController.getScheduledAlarmIdsSafely();
 
       // 1. Slot 1: Morning Check (7:00 AM)
       final check7am = DateTime(now.year, now.month, now.day, 7, 0);
@@ -131,6 +127,7 @@ class DashboardNotificationService {
           localNotifications: _localNotifications,
           notificationDetails: _getNotificationDetails(),
           location: loc,
+          knownScheduledAlarmIds: scheduledAlarmIds,
         );
       }
 
@@ -159,6 +156,7 @@ class DashboardNotificationService {
           localNotifications: _localNotifications,
           notificationDetails: _getNotificationDetails(),
           location: loc,
+          knownScheduledAlarmIds: scheduledAlarmIds,
         );
       }
 
@@ -187,6 +185,7 @@ class DashboardNotificationService {
           localNotifications: _localNotifications,
           notificationDetails: _getNotificationDetails(),
           location: loc,
+          knownScheduledAlarmIds: scheduledAlarmIds,
         );
       }
 
@@ -215,6 +214,7 @@ class DashboardNotificationService {
           localNotifications: _localNotifications,
           notificationDetails: _getNotificationDetails(),
           location: loc,
+          knownScheduledAlarmIds: scheduledAlarmIds,
         );
       }
 
@@ -366,25 +366,16 @@ class DashboardNotificationService {
     try {
       final noActivityHash = 'dashboard_no_activity_$userId'.hashCode;
       final streakWarningHash = 'dashboard_streak_warning_$userId'.hashCode;
-      await AlarmController.cancelAlert(
-        (noActivityHash ^ 100) & 0x7FFFFFFF,
+      await AlarmController.cancelAlertsBatch(
+        [
+          (noActivityHash ^ 100) & 0x7FFFFFFF,
+          (noActivityHash ^ 120) & 0x7FFFFFFF,
+          (noActivityHash ^ 150) & 0x7FFFFFFF,
+          (noActivityHash ^ 170) & 0x7FFFFFFF,
+          (streakWarningHash ^ 200) & 0x7FFFFFFF,
+        ],
         _localNotifications,
-      );
-      await AlarmController.cancelAlert(
-        (noActivityHash ^ 120) & 0x7FFFFFFF,
-        _localNotifications,
-      );
-      await AlarmController.cancelAlert(
-        (noActivityHash ^ 150) & 0x7FFFFFFF,
-        _localNotifications,
-      );
-      await AlarmController.cancelAlert(
-        (noActivityHash ^ 170) & 0x7FFFFFFF,
-        _localNotifications,
-      );
-      await AlarmController.cancelAlert(
-        (streakWarningHash ^ 200) & 0x7FFFFFFF,
-        _localNotifications,
+        targetId: userId,
       );
       logI('✅ Cancelled scheduled dashboard checks for $userId');
     } catch (e, stack) {

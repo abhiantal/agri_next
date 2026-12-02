@@ -401,6 +401,58 @@ class _StudyAiContextBottomSheetState extends State<StudyAiContextBottomSheet> {
     );
   }
 
+  Widget _buildContextListTileCard({
+    required ColorScheme colorScheme,
+    required bool isDark,
+    required bool isSelected,
+    required Widget leading,
+    required Widget title,
+    required Widget subtitle,
+    required VoidCallback onTap,
+  }) {
+    // Wrap ListTile directly inside Material (not a decorated Container) so
+    // background fill and ink splashes remain visible without framework assertions.
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: isDark
+            ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.35)
+            : Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: isSelected
+                ? colorScheme.primary
+                : colorScheme.outlineVariant.withValues(alpha: 0.3),
+            width: isSelected ? 1.5 : 1.0,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 4,
+          ),
+          leading: leading,
+          title: title,
+          subtitle: subtitle,
+          trailing: isSelected
+              ? Icon(
+                  Icons.check_circle_rounded,
+                  color: colorScheme.primary,
+                  size: 22,
+                )
+              : Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                ),
+          onTap: onTap,
+        ),
+      ),
+    );
+  }
+
   Widget _buildSyllabusTopicsList({
     required ScrollController scrollController,
     required List<Map<String, dynamic>> topics,
@@ -463,77 +515,50 @@ class _StudyAiContextBottomSheetState extends State<StudyAiContextBottomSheet> {
           subjectColor = Color(int.parse('FF$clean', radix: 16));
         } catch (_) {}
 
-        return Container(
-          margin: const EdgeInsets.only(bottom: 8),
-          decoration: BoxDecoration(
-            color: isDark
-                ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.35)
-                : Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: isSelected
-                  ? colorScheme.primary
-                  : colorScheme.outlineVariant.withValues(alpha: 0.3),
-              width: isSelected ? 1.5 : 1.0,
+        return _buildContextListTileCard(
+          colorScheme: colorScheme,
+          isDark: isDark,
+          isSelected: isSelected,
+          leading: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: subjectColor.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(Icons.hub_rounded, size: 18, color: subjectColor),
+          ),
+          title: Text(
+            topic.name,
+            style: TextStyle(
+              fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+              fontSize: 13.5,
+              color: isSelected ? colorScheme.primary : colorScheme.onSurface,
             ),
           ),
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 4,
-            ),
-            leading: Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: subjectColor.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(Icons.hub_rounded, size: 18, color: subjectColor),
-            ),
-            title: Text(
-              topic.name,
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              '${subject.name} • ${unit.unitTitle} • ${chapter.title}',
               style: TextStyle(
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                fontSize: 13.5,
-                color: isSelected ? colorScheme.primary : colorScheme.onSurface,
+                fontSize: 11,
+                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
               ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-            subtitle: Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                '${subject.name} • ${unit.unitTitle} • ${chapter.title}',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            trailing: isSelected
-                ? Icon(
-                    Icons.check_circle_rounded,
-                    color: colorScheme.primary,
-                    size: 22,
-                  )
-                : Icon(
-                    Icons.chevron_right_rounded,
-                    size: 18,
-                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-                  ),
-            onTap: () {
-              HapticFeedback.selectionClick();
-              Navigator.pop(
-                context,
-                StudyAiContextResult(
-                  topic: topic,
-                  subject: subject,
-                  chapter: chapter,
-                  unit: unit,
-                ),
-              );
-            },
           ),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            Navigator.pop(
+              context,
+              StudyAiContextResult(
+                topic: topic,
+                subject: subject,
+                chapter: chapter,
+                unit: unit,
+              ),
+            );
+          },
         );
       },
     );
@@ -595,111 +620,82 @@ class _StudyAiContextBottomSheetState extends State<StudyAiContextBottomSheet> {
             ? const Color(0xFF8B5CF6)
             : colorScheme.primary;
 
-        return Container(
-          margin: const EdgeInsets.only(bottom: 8),
-          decoration: BoxDecoration(
-            color: isDark
-                ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.35)
-                : Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: isSelected
-                  ? colorScheme.primary
-                  : colorScheme.outlineVariant.withValues(alpha: 0.3),
-              width: isSelected ? 1.5 : 1.0,
+        return _buildContextListTileCard(
+          colorScheme: colorScheme,
+          isDark: isDark,
+          isSelected: isSelected,
+          leading: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: iconColor.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              isCanvas ? Icons.brush_rounded : Icons.notes_rounded,
+              size: 18,
+              color: iconColor,
             ),
           ),
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 4,
-            ),
-            leading: Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: iconColor.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(10),
+          title: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  note.title.isNotEmpty ? note.title : 'Untitled Note',
+                  style: TextStyle(
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                    fontSize: 13.5,
+                    color: isSelected
+                        ? colorScheme.primary
+                        : colorScheme.onSurface,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              child: Icon(
-                isCanvas ? Icons.brush_rounded : Icons.notes_rounded,
-                size: 18,
-                color: iconColor,
-              ),
-            ),
-            title: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    note.title.isNotEmpty ? note.title : 'Untitled Note',
+              if (isCanvas)
+                Container(
+                  margin: const EdgeInsets.only(left: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF8B5CF6).withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: const Text(
+                    'Canvas',
                     style: TextStyle(
-                      fontWeight: isSelected
-                          ? FontWeight.bold
-                          : FontWeight.w600,
-                      fontSize: 13.5,
-                      color: isSelected
-                          ? colorScheme.primary
-                          : colorScheme.onSurface,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                if (isCanvas)
-                  Container(
-                    margin: const EdgeInsets.only(left: 6),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF8B5CF6).withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: const Text(
-                      'Canvas',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF8B5CF6),
-                      ),
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF8B5CF6),
                     ),
                   ),
-              ],
-            ),
-            subtitle: Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                note.chapterTitle.isNotEmpty
-                    ? 'Topic: ${note.chapterTitle}'
-                    : (note.content.isNotEmpty
-                          ? note.content.replaceAll('\n', ' ')
-                          : (isCanvas
-                                ? 'Digital Canvas Drawing'
-                                : 'No content text')),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
                 ),
+            ],
+          ),
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              note.chapterTitle.isNotEmpty
+                  ? 'Topic: ${note.chapterTitle}'
+                  : (note.content.isNotEmpty
+                        ? note.content.replaceAll('\n', ' ')
+                        : (isCanvas
+                              ? 'Digital Canvas Drawing'
+                              : 'No content text')),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
               ),
             ),
-            trailing: isSelected
-                ? Icon(
-                    Icons.check_circle_rounded,
-                    color: colorScheme.primary,
-                    size: 22,
-                  )
-                : Icon(
-                    Icons.chevron_right_rounded,
-                    size: 18,
-                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-                  ),
-            onTap: () {
-              HapticFeedback.selectionClick();
-              Navigator.pop(context, StudyAiContextResult(note: note));
-            },
           ),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            Navigator.pop(context, StudyAiContextResult(note: note));
+          },
         );
       },
     );

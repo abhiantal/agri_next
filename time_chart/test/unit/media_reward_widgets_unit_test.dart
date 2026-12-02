@@ -1,11 +1,15 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:time_chart/media_utility/color_filters.dart';
 import 'package:time_chart/media_utility/drawing_painter.dart';
+import 'package:time_chart/media_utility/image_rotation_fixer.dart';
 import 'package:time_chart/media_utility/media_asset_model.dart';
+import 'package:time_chart/media_utility/media_picker.dart';
 import 'package:time_chart/media_utility/universal_media_service.dart';
 import 'package:time_chart/reward_tags/reward_manager.dart';
 import 'package:time_chart/widgets/error_handler.dart';
@@ -162,10 +166,13 @@ void main() {
     );
 
     test(
-      'ColorFilters returns valid 20-element matrices and multiplies matrices deterministically',
+      'ColorFilters returns top 10 Snapchat emoji filters with valid 20-element matrices and multiplies deterministically',
       () {
         final filters = ColorFilters.getAllFilters();
-        expect(filters.length, greaterThanOrEqualTo(5));
+        expect(filters.length, 10);
+        for (final f in filters) {
+          expect((f['emoji'] as String?)?.isNotEmpty, isTrue);
+        }
 
         final b = ColorFilters.brightnessAdjust(0.2);
         final c = ColorFilters.contrastAdjust(0.15);
@@ -295,6 +302,115 @@ void main() {
         expect(
           ErrorHandler.formatErrorMessage('TimeoutException after 0:00:15'),
           contains('timed out'),
+        );
+      },
+    );
+  });
+
+  group('Media Pipeline Speed & Fast EXIF Orientation Tests', () {
+    Uint8List buildJpegWithExifOrientation(int orientation) {
+      final raw = img.Image(width: 24, height: 12);
+      final baseJpg = Uint8List.fromList(img.encodeJpg(raw, quality: 80));
+
+      // Minimal TIFF APP1 segment with Orientation tag (0x0112) in little-endian ('II')
+      final tiff = ByteData(26);
+      tiff.setUint8(0, 0x49); // I
+      tiff.setUint8(1, 0x49); // I
+      tiff.setUint16(2, 0x002A, Endian.little);
+      tiff.setUint32(4, 8, Endian.little); // IFD0 offset
+      tiff.setUint16(8, 1, Endian.little); // 1 tag entry
+      tiff.setUint16(10, 0x0112, Endian.little); // Orientation
+      tiff.setUint16(12, 3, Endian.little); // SHORT
+      tiff.setUint32(14, 1, Endian.little); // count = 1
+      tiff.setUint16(18, orientation, Endian.little); // value
+
+      const exifHeader = [0x45, 0x78, 0x69, 0x66, 0x00, 0x00]; // Exif\0\0
+      final segLen = 2 + exifHeader.length + tiff.lengthInBytes;
+      final out = BytesBuilder(copy: false);
+      out.add(baseJpg.sublist(0, 2)); // FF D8
+      out.add([0xFF, 0xE1, (segLen >> 8) & 0xFF, segLen & 0xFF]);
+      out.add(exifHeader);
+      out.add(tiff.buffer.asUint8List());
+      out.add(baseJpg.sublist(2));
+      return out.toBytes();
+    }
+
+    test(
+      'ImageRotationFixer parses EXIF orientation from header bytes and fast-skips upright JPEGs',
+      () async {
+        final uprightJpg = buildJpegWithExifOrientation(1);
+        final rotatedJpg = buildJpegWithExifOrientation(6);
+        final rotated270Jpg = buildJpegWithExifOrientation(8);
+
+        expect(
+          ImageRotationFixer.readJpegExifOrientationFromBytes(uprightJpg),
+          1,
+        );
+        expect(
+          ImageRotationFixer.readJpegExifOrientationFromBytes(rotatedJpg),
+          6,
+        );
+        expect(
+          ImageRotationFixer.readJpegExifOrientationFromBytes(rotated270Jpg),
+          8,
+        );
+
+        final tmp = Directory.systemTemp.createTempSync('media_fast_exif_');
+        addTearDown(() => tmp.deleteSync(recursive: true));
+
+        final uprightFile = File('${tmp.path}/upright.jpg')
+          ..writeAsBytesSync(uprightJpg);
+        final rotatedFile = File('${tmp.path}/rotated.jpg')
+          ..writeAsBytesSync(rotatedJpg);
+
+        expect(await ImageRotationFixer.needsRotationFix(uprightFile), isFalse);
+        expect(await ImageRotationFixer.needsRotationFix(rotatedFile), isTrue);
+
+        final skipped = await ImageRotationFixer.fixRotation(uprightFile);
+        expect(skipped.path, uprightFile.path);
+        expect(
+          await ImageRotationFixer.fixRotationFromBytes(uprightJpg),
+          isNull,
+        );
+
+        final fixedBytes =
+            await ImageRotationFixer.fixRotationFromBytes(rotatedJpg);
+        expect(fixedBytes, isNotNull);
+        expect(
+          ImageRotationFixer.readJpegExifOrientationFromBytes(fixedBytes!),
+          1,
+        );
+        final decoded = img.decodeImage(fixedBytes);
+        expect(decoded, isNotNull);
+        expect(decoded!.width, 12);
+        expect(decoded.height, 24);
+      },
+    );
+
+    test(
+      'EnhancedMediaCompressor.shouldCompress skips compact images and videos <= 45 MB instantly',
+      () async {
+        final tmp = Directory.systemTemp.createTempSync('media_compress_skip_');
+        addTearDown(() => tmp.deleteSync(recursive: true));
+
+        final smallImg = File('${tmp.path}/photo.jpg')
+          ..writeAsBytesSync(List<int>.filled(400 * 1024, 1));
+        final largeImg = File('${tmp.path}/large_photo.jpg')
+          ..writeAsBytesSync(List<int>.filled(2 * 1024 * 1024, 1));
+        final clip25Mb = File('${tmp.path}/clip.mp4')
+          ..writeAsBytesSync(List<int>.filled(1024, 2)); // < 45MB fast check
+
+        expect(
+          await EnhancedMediaCompressor.shouldCompress(smallImg, 'image'),
+          isFalse,
+        );
+        expect(
+          await EnhancedMediaCompressor.shouldCompress(largeImg, 'image'),
+          isTrue,
+        );
+        expect(
+          await EnhancedMediaCompressor.shouldCompress(clip25Mb, 'video'),
+          isFalse,
         );
       },
     );

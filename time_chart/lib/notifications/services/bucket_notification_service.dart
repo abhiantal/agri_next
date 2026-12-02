@@ -88,6 +88,8 @@ class BucketNotificationService {
         await SettingsProvider().initialize();
       }
       final navSettings = SettingsProvider().notifications;
+      final scheduledAlarmIds =
+          await AlarmController.getScheduledAlarmIdsSafely();
 
       for (int i = 0; i < 7; i++) {
         final morningTime = DateTime(
@@ -118,6 +120,7 @@ class BucketNotificationService {
             localNotifications: _localNotifications,
             notificationDetails: details,
             location: location,
+            knownScheduledAlarmIds: scheduledAlarmIds,
           );
         }
       }
@@ -157,6 +160,7 @@ class BucketNotificationService {
               localNotifications: _localNotifications,
               notificationDetails: details,
               location: location,
+              knownScheduledAlarmIds: scheduledAlarmIds,
             );
           }
         }
@@ -190,6 +194,7 @@ class BucketNotificationService {
             localNotifications: _localNotifications,
             notificationDetails: details,
             location: location,
+            knownScheduledAlarmIds: scheduledAlarmIds,
           );
         }
 
@@ -224,6 +229,7 @@ class BucketNotificationService {
               localNotifications: _localNotifications,
               notificationDetails: details,
               location: location,
+              knownScheduledAlarmIds: scheduledAlarmIds,
             );
           }
         }
@@ -253,6 +259,7 @@ class BucketNotificationService {
           localNotifications: _localNotifications,
           notificationDetails: details,
           location: location,
+          knownScheduledAlarmIds: scheduledAlarmIds,
         );
       }
 
@@ -270,81 +277,37 @@ class BucketNotificationService {
     try {
       logI('🗑️ Cancelling notifications for bucket: $bucketId');
       final baseHash = bucketId.hashCode;
+      final ids = <int>{};
 
       // New clean 7000-range sweeps
       for (int i = 0; i < 7; i++) {
-        await AlarmController.cancelAlert(
-          (baseHash ^ (7100 + i)) & 0x7FFFFFFF,
-          _localNotifications,
-        );
+        ids.add((baseHash ^ (7100 + i)) & 0x7FFFFFFF);
+        ids.add((baseHash ^ (700 + i)) & 0x7FFFFFFF);
       }
       for (int i = 0; i < 3; i++) {
-        await AlarmController.cancelAlert(
-          (baseHash ^ (7200 + i)) & 0x7FFFFFFF,
-          _localNotifications,
-        );
+        ids.add((baseHash ^ (7200 + i)) & 0x7FFFFFFF);
+        ids.add((baseHash ^ (100 + i)) & 0x7FFFFFFF);
       }
-      await AlarmController.cancelAlert(
-        (baseHash ^ 7300) & 0x7FFFFFFF,
-        _localNotifications,
-      );
+      ids.add((baseHash ^ 7300) & 0x7FFFFFFF);
       for (int i = 1; i <= 7; i++) {
-        await AlarmController.cancelAlert(
-          (baseHash ^ (7400 + i)) & 0x7FFFFFFF,
-          _localNotifications,
-        );
+        ids.add((baseHash ^ (7400 + i)) & 0x7FFFFFFF);
+        ids.add((baseHash ^ (300 + i)) & 0x7FFFFFFF);
       }
-      await AlarmController.cancelAlert(
-        (baseHash ^ 7500) & 0x7FFFFFFF,
-        _localNotifications,
-      );
-      await AlarmController.cancelAlert(
-        (baseHash ^ 7600) & 0x7FFFFFFF,
-        _localNotifications,
-      );
-
+      ids.add((baseHash ^ 7500) & 0x7FFFFFFF);
+      ids.add((baseHash ^ 7600) & 0x7FFFFFFF);
       for (int i = 0; i < 4; i++) {
-        await AlarmController.cancelAlert(
-          (baseHash ^ (7700 + (i * 25))) & 0x7FFFFFFF,
-          _localNotifications,
-        );
+        ids.add((baseHash ^ (7700 + (i * 25))) & 0x7FFFFFFF);
       }
-      await AlarmController.cancelAlert(
-        (baseHash ^ 7800) & 0x7FFFFFFF,
-        _localNotifications,
-      );
+      ids.add((baseHash ^ 7800) & 0x7FFFFFFF);
+      ids.add((baseHash ^ 200) & 0x7FFFFFFF);
+      ids.add((baseHash ^ 400) & 0x7FFFFFFF);
+      ids.add((baseHash ^ 500) & 0x7FFFFFFF);
 
-      // Legacy fallback sweeps (to ensure clean migration for existing scheduled alarms)
-      for (int i = 0; i < 3; i++) {
-        await AlarmController.cancelAlert(
-          (baseHash ^ (100 + i)) & 0x7FFFFFFF,
-          _localNotifications,
-        );
-      }
-      await AlarmController.cancelAlert(
-        (baseHash ^ 200) & 0x7FFFFFFF,
+      await AlarmController.cancelAlertsBatch(
+        ids,
         _localNotifications,
+        targetId: bucketId,
       );
-      for (int i = 1; i <= 7; i++) {
-        await AlarmController.cancelAlert(
-          (baseHash ^ (300 + i)) & 0x7FFFFFFF,
-          _localNotifications,
-        );
-      }
-      await AlarmController.cancelAlert(
-        (baseHash ^ 400) & 0x7FFFFFFF,
-        _localNotifications,
-      );
-      await AlarmController.cancelAlert(
-        (baseHash ^ 500) & 0x7FFFFFFF,
-        _localNotifications,
-      );
-      for (int i = 0; i < 7; i++) {
-        await AlarmController.cancelAlert(
-          (baseHash ^ (700 + i)) & 0x7FFFFFFF,
-          _localNotifications,
-        );
-      }
 
       logI('✅ Cancelled all notifications for bucket ID: $bucketId');
     } catch (e, stack) {

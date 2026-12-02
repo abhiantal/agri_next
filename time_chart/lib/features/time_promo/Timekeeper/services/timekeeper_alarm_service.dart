@@ -35,6 +35,10 @@ class TimekeeperAlarmService {
 
   bool _isInitialized = false;
   bool _isShowingRingScreen = false;
+  bool _isPushingRingScreen = false;
+  int? _activeRingingHardwareId;
+  final Set<int> _inFlightHardwareIds = <int>{};
+  final Set<int> _recentlyDismissedHardwareIds = <int>{};
   TimekeeperAlarmModel? _currentlyRingingAlarm;
 
   bool get isShowingRingScreen => _isShowingRingScreen;
@@ -107,58 +111,96 @@ class TimekeeperAlarmService {
 
     if (!isTimekeeper) return;
 
-    int? alarmId;
-    if (alarmSettings.payload != null && alarmSettings.payload!.isNotEmpty) {
+    final hardwareId = alarmSettings.id;
+    if (_recentlyDismissedHardwareIds.contains(hardwareId)) {
       try {
-        final data = jsonDecode(alarmSettings.payload!) as Map<String, dynamic>;
-        if (data['alarm_id'] != null) {
-          alarmId = (data['alarm_id'] as num).toInt();
-        }
+        await Alarm.stop(hardwareId);
       } catch (_) {}
+      return;
     }
-    alarmId ??= alarmSettings.id - _baseHardwareIdOffset;
-
-    // Retrieve the full model from storage or construct fallback
-    final allAlarms = await TimekeeperStorageService.instance.loadAlarms();
-    final alarm = allAlarms.firstWhere(
-      (a) => a.id == alarmId,
-      orElse: () => TimekeeperAlarmModel(
-        id: alarmId ?? 0,
-        hour: alarmSettings.dateTime.hour,
-        minute: alarmSettings.dateTime.minute,
-        label: alarmSettings.notificationSettings.body,
-        soundPath:
-            alarmSettings.assetAudioPath ?? 'assets/sounds/alarm_default.mp3',
-        vibrate: alarmSettings.vibrate,
-        createdAt: DateTime.now(),
-      ),
-    );
-
-    _currentlyRingingAlarm = alarm;
-    _ringingController.add(alarm);
-
-    // Aggressively request native Android layer to wake the screen and pop over lockscreen
-    bringAppToForeground().ignore();
-
-    // Push full screen route
-    _pushRingScreen(alarm);
-  }
-
-  /// Push full-screen TimekeeperRingScreen globally over rootNavigator
-  void _pushRingScreen(TimekeeperAlarmModel alarm) {
-    if (_isShowingRingScreen) {
-      logI('⏰ TimekeeperRingScreen already active; skipping redundant push');
+    if (_isShowingRingScreen ||
+        _isPushingRingScreen ||
+        _activeRingingHardwareId == hardwareId ||
+        _inFlightHardwareIds.contains(hardwareId)) {
+      logI(
+        '⏰ TimekeeperRingScreen already active or loading ($hardwareId); skipping duplicate presentation',
+      );
       return;
     }
 
+    _inFlightHardwareIds.add(hardwareId);
+    try {
+      int? alarmId;
+      if (alarmSettings.payload != null && alarmSettings.payload!.isNotEmpty) {
+        try {
+          final data =
+              jsonDecode(alarmSettings.payload!) as Map<String, dynamic>;
+          if (data['alarm_id'] != null) {
+            alarmId = (data['alarm_id'] as num).toInt();
+          }
+        } catch (_) {}
+      }
+      alarmId ??= alarmSettings.id - _baseHardwareIdOffset;
+
+      // Retrieve the full model from storage or construct fallback
+      final allAlarms = await TimekeeperStorageService.instance.loadAlarms();
+      if (_recentlyDismissedHardwareIds.contains(hardwareId) ||
+          _isShowingRingScreen ||
+          _isPushingRingScreen) {
+        return;
+      }
+
+      final alarm = allAlarms.firstWhere(
+        (a) => a.id == alarmId,
+        orElse: () => TimekeeperAlarmModel(
+          id: alarmId ?? 0,
+          hour: alarmSettings.dateTime.hour,
+          minute: alarmSettings.dateTime.minute,
+          label: alarmSettings.notificationSettings.body,
+          soundPath:
+              alarmSettings.assetAudioPath ?? 'assets/sounds/alarm_default.mp3',
+          vibrate: alarmSettings.vibrate,
+          createdAt: DateTime.now(),
+        ),
+      );
+
+      _activeRingingHardwareId = hardwareId;
+      _currentlyRingingAlarm = alarm;
+      _ringingController.add(alarm);
+
+      // Aggressively request native Android layer to wake the screen and pop over lockscreen once
+      bringAppToForeground().ignore();
+
+      // Push full screen route
+      _pushRingScreen(alarm, hardwareId);
+    } finally {
+      _inFlightHardwareIds.remove(hardwareId);
+    }
+  }
+
+  /// Push full-screen TimekeeperRingScreen globally over rootNavigator
+  void _pushRingScreen(TimekeeperAlarmModel alarm, int hardwareId) {
+    if (_isShowingRingScreen || _isPushingRingScreen) {
+      logI('⏰ TimekeeperRingScreen already active; skipping redundant push');
+      return;
+    }
+    _isPushingRingScreen = true;
+
     void tryPush(int attemptsLeft) {
-      if (_currentlyRingingAlarm == null) return;
+      if (_currentlyRingingAlarm == null ||
+          _recentlyDismissedHardwareIds.contains(hardwareId)) {
+        _isPushingRingScreen = false;
+        if (_activeRingingHardwareId == hardwareId) {
+          _activeRingingHardwareId = null;
+        }
+        return;
+      }
 
       final context =
           AppRoutes.router.routerDelegate.navigatorKey.currentContext;
       if (context != null && context.mounted) {
+        _isPushingRingScreen = false;
         _isShowingRingScreen = true;
-        bringAppToForeground().ignore();
 
         logI('⏰ Pushing TimekeeperRingScreen full screen over root navigator');
         Navigator.of(context, rootNavigator: true)
@@ -175,11 +217,20 @@ class TimekeeperAlarmService {
             )
             .then((_) {
               _isShowingRingScreen = false;
+              _isPushingRingScreen = false;
+              if (_activeRingingHardwareId == hardwareId) {
+                _activeRingingHardwareId = null;
+              }
             });
       } else if (attemptsLeft > 0) {
         Future.delayed(const Duration(milliseconds: 25), () {
           tryPush(attemptsLeft - 1);
         });
+      } else {
+        _isPushingRingScreen = false;
+        if (_activeRingingHardwareId == hardwareId) {
+          _activeRingingHardwareId = null;
+        }
       }
     }
 
@@ -195,6 +246,7 @@ class TimekeeperAlarmService {
 
     final targetDateTime = alarm.getNextTriggerDateTime();
     final hardwareId = getHardwareId(alarm.id);
+    _recentlyDismissedHardwareIds.remove(hardwareId);
 
     final payload = jsonEncode({
       'module': _moduleTag,
@@ -251,6 +303,10 @@ class TimekeeperAlarmService {
   /// Dismiss an active ringing alarm
   Future<void> dismissRingingAlarm(TimekeeperAlarmModel alarm) async {
     final hardwareId = getHardwareId(alarm.id);
+    _recentlyDismissedHardwareIds.add(hardwareId);
+    _activeRingingHardwareId = null;
+    _isPushingRingScreen = false;
+    _inFlightHardwareIds.remove(hardwareId);
     try {
       await Alarm.stop(hardwareId);
     } catch (_) {}
@@ -288,6 +344,10 @@ class TimekeeperAlarmService {
   /// Snooze an active ringing alarm
   Future<bool> snoozeAlarm(TimekeeperAlarmModel alarm) async {
     final hardwareId = getHardwareId(alarm.id);
+    _recentlyDismissedHardwareIds.add(hardwareId);
+    _activeRingingHardwareId = null;
+    _isPushingRingScreen = false;
+    _inFlightHardwareIds.remove(hardwareId);
     try {
       await Alarm.stop(hardwareId);
     } catch (_) {}

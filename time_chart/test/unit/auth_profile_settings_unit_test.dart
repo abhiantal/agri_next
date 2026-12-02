@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:time_chart/Authentication/provider/auth_provider.dart';
+import 'package:time_chart/services/powersync_service.dart';
 import 'package:time_chart/user_profile/create_edit_profile/profile_models.dart';
 import 'package:time_chart/user_settings/models/settings_model.dart';
 import 'package:time_chart/user_settings/providers/settings_provider.dart';
@@ -172,6 +173,133 @@ void main() {
         final prefs = await SharedPreferences.getInstance();
         expect(prefs.getString('cached_user_settings'), isNull);
         SettingsProvider.reset();
+      },
+    );
+  });
+
+  group('PowerSync user_profiles Anti-Tamper & Local-Cache Protection', () {
+    test(
+      'sanitizeUploadDataForTest strips all server-protected user_profiles fields including social_stats while keeping mutable fields',
+      () {
+        final now = DateTime.utc(2026, 12, 1, 10, 0);
+        final profile = UserProfile(
+          id: '2fd29b3c-56e1-4ca9-8831-722b4dfbf7e7',
+          userId: '2fd29b3c-56e1-4ca9-8831-722b4dfbf7e7',
+          email: 'user@timechart.app',
+          username: 'focus_master',
+          displayName: 'Focus Master',
+          profileUrl: 'https://cdn.example.com/u1/avatar.jpg',
+          address: 'Bengaluru',
+          affiliationType: 'creator',
+          organizationName: 'TimeChart',
+          about: 'Building habits',
+          isProfilePublic: true,
+          openToChat: false,
+          promotedCommunityIds: const ['11111111-1111-1111-1111-111111111111'],
+          subscriptionTier: 'pro',
+          subscriptionStatus: 'active',
+          subscriptionExpiresAt: now.add(const Duration(days: 30)),
+          badgeType: 'verified',
+          onboardingCompleted: true,
+          socialStats: const SocialStats(
+            followersCount: 15,
+            followingCount: 9,
+            postsCount: 3,
+            competitionsCount: 1,
+          ),
+          score: 420,
+          globalRank: 12,
+          createdAt: now,
+          lastLogin: now,
+          updatedAt: now,
+          timezone: 'Asia/Kolkata',
+        );
+
+        final sanitized = PowerSyncService.sanitizeUploadDataForTest(
+          'user_profiles',
+          {...profile.toLocalJson(), 'push_token': 'fcm-token-123'},
+        );
+
+        for (final protectedCol
+            in PowerSyncService.protectedUserProfileColumns) {
+          expect(
+            sanitized.containsKey(protectedCol),
+            isFalse,
+            reason:
+                'Protected column "$protectedCol" must be stripped before Supabase upload',
+          );
+        }
+        expect(sanitized.containsKey('social_stats'), isFalse);
+        expect(sanitized.containsKey('subscription_tier'), isFalse);
+        expect(sanitized.containsKey('subscription_status'), isFalse);
+        expect(sanitized.containsKey('subscription_expires_at'), isFalse);
+        expect(sanitized.containsKey('badge_type'), isFalse);
+        expect(sanitized.containsKey('score'), isFalse);
+        expect(sanitized.containsKey('global_rank'), isFalse);
+        expect(sanitized.containsKey('id'), isFalse);
+        expect(sanitized.containsKey('created_at'), isFalse);
+        expect(sanitized.containsKey('updated_at'), isFalse);
+        expect(sanitized.containsKey('last_login'), isFalse);
+        expect(sanitized.containsKey('push_token'), isFalse);
+
+        expect(sanitized['user_id'], '2fd29b3c-56e1-4ca9-8831-722b4dfbf7e7');
+        expect(sanitized['email'], 'user@timechart.app');
+        expect(sanitized['username'], 'focus_master');
+        expect(sanitized['display_name'], 'Focus Master');
+        expect(sanitized['about'], 'Building habits');
+        expect(sanitized['address'], 'Bengaluru');
+        expect(sanitized['timezone'], 'Asia/Kolkata');
+        expect(sanitized['is_profile_public'], isTrue);
+        expect(sanitized['open_to_chat'], isFalse);
+        expect(sanitized['onboarding_completed'], isTrue);
+        expect(sanitized['organization'], isA<Map>());
+        expect(
+          sanitized['promoted_community_ids'],
+          equals(['11111111-1111-1111-1111-111111111111']),
+        );
+      },
+    );
+
+    test(
+      'protected-field P0001 classifier and local-delete guard protect user_profiles and user_settings',
+      () {
+        expect(
+          PowerSyncService.isProtectedUserProfileRejectionForTest(
+            'user_profiles',
+            'P0001',
+            'Unauthorized: Protected subscription, badge, and leaderboard fields cannot be modified directly.',
+          ),
+          isTrue,
+        );
+        expect(
+          PowerSyncService.isProtectedUserProfileRejectionForTest(
+            'user_profiles',
+            'p0001',
+            'Unauthorized: user_id cannot be reassigned.',
+          ),
+          isTrue,
+        );
+        expect(
+          PowerSyncService.isProtectedUserProfileRejectionForTest(
+            'day_tasks',
+            'P0001',
+            'You have reached the Free limit of 10 tasks this week.',
+          ),
+          isFalse,
+        );
+
+        expect(
+          PowerSyncService.shouldPreserveLocalRecordForTest('user_profiles'),
+          isTrue,
+        );
+        expect(
+          PowerSyncService.shouldPreserveLocalRecordForTest('user_settings'),
+          isTrue,
+        );
+        expect(
+          PowerSyncService.shouldPreserveLocalRecordForTest('day_tasks'),
+          isFalse,
+        );
       },
     );
   });

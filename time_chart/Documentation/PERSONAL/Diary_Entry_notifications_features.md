@@ -40,20 +40,20 @@ In accordance with `Subscription_And_Monetization.md` (Row 31 & Section 3):
   - **15 entries / calendar month** (blocked on 16th).
   - **Max 2 media items / entry** (Images only, **NO video/audio**).
   - **Max 2 cross-module item links** (tasks, goals, bucket).
-  - **No AI insights** (`ai_insights` / `insights` disabled).
+  - **AI insights included** (`ai_insights` / `insights` enabled on every plan).
   - **AI guided questions up to 5**.
   - Gamified unlocks: 7-day verified streak unlocks 15 Days Free Pro; 3 verified referrals unlock 30 Days Free Pro.
 - **Plan 2: Pro (Achiever ₹49/mo)**:
   - **Full Access (Unlimited entries)**.
   - **Up to 4 media items / entry** (Photos, Video & Audio voice notes).
   - **Up to 5 item links**.
-  - **No AI insights** (reserved for Ultimate/VIP).
+  - **AI insights included** (`ai_insights` / `insights` enabled on every plan).
   - **AI guided questions up to 7**.
 - **Plan 3: Ultimate (Elite ₹99/mo)** & **Creator & Mentor VIP (₹199/mo)**:
   - **Full Access (Unlimited entries)**.
   - **Up to 4 media items / entry** (Photos, Video & Audio voice notes).
   - **Unlimited item links**.
-  - **AI insights included** (Deep psychological audit & voice reflection).
+  - **AI insights included** (Deep psychological audit & reflection).
   - **AI guided questions up to 8**.
 - **Monetization & Warning Triggers**:
   - `subscription_diary_limit_approach` (subId: 201): Dispatched offline when Free users reach 12 to 14 entries.

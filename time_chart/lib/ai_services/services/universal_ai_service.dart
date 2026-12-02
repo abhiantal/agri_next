@@ -245,9 +245,12 @@ Media count: ${mediaUrls.length}
         final usedProvider =
             result['provider'] as AIProvider? ?? currentProvider;
 
-        // Only cache real online / MemPalace successes; never cache error or offline notices.
+        // Only cache real online / synthesized MemPalace successes; never cache offline fallbacks.
+        final isOfflineFallbackResult =
+            result['isOfflineFallback'] == true ||
+            usedProvider == AIProvider.localOffline;
         if (isSuccess &&
-            usedProvider != AIProvider.localOffline &&
+            !isOfflineFallbackResult &&
             useCache &&
             responseText.isNotEmpty) {
           _cacheEngine.put(
@@ -288,6 +291,7 @@ Media count: ${mediaUrls.length}
           totalTokens: totalTokens,
           provider: usedProvider,
           processingTime: processingTime,
+          isOfflineFallback: isOfflineFallbackResult,
         );
       }
 
@@ -313,6 +317,7 @@ Media count: ${mediaUrls.length}
         totalTokens: 0,
         provider: AIProvider.localOffline,
         processingTime: DateTime.now().difference(startTime),
+        isOfflineFallback: true,
       );
     }
   }
@@ -371,11 +376,13 @@ Media count: ${mediaUrls.length}
       );
       if (userId != null && userId.isNotEmpty) {
         try {
-          final drawers = await _memPalace.searchVerbatim(
-            userId: userId,
-            query: prompt,
-            limit: 3,
-          );
+          final drawers = await _memPalace
+              .searchVerbatim(
+                userId: userId,
+                query: prompt,
+                limit: 3,
+              )
+              .timeout(const Duration(seconds: 2), onTimeout: () => []);
           if (drawers.isNotEmpty) {
             final memoryBlock = _memPalace.formatDrawersForPrompt(drawers);
             final augmentedPrompt = '$prompt\n\n$memoryBlock';
@@ -406,6 +413,7 @@ Media count: ${mediaUrls.length}
                 'completion_tokens': 0,
                 'provider': AIProvider.mempalace,
                 'model_id': 'mempalace-verbatim-engine',
+                'isOfflineFallback': true,
               };
             }
           }
@@ -789,7 +797,7 @@ Media count: ${mediaUrls.length}
   }) async {
     if (isPollinationsRateLimited) return null;
 
-    final candidateModels = ['openai', 'mistral', 'claude-hybrid', 'searchgpt'];
+    final candidateModels = ['mistral', 'openai'];
     for (final model in candidateModels) {
       try {
         final uri = Uri.parse('https://text.pollinations.ai/');
@@ -813,7 +821,7 @@ Media count: ${mediaUrls.length}
                 'jsonMode': false,
               }),
             )
-            .timeout(const Duration(seconds: 16));
+            .timeout(const Duration(seconds: 4));
 
         if (response.statusCode == 200 && response.body.trim().isNotEmpty) {
           final bodyText = response.body.trim();
@@ -833,11 +841,12 @@ Media count: ${mediaUrls.length}
             }
           }
         } else if (response.statusCode == 402 || response.statusCode == 429) {
+          final cooldownMinutes = response.statusCode == 402 ? 30 : 2;
           _pollinationsCooldownUntil = DateTime.now().add(
-            const Duration(minutes: 2),
+            Duration(minutes: cooldownMinutes),
           );
           logW(
-            '⚡ Pollinations rate limit (${response.statusCode}) hit on $model; cooling down for 2m',
+            '⚡ Pollinations rate limit (${response.statusCode}) hit on $model; cooling down for ${cooldownMinutes}m',
           );
           break;
         }
@@ -863,7 +872,7 @@ Media count: ${mediaUrls.length}
     if (encoded.length > 1800) {
       return null;
     }
-    final models = ['openai', 'mistral'];
+    final models = ['openai'];
     for (final model in models) {
       try {
         final uri = Uri.parse('https://text.pollinations.ai/$encoded?model=$model');
@@ -875,7 +884,7 @@ Media count: ${mediaUrls.length}
                 'Accept': 'text/plain',
               },
             )
-            .timeout(const Duration(seconds: 14));
+            .timeout(const Duration(seconds: 4));
 
         if (response.statusCode == 200 && response.body.trim().isNotEmpty) {
           final bodyText = response.body.trim();
@@ -895,11 +904,12 @@ Media count: ${mediaUrls.length}
             }
           }
         } else if (response.statusCode == 402 || response.statusCode == 429) {
+          final cooldownMinutes = response.statusCode == 402 ? 30 : 2;
           _pollinationsCooldownUntil = DateTime.now().add(
-            const Duration(minutes: 2),
+            Duration(minutes: cooldownMinutes),
           );
           logW(
-            '⚡ Pollinations GET rate limit (${response.statusCode}) hit on $model; cooling down for 2m',
+            '⚡ Pollinations GET rate limit (${response.statusCode}) hit on $model; cooling down for ${cooldownMinutes}m',
           );
           break;
         }

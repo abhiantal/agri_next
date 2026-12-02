@@ -59,7 +59,9 @@ class NotificationSetup with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
   }
 
-  final FirebaseNotificationCore _core = FirebaseNotificationCore();
+  FirebaseNotificationCore? _coreInstance;
+  FirebaseNotificationCore get _core =>
+      _coreInstance ??= FirebaseNotificationCore();
   final NotificationRouter _router = NotificationRouter();
 
   bool _isInitialized = false;
@@ -77,6 +79,8 @@ class NotificationSetup with WidgetsBindingObserver {
   Future<void> Function()? onRescheduleNeeded;
 
   DateTime? _lastRescheduleAt;
+  Future<void>? _rescheduleInFlight;
+  bool _pendingForcedReschedule = false;
 
   // ============================================================
   // LIFECYCLE
@@ -91,13 +95,11 @@ class NotificationSetup with WidgetsBindingObserver {
     }
   }
 
-  /// Only actually runs the (potentially expensive) reschedule sweep once
-  /// per hour at most, even if the app is resumed repeatedly in quick
-  /// succession — no need to re-scan every task/bucket on every single
-  /// foreground event.
+  /// Only actually runs the reschedule sweep once per hour at most, and
+  /// serializes execution so concurrent triggers never stampede.
   void _maybeRunRescheduleSweep() {
     final callback = onRescheduleNeeded;
-    if (callback == null) return;
+    if (callback == null || _rescheduleInFlight != null) return;
 
     final now = DateTime.now();
     if (_lastRescheduleAt != null &&
@@ -105,32 +107,55 @@ class NotificationSetup with WidgetsBindingObserver {
       return;
     }
     _lastRescheduleAt = now;
+    _runSerializedRescheduleSweep(forced: false);
+  }
+
+  Future<void> _runSerializedRescheduleSweep({required bool forced}) {
+    if (_rescheduleInFlight != null) {
+      if (forced) {
+        _pendingForcedReschedule = true;
+      }
+      return _rescheduleInFlight!;
+    }
+
+    final completer = Completer<void>();
+    _rescheduleInFlight = completer.future;
 
     () async {
       try {
-        logI('🔄 Running notification reschedule sweep...');
-        await callback();
-        logI('✅ Reschedule sweep complete');
-      } catch (e, stack) {
-        logE('❌ Reschedule sweep failed', error: e, stackTrace: stack);
+        do {
+          _pendingForcedReschedule = false;
+          final callback = onRescheduleNeeded;
+          if (callback == null) break;
+          _lastRescheduleAt = DateTime.now();
+          try {
+            logI(
+              forced
+                  ? '🔄 Running forced notification reschedule sweep...'
+                  : '🔄 Running notification reschedule sweep...',
+            );
+            await callback();
+            logI('✅ Reschedule sweep complete');
+          } catch (e, stack) {
+            logE('❌ Reschedule sweep failed', error: e, stackTrace: stack);
+          }
+          forced = true;
+        } while (_pendingForcedReschedule);
+      } finally {
+        _rescheduleInFlight = null;
+        if (!completer.isCompleted) completer.complete();
       }
     }();
+
+    return _rescheduleInFlight!;
   }
 
   /// Forces an immediate reschedule sweep for all active offline modules
-  /// (bypassing the 1-hour throttle), used when alert delivery mode or notification settings change.
+  /// (bypassing the 1-hour throttle), serialized cleanly to prevent concurrent sweeps.
   Future<void> forceRescheduleSweep() async {
     _lastRescheduleAt = null;
-    final callback = onRescheduleNeeded;
-    if (callback != null) {
-      try {
-        logI('🔄 Running forced notification reschedule sweep...');
-        await callback();
-        logI('✅ Forced reschedule sweep complete');
-      } catch (e, stack) {
-        logE('❌ Forced reschedule sweep failed', error: e, stackTrace: stack);
-      }
-    }
+    if (onRescheduleNeeded == null) return;
+    await _runSerializedRescheduleSweep(forced: true);
   }
 
   // ============================================================
@@ -258,7 +283,7 @@ class NotificationSetup with WidgetsBindingObserver {
 
   Future<void> dispose() async {
     WidgetsBinding.instance.removeObserver(this);
-    await _core.dispose();
+    await _coreInstance?.dispose();
     _router.clearHandlers();
     _isInitialized = false;
     logI('✓ Notification system disposed');

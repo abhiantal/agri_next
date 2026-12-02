@@ -474,9 +474,145 @@ class _StudyExamPracticeTabState extends State<StudyExamPracticeTab>
   ) {
     final hasContext = _linkedTopic != null || _linkedNote != null;
 
+    final contextContent = GestureDetector(
+      onTap: _showAttachContextSheet,
+      child: hasContext
+          ? Row(
+              children: [
+                Flexible(
+                  flex: 2,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF59E0B).withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: const Color(0xFFF59E0B).withValues(alpha: 0.4),
+                        width: 0.8,
+                      ),
+                    ),
+                    child: Text(
+                      _linkedTopic != null
+                          ? 'TOPIC: ${_linkedTopic!.name}'
+                          : 'NOTE: ${_linkedNote!.title}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFFF59E0B),
+                      ),
+                    ),
+                  ),
+                ),
+                if (_linkedSubjectName != null) ...[
+                  const SizedBox(width: 6),
+                  Flexible(
+                    flex: 1,
+                    child: Text(
+                      '• ${_linkedSubjectName!}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: colorScheme.onSurfaceVariant.withValues(
+                          alpha: 0.8,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            )
+          : Text(
+              'Link Syllabus Topic or Study Note for High Precision AI',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+              ),
+            ),
+    );
+
+    final aiHistoryButton = InkWell(
+      onTap: _showAiHistorySheet,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF59E0B).withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: const Color(0xFFF59E0B).withValues(alpha: 0.35),
+            width: 0.8,
+          ),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.history_rounded, size: 14, color: Color(0xFFF59E0B)),
+            SizedBox(width: 4),
+            Text(
+              'AI History',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFFF59E0B),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final attachButton = TextButton(
+      onPressed: _showAttachContextSheet,
+      style: TextButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            hasContext ? Icons.swap_horiz_rounded : Icons.add_link_rounded,
+            size: 16,
+            color: const Color(0xFFF59E0B),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            hasContext ? 'Change' : 'Attach',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFFF59E0B),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final contextLeadingChildren = <Widget>[
+      Icon(
+        Icons.hub_rounded,
+        size: 18,
+        color: hasContext
+            ? const Color(0xFFF59E0B)
+            : colorScheme.onSurfaceVariant,
+      ),
+      const SizedBox(width: 8),
+      Expanded(child: contextContent),
+    ];
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: isDark
             ? colorScheme.surface.withValues(alpha: 0.6)
@@ -488,133 +624,41 @@ class _StudyExamPracticeTabState extends State<StudyExamPracticeTab>
           ),
         ),
       ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.hub_rounded,
-            size: 18,
-            color: hasContext
-                ? const Color(0xFFF59E0B)
-                : colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: GestureDetector(
-              onTap: _showAttachContextSheet,
-              child: hasContext
-                  ? Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(
-                              0xFFF59E0B,
-                            ).withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(
-                              color: const Color(
-                                0xFFF59E0B,
-                              ).withValues(alpha: 0.4),
-                              width: 0.8,
-                            ),
-                          ),
-                          child: Text(
-                            _linkedTopic != null
-                                ? 'TOPIC: ${_linkedTopic!.name}'
-                                : 'NOTE: ${_linkedNote!.title}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFFF59E0B),
-                            ),
-                          ),
-                        ),
-                        if (_linkedSubjectName != null) ...[
-                          const SizedBox(width: 6),
-                          Text(
-                            '• ${_linkedSubjectName!}',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: colorScheme.onSurfaceVariant.withValues(
-                                alpha: 0.8,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    )
-                  : Text(
-                      'Link Syllabus Topic or Study Note for High Precision AI',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: colorScheme.onSurfaceVariant.withValues(
-                          alpha: 0.8,
-                        ),
-                      ),
-                    ),
-            ),
-          ),
-          InkWell(
-            onTap: _showAiHistorySheet,
-            borderRadius: BorderRadius.circular(8),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF59E0B).withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: const Color(0xFFF59E0B).withValues(alpha: 0.35),
-                  width: 0.8,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final requiredActionWidth =
+              MediaQuery.textScalerOf(context).scale(160) + 120;
+          final stackActions = constraints.maxWidth < requiredActionWidth;
+
+          if (stackActions) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(children: contextLeadingChildren),
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [aiHistoryButton, attachButton],
+                  ),
                 ),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.history_rounded,
-                    size: 14,
-                    color: Color(0xFFF59E0B),
-                  ),
-                  SizedBox(width: 4),
-                  Text(
-                    'AI History',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFFF59E0B),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
-          TextButton.icon(
-            onPressed: _showAttachContextSheet,
-            icon: Icon(
-              hasContext ? Icons.swap_horiz_rounded : Icons.add_link_rounded,
-              size: 16,
-              color: const Color(0xFFF59E0B),
-            ),
-            label: Text(
-              hasContext ? 'Change' : 'Attach',
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFFF59E0B),
-              ),
-            ),
-            style: TextButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-            ),
-          ),
-        ],
+              ],
+            );
+          }
+
+          return Row(
+            children: [
+              ...contextLeadingChildren,
+              const SizedBox(width: 6),
+              aiHistoryButton,
+              const SizedBox(width: 4),
+              attachButton,
+            ],
+          );
+        },
       ),
     );
   }
@@ -652,6 +696,7 @@ class _StudyExamPracticeTabState extends State<StudyExamPracticeTab>
           ],
         ),
         indicatorSize: TabBarIndicatorSize.tab,
+        labelPadding: const EdgeInsets.symmetric(horizontal: 8),
         labelColor: Colors.white,
         unselectedLabelColor: colorScheme.onSurfaceVariant,
         labelStyle: const TextStyle(
@@ -663,29 +708,62 @@ class _StudyExamPracticeTabState extends State<StudyExamPracticeTab>
           fontSize: 12.5,
         ),
         dividerColor: Colors.transparent,
-        tabs: const [
-          Tab(
-            icon: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.quiz_rounded, size: 16),
-                SizedBox(width: 7),
-                Text('Exam & Test Practice'),
-              ],
-            ),
-          ),
-          Tab(
-            icon: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.auto_stories_rounded, size: 16),
-                SizedBox(width: 7),
-                Text('AI Master Notes'),
-              ],
+        tabs: [
+          _buildModeTab(Icons.quiz_rounded, 'Exam & Test Practice'),
+          _buildModeTab(Icons.auto_stories_rounded, 'AI Master Notes'),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildModeTab(IconData icon, String label) {
+    return Tab(
+      icon: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildCardSectionHeader(
+    ThemeData theme, {
+    required IconData icon,
+    required Color accentColor,
+    required String title,
+  }) {
+    return Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: accentColor.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(icon, color: accentColor, size: 18),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -722,28 +800,11 @@ class _StudyExamPracticeTabState extends State<StudyExamPracticeTab>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF59E0B).withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(
-                      Icons.flash_on_rounded,
-                      color: Color(0xFFF59E0B),
-                      size: 18,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    'Practice Test Generator',
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
+              _buildCardSectionHeader(
+                theme,
+                icon: Icons.flash_on_rounded,
+                accentColor: const Color(0xFFF59E0B),
+                title: 'Practice Test Generator',
               ),
               const SizedBox(height: 12),
 
@@ -1045,49 +1106,57 @@ class _StudyExamPracticeTabState extends State<StudyExamPracticeTab>
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFF59E0B),
-                  shape: BoxShape.circle,
-                ),
-                child: Center(
-                  child: Text(
-                    '$_userScore',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
+          Expanded(
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFF59E0B),
+                    shape: BoxShape.circle,
                   ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Practice Test Score: $_userScore / $total',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13.5,
-                    ),
-                  ),
-                  Text(
-                    'Accuracy: $pct% • $answered of $total attempted',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: colorScheme.onSurfaceVariant.withValues(
-                        alpha: 0.8,
+                  child: Center(
+                    child: Text(
+                      '$_userScore',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
                       ),
                     ),
                   ),
-                ],
-              ),
-            ],
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Practice Test Score: $_userScore / $total',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                      Text(
+                        'Accuracy: $pct% • $answered of $total attempted',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: colorScheme.onSurfaceVariant.withValues(
+                            alpha: 0.8,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
           IconButton(
             tooltip: 'Retake Test',
@@ -1146,22 +1215,30 @@ class _StudyExamPracticeTabState extends State<StudyExamPracticeTab>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: _getTypeColor(question.type).withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  '${_getTypeLabel(question.type)} • Q$number',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.bold,
-                    color: _getTypeColor(question.type),
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _getTypeColor(question.type).withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    '${_getTypeLabel(question.type)} • Q$number',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.bold,
+                      color: _getTypeColor(question.type),
+                    ),
                   ),
                 ),
               ),
-              if (question.type != 'mcq')
+              if (question.type != 'mcq') ...[
+                const SizedBox(width: 8),
                 GestureDetector(
                   onTap: () => _toggleReveal(question.id),
                   child: Text(
@@ -1173,6 +1250,7 @@ class _StudyExamPracticeTabState extends State<StudyExamPracticeTab>
                     ),
                   ),
                 ),
+              ],
             ],
           ),
           const SizedBox(height: 10),
@@ -1331,14 +1409,18 @@ class _StudyExamPracticeTabState extends State<StudyExamPracticeTab>
                         size: 16,
                       ),
                       const SizedBox(width: 6),
-                      Text(
-                        question.type == 'one_word'
-                            ? 'Target Term:'
-                            : 'Model Answer & Key Points:',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 11.5,
-                          color: Color(0xFFF59E0B),
+                      Expanded(
+                        child: Text(
+                          question.type == 'one_word'
+                              ? 'Target Term:'
+                              : 'Model Answer & Key Points:',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 11.5,
+                            color: Color(0xFFF59E0B),
+                          ),
                         ),
                       ),
                     ],
@@ -1359,46 +1441,52 @@ class _StudyExamPracticeTabState extends State<StudyExamPracticeTab>
 
             // SELF-SCORING BUTTONS
             if (!_scoredQuestionIds.contains(question.id)) ...[
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Text(
-                    'Self-Check: ',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: colorScheme.onSurfaceVariant,
+              Align(
+                alignment: Alignment.centerRight,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    Text(
+                      'Self-Check:',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
-                  TextButton.icon(
-                    onPressed: () => _markSelfScored(question.id, false),
-                    icon: const Icon(
-                      Icons.close_rounded,
-                      size: 14,
-                      color: Colors.redAccent,
+                    TextButton.icon(
+                      onPressed: () => _markSelfScored(question.id, false),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        size: 14,
+                        color: Colors.redAccent,
+                      ),
+                      label: const Text(
+                        'Missed',
+                        style: TextStyle(color: Colors.redAccent, fontSize: 11),
+                      ),
                     ),
-                    label: const Text(
-                      'Missed',
-                      style: TextStyle(color: Colors.redAccent, fontSize: 11),
+                    ElevatedButton.icon(
+                      onPressed: () => _markSelfScored(question.id, true),
+                      icon: const Icon(
+                        Icons.check_rounded,
+                        size: 14,
+                        color: Colors.white,
+                      ),
+                      label: const Text(
+                        'Got it Right (+1)',
+                        style: TextStyle(fontSize: 11, color: Colors.white),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.green,
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                      ),
                     ),
-                  ),
-                  ElevatedButton.icon(
-                    onPressed: () => _markSelfScored(question.id, true),
-                    icon: const Icon(
-                      Icons.check_rounded,
-                      size: 14,
-                      color: Colors.white,
-                    ),
-                    label: const Text(
-                      'Got it Right (+1)',
-                      style: TextStyle(fontSize: 11, color: Colors.white),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.green,
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ],
@@ -1477,28 +1565,11 @@ class _StudyExamPracticeTabState extends State<StudyExamPracticeTab>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF8B5CF6).withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(
-                      Icons.auto_awesome_rounded,
-                      color: Color(0xFF8B5CF6),
-                      size: 18,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    'Claude & ChatGPT-Grade Topic Notes',
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
+              _buildCardSectionHeader(
+                theme,
+                icon: Icons.auto_awesome_rounded,
+                accentColor: const Color(0xFF8B5CF6),
+                title: 'Claude & ChatGPT-Grade Topic Notes',
               ),
               const SizedBox(height: 12),
 
@@ -1636,22 +1707,28 @@ class _StudyExamPracticeTabState extends State<StudyExamPracticeTab>
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.check_circle_rounded,
-                          color: Colors.green,
-                          size: 18,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          _generatedNotesTopic ?? 'Study Notes',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
+                    Expanded(
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.check_circle_rounded,
+                            color: Colors.green,
+                            size: 18,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _generatedNotesTopic ?? 'Study Notes',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                     IconButton(
                       tooltip: 'Copy to Clipboard',

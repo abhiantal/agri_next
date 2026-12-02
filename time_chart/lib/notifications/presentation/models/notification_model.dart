@@ -52,24 +52,21 @@ class NotificationModel {
 
     var title = (json['title'] as String? ?? '').trim();
     var body = (json['body'] as String? ?? '').trim();
+    final sanitizedBody = NotificationContentBuilder.sanitizeContent(body);
+    final needsTitleRepair = NotificationContentBuilder.isHeaderOrPlaceholder(title);
+    final needsBodyRepair = sanitizedBody.isEmpty;
 
-    if (title.isEmpty || body.isEmpty || title.toLowerCase() == 'notification' || title.toLowerCase() == 'no title') {
-      final itemName = (payloadMap['task_name'] ??
-          payloadMap['title'] ??
-          payloadMap['item_name'] ??
-          payloadMap['name'] ??
-          payloadMap['sender_name'] ??
-          '').toString();
-      final copy = NotificationContentBuilder.build(
+    if (needsTitleRepair || needsBodyRepair) {
+      final copy = NotificationContentBuilder.buildFromRemoteData(
         typeValue: type,
-        itemName: itemName,
-        content: body,
-        extra: payloadMap,
+        rawTitle: title,
+        rawBody: body,
+        data: payloadMap,
       );
-      if (title.isEmpty || title.toLowerCase() == 'notification' || title.toLowerCase() == 'no title') {
+      if (needsTitleRepair || title.isEmpty) {
         title = copy.title;
       }
-      if (body.isEmpty) {
+      if (needsBodyRepair) {
         body = copy.body;
       }
     }
@@ -125,24 +122,21 @@ class NotificationModel {
 
     var title = (info['title'] as String? ?? json['title'] as String? ?? '').trim();
     var body = (info['body'] as String? ?? json['body'] as String? ?? '').trim();
+    final sanitizedBody = NotificationContentBuilder.sanitizeContent(body);
+    final needsTitleRepair = NotificationContentBuilder.isHeaderOrPlaceholder(title);
+    final needsBodyRepair = sanitizedBody.isEmpty;
 
-    if (title.isEmpty || body.isEmpty || title.toLowerCase() == 'notification' || title.toLowerCase() == 'no title') {
-      final itemName = (payloadMap['task_name'] ??
-          payloadMap['title'] ??
-          payloadMap['item_name'] ??
-          payloadMap['name'] ??
-          payloadMap['sender_name'] ??
-          '').toString();
-      final copy = NotificationContentBuilder.build(
+    if (needsTitleRepair || needsBodyRepair) {
+      final copy = NotificationContentBuilder.buildFromRemoteData(
         typeValue: type,
-        itemName: itemName,
-        content: body,
-        extra: payloadMap,
+        rawTitle: title,
+        rawBody: body,
+        data: payloadMap,
       );
-      if (title.isEmpty || title.toLowerCase() == 'notification' || title.toLowerCase() == 'no title') {
+      if (needsTitleRepair || title.isEmpty) {
         title = copy.title;
       }
-      if (body.isEmpty) {
+      if (needsBodyRepair) {
         body = copy.body;
       }
     }

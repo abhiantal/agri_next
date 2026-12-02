@@ -76,8 +76,15 @@ class MediaAssetModel {
   }
 
   bool get hasEdits {
+    final normalizedFilter = filterName?.trim().toLowerCase();
+    final hasRealFilterName = normalizedFilter != null &&
+        normalizedFilter.isNotEmpty &&
+        normalizedFilter != 'original' &&
+        normalizedFilter != 'normal' &&
+        normalizedFilter != 'none';
     return drawingPaths.isNotEmpty ||
-        filterName != null ||
+        hasRealFilterName ||
+        appliedFilter != null ||
         brightness != 0 ||
         contrast != 0 ||
         saturation != 0 ||

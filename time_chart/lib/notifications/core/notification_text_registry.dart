@@ -6,6 +6,7 @@
 
 import 'notification_types.dart';
 import 'notification_tts_messages.dart';
+import 'notification_content_builder.dart';
 
 class NotificationDisplayData {
   final String emoji;
@@ -49,7 +50,11 @@ class NotificationTextRegistry {
       colorHex: colorHex,
       module: module,
       typeLabel: typeLabel,
-      displayTitle: (title, extra) => '$emoji $module · $typeLabel',
+      displayTitle: (title, extra) => NotificationContentBuilder.formatTitle(
+        typeValue: typeValue,
+        itemName: title,
+        extra: extra,
+      ),
       displayBody: (title, body, extra) => NotificationTtsMessages.getStrings(
         typeValue: typeValue,
         title: title,

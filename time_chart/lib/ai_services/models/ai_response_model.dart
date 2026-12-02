@@ -10,6 +10,7 @@ class AiResponseModel {
   final AIProvider provider;
   final Duration processingTime;
   final bool fromCache;
+  final bool isOfflineFallback;
   final DateTime timestamp;
 
   AiResponseModel({
@@ -20,6 +21,7 @@ class AiResponseModel {
     required this.provider,
     required this.processingTime,
     this.fromCache = false,
+    this.isOfflineFallback = false,
     DateTime? timestamp,
   }) : timestamp = timestamp ?? DateTime.now();
 
@@ -31,6 +33,7 @@ class AiResponseModel {
     'provider': provider.name,
     'processingTime': processingTime.inMilliseconds,
     'fromCache': fromCache,
+    'isOfflineFallback': isOfflineFallback,
     'timestamp': timestamp.toIso8601String(),
   };
 
@@ -46,6 +49,7 @@ class AiResponseModel {
         ),
         processingTime: Duration(milliseconds: json['processingTime']),
         fromCache: json['fromCache'] ?? false,
+        isOfflineFallback: json['isOfflineFallback'] ?? false,
         timestamp: DateTime.parse(json['timestamp']),
       );
 

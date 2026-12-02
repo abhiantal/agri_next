@@ -32,20 +32,31 @@ import 'universal_media_service.dart';
 // ============================================================
 
 class EnhancedMediaCompressor {
-  /// Compress image with automatic rotation fix
+  /// Compress image natively with automatic EXIF rotation fix (~40-100 ms)
   static Future<File?> compressImage(
     File file, {
-    int quality = 50, // Ultra-aggressive: reduced from 75 to 50
-    int minWidth = 800, // Reduced from 1080 to 800
-    int minHeight = 800, // Reduced from 1080 to 800
+    int quality = 75,
+    int minWidth = 1280,
+    int minHeight = 1280,
     bool fixRotation = true,
   }) async {
     try {
+      if (!await file.exists()) return file;
+      final size = await file.length();
+      final isJpg = ['.jpg', '.jpeg'].contains(
+        path.extension(file.path).toLowerCase(),
+      );
+      if (isJpg && size <= 900 * 1024) {
+        final needsFix =
+            fixRotation && await ImageRotationFixer.needsRotationFix(file);
+        if (!needsFix) return file;
+      }
+
       final tempDir = await getTemporaryDirectory();
       final filename = path.basenameWithoutExtension(file.path);
       final targetPath = path.join(
         tempDir.path,
-        '${filename}_compressed_${DateTime.now().millisecondsSinceEpoch}.jpg',
+        '${filename}_compressed_${DateTime.now().microsecondsSinceEpoch}.jpg',
       );
 
       final result = await FlutterImageCompress.compressAndGetFile(
@@ -60,12 +71,12 @@ class EnhancedMediaCompressor {
       );
 
       if (result != null &&
-          File(result.path).existsSync() &&
-          File(result.path).lengthSync() > 0) {
-        final originalSize = await file.length();
+          await File(result.path).exists() &&
+          await File(result.path).length() > 0) {
         final compressedSize = await result.length();
-        final reduction = ((originalSize - compressedSize) / originalSize * 100)
-            .toStringAsFixed(1);
+        final reduction = size > 0
+            ? ((size - compressedSize) / size * 100).toStringAsFixed(1)
+            : '0.0';
         logD('Image compressed natively: $reduction% smaller');
 
         return File(result.path);
@@ -115,10 +126,10 @@ class EnhancedMediaCompressor {
       if (!await file.exists()) return file;
       final size = await file.length();
 
-      // Skip video compression for files <= 35 MB for lightning speed & instant uploads
-      if (size <= 35 * 1024 * 1024) {
+      // Skip video compression for files <= 45 MB for instant capture/pick handoff
+      if (size <= 45 * 1024 * 1024) {
         logD(
-          '⚡ [Fast Video] Video under 35MB (${(size / (1024 * 1024)).toStringAsFixed(1)}MB), skipping compression',
+          '⚡ [Fast Video] Video under 45MB (${(size / (1024 * 1024)).toStringAsFixed(1)}MB), skipping compression',
         );
         return file;
       }
@@ -138,28 +149,21 @@ class EnhancedMediaCompressor {
         logW('Could not read video metadata in compressVideo: $e');
       }
 
-      // For videos >= 2.5 minutes (150s), re-encoding every frame takes excessive time
-      // and causes timeouts or battery drain. Safely return original file if <= 120MB.
-      if (durationSec >= 150 && size <= 120 * 1024 * 1024) {
+      // For videos >= 2 minutes (120s), re-encoding takes too long. Safely return original if <= 120MB.
+      if (durationSec >= 120 && size <= 120 * 1024 * 1024) {
         logI(
-          '⚡ [Fast Video] Video duration ${durationSec.toStringAsFixed(0)}s (>= 2.5 min) and size ${(size / (1024 * 1024)).toStringAsFixed(1)}MB <= 120MB. Safely skipping heavy compression to avoid long processing time.',
+          '⚡ [Fast Video] Video duration ${durationSec.toStringAsFixed(0)}s and size ${(size / (1024 * 1024)).toStringAsFixed(1)}MB <= 120MB. Skipping heavy re-encode.',
         );
         return file;
       }
 
-      // For videos > 60s, if quality is MediumQuality, switch to LowQuality for 3x faster encoding
-      VideoQuality effectiveQuality = quality;
-      if (durationSec > 60 && quality == VideoQuality.MediumQuality) {
-        effectiveQuality = VideoQuality.LowQuality;
-        logD(
-          '⚡ Using LowQuality for ${durationSec.toStringAsFixed(0)}s video to accelerate compression',
-        );
-      }
+      // Use LowQuality whenever compressing >45MB so hardware encoder finishes 3-4x faster
+      final VideoQuality effectiveQuality = quality == VideoQuality.MediumQuality
+          ? VideoQuality.LowQuality
+          : quality;
 
-      // Adaptive timeout: longer videos get up to 60s, shorter videos get 30s
-      final timeoutDuration = durationSec >= 150
-          ? const Duration(seconds: 60)
-          : const Duration(seconds: 30);
+      // Hard 18s ceiling so video compression can never stall for 1+ minute
+      const timeoutDuration = Duration(seconds: 18);
 
       logD(
         '⚡ Starting fast video compression: ${file.path} (timeout: ${timeoutDuration.inSeconds}s, quality: $effectiveQuality)',
@@ -226,22 +230,22 @@ class EnhancedMediaCompressor {
   /// Check if a file actually needs compression based on its size and duration
   static Future<bool> shouldCompress(File file, String mediaType) async {
     try {
+      if (!await file.exists()) return false;
       final size = await file.length();
       if (mediaType == 'image') {
         // Skip compression for images already smaller than 1.5 MB for lightning speed
         return size > 1500 * 1024;
       } else if (mediaType == 'video') {
-        // Skip compression for videos already smaller than 35 MB for instant uploads
-        if (size <= 35 * 1024 * 1024) return false;
+        // Skip compression dialog entirely for videos <= 45 MB for instant capture/pick
+        if (size <= 45 * 1024 * 1024) return false;
 
-        // For videos longer than 2.5 minutes (150s), skip compression if under 120MB
-        // so the loading dialog does not even appear and the video is picked instantly
+        // For longer videos <= 120 MB, skip re-encoding to prevent >1 min stalls
         try {
           final info = await VideoCompress.getMediaInfo(file.path);
           final durationSec = ((info.duration ?? 0) / 1000).toDouble();
-          if (durationSec >= 150 && size <= 120 * 1024 * 1024) {
+          if (durationSec >= 120 && size <= 120 * 1024 * 1024) {
             logI(
-              '⚡ [Fast Video] Video duration ${durationSec.toStringAsFixed(0)}s (>= 2.5 min) <= 120MB, skipping compression dialog.',
+              '⚡ [Fast Video] Video duration ${durationSec.toStringAsFixed(0)}s <= 120MB, skipping compression dialog.',
             );
             return false;
           }
@@ -252,7 +256,7 @@ class EnhancedMediaCompressor {
         return true;
       }
     } catch (_) {}
-    return true;
+    return false;
   }
 
   static String detectMediaType(String filePath) {
@@ -721,12 +725,15 @@ class EnhancedMediaPicker {
             SecurityService().ignoreNextLifecycle();
             file = await picker.pickImage(
               source: source,
+              maxWidth: 1920,
+              maxHeight: 1920,
               imageQuality: config.imageQuality,
             );
-            // Fix rotation for system camera capture
+            // Fast header EXIF check + native rotation fix only when needed
             if (file != null && config.fixRotation) {
               final fixed = await ImageRotationFixer.fixRotation(
                 File(file.path),
+                maxDimension: 1920,
               );
               file = XFile(fixed.path);
             }
@@ -867,18 +874,14 @@ class EnhancedMediaPicker {
     List<XFile> files,
     MediaPickerConfig config,
   ) async {
-    // Fast check: if no files actually exceed size thresholds, bypass the dialog entirely!
-    bool anyNeedsCompression = false;
-    for (final f in files) {
-      final mediaType = EnhancedMediaCompressor.detectMediaType(f.path);
-      if (await EnhancedMediaCompressor.shouldCompress(
-        File(f.path),
-        mediaType,
-      )) {
-        anyNeedsCompression = true;
-        break;
-      }
-    }
+    // Fast parallel pre-check: if all files already fit thresholds, bypass the dialog
+    final checkResults = await Future.wait<bool>(
+      files.map((f) async {
+        final mediaType = EnhancedMediaCompressor.detectMediaType(f.path);
+        return EnhancedMediaCompressor.shouldCompress(File(f.path), mediaType);
+      }),
+    );
+    final anyNeedsCompression = checkResults.any((needed) => needed);
 
     if (!anyNeedsCompression) {
       logD(
@@ -1073,11 +1076,7 @@ class _CompressionDialogState extends State<_CompressionDialog>
           _statusMessage = 'Complete!';
         });
         _progressController.forward();
-
-        await Future.delayed(const Duration(milliseconds: 150));
-        if (mounted) {
-          Navigator.pop(context, compressed ?? widget.file);
-        }
+        Navigator.pop(context, compressed ?? widget.file);
       }
     } catch (e) {
       logE('Compression error: $e');
@@ -1272,46 +1271,86 @@ class _BatchProcessingDialogState extends State<_BatchProcessingDialog> {
   }
 
   Future<void> _processFiles() async {
+    final results = List<XFile>.from(widget.files);
+    if (!widget.config.autoCompress) {
+      if (!mounted) return;
+      setState(() => _isComplete = true);
+      widget.onProcessed(results);
+      if (mounted) Navigator.pop(context);
+      return;
+    }
+
+    final imageIndices = <int>[];
+    final videoIndices = <int>[];
     for (int i = 0; i < widget.files.length; i++) {
-      if (!mounted) break;
-
-      setState(() => _currentIndex = i);
-
-      final file = widget.files[i];
-      final mediaType = EnhancedMediaCompressor.detectMediaType(file.path);
-
-      if ((mediaType == 'image' || mediaType == 'video') &&
-          widget.config.autoCompress) {
-        final fileToCompress = File(file.path);
-        final needsComp = await EnhancedMediaCompressor.shouldCompress(
-          fileToCompress,
-          mediaType,
-        );
-        if (needsComp) {
-          final compressed = await EnhancedMediaCompressor.compressMedia(
-            fileToCompress,
-            fixRotation: widget.config.fixRotation,
-            videoQuality: widget.config.videoQuality,
-          );
-
-          if (compressed != null) {
-            _processedFiles.add(XFile(compressed.path));
-          } else {
-            _processedFiles.add(file);
-          }
-        } else {
-          _processedFiles.add(file);
-        }
-      } else {
-        _processedFiles.add(file);
+      final mediaType = EnhancedMediaCompressor.detectMediaType(
+        widget.files[i].path,
+      );
+      if (mediaType == 'image') {
+        imageIndices.add(i);
+      } else if (mediaType == 'video') {
+        videoIndices.add(i);
       }
     }
+
+    int completedCount = 0;
+    // Compress images in bounded concurrent batches of 3 for sub-second speedup
+    const int maxConcurrency = 3;
+    for (int start = 0; start < imageIndices.length; start += maxConcurrency) {
+      if (!mounted) break;
+      final end = (start + maxConcurrency).clamp(0, imageIndices.length);
+      final chunk = imageIndices.sublist(start, end);
+      await Future.wait(
+        chunk.map((idx) async {
+          final fileObj = File(widget.files[idx].path);
+          if (await EnhancedMediaCompressor.shouldCompress(fileObj, 'image')) {
+            final compressed = await EnhancedMediaCompressor.compressMedia(
+              fileObj,
+              fixRotation: widget.config.fixRotation,
+              videoQuality: widget.config.videoQuality,
+            );
+            if (compressed != null) {
+              results[idx] = XFile(compressed.path);
+            }
+          }
+          completedCount++;
+        }),
+      );
+      if (mounted) {
+        setState(
+          () => _currentIndex =
+              (completedCount - 1).clamp(0, widget.files.length - 1),
+        );
+      }
+    }
+
+    // Videos execute sequentially to avoid hardware codec contention
+    for (final idx in videoIndices) {
+      if (!mounted) break;
+      setState(
+        () => _currentIndex = completedCount.clamp(0, widget.files.length - 1),
+      );
+      final fileObj = File(widget.files[idx].path);
+      if (await EnhancedMediaCompressor.shouldCompress(fileObj, 'video')) {
+        final compressed = await EnhancedMediaCompressor.compressMedia(
+          fileObj,
+          fixRotation: widget.config.fixRotation,
+          videoQuality: widget.config.videoQuality,
+        );
+        if (compressed != null) {
+          results[idx] = XFile(compressed.path);
+        }
+      }
+      completedCount++;
+    }
+
+    _processedFiles
+      ..clear()
+      ..addAll(results);
 
     if (!mounted) return;
     setState(() => _isComplete = true);
     widget.onProcessed(_processedFiles);
-
-    await Future.delayed(const Duration(milliseconds: 50));
     if (mounted) Navigator.pop(context);
   }
 
