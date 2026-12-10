@@ -3,10 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
-import 'package:photo_manager/photo_manager.dart';
 import 'package:time_chart/media_utility/universal_media_service.dart';
-import 'package:time_chart/media_utility/gallery_picker_screen.dart';
-import 'package:time_chart/media_utility/media_asset_model.dart';
+import 'package:time_chart/media_utility/media_picker.dart';
 import '../../../../../widgets/app_snackbar.dart';
 import 'package:time_chart/features/chats/model/chat_model.dart';
 import 'package:time_chart/widgets/custom_text_field.dart';
@@ -100,24 +98,20 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
   }
 
   Future<void> _pickImage({required bool isBanner}) async {
-    final result = await Navigator.push<List<MediaAssetModel>>(
-      context,
-      MaterialPageRoute(
-        builder: (context) => const GalleryPickerScreen(
-          allowMultiple: false,
-          maxSelection: 1,
-          allowedTypes: [AssetType.image],
-        ),
-      ),
+    final result = await EnhancedMediaPicker.pickSystemGalleryFiles(
+      allowMultiple: false,
+      allowImage: true,
+      allowVideo: false,
     );
-    if (result == null || result.isEmpty) return;
+    if (result.isEmpty || !mounted) return;
 
+    final file = File(result.first.path);
     HapticFeedback.mediumImpact();
     setState(() {
       if (isBanner) {
-        _bannerFile = result.first.file;
+        _bannerFile = file;
       } else {
-        _avatarFile = result.first.file;
+        _avatarFile = file;
       }
     });
   }

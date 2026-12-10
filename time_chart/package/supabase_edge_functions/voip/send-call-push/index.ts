@@ -162,12 +162,6 @@ Deno.serve(async (req: Request) => {
       });
     }
     const authenticatedUserId = userData.user.id;
-    if (authenticatedUserId !== caller_id) {
-      return new Response(JSON.stringify({ error: "Forbidden: caller_id mismatch" }), {
-        status: 403,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
 
     // Verify call session exists and links caller + receiver cleanly
     const { data: callSession, error: callErr } = await supabase
@@ -184,7 +178,9 @@ Deno.serve(async (req: Request) => {
     }
 
     const isAuthorizedParticipant =
-      (callSession.caller_id === authenticatedUserId &&
+      (type === "incoming_call" &&
+        authenticatedUserId === caller_id &&
+        callSession.caller_id === authenticatedUserId &&
         callSession.receiver_id === receiver_id) ||
       (type === "call_cancelled" &&
         ((callSession.caller_id === authenticatedUserId &&

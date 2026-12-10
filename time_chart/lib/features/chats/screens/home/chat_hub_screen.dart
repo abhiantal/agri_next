@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../widgets/logger.dart';
 import '../../../../widgets/custom_text_field.dart';
 import '../../providers/chat_provider.dart';
@@ -98,12 +99,16 @@ class _ChatHubScreenState extends State<ChatHubScreen>
   void _initChatList() {
     try {
       final chatProvider = context.read<ChatProvider>();
-      final userId = chatProvider.currentUserId;
+      final userId =
+          (chatProvider.currentUserId != null &&
+              chatProvider.currentUserId!.isNotEmpty)
+          ? chatProvider.currentUserId
+          : Supabase.instance.client.auth.currentUser?.id;
       if (userId != null &&
           userId.isNotEmpty &&
-          chatProvider.chats.isEmpty &&
-          !chatProvider.isLoading) {
-        chatProvider.initialize(userId: userId);
+          (chatProvider.currentUserId != userId ||
+              (chatProvider.chats.isEmpty && !chatProvider.isLoading))) {
+        chatProvider.initialize(userId: userId, force: true);
       }
     } catch (e) {
       // ✅ Uses your custom logE helper

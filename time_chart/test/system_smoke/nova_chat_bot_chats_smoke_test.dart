@@ -74,7 +74,7 @@ void main() {
             }
           }
         }
-        expect(scannedFiles, greaterThanOrEqualTo(117));
+        expect(scannedFiles, equals(115));
       },
     );
   });

@@ -15,6 +15,7 @@ class TimekeeperAlarmProvider extends ChangeNotifier {
 
   Timer? _tickerTimer;
   StreamSubscription<TimekeeperAlarmModel>? _ringSubscription;
+  StreamSubscription<void>? _alarmsChangedSubscription;
 
   List<TimekeeperAlarmModel> get alarms => List.unmodifiable(_alarms);
   bool get isLoading => _isLoading;
@@ -52,6 +53,12 @@ class TimekeeperAlarmProvider extends ChangeNotifier {
       notifyListeners();
     });
 
+    _alarmsChangedSubscription = _alarmService.alarmsChangedStream.listen((_) {
+      if (_isDisposed) return;
+      _currentlyRingingAlarm = _alarmService.currentlyRingingAlarm;
+      loadAlarms(rescheduleHardware: false).ignore();
+    });
+
     await loadAlarms();
     if (_isDisposed) return;
 
@@ -76,7 +83,7 @@ class TimekeeperAlarmProvider extends ChangeNotifier {
   }
 
   /// Load all alarms from local storage and sync hardware schedules
-  Future<void> loadAlarms() async {
+  Future<void> loadAlarms({bool rescheduleHardware = true}) async {
     if (_isDisposed) return;
     _isLoading = true;
     notifyListeners();
@@ -84,10 +91,13 @@ class TimekeeperAlarmProvider extends ChangeNotifier {
     _alarms = await _storageService.loadAlarms();
     if (_isDisposed) return;
 
-    // Ensure all enabled alarms are scheduled
-    for (final alarm in _alarms) {
-      if (alarm.isEnabled) {
-        await _alarmService.scheduleAlarm(alarm);
+    // Ensure all enabled alarms are scheduled (skip re-scheduling when refreshing
+    // after dismiss/snooze since TimekeeperAlarmService already updated schedules)
+    if (rescheduleHardware) {
+      for (final alarm in _alarms) {
+        if (alarm.isEnabled) {
+          await _alarmService.scheduleAlarm(alarm, preservePendingSnooze: true);
+        }
       }
     }
 
@@ -209,6 +219,7 @@ class TimekeeperAlarmProvider extends ChangeNotifier {
     _isDisposed = true;
     _tickerTimer?.cancel();
     _ringSubscription?.cancel();
+    _alarmsChangedSubscription?.cancel();
     super.dispose();
   }
 }

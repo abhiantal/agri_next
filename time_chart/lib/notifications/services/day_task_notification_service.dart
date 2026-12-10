@@ -12,12 +12,12 @@
 import 'dart:convert';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
-import 'package:timezone/data/latest.dart' as tz;
 import 'package:time_chart/notifiations_alarm/alarm_controller.dart';
 import 'package:time_chart/user_settings/providers/settings_provider.dart';
 import 'package:time_chart/features/personal/task_model/day_tasks/models/day_task_model.dart';
 import 'package:time_chart/widgets/logger.dart';
 import 'package:time_chart/notifications/core/notification_content_builder.dart';
+import 'package:time_chart/core/utils/location_timezone_service.dart';
 
 class DayTaskNotificationService {
   static final DayTaskNotificationService _instance =
@@ -26,7 +26,7 @@ class DayTaskNotificationService {
   factory DayTaskNotificationService() => _instance;
 
   DayTaskNotificationService._internal() {
-    tz.initializeTimeZones();
+    LocationTimezoneService.ensureTimeZonesInitialized();
   }
 
   final FlutterLocalNotificationsPlugin _localNotifications =
@@ -47,7 +47,6 @@ class DayTaskNotificationService {
         priority: Priority.high,
         showWhen: true,
         icon: '@drawable/ic_notification',
-        largeIcon: DrawableResourceAndroidBitmap('@drawable/brand_logo'),
       ),
       iOS: DarwinNotificationDetails(
         presentAlert: true,
@@ -114,16 +113,9 @@ class DayTaskNotificationService {
       final scheduledAlarmIds =
           await AlarmController.getScheduledAlarmIdsSafely();
 
-      tz.Location location;
-      try {
-        final tzStr = task.timeline.timezone;
-        location = (tzStr != null && tzStr != 'auto')
-            ? tz.getLocation(tzStr)
-            : tz.local;
-      } catch (e) {
-        logW('Timezone ${task.timeline.timezone} not found, using local');
-        location = tz.local;
-      }
+      final tz.Location location = LocationTimezoneService.resolveTzLocation(
+        task.timeline.timezone,
+      );
 
       final reminderTime = task.timeline.startingTime.subtract(
         const Duration(minutes: 10),

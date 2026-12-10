@@ -183,13 +183,16 @@ CREATE OR REPLACE FUNCTION public.get_or_create_direct_chat(
     p_metadata JSONB DEFAULT '{}'::jsonb
 )
 RETURNS UUID
-SECURITY INVOKER
-SET search_path = public, internal
+SECURITY DEFINER
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Unauthorized: authentication required';
+    END IF;
     -- Validate caller is one of the participants
-    IF auth.uid() IS NOT NULL AND auth.uid() NOT IN (p_user1_id, p_user2_id) THEN
+    IF auth.uid() NOT IN (p_user1_id, p_user2_id) THEN
         RAISE EXCEPTION 'Unauthorized: You can only create chats for yourself';
     END IF;
 
@@ -356,13 +359,16 @@ CREATE OR REPLACE FUNCTION public.create_group_chat(
     p_description TEXT DEFAULT NULL
 )
 RETURNS UUID
-SECURITY INVOKER
-SET search_path = public, internal
+SECURITY DEFINER
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Unauthorized: authentication required';
+    END IF;
     -- Validate caller
-    IF auth.uid() IS NOT NULL AND auth.uid() != p_creator_id THEN
+    IF auth.uid() != p_creator_id THEN
         RAISE EXCEPTION 'Unauthorized: You can only create chats for yourself';
     END IF;
 
@@ -487,8 +493,8 @@ $$;
 
 CREATE OR REPLACE FUNCTION public.delete_chat(p_chat_id UUID)
 RETURNS BOOLEAN
-SECURITY INVOKER
-SET search_path = public, internal
+SECURITY DEFINER
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE

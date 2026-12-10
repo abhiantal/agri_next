@@ -86,6 +86,9 @@ class _NewChatScreenState extends State<NewChatScreen>
 
         if (userIds.isNotEmpty) {
           try {
+            if (!PowerSyncService().isReady) {
+              await PowerSyncService().waitForReady();
+            }
             final placeholders = List.filled(userIds.length, '?').join(',');
             final profiles = await PowerSyncService().db.getAll(
               'SELECT user_id, open_to_chat FROM user_profiles WHERE user_id IN ($placeholders)',

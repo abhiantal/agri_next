@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/alarm_challenge_model.dart';
@@ -286,8 +287,14 @@ class TimekeeperShakeChallengeWidget extends StatefulWidget {
 
 class _TimekeeperShakeChallengeWidgetState
     extends State<TimekeeperShakeChallengeWidget> {
+  static const EventChannel _shakeChannel = EventChannel(
+    'com.timechart.app/shake_sensor',
+  );
+
   late int _targetShakes;
   int _currentShakes = 0;
+  bool _isSolved = false;
+  StreamSubscription<dynamic>? _shakeSub;
 
   @override
   void initState() {
@@ -295,15 +302,39 @@ class _TimekeeperShakeChallengeWidgetState
     _targetShakes = ShakeChallengeConfig.fromDifficulty(
       widget.difficulty,
     ).targetShakes;
+    _startAccelerometerListener();
+  }
+
+  void _startAccelerometerListener() {
+    try {
+      _shakeSub = _shakeChannel.receiveBroadcastStream().listen(
+        (_) {
+          if (mounted && !_isSolved) {
+            _registerShake();
+          }
+        },
+        onError: (_) {},
+        cancelOnError: false,
+      );
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _shakeSub?.cancel();
+    super.dispose();
   }
 
   void _registerShake() {
+    if (_isSolved) return;
     HapticFeedback.lightImpact();
     setState(() {
       _currentShakes++;
     });
 
     if (_currentShakes >= _targetShakes) {
+      _isSolved = true;
+      _shakeSub?.cancel();
       HapticFeedback.heavyImpact();
       widget.onSolved();
     }

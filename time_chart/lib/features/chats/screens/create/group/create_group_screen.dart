@@ -3,9 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
-import 'package:photo_manager/photo_manager.dart';
-import '../../../../../media_utility/gallery_picker_screen.dart';
-import '../../../../../media_utility/media_asset_model.dart';
+import '../../../../../media_utility/media_picker.dart';
 import '../../../../../media_utility/universal_media_service.dart';
 import '../../../../../widgets/app_snackbar.dart';
 import 'package:time_chart/widgets/logger.dart';
@@ -62,20 +60,15 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   }
 
   Future<void> _pickGroupAvatar() async {
-    final result = await Navigator.push<List<MediaAssetModel>>(
-      context,
-      MaterialPageRoute(
-        builder: (context) => const GalleryPickerScreen(
-          allowMultiple: false,
-          maxSelection: 1,
-          allowedTypes: [AssetType.image],
-        ),
-      ),
+    final result = await EnhancedMediaPicker.pickSystemGalleryFiles(
+      allowMultiple: false,
+      allowImage: true,
+      allowVideo: false,
     );
-    if (result == null || result.isEmpty) return;
+    if (result.isEmpty || !mounted) return;
 
     HapticFeedback.mediumImpact();
-    setState(() => _groupAvatarFile = result.first.file);
+    setState(() => _groupAvatarFile = File(result.first.path));
   }
 
   Future<void> _openMemberPicker() async {

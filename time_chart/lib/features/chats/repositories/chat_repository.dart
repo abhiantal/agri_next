@@ -10,6 +10,7 @@ import 'package:time_chart/features/chats/model/chat_message_model.dart';
 import 'package:time_chart/features/chats/model/community_report_model.dart';
 import 'package:time_chart/user_profile/create_edit_profile/profile_repository.dart';
 import 'package:time_chart/services/powersync_service.dart';
+import 'package:time_chart/services/supabase_service.dart';
 
 class ChatRepository {
   final SupabaseClient? _injectedSupabase;
@@ -143,6 +144,146 @@ class ChatRepository {
     }
   }
 
+  Future<bool> _repairDirectMembershipIfNeeded(
+    String chatId,
+    String userId,
+  ) async {
+    try {
+      String? chatType;
+      String? otherUserId;
+
+      if (_powerSync.isReady) {
+        final memberRow = await _powerSync.db.getOptional(
+          'SELECT is_blocked FROM chat_members WHERE chat_id = ? AND user_id = ? LIMIT 1',
+          [chatId, userId],
+        );
+        final blockedVal = memberRow?['is_blocked'];
+        if (blockedVal == 1 ||
+            blockedVal == true ||
+            blockedVal == '1' ||
+            blockedVal == 'true') {
+          return false;
+        }
+
+        final chatRow = await _powerSync.db.getOptional(
+          'SELECT type, created_by, metadata FROM chats WHERE id = ? LIMIT 1',
+          [chatId],
+        );
+        if (chatRow != null) {
+          chatType = chatRow['type']?.toString();
+          final createdBy = chatRow['created_by']?.toString();
+          if (createdBy != null && createdBy.isNotEmpty && createdBy != userId) {
+            otherUserId = createdBy;
+          }
+
+          final rawMeta = chatRow['metadata'];
+          Map<String, dynamic> meta = {};
+          if (rawMeta is Map) {
+            meta = Map<String, dynamic>.from(rawMeta);
+          } else if (rawMeta is String && rawMeta.isNotEmpty) {
+            try {
+              final decoded = jsonDecode(rawMeta);
+              if (decoded is Map) meta = Map<String, dynamic>.from(decoded);
+            } catch (_) {}
+          }
+          for (final key in const ['user1_id', 'user2_id', 'other_user_id']) {
+            final candidate = meta[key]?.toString();
+            if (candidate != null && candidate.isNotEmpty && candidate != userId) {
+              otherUserId = candidate;
+              break;
+            }
+          }
+        }
+
+        if (otherUserId == null || otherUserId.isEmpty) {
+          final otherMember = await _powerSync.db.getOptional(
+            'SELECT user_id FROM chat_members WHERE chat_id = ? AND user_id != ? LIMIT 1',
+            [chatId, userId],
+          );
+          otherUserId = otherMember?['user_id']?.toString();
+        }
+
+        if (otherUserId == null || otherUserId.isEmpty) {
+          final msgSender = await _powerSync.db.getOptional(
+            'SELECT sender_id FROM chat_messages WHERE chat_id = ? AND sender_id != ? LIMIT 1',
+            [chatId, userId],
+          );
+          otherUserId = msgSender?['sender_id']?.toString();
+        }
+      }
+
+      if (chatType != null && chatType != 'one_on_one') {
+        return false;
+      }
+
+      final supa = await _supaClient;
+      if (otherUserId == null || otherUserId.isEmpty) {
+        final remoteChat = await supa
+            .from('chats')
+            .select('type, created_by, metadata')
+            .eq('id', chatId)
+            .maybeSingle();
+        if (remoteChat == null || remoteChat['type'] != 'one_on_one') {
+          return false;
+        }
+        final createdBy = remoteChat['created_by']?.toString();
+        if (createdBy != null && createdBy.isNotEmpty && createdBy != userId) {
+          otherUserId = createdBy;
+        } else if (remoteChat['metadata'] is Map) {
+          final meta = remoteChat['metadata'] as Map;
+          for (final key in const ['user1_id', 'user2_id', 'other_user_id']) {
+            final candidate = meta[key]?.toString();
+            if (candidate != null && candidate.isNotEmpty && candidate != userId) {
+              otherUserId = candidate;
+              break;
+            }
+          }
+        }
+      }
+
+      if (otherUserId == null || otherUserId.isEmpty) return false;
+
+      await supa.rpc(
+        'get_or_create_direct_chat',
+        params: {
+          'p_user1_id': userId,
+          'p_user2_id': otherUserId,
+          'p_metadata': <String, dynamic>{'other_user_id': otherUserId},
+        },
+      );
+
+      if (_powerSync.isReady) {
+        final nowIso = DateTime.now().toUtc().toIso8601String();
+        final existing = await _powerSync.db.getOptional(
+          'SELECT id FROM chat_members WHERE chat_id = ? AND user_id = ? LIMIT 1',
+          [chatId, userId],
+        );
+        if (existing != null) {
+          await _powerSync.db.execute(
+            r'UPDATE chat_members SET is_active = 1, is_archived = 0, unread_count = 0, unread_mentions = 0, last_read_at = ?, updated_at = ? WHERE id = ?',
+            [nowIso, nowIso, existing['id']],
+          );
+        } else {
+          await _powerSync.db.execute(
+            r'''
+            INSERT OR IGNORE INTO chat_members (
+              id, chat_id, user_id, role, unread_count, unread_mentions,
+              is_pinned, is_muted, is_archived, is_active, is_blocked,
+              last_read_at, joined_at, updated_at
+            ) VALUES (?, ?, ?, 'member', 0, 0, 0, 0, 0, 1, 0, ?, ?, ?)
+            ''',
+            [const Uuid().v4(), chatId, userId, nowIso, nowIso, nowIso],
+          );
+        }
+      }
+      logI('🛠️ Self-healed 1:1 chat_members membership for $chatId');
+      return true;
+    } catch (e) {
+      logW('⚠️ _repairDirectMembershipIfNeeded note for $chatId: $e');
+      return false;
+    }
+  }
+
   Future<void> markAsRead(String chatId) async {
     final userId = currentUserId;
     if (userId == null) return;
@@ -163,7 +304,20 @@ class ChatRepository {
       );
     } catch (e) {
       final errStr = e.toString().toLowerCase();
-      if (errStr.contains('socketexception') ||
+      if (errStr.contains('not an active member') ||
+          errStr.contains('p0001')) {
+        final healed = await _repairDirectMembershipIfNeeded(chatId, userId);
+        if (healed) {
+          try {
+            await (await _supaClient).rpc(
+              'mark_chat_as_read',
+              params: {'p_chat_id': chatId, 'p_user_id': userId},
+            );
+            return;
+          } catch (_) {}
+        }
+        logW('Remote markAsRead skipped (user not active member of $chatId)');
+      } else if (errStr.contains('socketexception') ||
           errStr.contains('clientexception') ||
           errStr.contains('connection abort') ||
           errStr.contains('connection closed') ||
@@ -179,7 +333,9 @@ class ChatRepository {
     }
   }
 
-  String? get currentUserId => _currentUserId ?? _supabase.auth.currentUser?.id;
+  String? get currentUserId =>
+      _currentUserId ??
+      (_injectedSupabase ?? SupabaseService().tryClient)?.auth.currentUser?.id;
 
   // ---------------------------------------------------------------------------
   // CHAT LIST
@@ -187,6 +343,9 @@ class ChatRepository {
 
   Stream<List<ChatModel>> watchChatList() {
     final userId = currentUserId;
+    if (userId == null || userId.isEmpty) {
+      return Stream.value(const <ChatModel>[]);
+    }
 
     return _powerSync
         .watchQuery(r'''
@@ -276,7 +435,7 @@ class ChatRepository {
               '   -> Chat ID: ${r['id']} | is_active: ${r['is_active']} | role: ${r['member_role']} | type: ${r['type']}',
             );
           }
-          if (rows.isEmpty) {
+          if (rows.isEmpty && _powerSync.isReady) {
             _powerSync.db.getAll('SELECT count(*) as count FROM chats').then((
               res,
             ) {
@@ -293,46 +452,67 @@ class ChatRepository {
                   );
                 });
           }
-          final chats = rows.map((row) {
-            final map = Map<String, dynamic>.from(row);
+          final chats = <ChatModel>[];
+          for (final row in rows) {
+            try {
+              final map = Map<String, dynamic>.from(row);
 
-            // Map the flattened last message fields back into an object
-            if (map['lm_id'] != null) {
-              map['last_message_data'] = {
-                'id': map['lm_id'],
-                'chat_id': map['id'], // chat ID
-                'type': map['lm_type'],
-                'text_content': map['lm_text_content'],
-                'sender_id': map['lm_sender_id'],
-                'created_at': map['lm_created_at'],
-                'sent_at': map['lm_sent_at'],
-                'is_deleted': map['lm_is_deleted'] == 1,
-                'metadata': map['lm_metadata'],
-                'shared_content_type': map['lm_shared_content_type'],
-                'shared_content_id': map['lm_shared_content_id'],
-              };
-            }
+              // Map the flattened last message fields back into an object
+              if (map['lm_id'] != null) {
+                map['last_message_data'] = {
+                  'id': map['lm_id'],
+                  'chat_id': map['id'], // chat ID
+                  'type': map['lm_type'],
+                  'text_content': map['lm_text_content'],
+                  'sender_id': map['lm_sender_id'],
+                  'created_at': map['lm_created_at'],
+                  'sent_at': map['lm_sent_at'],
+                  'is_deleted': map['lm_is_deleted'] == 1,
+                  'metadata': map['lm_metadata'],
+                  'shared_content_type': map['lm_shared_content_type'],
+                  'shared_content_id': map['lm_shared_content_id'],
+                };
+              }
 
-            // For 1:1 chats, use the other user's name and avatar
-            if (map['type'] == 'one_on_one') {
-              final otherName = map['other_full_name'] ?? map['other_username'];
-              if (otherName != null) {
-                map['name'] = otherName;
+              // For 1:1 chats, use the other user's name and avatar
+              if (map['type'] == 'one_on_one') {
+                final otherName = map['other_full_name'] ?? map['other_username'];
+                if (otherName != null) {
+                  map['name'] = otherName;
+                }
+                if (map['other_avatar_url'] != null) {
+                  map['avatar'] = map['other_avatar_url'];
+                }
+                // crucial: other_user_id for online status and hydration
+                if (map['other_user_id'] != null) {
+                  Map<String, dynamic> meta = {};
+                  final rawMeta = map['metadata'];
+                  if (rawMeta is Map) {
+                    meta = Map<String, dynamic>.from(rawMeta);
+                  } else if (rawMeta is String) {
+                    final trimmed = rawMeta.trim();
+                    if (trimmed.isNotEmpty && trimmed != 'null') {
+                      try {
+                        final decoded = jsonDecode(trimmed);
+                        if (decoded is Map) {
+                          meta = Map<String, dynamic>.from(decoded);
+                        }
+                      } catch (_) {}
+                    }
+                  }
+                  meta['other_user_id'] = map['other_user_id'];
+                  map['metadata'] = meta;
+                }
               }
-              if (map['other_avatar_url'] != null) {
-                map['avatar'] = map['other_avatar_url'];
-              }
-              // crucial: other_user_id for online status and hydration
-              if (map['other_user_id'] != null) {
-                final meta = map['metadata'] is String
-                    ? (jsonDecode(map['metadata']) as Map<String, dynamic>)
-                    : (map['metadata'] as Map<String, dynamic>? ?? {});
-                meta['other_user_id'] = map['other_user_id'];
-                map['metadata'] = meta;
-              }
+              chats.add(ChatModel.fromJson(map));
+            } catch (rowErr, rowSt) {
+              logE(
+                '⚠️ Failed to parse chat row ${row['id']}; skipping malformed row',
+                error: rowErr,
+                stackTrace: rowSt,
+              );
             }
-            return ChatModel.fromJson(map);
-          }).toList();
+          }
 
           // Background hydration for missing profiles
           _hydrateProfiles(chats);
@@ -345,17 +525,26 @@ class ChatRepository {
   /// are instantly synchronized into local SQLite even on cold starts or delayed sync streams.
   Future<void> syncRemoteChats() async {
     final uid = currentUserId;
-    if (uid == null || !_powerSync.isReady || !_powerSync.isOnline) return;
+    if (uid == null || uid.isEmpty) return;
+    if (!_powerSync.isReady) {
+      try {
+        await _powerSync.waitForReady().timeout(const Duration(seconds: 15));
+      } catch (_) {
+        return;
+      }
+    }
+    if (!_powerSync.isReady || !_powerSync.isOnline) return;
 
     try {
       final supa = await _supaClient;
 
-      // 1. Fetch chat IDs where user is member or creator
+      // 1. Fetch chat IDs where user is member, creator, or 1:1 participant
       final memberRows = await supa
           .from('chat_members')
           .select('chat_id')
           .eq('user_id', uid)
-          .eq('is_active', true);
+          .eq('is_active', true)
+          .limit(300);
 
       final List<String> memberChatIds = (memberRows as List)
           .map((m) => m['chat_id']?.toString())
@@ -365,14 +554,32 @@ class ChatRepository {
       final createdRows = await supa
           .from('chats')
           .select('id')
-          .eq('created_by', uid);
+          .eq('created_by', uid)
+          .limit(200);
 
       final List<String> createdChatIds = (createdRows as List)
           .map((c) => c['id']?.toString())
           .whereType<String>()
           .toList();
 
-      final Set<String> targetChatIds = {...memberChatIds, ...createdChatIds};
+      // Include any 1:1 chats visible via chats_member_select (creator or metadata)
+      // even if chat_members row is temporarily inactive/missing.
+      final directRows = await supa
+          .from('chats')
+          .select('id')
+          .eq('type', 'one_on_one')
+          .limit(200);
+
+      final List<String> directChatIds = (directRows as List)
+          .map((c) => c['id']?.toString())
+          .whereType<String>()
+          .toList();
+
+      final Set<String> targetChatIds = {
+        ...memberChatIds,
+        ...createdChatIds,
+        ...directChatIds,
+      };
 
       final Map<String, Map<String, dynamic>> chatMap = {};
       final List<Map<String, dynamic>> allMembers = [];
@@ -420,8 +627,33 @@ class ChatRepository {
       }
 
       if (chatMap.isNotEmpty) {
+        final existingChatRows = await _powerSync.db.getAll(
+          'SELECT id, updated_at FROM chats',
+        );
+        final existingChats = <String, String?>{
+          for (final r in existingChatRows)
+            if (r['id'] != null)
+              r['id'].toString(): r['updated_at']?.toString(),
+        };
+        final existingMemberRows = await _powerSync.db.getAll(
+          'SELECT id, updated_at FROM chat_members',
+        );
+        final existingMembers = <String, String?>{
+          for (final r in existingMemberRows)
+            if (r['id'] != null)
+              r['id'].toString(): r['updated_at']?.toString(),
+        };
+
         await _powerSync.db.writeTransaction((tx) async {
           for (final c in chatMap.values) {
+            final cid = c['id']?.toString();
+            final remoteUpdated = (c['updated_at'] ?? c['created_at'])
+                ?.toString();
+            if (cid != null &&
+                existingChats.containsKey(cid) &&
+                existingChats[cid] == remoteUpdated) {
+              continue;
+            }
             await tx.execute(
               r'''
               INSERT OR REPLACE INTO chats (
@@ -455,6 +687,14 @@ class ChatRepository {
           }
 
           for (final m in allMembers) {
+            final mid = (m['id'] ?? '${m['chat_id']}_${m['user_id']}')
+                .toString();
+            final remoteUpdated = (m['updated_at'] ?? m['created_at'])
+                ?.toString();
+            if (existingMembers.containsKey(mid) &&
+                existingMembers[mid] == remoteUpdated) {
+              continue;
+            }
             await tx.execute(
               r'''
               INSERT OR REPLACE INTO chat_members (
@@ -464,7 +704,7 @@ class ChatRepository {
               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
               ''',
               [
-                m['id'] ?? '${m['chat_id']}_${m['user_id']}',
+                mid,
                 m['chat_id'],
                 m['user_id'],
                 m['role'] ?? 'member',
@@ -689,7 +929,7 @@ class ChatRepository {
                 // the ChatModel will have the info in its metadata.
                 final chatUpdateSql = '''
                   UPDATE chats 
-                  SET metadata = json_patch(metadata, ?) 
+                  SET metadata = json_patch(COALESCE(NULLIF(TRIM(metadata), ''), '{}'), ?) 
                   WHERE id = ?
                 ''';
                 final metaPatch = jsonEncode({
@@ -1719,7 +1959,8 @@ class ChatRepository {
           .from('chat_members')
           .select('chat_id, chats(*)')
           .eq('user_id', userId)
-          .eq('is_blocked', true);
+          .eq('is_blocked', true)
+          .limit(200);
 
       final list = <ChatModel>[];
       for (final item in (response as List)) {

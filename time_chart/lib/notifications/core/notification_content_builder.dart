@@ -64,9 +64,11 @@ class NotificationContentBuilder {
     r'^([^\n]+?[·•][^\n]+?)(?:\r?\n|$)',
   );
   static final RegExp _selfQuotedHeaderBody = RegExp(
-    r"""^['"][^'"]*[·•][^'"]*['"]\s+""",
+    r"""^['"\u2018\u2019\u201C\u201D][^'"\u2018\u2019\u201C\u201D]*[·•][^'"\u2018\u2019\u201C\u201D]*['"\u2018\u2019\u201C\u201D](?:\s|$)""",
   );
-  static final RegExp _quotedItemPattern = RegExp(r"'([^']{2,80})'");
+  static final RegExp _quotedItemPattern = RegExp(
+    r"""['"\u2018\u2019\u201C\u201D]([^'"\u2018\u2019\u201C\u201D]{2,80})['"\u2018\u2019\u201C\u201D]""",
+  );
 
   static const Set<String> _knownModuleHeaders = {
     'bucket list',
@@ -91,6 +93,11 @@ class NotificationContentBuilder {
     'subscription',
     'boost',
     'notification',
+    'pomodoro',
+    'timepromo',
+    'timekeeper',
+    'focus',
+    'studybook',
   };
 
   static const Set<String> _genericPlaceholders = {
@@ -247,6 +254,14 @@ class NotificationContentBuilder {
     // Drop broken self-quoted header bodies like "'📅 Day Task · Reminder' starts in 10 minutes."
     if (_selfQuotedHeaderBody.hasMatch(text)) {
       return '';
+    }
+
+    final leadingQuotedMatch = _quotedItemPattern.matchAsPrefix(text);
+    if (leadingQuotedMatch != null) {
+      final quotedHeader = (leadingQuotedMatch.group(1) ?? '').trim();
+      if (isHeaderOrPlaceholder(quotedHeader)) {
+        return '';
+      }
     }
 
     return text;

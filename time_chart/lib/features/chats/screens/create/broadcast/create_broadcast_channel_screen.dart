@@ -3,9 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
-import 'package:photo_manager/photo_manager.dart';
-import '../../../../../media_utility/gallery_picker_screen.dart';
-import '../../../../../media_utility/media_asset_model.dart';
+import '../../../../../media_utility/media_picker.dart';
 import '../../../../../media_utility/universal_media_service.dart';
 import '../../../../../widgets/app_snackbar.dart';
 import 'package:time_chart/widgets/logger.dart';
@@ -97,19 +95,14 @@ class _CreateBroadcastChannelScreenState
 
   Future<void> _pickAvatar() async {
     try {
-      final result = await Navigator.push<List<MediaAssetModel>>(
-        context,
-        MaterialPageRoute(
-          builder: (context) => const GalleryPickerScreen(
-            allowMultiple: false,
-            maxSelection: 1,
-            allowedTypes: [AssetType.image],
-          ),
-        ),
+      final result = await EnhancedMediaPicker.pickSystemGalleryFiles(
+        allowMultiple: false,
+        allowImage: true,
+        allowVideo: false,
       );
 
-      if (result != null && result.isNotEmpty) {
-        final file = result.first.file;
+      if (result.isNotEmpty) {
+        final file = File(result.first.path);
         if (mounted) {
           HapticFeedback.mediumImpact();
           setState(() {

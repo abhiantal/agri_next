@@ -3,9 +3,20 @@
 // PURPOSE: Widget, Interaction, Responsiveness (320..768) and Theme Tests for Pomodoro & Timekeeper
 // ============================================================
 
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:time_chart/features/time_promo/Timekeeper/bottom_sheets/timekeeper_alarm_editor_sheet.dart';
+import 'package:time_chart/features/time_promo/Timekeeper/bottom_sheets/timekeeper_tone_picker_sheet.dart';
+import 'package:time_chart/widgets/standard_bottom_sheet_header.dart';
+import 'package:time_chart/features/time_promo/Timekeeper/screens/pomodoro_timekeeper_home_screen.dart';
+import 'package:time_chart/features/time_promo/Timekeeper/services/custom_audio_storage.dart';
+import 'package:time_chart/features/time_promo/pomodoro/bottom_sheets/pomodoro_soundscape_sheet.dart';
 import 'package:time_chart/features/time_promo/pomodoro/models/pomodoro_session_model.dart';
+import 'package:time_chart/features/time_promo/pomodoro/providers/pomodoro_provider.dart';
+import 'package:time_chart/features/time_promo/pomodoro/screens/pomodoro_screen.dart';
 import 'package:time_chart/features/time_promo/pomodoro/widgets/holographic_dial.dart';
 import 'package:time_chart/features/time_promo/Timekeeper/models/timekeeper_alarm_model.dart';
 import 'package:time_chart/features/time_promo/Timekeeper/widgets/timekeeper_alarm_card.dart';
@@ -301,5 +312,312 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('8. PomodoroScreen shows START -> PAUSE -> RESUME & real mute toggle', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final provider = PomodoroProvider();
+      provider.resetTimer();
+      if (provider.isMuted) {
+        await provider.toggleMute();
+      }
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(useMaterial3: true),
+          home: const MediaQuery(
+            data: MediaQueryData(size: Size(390, 844)),
+            child: PomodoroScreen(isEmbedded: false),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('START'), findsOneWidget);
+      expect(find.byIcon(Icons.volume_up_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.volume_off_rounded), findsNothing);
+
+      // Tap mute icon in standalone header
+      await tester.tap(find.byIcon(Icons.volume_up_rounded));
+      await tester.pump();
+      expect(find.byIcon(Icons.volume_off_rounded), findsOneWidget);
+
+      // Tap START -> PAUSE
+      await tester.tap(find.text('START'));
+      await tester.pump();
+      expect(find.text('PAUSE'), findsOneWidget);
+
+      // Tap PAUSE -> RESUME
+      await tester.tap(find.text('PAUSE'));
+      await tester.pump();
+      expect(find.text('RESUME'), findsOneWidget);
+
+      // Tap Reset -> START
+      await tester.tap(find.byIcon(Icons.refresh_rounded));
+      await tester.pump();
+      expect(find.text('START'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      provider.resetTimer();
+      if (provider.isMuted) {
+        await provider.toggleMute();
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
+    testWidgets('9. TimekeeperShakeChallengeWidget completes once at target taps', (tester) async {
+      int solvedCount = 0;
+
+      await tester.pumpWidget(
+        wrapWithScaffold(
+          TimekeeperShakeChallengeWidget(
+            difficulty: 'easy', // 12 shakes target
+            onSolved: () => solvedCount++,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('0 / 12 shakes'), findsOneWidget);
+      for (int i = 0; i < 12; i++) {
+        await tester.tap(find.text('Shake / Tap Phone'));
+        await tester.pump();
+      }
+      expect(solvedCount, 1);
+
+      // Extra taps after completion must not re-fire onSolved
+      await tester.tap(find.text('Shake / Tap Phone'));
+      await tester.pump();
+      expect(solvedCount, 1);
+    });
+
+    testWidgets('10. AppBar hides fullscreen icon and tapping clocks opens full view', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final provider = PomodoroProvider();
+      provider.resetTimer();
+      if (provider.isZenModeActive) {
+        provider.toggleZenMode();
+      }
+      addTearDown(provider.resetTimer);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(useMaterial3: true),
+          home: const MediaQuery(
+            data: MediaQueryData(
+              size: Size(390, 844),
+              disableAnimations: true,
+            ),
+            child: PomodoroTimekeeperHomeScreen(),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // AppBar no longer renders separate fullscreen button
+      expect(find.byIcon(Icons.fullscreen_rounded), findsNothing);
+      expect(find.text('Tap anywhere to exit Zen Mode'), findsNothing);
+
+      // Tapping Pomodoro dial opens full view (Zen Mode)
+      await tester.tap(find.byType(HolographicDial));
+      await tester.pump();
+      expect(find.text('Tap anywhere to exit Zen Mode'), findsOneWidget);
+
+      // Tapping again exits Zen Mode back to standard view
+      await tester.tap(find.byType(HolographicDial));
+      await tester.pump();
+      expect(find.text('Tap anywhere to exit Zen Mode'), findsNothing);
+
+      // Tapping TimekeeperClockView opens TimekeeperFullscreenClockScreen
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(useMaterial3: true),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TimekeeperClockView(
+                nextAlarm: null,
+                onTap: () => TimekeeperFullscreenClockScreen.show(context),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.byType(TimekeeperClockView));
+      await tester.pumpAndSettle();
+      expect(find.byType(TimekeeperFullscreenClockScreen), findsOneWidget);
+      expect(find.text('Tap anywhere to exit full view'), findsOneWidget);
+
+      await tester.tap(find.text('Tap anywhere to exit full view'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TimekeeperFullscreenClockScreen), findsNothing);
+    });
+
+    testWidgets('11. PomodoroSoundscapeSheet play button selects tone and Save persists', (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      SharedPreferences.setMockInitialValues({});
+      final provider = PomodoroProvider();
+      await provider.setAlarmTone('assets/sounds/gentle_chime.mp3');
+      addTearDown(provider.resetTimer);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(useMaterial3: true),
+          home: ChangeNotifierProvider<PomodoroProvider>.value(
+            value: provider,
+            child: const Scaffold(body: PomodoroSoundscapeSheet()),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // Digital Bell is the 4th preset tone; scroll into view and tap its play button
+      final playIcons = find.byIcon(Icons.play_circle_fill_rounded);
+      expect(playIcons, findsWidgets);
+      await tester.ensureVisible(playIcons.at(3));
+      await tester.pump();
+      await tester.tap(playIcons.at(3));
+      await tester.pump();
+
+      expect(provider.alarmTonePath, 'assets/sounds/digital_bell.mp3');
+
+      await tester.tap(find.text('Save Settings'));
+      await tester.pump();
+      expect(provider.alarmTonePath, 'assets/sounds/digital_bell.mp3');
+    });
+
+    testWidgets('12. TimekeeperTonePickerSheet renders saved custom tracks and selects them', (tester) async {
+      final tempDir = Directory.systemTemp.createTempSync('tk_picker_test_');
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+      final songFile = File('${tempDir.path}${Platform.pathSeparator}dawn_melody.mp3')
+        ..writeAsBytesSync(const <int>[1, 2, 3, 4]);
+      SharedPreferences.setMockInitialValues({});
+      await CustomAudioStorage.addCustomTrack(
+        path: songFile.path,
+        title: 'Dawn Melody',
+      );
+
+      Map<String, dynamic>? selected;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(useMaterial3: true),
+          home: Scaffold(
+            body: TimekeeperTonePickerSheet(
+              currentSoundPath: 'assets/sounds/alarm_default.mp3',
+              currentSoundTitle: 'Default Alarm',
+              onSelect: (data) => selected = data,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('YOUR ADDED SOUNDS'), findsOneWidget);
+      expect(find.text('Dawn Melody'), findsOneWidget);
+
+      await tester.tap(find.text('Dawn Melody'));
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+
+      expect(selected, isNotNull);
+      expect(selected!['soundPath'], songFile.path);
+      expect(selected!['soundTitle'], 'Dawn Melody');
+    });
+
+    testWidgets(
+      '13. PomodoroSoundscapeSheet removes Soundscapes and exposes Tones, Songs, and TTS tabs cleanly',
+      (tester) async {
+        tester.view.physicalSize = const Size(412, 915);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        SharedPreferences.setMockInitialValues({});
+        final provider = PomodoroProvider();
+        addTearDown(provider.resetTimer);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.dark(useMaterial3: true),
+            home: ChangeNotifierProvider<PomodoroProvider>.value(
+              value: provider,
+              child: const Scaffold(body: PomodoroSoundscapeSheet()),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(find.text('Tones'), findsOneWidget);
+        expect(find.text('Songs'), findsOneWidget);
+        expect(find.text('TTS'), findsOneWidget);
+        expect(find.text('Soundscapes'), findsNothing);
+
+        // Switch to Songs tab
+        await tester.tap(find.text('Songs'));
+        await tester.pump();
+        expect(find.text('Pick Audio File'), findsOneWidget);
+
+        // Switch to TTS tab and tap Male Voice card
+        await tester.tap(find.text('TTS'));
+        await tester.pump();
+        await tester.drag(find.byType(ListView), const Offset(0, -600));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Male Voice'));
+        await tester.pump();
+        expect(find.text('Mentor Voice'), findsOneWidget);
+        expect(find.text('Male Voice'), findsOneWidget);
+        expect(find.text('Female Voice'), findsOneWidget);
+        expect(find.text('Custom System Voice'), findsOneWidget);
+
+        await tester.tap(find.text('Male Voice'));
+        await tester.pump();
+        expect(provider.ttsVoiceType, 'male');
+        expect(provider.useTts, isTrue);
+      },
+    );
+
+    testWidgets(
+      '14. TimekeeperAlarmEditorSheet has only the bottom Save button (no header Save button)',
+      (tester) async {
+        tester.view.physicalSize = const Size(412, 915);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        TimekeeperAlarmModel? savedAlarm;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.dark(useMaterial3: true),
+            home: Scaffold(
+              body: TimekeeperAlarmEditorSheet(
+                generateUniqueId: () => 4242,
+                onSave: (alarm) => savedAlarm = alarm,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(find.text('Save'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(StandardBottomSheetHeader),
+            matching: find.text('Save'),
+          ),
+          findsNothing,
+        );
+
+        await tester.tap(find.text('Save'));
+        await tester.pump();
+        expect(savedAlarm, isNotNull);
+        expect(savedAlarm!.id, 4242);
+      },
+    );
   });
 }

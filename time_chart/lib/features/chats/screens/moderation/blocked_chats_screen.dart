@@ -104,6 +104,7 @@ class _BlockedChatsScreenState extends State<BlockedChatsScreen>
         chat.id,
         otherUserId: chat.otherUserId,
       );
+      if (!mounted) return;
       setState(() {
         _blockedChats.removeWhere((c) => c.id == chat.id);
       });

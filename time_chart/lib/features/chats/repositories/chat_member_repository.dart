@@ -6,6 +6,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:time_chart/features/chats/model/chat_member_model.dart';
 import 'package:time_chart/features/chats/model/chat_model.dart';
 import 'package:time_chart/services/powersync_service.dart';
+import 'package:time_chart/services/supabase_service.dart';
 
 class ChatMemberRepository {
   final SupabaseClient? _injectedSupabase;
@@ -30,7 +31,9 @@ class ChatMemberRepository {
     _currentUserId = userId;
   }
 
-  String? get currentUserId => _currentUserId ?? _supabase.auth.currentUser?.id;
+  String? get currentUserId =>
+      _currentUserId ??
+      (_injectedSupabase ?? SupabaseService().tryClient)?.auth.currentUser?.id;
 
   static const Set<String> _allowedSettingColumns = {
     'mute_until',
@@ -39,7 +42,6 @@ class ChatMemberRepository {
     'is_archived',
     'is_blocked',
     'notification_level',
-    'nickname',
   };
 
   // ---------------------------------------------------------------------------

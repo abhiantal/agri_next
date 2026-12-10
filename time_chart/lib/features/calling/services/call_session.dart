@@ -71,6 +71,9 @@ class CallSession {
         'iceServers': iceServers,
         'sdpSemantics': 'unified-plan',
         'iceCandidatePoolSize': 4,
+        'bundlePolicy': 'max-bundle',
+        'rtcpMuxPolicy': 'require',
+        'iceTransportPolicy': 'all',
       };
 
       _peerConnection = await createPeerConnection(config);
@@ -128,6 +131,11 @@ class CallSession {
           '🎥 [CallSession $callId] Remote track arrived: ${event.track.kind} (streams=${event.streams.length})',
         );
         event.track.enabled = true;
+        if (event.track.kind == 'audio') {
+          try {
+            unawaited(Helper.setVolume(1.0, event.track));
+          } catch (_) {}
+        }
 
         if (event.streams.isNotEmpty) {
           _remoteStream = event.streams[0];
@@ -196,6 +204,23 @@ class CallSession {
       onReconnectingChanged?.call(true);
     }
     _disconnectGraceTimer?.cancel();
+    if (_iceRestartAttempts < 1 && isCaller) {
+      Future.delayed(const Duration(seconds: 3), () {
+        if (_isDisposed) return;
+        final pcState = _peerConnection?.connectionState;
+        final iceState = _peerConnection?.iceConnectionState;
+        final stillDisconnected =
+            pcState == RTCPeerConnectionState.RTCPeerConnectionStateDisconnected ||
+            iceState == RTCIceConnectionState.RTCIceConnectionStateDisconnected;
+        if (stillDisconnected && _iceRestartAttempts < 1) {
+          _iceRestartAttempts++;
+          logW(
+            '⚠️ [CallSession $callId] Still disconnected after 3s — triggering proactive ICE restart...',
+          );
+          restartIce();
+        }
+      });
+    }
     _disconnectGraceTimer = Timer(const Duration(seconds: 12), () {
       if (_isDisposed) return;
       final pcState = _peerConnection?.connectionState;

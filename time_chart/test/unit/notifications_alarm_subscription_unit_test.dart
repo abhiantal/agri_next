@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:alarm/alarm.dart' as native_alarm;
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -7,6 +8,8 @@ import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:time_chart/notifiations_alarm/alarm_controller.dart';
 import 'package:time_chart/notifiations_alarm/alarm_manager_service.dart';
+import 'package:time_chart/user_settings/models/settings_model.dart'
+    hide Priority, NotificationChannels;
 import 'package:time_chart/notifications/notification_setup.dart';
 import 'package:time_chart/notifications/core/notification_content_builder.dart';
 import 'package:time_chart/notifications/core/notification_tts_messages.dart';
@@ -639,6 +642,141 @@ void main() {
         });
         expect(repairedRow.title, '🗓️ Morning Calculus');
         expect(repairedRow.body, isNot(contains("'📅 Day Task")));
+
+        expect(
+          NotificationContentBuilder.sanitizeContent(
+            '‘🗓️ Day Task · Reminder’ starts in 10 minutes. Get ready to begin!',
+          ),
+          isEmpty,
+        );
+        expect(
+          NotificationContentBuilder.sanitizeContent(
+            "'Reminder' starts soon.",
+          ),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'AlarmController falls back deleted custom tones and AlarmManagerService.snoozeAlarm reschedules +10m cleanly',
+      () async {
+        TestWidgetsFlutterBinding.ensureInitialized();
+        AndroidFlutterLocalNotificationsPlugin.registerWith();
+        addTearDown(AlarmManagerService.resetForTesting);
+        tz_data.initializeTimeZones();
+
+        const channel = MethodChannel('dexterous.com/flutter/local_notifications');
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'pendingNotificationRequests' ||
+              call.method == 'getActiveNotifications') {
+            return <Map<String, dynamic>>[];
+          }
+          return null;
+        });
+        addTearDown(() {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(channel, null);
+        });
+
+        native_alarm.AlarmSettings? capturedSet;
+        final stoppedIds = <int>[];
+        AlarmManagerService.alarmStopHandler = (id) async {
+          stoppedIds.add(id);
+          return true;
+        };
+        AlarmManagerService.setAlarmHandler = (settings) async {
+          capturedSet = settings;
+          return true;
+        };
+        AlarmManagerService.getAlarmsHandler = () async =>
+            const <native_alarm.AlarmSettings>[];
+
+        final customSettings = NotificationSettings(
+          enabled: true,
+          sound: true,
+          useAlarm: true,
+          useTTS: false,
+          alarmSoundType: 'custom',
+          customAlarmSound: '/nonexistent/evicted_cache/tone.mp3',
+          alarmModules: const <String>['day_task'],
+        );
+
+        await AlarmController.scheduleAlert(
+          id: 314,
+          title: 'Deep Work',
+          body: 'Starts soon',
+          scheduledTime: DateTime.now().add(const Duration(minutes: 20)),
+          payload: '{"type":"day_task_reminder","targetId":"t-314"}',
+          notificationsSettings: customSettings,
+          localNotifications: FlutterLocalNotificationsPlugin(),
+          notificationDetails: const NotificationDetails(
+            android: AndroidNotificationDetails('tasks', 'Tasks'),
+          ),
+          location: tz.UTC,
+          knownScheduledAlarmIds: const <int>{},
+        );
+
+        expect(capturedSet, isNotNull);
+        expect(
+          capturedSet!.assetAudioPath,
+          'assets/sounds/gentle_chime.mp3',
+        );
+
+        // Snooze preserves payload, adds is_snoozed=true, stops original, re-arms +10m
+        final beforeSnooze = DateTime.now();
+        final snoozeOk = await AlarmManagerService.snoozeAlarm(capturedSet!);
+        expect(snoozeOk, isTrue);
+        expect(stoppedIds, contains(314));
+        expect(capturedSet!.dateTime.isAfter(beforeSnooze.add(const Duration(minutes: 9))), isTrue);
+        final decodedPayload =
+            jsonDecode(capturedSet!.payload!) as Map<String, dynamic>;
+        expect(decodedPayload['is_snoozed'], isTrue);
+        expect(decodedPayload['snooze_minutes'], 10);
+        expect(decodedPayload['targetId'], 't-314');
+      },
+    );
+
+    test(
+      'AlarmManagerService.triggerPomodoroAlarm & snoozeAlarm preserve selected tune when TTS enabled',
+      () async {
+        TestWidgetsFlutterBinding.ensureInitialized();
+        addTearDown(AlarmManagerService.resetForTesting);
+
+        native_alarm.AlarmSettings? armedAlarm;
+        AlarmManagerService.currentUserIdResolver = () async => null;
+        AlarmManagerService.setAlarmHandler = (settings) async {
+          armedAlarm = settings;
+          return true;
+        };
+        AlarmManagerService.alarmStopHandler = (_) async => true;
+
+        final presented = await AlarmManagerService.triggerPomodoroAlarm(
+          id: 950001,
+          assetAudioPath: 'assets/sounds/digital_bell.mp3',
+          title: 'Focus Sprint Complete',
+          body: 'Tap to continue your momentum.',
+          volume: 0.85,
+          payload: jsonEncode(<String, dynamic>{
+            'type': 'pomodoro',
+            'mode': 'deepFocus',
+            'isTts': true,
+            'isMuted': false,
+            'tonePath': 'assets/sounds/digital_bell.mp3',
+          }),
+        );
+
+        // Headless test has no navigatorContextResolver -> returns false cleanly
+        expect(presented, isFalse);
+        expect(armedAlarm, isNotNull);
+        expect(armedAlarm!.id, 950001);
+        expect(armedAlarm!.assetAudioPath, 'assets/sounds/digital_bell.mp3');
+
+        final snoozed = await AlarmManagerService.snoozeAlarm(armedAlarm!);
+        expect(snoozed, isTrue);
+        expect(armedAlarm!.assetAudioPath, 'assets/sounds/digital_bell.mp3');
+        expect(armedAlarm!.volumeSettings.volume, 0.85);
       },
     );
   });

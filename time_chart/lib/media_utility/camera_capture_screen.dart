@@ -14,11 +14,9 @@ import 'package:camera/camera.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
-import 'package:photo_manager/photo_manager.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'gallery_picker_screen.dart';
 import 'image_rotation_fixer.dart';
-import 'media_asset_model.dart';
+import 'media_picker.dart';
 import '../widgets/logger.dart';
 import '../widgets/app_snackbar.dart';
 import 'color_filters.dart';
@@ -201,8 +199,6 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
   late List<Map<String, dynamic>> _filters;
   int _selectedFilterIndex = 0;
 
-  Uint8List? _latestMediaThumbnailBytes;
-
   // ✅ Scroll controller to snap filter to center
   final ScrollController _filterScrollController = ScrollController();
   bool _isInitializingCamera = false;
@@ -216,35 +212,6 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
     _filters = ColorFilters.getAllFilters();
     _initAnimations();
     _initializeCamera();
-  }
-
-  Future<void> _loadLatestMediaThumbnail() async {
-    try {
-      final PermissionState ps = await PhotoManager.requestPermissionExtend();
-      if (!ps.isAuth && !ps.hasAccess) return;
-
-      final List<AssetPathEntity> albums = await PhotoManager.getAssetPathList(
-        type: RequestType.image,
-        onlyAll: true,
-      );
-      if (albums.isNotEmpty) {
-        final List<AssetEntity> media = await albums.first.getAssetListPaged(
-          page: 0,
-          size: 1,
-        );
-        if (media.isNotEmpty) {
-          final Uint8List? thumb = await media.first.thumbnailDataWithSize(
-            const ThumbnailSize(140, 140),
-            quality: 70,
-          );
-          if (thumb != null && mounted) {
-            setState(() => _latestMediaThumbnailBytes = thumb);
-          }
-        }
-      }
-    } catch (e) {
-      logW('Could not fetch latest media thumbnail: $e');
-    }
   }
 
   void _initAnimations() {
@@ -440,8 +407,6 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
           _isCameraInitialized = true;
           _hasPermissionError = false;
         });
-        // Defer thumbnail fetch until camera is securely up and running
-        _loadLatestMediaThumbnail();
       }
     } on CameraException catch (e) {
       logE('Camera initialization error: $e');
@@ -1000,10 +965,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
               width: 1.2,
             ),
             boxShadow: [
-              BoxShadow(
-                color: accent.withValues(alpha: 0.28),
-                blurRadius: 12,
-              ),
+              BoxShadow(color: accent.withValues(alpha: 0.28), blurRadius: 12),
             ],
           ),
           child: Row(
@@ -1269,17 +1231,11 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(14),
-            child: _latestMediaThumbnailBytes != null
-                ? Image.memory(
-                    _latestMediaThumbnailBytes!,
-                    fit: BoxFit.cover,
-                    gaplessPlayback: true,
-                  )
-                : const Icon(
-                    Icons.photo_library_rounded,
-                    color: Colors.white,
-                    size: 28,
-                  ),
+            child: const Icon(
+              Icons.photo_library_rounded,
+              color: Colors.white,
+              size: 28,
+            ),
           ),
         ),
       ),
@@ -1463,22 +1419,14 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
   }
 
   Future<void> _openGallery() async {
-    final result = await Navigator.push<dynamic>(
-      context,
-      MaterialPageRoute(
-        builder: (_) =>
-            const GalleryPickerScreen(allowMultiple: true, maxSelection: 10),
-      ),
+    final xFiles = await EnhancedMediaPicker.pickSystemGalleryFiles(
+      allowMultiple: true,
+      maxSelection: 10,
+      allowImage: true,
+      allowVideo: widget.allowVideo,
     );
 
-    if (result == 'camera_requested' || result == null || !mounted) return;
-
-    List<XFile> xFiles = [];
-    if (result is List<MediaAssetModel>) {
-      xFiles = result.map((a) => XFile(a.file.path)).toList();
-    } else if (result is List<XFile>) {
-      xFiles = result;
-    }
+    if (!mounted) return;
 
     if (xFiles.isNotEmpty) {
       Navigator.pop(

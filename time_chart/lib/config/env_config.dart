@@ -60,10 +60,13 @@ class EnvConfig {
   static bool get mempalaceEnabled =>
       _get('MEMPALACE_ENABLED').toLowerCase() != 'false';
 
-  // Optional High-Speed Inference Keys (Groq / Gemini / OpenAI)
+  // Optional High-Speed Inference Keys (Groq / Gemini / OpenAI) & Ollama
   static String get groqApiKey => _get('GROQ_API_KEY');
   static String get geminiApiKey => _get('GEMINI_API_KEY');
   static String get openAiApiKey => _get('OPENAI_API_KEY');
+  static String get ollamaBaseUrl => _get('OLLAMA_BASE_URL');
+  static String get ollamaModel => _get('OLLAMA_MODEL');
+  static String get ollamaVisionModel => _get('OLLAMA_VISION_MODEL');
 
 
   // ============================================================

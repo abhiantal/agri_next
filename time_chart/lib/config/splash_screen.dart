@@ -11,6 +11,7 @@ import 'package:time_chart/services/supabase_service.dart';
 
 import '../Authentication/widgets/auth_navigation_helper.dart';
 import '../notifiations_alarm/alarm_manager_service.dart';
+import '../features/time_promo/Timekeeper/services/timekeeper_alarm_service.dart';
 import '../app_initializer.dart';
 import '../core/routes/app_routes.dart';
 import '../widgets/logger.dart';
@@ -73,13 +74,20 @@ class _SplashScreenState extends State<SplashScreen>
     // Start initialization sequence
     _runSplashSequence();
 
-    // Safety failsafe at 2200ms to guarantee navigation if warmup hangs
+    // Safety failsafe at 2200ms to guarantee navigation if warmup hangs (yields if alarm ringing)
     _failsafeTimer = Timer(const Duration(milliseconds: 2200), () {
-      if (mounted && !_hasNavigated) {
+      if (mounted && !_hasNavigated && !_isAnyAlarmActive()) {
         logI('⚡ Splash failsafe fired at 2200ms - transitioning immediately');
         _navigate();
       }
     });
+  }
+
+  bool _isAnyAlarmActive() {
+    return AlarmManagerService.isAlarmActiveNotifier.value ||
+        AlarmManagerService.isShowingAlarm ||
+        AlarmManagerService.pendingAlarmSettings != null ||
+        TimekeeperAlarmService.instance.isAlarmBusy;
   }
 
   @override
@@ -117,6 +125,13 @@ class _SplashScreenState extends State<SplashScreen>
         SettingsProvider().loadLocalPreferences().catchError((e) {
           logW('⚠️ Splash: Failed to load local preferences: $e');
         }),
+        AlarmManagerService.init()
+            .timeout(const Duration(milliseconds: 1200), onTimeout: () {})
+            .catchError((_) {}),
+        TimekeeperAlarmService.instance
+            .initialize()
+            .timeout(const Duration(milliseconds: 1200), onTimeout: () {})
+            .catchError((_) {}),
         AuthNavigationHelper.getCachedLoginState().catchError((_) => null),
         SupabaseService()
             .initialize()
@@ -159,22 +174,13 @@ class _SplashScreenState extends State<SplashScreen>
     } catch (_) {}
 
     // ⭐ If an alarm is ringing or pending, defer splash navigation until the alarm is handled!
-    if (AlarmManagerService.isAlarmActiveNotifier.value ||
-        AlarmManagerService.isShowingAlarm ||
-        AlarmManagerService.pendingAlarmSettings != null) {
+    if (_isAnyAlarmActive()) {
       logI(
         '⚡ Splash: Active alarm detected, awaiting alarm resolution before routing...',
       );
       _failsafeTimer?.cancel();
-      const maxAlarmWaitMs = 30000;
-      var waitedMs = 0;
-      while (mounted &&
-          waitedMs < maxAlarmWaitMs &&
-          (AlarmManagerService.isAlarmActiveNotifier.value ||
-              AlarmManagerService.isShowingAlarm ||
-              AlarmManagerService.pendingAlarmSettings != null)) {
+      while (mounted && _isAnyAlarmActive()) {
         await Future.delayed(const Duration(milliseconds: 150));
-        waitedMs += 150;
       }
       if (!mounted) return;
       logI('⚡ Splash: Alarm resolved, verifying route');

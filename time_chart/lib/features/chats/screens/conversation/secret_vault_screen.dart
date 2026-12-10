@@ -361,7 +361,7 @@ class _SecretVaultScreenState extends State<SecretVaultScreen>
   /// Automatically attempts biometric unlock when the screen opens
   Future<void> _attemptBiometricUnlock() async {
     final canBio = await _securityService.canCheckBiometrics();
-    if (!canBio) return;
+    if (!canBio || !mounted) return;
 
     setState(() => _isAuthenticating = true);
     try {

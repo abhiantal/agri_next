@@ -38,7 +38,9 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
     final hasCommon = await SecurityService().hasPinSet();
     final canBio = await SecurityService().canCheckBiometrics();
     final isBio = await SecurityService().isBiometricEnabled();
-    final isVaultLocked = await SecurityService().isModuleLockEnabled('secret_vault');
+    final isVaultLocked = await SecurityService().isModuleLockEnabled(
+      'secret_vault',
+    );
     final Map<String, bool> modulePins = {};
     for (final key in _hasModulePin.keys) {
       modulePins[key] = await SecurityService().hasSeparatePinForModule(key);
@@ -96,7 +98,10 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
     }
   }
 
-  Future<void> _setSeparatePinForModule(String moduleKey, String moduleName) async {
+  Future<void> _setSeparatePinForModule(
+    String moduleKey,
+    String moduleName,
+  ) async {
     final success = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
@@ -120,7 +125,10 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
     }
   }
 
-  Future<void> _removeSeparatePinForModule(String moduleKey, String moduleName) async {
+  Future<void> _removeSeparatePinForModule(
+    String moduleKey,
+    String moduleName,
+  ) async {
     final verified = await SecurityService().verifyIdentity(
       context: context,
       title: 'Remove $moduleName PIN',
@@ -200,7 +208,9 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
               decoration: BoxDecoration(
                 color: _hasCommonPin
                     ? colorScheme.primaryContainer.withValues(alpha: 0.3)
-                    : colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+                    : colorScheme.surfaceContainerHighest.withValues(
+                        alpha: 0.3,
+                      ),
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
                   color: _hasCommonPin
@@ -231,7 +241,9 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          _hasCommonPin ? 'Common Master PIN Active' : 'No Master PIN Set',
+                          _hasCommonPin
+                              ? 'Common Master PIN Active'
+                              : 'No Master PIN Set',
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.bold,
                           ),
@@ -252,7 +264,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
               ),
             ),
             const SizedBox(height: 20),
-      
+
             // 2. COMMON PIN MANAGEMENT
             const Text(
               'Master / Common PIN',
@@ -272,7 +284,9 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                   ListTile(
                     leading: const Icon(Icons.password),
                     title: Text(
-                      _hasCommonPin ? 'Change Common 4-Digit PIN' : 'Set Common 4-Digit PIN',
+                      _hasCommonPin
+                          ? 'Change Common 4-Digit PIN'
+                          : 'Set Common 4-Digit PIN',
                     ),
                     subtitle: Text(
                       _hasCommonPin
@@ -293,7 +307,9 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      subtitle: const Text('Disables App Lock and all module locks'),
+                      subtitle: const Text(
+                        'Disables App Lock and all module locks',
+                      ),
                       onTap: () => _removeAllPins(provider),
                     ),
                   ],
@@ -301,7 +317,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
               ),
             ),
             const SizedBox(height: 24),
-      
+
             // 3. GLOBAL APP LOCK
             const Text(
               'App-Level Security',
@@ -320,7 +336,9 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                 children: [
                   SwitchListTile(
                     title: const Text('App Lock'),
-                    subtitle: const Text('Require Common PIN when opening Time Chart'),
+                    subtitle: const Text(
+                      'Require Common PIN when opening Time Chart',
+                    ),
                     secondary: const Icon(Icons.phonelink_lock),
                     value: security.appLockEnabled && _hasCommonPin,
                     onChanged: (val) async {
@@ -337,22 +355,29 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                     const Divider(height: 1),
                     SwitchListTile(
                       title: const Text('Fingerprint / Biometric Unlock'),
-                      subtitle: const Text('Unlock app and locked modules with your fingerprint'),
+                      subtitle: const Text(
+                        'Unlock app and locked modules with your fingerprint',
+                      ),
                       secondary: const Icon(Icons.fingerprint_rounded),
                       value: _isBiometricEnabled,
                       onChanged: (val) async {
                         if (val) {
-                          final authenticated = await SecurityService().authenticateWithBiometrics(
-                            reason: 'Scan fingerprint to verify biometric setup',
-                          );
+                          final authenticated = await SecurityService()
+                              .authenticateWithBiometrics(
+                                reason:
+                                    'Scan fingerprint to verify biometric setup',
+                              );
                           if (!authenticated) {
                             if (mounted) {
-                              AppSnackbar.error('Fingerprint verification failed');
+                              AppSnackbar.error(
+                                'Fingerprint verification failed',
+                              );
                             }
                             return;
                           }
                         }
                         await SecurityService().setBiometricEnabled(val);
+                        if (!mounted) return;
                         setState(() {
                           _isBiometricEnabled = val;
                         });
@@ -377,9 +402,18 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                           value: security.appLockTimeout,
                           isDense: true,
                           items: const [
-                            DropdownMenuItem(value: 0, child: Text('Immediately')),
-                            DropdownMenuItem(value: 60, child: Text('After 1 min')),
-                            DropdownMenuItem(value: 300, child: Text('After 5 min')),
+                            DropdownMenuItem(
+                              value: 0,
+                              child: Text('Immediately'),
+                            ),
+                            DropdownMenuItem(
+                              value: 60,
+                              child: Text('After 1 min'),
+                            ),
+                            DropdownMenuItem(
+                              value: 300,
+                              child: Text('After 5 min'),
+                            ),
                           ],
                           onChanged: (newTimeout) async {
                             if (newTimeout != null) {
@@ -397,7 +431,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
               ),
             ),
             const SizedBox(height: 24),
-      
+
             // 4. MODULE LOCKS & SEPARATE / COMMON PIN CONTROLS
             Row(
               children: [
@@ -413,9 +447,14 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                 ),
                 if (_hasCommonPin)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
-                      color: colorScheme.primaryContainer.withValues(alpha: 0.5),
+                      color: colorScheme.primaryContainer.withValues(
+                        alpha: 0.5,
+                      ),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
@@ -430,7 +469,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
               ],
             ),
             const SizedBox(height: 8),
-      
+
             // A) DIARY LOCK
             _buildModuleLockCard(
               moduleKey: 'diary',
@@ -454,7 +493,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
               },
             ),
             const SizedBox(height: 12),
-      
+
             // B) BUCKET LIST LOCK
             _buildModuleLockCard(
               moduleKey: 'bucket',
@@ -477,7 +516,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
               },
             ),
             const SizedBox(height: 12),
-      
+
             // C) CHAT LOCK
             _buildModuleLockCard(
               moduleKey: 'chat',
@@ -500,12 +539,13 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
               },
             ),
             const SizedBox(height: 12),
-      
+
             // D) BATTLE ARENA LOCK
             _buildModuleLockCard(
               moduleKey: 'battle',
               moduleName: 'Battle Arena',
-              description: 'Head-to-head competitions, rivalry scores & arena stats',
+              description:
+                  'Head-to-head competitions, rivalry scores & arena stats',
               icon: Icons.sports_kabaddi_rounded,
               isLocked: security.requireAuthFor.battle,
               hasSeparatePin: _hasModulePin['battle'] ?? false,
@@ -523,7 +563,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
               },
             ),
             const SizedBox(height: 12),
-      
+
             // E) MENTORING HUB LOCK
             _buildModuleLockCard(
               moduleKey: 'mentoring',
@@ -540,7 +580,9 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                 }
                 await SecurityService().setModuleLockEnabled('mentoring', val);
                 final updated = security.copyWith(
-                  requireAuthFor: security.requireAuthFor.copyWith(mentoring: val),
+                  requireAuthFor: security.requireAuthFor.copyWith(
+                    mentoring: val,
+                  ),
                 );
                 await provider.updateSecurity(updated);
               },
@@ -551,7 +593,8 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
             _buildModuleLockCard(
               moduleKey: 'secret_vault',
               moduleName: 'Secret Vault',
-              description: 'Confidential self-destructing messages, notes & media',
+              description:
+                  'Confidential self-destructing messages, notes & media',
               icon: Icons.shield_rounded,
               isLocked: _isVaultLockEnabled,
               hasSeparatePin: _hasModulePin['secret_vault'] ?? false,
@@ -561,7 +604,11 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                   final hasPin = await _ensureModuleOrCommonPin('secret_vault');
                   if (!hasPin) return;
                 }
-                await SecurityService().setModuleLockEnabled('secret_vault', val);
+                await SecurityService().setModuleLockEnabled(
+                  'secret_vault',
+                  val,
+                );
+                if (!mounted) return;
                 setState(() => _isVaultLockEnabled = val);
               },
             ),
@@ -604,18 +651,25 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
       child: Column(
         children: [
           SwitchListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 2,
+            ),
             secondary: Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
                 color: activeLock
                     ? colorScheme.primaryContainer.withValues(alpha: 0.5)
-                    : colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+                    : colorScheme.surfaceContainerHighest.withValues(
+                        alpha: 0.4,
+                      ),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(
                 icon,
-                color: activeLock ? colorScheme.primary : colorScheme.onSurfaceVariant,
+                color: activeLock
+                    ? colorScheme.primary
+                    : colorScheme.onSurfaceVariant,
               ),
             ),
             title: Row(
@@ -630,7 +684,10 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                 ),
                 const SizedBox(width: 6),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: hasSeparatePin
                         ? Colors.purple.withValues(alpha: 0.15)
@@ -681,24 +738,32 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 6),
                     ),
                     icon: Icon(
-                      hasSeparatePin ? Icons.sync : Icons.add_moderator_outlined,
+                      hasSeparatePin
+                          ? Icons.sync
+                          : Icons.add_moderator_outlined,
                       size: 15,
                     ),
                     label: Text(
                       hasSeparatePin ? 'Change' : 'Separate PIN',
                       style: const TextStyle(fontSize: 11),
                     ),
-                    onPressed: () => _setSeparatePinForModule(moduleKey, moduleName),
+                    onPressed: () =>
+                        _setSeparatePinForModule(moduleKey, moduleName),
                   ),
                   if (hasSeparatePin) ...[
                     const SizedBox(width: 4),
                     IconButton(
                       tooltip: 'Use Common PIN instead',
-                      icon: const Icon(Icons.clear, size: 16, color: Colors.grey),
+                      icon: const Icon(
+                        Icons.clear,
+                        size: 16,
+                        color: Colors.grey,
+                      ),
                       visualDensity: VisualDensity.compact,
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
-                      onPressed: () => _removeSeparatePinForModule(moduleKey, moduleName),
+                      onPressed: () =>
+                          _removeSeparatePinForModule(moduleKey, moduleName),
                     ),
                   ],
                 ],

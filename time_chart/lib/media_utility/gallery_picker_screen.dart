@@ -193,7 +193,9 @@ class _GalleryPickerScreenState extends State<GalleryPickerScreen> {
     HapticFeedback.selectionClick();
 
     if (!widget.allowedTypes.contains(asset.type)) {
-      AppSnackbar.warning('This media type is not allowed for the selected post format.');
+      AppSnackbar.warning(
+        'This media type is not allowed for the selected post format.',
+      );
       return;
     }
 
@@ -253,12 +255,18 @@ class _GalleryPickerScreenState extends State<GalleryPickerScreen> {
           } else {
             final ext = p.extension(file.path).toLowerCase();
             if (ext.isEmpty ||
-                !['.mp4', '.mov', '.avi', '.mkv', '.webm', '.3gp']
-                    .contains(ext)) {
+                ![
+                  '.mp4',
+                  '.mov',
+                  '.avi',
+                  '.mkv',
+                  '.webm',
+                  '.3gp',
+                ].contains(ext)) {
               final videoExt =
                   (asset.title != null && asset.title!.contains('.'))
-                      ? p.extension(asset.title!).toLowerCase()
-                      : '.mp4';
+                  ? p.extension(asset.title!).toLowerCase()
+                  : '.mp4';
               final validExt = videoExt.isNotEmpty ? videoExt : '.mp4';
               final seq = ++_tempFileSeq;
               final targetPath =
@@ -577,9 +585,7 @@ class _MediaGridItem extends StatelessWidget {
               border: isSelected
                   ? Border.all(color: theme.colorScheme.primary, width: 3)
                   : null,
-              color: isSelected
-                  ? Colors.black.withValues(alpha: 0.2)
-                  : null,
+              color: isSelected ? Colors.black.withValues(alpha: 0.2) : null,
             ),
           ),
           if (isSelected && selectionIndex > 0)

@@ -23,18 +23,19 @@ DECLARE
     v_existing_groups INT := 0;
     v_existing_communities INT := 0;
 BEGIN
-    -- Enforce creator identity when invoked by an authenticated client
+    -- If this chat already exists, this is an upsert/update, not creating a new chat.
+    -- Let ON CONFLICT DO UPDATE evaluate the UPDATE RLS policies normally.
+    IF NEW.id IS NOT NULL AND EXISTS (SELECT 1 FROM public.chats WHERE id = NEW.id) THEN
+        RETURN NEW;
+    END IF;
+
+    -- Enforce creator identity on brand-new chat inserts when invoked by a client.
     IF auth.uid() IS NOT NULL AND auth.role() != 'service_role' AND NEW.created_by != auth.uid() THEN
         RAISE EXCEPTION 'Unauthorized: created_by must match authenticated user.';
     END IF;
 
     -- 1:1 direct chats are always allowed for all users
     IF NEW.type = 'one_on_one' THEN
-        RETURN NEW;
-    END IF;
-
-    -- If this chat already exists, this is an upsert/update, not creating a new chat
-    IF EXISTS (SELECT 1 FROM public.chats WHERE id = NEW.id) THEN
         RETURN NEW;
     END IF;
 

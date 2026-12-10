@@ -13,6 +13,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -112,6 +113,27 @@ class _PremiumRewardBoxState extends State<PremiumRewardBox>
 
   void _open() {
     HapticFeedback.mediumImpact();
+    void handleClaimed() {
+      widget.onRewardClaimed?.call();
+      _checkScratchState();
+    }
+
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      router.pushNamed(
+        'scratchCard',
+        extra: {
+          'taskId': widget.taskId,
+          'taskType': widget.taskType,
+          'taskTitle': widget.taskTitle,
+          'rewardPackage': widget.rewardPackage,
+          'wasAlreadyScratched': _isScratched,
+          'onRewardClaimed': handleClaimed,
+        },
+      );
+      return;
+    }
+
     Navigator.of(context).push(
       PageRouteBuilder(
         opaque: false,
@@ -132,10 +154,7 @@ class _PremiumRewardBoxState extends State<PremiumRewardBox>
               taskTitle: widget.taskTitle,
               rewardPackage: widget.rewardPackage,
               wasAlreadyScratched: _isScratched,
-              onRewardClaimed: () {
-                widget.onRewardClaimed?.call();
-                _checkScratchState();
-              },
+              onRewardClaimed: handleClaimed,
             ),
           ),
         ),
@@ -352,18 +371,15 @@ class _PremiumRewardBoxState extends State<PremiumRewardBox>
     final borderColor = _isScratched
         ? _primary.withValues(alpha: 0.55)
         : widget.rewardPackage.earned
-            ? Colors.white.withValues(alpha: 0.28)
-            : (isDark
-                ? Colors.white.withValues(alpha: 0.12)
-                : const Color(0xFFCBD5E1));
+        ? Colors.white.withValues(alpha: 0.28)
+        : (isDark
+              ? Colors.white.withValues(alpha: 0.12)
+              : const Color(0xFFCBD5E1));
     return Positioned.fill(
       child: Container(
         decoration: BoxDecoration(
           borderRadius: radius,
-          border: Border.all(
-            color: borderColor,
-            width: 1.5,
-          ),
+          border: Border.all(color: borderColor, width: 1.5),
         ),
       ),
     );

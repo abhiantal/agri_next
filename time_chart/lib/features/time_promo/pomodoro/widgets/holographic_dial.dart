@@ -48,10 +48,25 @@ class _HolographicDialState extends State<HolographicDial>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _syncPulseAnimation();
+  }
+
+  @override
+  void didUpdateWidget(covariant HolographicDial oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isRunning != widget.isRunning) {
+      _syncPulseAnimation();
+    }
+  }
+
+  void _syncPulseAnimation() {
     final disableAnimations =
         MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (disableAnimations) {
-      if (_pulseController.isAnimating) _pulseController.stop();
+    if (disableAnimations || !widget.isRunning) {
+      if (_pulseController.isAnimating) {
+        _pulseController.stop();
+        _pulseController.value = 0.0;
+      }
     } else if (!_pulseController.isAnimating) {
       _pulseController.repeat(reverse: true);
     }
@@ -342,7 +357,7 @@ class _DialPainter extends CustomPainter {
         center.dy + (radius - 16 - tickLength) * math.sin(angle),
       );
 
-      final paintToUse = tickProgress <= progress && isRunning
+      final paintToUse = tickProgress <= progress && progress > 0
           ? activeTickPaint
           : tickPaint;
       canvas.drawLine(startOffset, endOffset, paintToUse);

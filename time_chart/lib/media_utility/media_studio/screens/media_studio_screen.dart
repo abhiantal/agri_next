@@ -415,13 +415,16 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
 
           if (hasFiltersOrTones || hasCrop) {
             imageBakeFutures.add(
-              _bakeImage(a, targetAspectRatio: _targetAspectRatio).then((baked) {
+              _bakeImage(a, targetAspectRatio: _targetAspectRatio).then((
+                baked,
+              ) {
                 a.editedFile = baked;
               }),
             );
           }
         } else if (a.type == MediaType.video) {
-          final isTrimmed = _totalVideoDuration > 0 &&
+          final isTrimmed =
+              _totalVideoDuration > 0 &&
               (_trimRange.start > 0.05 ||
                   _trimRange.end < _totalVideoDuration - 0.05);
 
@@ -497,8 +500,11 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
       child: Scaffold(
         backgroundColor: theme.scaffoldBackgroundColor,
         appBar: AppBar(
-          backgroundColor: theme.appBarTheme.backgroundColor ??
-              (isDark ? theme.colorScheme.surface : theme.scaffoldBackgroundColor),
+          backgroundColor:
+              theme.appBarTheme.backgroundColor ??
+              (isDark
+                  ? theme.colorScheme.surface
+                  : theme.scaffoldBackgroundColor),
           foregroundColor: colorScheme.onSurface,
           surfaceTintColor: colorScheme.primary,
           elevation: 0,
@@ -525,10 +531,7 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
                 padding: const EdgeInsets.all(7),
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    colors: [
-                      colorScheme.primary,
-                      const Color(0xFF00F2FE),
-                    ],
+                    colors: [colorScheme.primary, const Color(0xFF00F2FE)],
                   ),
                   borderRadius: BorderRadius.circular(10),
                   boxShadow: [
@@ -580,10 +583,7 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
               child: Container(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    colors: [
-                      colorScheme.primary,
-                      const Color(0xFF00F2FE),
-                    ],
+                    colors: [colorScheme.primary, const Color(0xFF00F2FE)],
                   ),
                   borderRadius: BorderRadius.circular(12),
                   boxShadow: [
@@ -646,539 +646,553 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
           children: [
             Column(
               children: [
-            // ── 1. Main Stage / Preview Viewport ──
-            Expanded(
-              flex: 5,
-              child: Container(
-                margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                decoration: BoxDecoration(
-                  color: Colors.black,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: colorScheme.outline.withValues(alpha: 0.2),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(
-                        alpha: isDark ? 0.35 : 0.08,
+                // ── 1. Main Stage / Preview Viewport ──
+                Expanded(
+                  flex: 5,
+                  child: Container(
+                    margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                    decoration: BoxDecoration(
+                      color: Colors.black,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: colorScheme.outline.withValues(alpha: 0.2),
                       ),
-                      blurRadius: 16,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Stack(
-                  alignment: Alignment.center,
-                  fit: StackFit.expand,
-                  children: [
-                    // Visual Stage Content
-                    if (_assets.isNotEmpty) _buildStagePreview(),
-
-                    // Audio Track / Voiceover Indicator Banner
-                    if (_attachedAudio != null || _voiceoverFile != null)
-                      Positioned(
-                        top: 10,
-                        left: 10,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(
+                            alpha: isDark ? 0.35 : 0.08,
                           ),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.75),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: const Color(
-                                0xFF00F2FE,
-                              ).withValues(alpha: 0.4),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.graphic_eq_rounded,
-                                size: 12,
-                                color: Color(0xFF00F2FE),
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                _attachedAudio != null
-                                    ? _attachedAudio!.title
-                                    : 'Voiceover Attached',
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ],
-                          ),
+                          blurRadius: 16,
+                          offset: const Offset(0, 4),
                         ),
-                      ),
+                      ],
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      fit: StackFit.expand,
+                      children: [
+                        // Visual Stage Content
+                        if (_assets.isNotEmpty) _buildStagePreview(),
 
-                    // Top-Right Badges: Filter and Frame Aspect Ratio
-                    Positioned(
-                      top: 10,
-                      right: 10,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (!ColorFilters.isIdentityOrNoFilter(
-                            _activeFilterName,
-                          ))
-                            Container(
-                              margin: const EdgeInsets.only(right: 6),
+                        // Audio Track / Voiceover Indicator Banner
+                        if (_attachedAudio != null || _voiceoverFile != null)
+                          Positioned(
+                            top: 10,
+                            left: 10,
+                            child: Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
+                                horizontal: 10,
+                                vertical: 5,
                               ),
                               decoration: BoxDecoration(
-                                color: const Color(
-                                  0xFF00F2FE,
-                                ).withValues(alpha: 0.25),
-                                borderRadius: BorderRadius.circular(12),
+                                color: Colors.black.withValues(alpha: 0.75),
+                                borderRadius: BorderRadius.circular(20),
                                 border: Border.all(
-                                  color: const Color(0xFF00F2FE),
-                                  width: 1,
+                                  color: const Color(
+                                    0xFF00F2FE,
+                                  ).withValues(alpha: 0.4),
                                 ),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   const Icon(
-                                    Icons.auto_fix_high_rounded,
-                                    size: 11,
+                                    Icons.graphic_eq_rounded,
+                                    size: 12,
                                     color: Color(0xFF00F2FE),
                                   ),
                                   const SizedBox(width: 4),
                                   Text(
-                                    _activeFilterName!,
+                                    _attachedAudio != null
+                                        ? _attachedAudio!.title
+                                        : 'Voiceover Attached',
                                     style: const TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.bold,
-                                      color: Color(0xFF00F2FE),
+                                      color: Colors.white,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.75),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: Colors.white24),
-                            ),
-                            child: Text(
-                              _targetAspectRatio == null
-                                  ? 'FIT'
-                                  : (_targetAspectRatio == 1.0
-                                        ? '1:1'
-                                        : (_targetAspectRatio == 4 / 5
-                                              ? '4:5'
-                                              : (_targetAspectRatio == 9 / 16
-                                                    ? '9:16'
-                                                    : (_targetAspectRatio ==
-                                                              16 / 9
-                                                          ? '16:9'
-                                                          : 'FRAME')))),
-                              style: const TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white70,
-                              ),
-                            ),
                           ),
-                        ],
-                      ),
-                    ),
 
-                    // Bottom-Right: Asset Count Badge
-                    if (_assets.length > 1)
-                      Positioned(
-                        bottom: 10,
-                        right: 10,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.7),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: Colors.white12),
-                          ),
-                          child: Text(
-                            '${_activeIndex + 1} / ${_assets.length}',
-                            style: const TextStyle(
-                              fontSize: 10,
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-
-            // ── 2. Filmstrip Asset Selector ──
-            Container(
-              height: 64,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: _assets.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 8),
-                      itemBuilder: (context, index) {
-                        final asset = _assets[index];
-                        final isSelected = index == _activeIndex;
-
-                        return GestureDetector(
-                          onTap: () => _selectActiveAsset(index),
-                          child: Stack(
+                        // Top-Right Badges: Filter and Frame Aspect Ratio
+                        Positioned(
+                          top: 10,
+                          right: 10,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              Container(
-                                width: 54,
-                                height: 54,
-                                decoration: BoxDecoration(
-                                  color: colorScheme.surfaceContainer,
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(
-                                    color: isSelected
-                                        ? colorScheme.primary
-                                        : colorScheme.outline.withValues(alpha: 0.15),
-                                    width: isSelected ? 2.5 : 1,
+                              if (!ColorFilters.isIdentityOrNoFilter(
+                                _activeFilterName,
+                              ))
+                                Container(
+                                  margin: const EdgeInsets.only(right: 6),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
                                   ),
-                                ),
-                                clipBehavior: Clip.antiAlias,
-                                child: asset.type == MediaType.video
-                                    ? Container(
-                                        color: colorScheme.surfaceContainerHighest,
-                                        child: Icon(
-                                          Icons.videocam_rounded,
-                                          color: colorScheme.onSurfaceVariant,
-                                          size: 22,
-                                        ),
-                                      )
-                                    : (asset.appliedFilter != null
-                                        ? ColorFiltered(
-                                            colorFilter: asset.appliedFilter!,
-                                            child: Image.file(
-                                              asset.editedFile ?? asset.file,
-                                              fit: BoxFit.cover,
-                                              errorBuilder: (_, _, _) => Icon(
-                                                Icons.broken_image_rounded,
-                                                color: colorScheme.onSurfaceVariant,
-                                                size: 20,
-                                              ),
-                                            ),
-                                          )
-                                        : Image.file(
-                                            asset.editedFile ?? asset.file,
-                                            fit: BoxFit.cover,
-                                            errorBuilder: (_, _, _) => Icon(
-                                              Icons.broken_image_rounded,
-                                              color: colorScheme.onSurfaceVariant,
-                                              size: 20,
-                                            ),
-                                          )),
-                              ),
-                              if (_assets.length > 1)
-                                Positioned(
-                                  top: 2,
-                                  right: 2,
-                                  child: GestureDetector(
-                                    onTap: () => _removeAsset(index),
-                                    child: Container(
-                                      padding: const EdgeInsets.all(2),
-                                      decoration: BoxDecoration(
-                                        color: colorScheme.surface.withValues(alpha: 0.9),
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: Icon(
-                                        Icons.close,
-                                        size: 10,
-                                        color: colorScheme.onSurface,
-                                      ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(
+                                      0xFF00F2FE,
+                                    ).withValues(alpha: 0.25),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: const Color(0xFF00F2FE),
+                                      width: 1,
                                     ),
                                   ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.auto_fix_high_rounded,
+                                        size: 11,
+                                        color: Color(0xFF00F2FE),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        _activeFilterName!,
+                                        style: const TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFF00F2FE),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.75),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: Colors.white24),
+                                ),
+                                child: Text(
+                                  _targetAspectRatio == null
+                                      ? 'FIT'
+                                      : (_targetAspectRatio == 1.0
+                                            ? '1:1'
+                                            : (_targetAspectRatio == 4 / 5
+                                                  ? '4:5'
+                                                  : (_targetAspectRatio ==
+                                                            9 / 16
+                                                        ? '9:16'
+                                                        : (_targetAspectRatio ==
+                                                                  16 / 9
+                                                              ? '16:9'
+                                                              : 'FRAME')))),
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white70,
+                                  ),
+                                ),
+                              ),
                             ],
                           ),
-                        );
-                      },
+                        ),
+
+                        // Bottom-Right: Asset Count Badge
+                        if (_assets.length > 1)
+                          Positioned(
+                            bottom: 10,
+                            right: 10,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.7),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: Colors.white12),
+                              ),
+                              child: Text(
+                                '${_activeIndex + 1} / ${_assets.length}',
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  // Add Media Button
-                  GestureDetector(
-                    onTap: _addMoreMedia,
-                    child: Container(
-                      width: 50,
-                      height: 50,
-                      decoration: BoxDecoration(
-                        color: colorScheme.surfaceContainer,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: colorScheme.primary.withValues(alpha: 0.4),
+                ),
+
+                // ── 2. Filmstrip Asset Selector ──
+                Container(
+                  height: 64,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: _assets.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 8),
+                          itemBuilder: (context, index) {
+                            final asset = _assets[index];
+                            final isSelected = index == _activeIndex;
+
+                            return GestureDetector(
+                              onTap: () => _selectActiveAsset(index),
+                              child: Stack(
+                                children: [
+                                  Container(
+                                    width: 54,
+                                    height: 54,
+                                    decoration: BoxDecoration(
+                                      color: colorScheme.surfaceContainer,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: isSelected
+                                            ? colorScheme.primary
+                                            : colorScheme.outline.withValues(
+                                                alpha: 0.15,
+                                              ),
+                                        width: isSelected ? 2.5 : 1,
+                                      ),
+                                    ),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: asset.type == MediaType.video
+                                        ? Container(
+                                            color: colorScheme
+                                                .surfaceContainerHighest,
+                                            child: Icon(
+                                              Icons.videocam_rounded,
+                                              color:
+                                                  colorScheme.onSurfaceVariant,
+                                              size: 22,
+                                            ),
+                                          )
+                                        : (asset.appliedFilter != null
+                                              ? ColorFiltered(
+                                                  colorFilter:
+                                                      asset.appliedFilter!,
+                                                  child: Image.file(
+                                                    asset.editedFile ??
+                                                        asset.file,
+                                                    fit: BoxFit.cover,
+                                                    errorBuilder: (_, _, _) => Icon(
+                                                      Icons
+                                                          .broken_image_rounded,
+                                                      color: colorScheme
+                                                          .onSurfaceVariant,
+                                                      size: 20,
+                                                    ),
+                                                  ),
+                                                )
+                                              : Image.file(
+                                                  asset.editedFile ??
+                                                      asset.file,
+                                                  fit: BoxFit.cover,
+                                                  errorBuilder: (_, _, _) => Icon(
+                                                    Icons.broken_image_rounded,
+                                                    color: colorScheme
+                                                        .onSurfaceVariant,
+                                                    size: 20,
+                                                  ),
+                                                )),
+                                  ),
+                                  if (_assets.length > 1)
+                                    Positioned(
+                                      top: 2,
+                                      right: 2,
+                                      child: GestureDetector(
+                                        onTap: () => _removeAsset(index),
+                                        child: Container(
+                                          padding: const EdgeInsets.all(2),
+                                          decoration: BoxDecoration(
+                                            color: colorScheme.surface
+                                                .withValues(alpha: 0.9),
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: Icon(
+                                            Icons.close,
+                                            size: 10,
+                                            color: colorScheme.onSurface,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            );
+                          },
                         ),
                       ),
-                      child: Icon(
-                        Icons.add_photo_alternate_rounded,
-                        color: colorScheme.primary,
-                        size: 22,
+                      const SizedBox(width: 8),
+                      // Add Media Button
+                      GestureDetector(
+                        onTap: _addMoreMedia,
+                        child: Container(
+                          width: 50,
+                          height: 50,
+                          decoration: BoxDecoration(
+                            color: colorScheme.surfaceContainer,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: colorScheme.primary.withValues(alpha: 0.4),
+                            ),
+                          ),
+                          child: Icon(
+                            Icons.add_photo_alternate_rounded,
+                            color: colorScheme.primary,
+                            size: 22,
+                          ),
+                        ),
                       ),
+                    ],
+                  ),
+                ),
+
+                // ── 3. Tab Bar (Video Lab, Audio Lab, Visual FX) ──
+                Container(
+                  margin: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+                  height: 46,
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: colorScheme.surfaceContainer,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: colorScheme.outline.withValues(alpha: 0.12),
                     ),
                   ),
-                ],
-              ),
-            ),
-
-            // ── 3. Tab Bar (Video Lab, Audio Lab, Visual FX) ──
-            Container(
-              margin: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-              height: 46,
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainer,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: colorScheme.outline.withValues(alpha: 0.12),
-                ),
-              ),
-              child: TabBar(
-                controller: _tabController,
-                dividerColor: Colors.transparent,
-                indicatorSize: TabBarIndicatorSize.tab,
-                indicator: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  color: colorScheme.primary,
-                  boxShadow: [
-                    BoxShadow(
-                      color: colorScheme.primary
-                          .withValues(alpha: isDark ? 0.35 : 0.18),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                labelColor: colorScheme.onPrimary,
-                unselectedLabelColor: colorScheme.onSurfaceVariant,
-                labelStyle: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 12,
-                  letterSpacing: 0.15,
-                ),
-                unselectedLabelStyle: const TextStyle(
-                  fontWeight: FontWeight.w500,
-                  fontSize: 12,
-                ),
-                tabs: const [
-                  Tab(
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.movie_creation_rounded, size: 16),
-                        SizedBox(width: 6),
-                        Text('Video'),
+                  child: TabBar(
+                    controller: _tabController,
+                    dividerColor: Colors.transparent,
+                    indicatorSize: TabBarIndicatorSize.tab,
+                    indicator: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      color: colorScheme.primary,
+                      boxShadow: [
+                        BoxShadow(
+                          color: colorScheme.primary.withValues(
+                            alpha: isDark ? 0.35 : 0.18,
+                          ),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
                       ],
                     ),
-                  ),
-                  Tab(
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.graphic_eq_rounded, size: 16),
-                        SizedBox(width: 6),
-                        Text('Audio'),
-                      ],
+                    labelColor: colorScheme.onPrimary,
+                    unselectedLabelColor: colorScheme.onSurfaceVariant,
+                    labelStyle: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                      letterSpacing: 0.15,
                     ),
-                  ),
-                  Tab(
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.auto_fix_high_rounded, size: 16),
-                        SizedBox(width: 6),
-                        Text('Visual FX'),
-                      ],
+                    unselectedLabelStyle: const TextStyle(
+                      fontWeight: FontWeight.w500,
+                      fontSize: 12,
                     ),
+                    tabs: const [
+                      Tab(
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.movie_creation_rounded, size: 16),
+                            SizedBox(width: 6),
+                            Text('Video'),
+                          ],
+                        ),
+                      ),
+                      Tab(
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.graphic_eq_rounded, size: 16),
+                            SizedBox(width: 6),
+                            Text('Audio'),
+                          ],
+                        ),
+                      ),
+                      Tab(
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.auto_fix_high_rounded, size: 16),
+                            SizedBox(width: 6),
+                            Text('Visual FX'),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+
+                // ── 4. Tab Content Decks ──
+                Expanded(
+                  flex: 6,
+                  child: TabBarView(
+                    controller: _tabController,
+                    children: [
+                      // Tab 1: Video Lab
+                      StudioVideoLab(
+                        controller: _videoController,
+                        videoFile:
+                            _assets.isNotEmpty &&
+                                _assets[_activeIndex].type == MediaType.video
+                            ? (_assets[_activeIndex].editedFile ??
+                                  _assets[_activeIndex].file)
+                            : null,
+                        playbackSpeed: _playbackSpeed,
+                        onSpeedChanged: (s) {
+                          setState(() => _playbackSpeed = s);
+                          _videoController?.setPlaybackSpeed(s);
+                        },
+                        trimRange: _trimRange,
+                        totalDurationSeconds: _totalVideoDuration,
+                        onTrimChanged: (range) {
+                          setState(() => _trimRange = range);
+                        },
+                        selectedAspectRatio: _targetAspectRatio,
+                        onAspectRatioChanged: (r) {
+                          setState(() => _targetAspectRatio = r);
+                        },
+                        isMuted: _isVideoMuted,
+                        onMuteToggled: (muted) {
+                          setState(() => _isVideoMuted = muted);
+                          _videoController?.setVolume(
+                            muted ? 0.0 : _videoVolume,
+                          );
+                        },
+                        videoVolume: _videoVolume,
+                        onVolumeChanged: (v) {
+                          setState(() => _videoVolume = v);
+                          if (!_isVideoMuted) _videoController?.setVolume(v);
+                        },
+                        onCaptureFrame: (still) {
+                          HapticFeedback.heavyImpact();
+                          setState(() {
+                            _assets.insert(
+                              _activeIndex + 1,
+                              MediaAssetModel(
+                                  id: const Uuid().v4(),
+                                  file: still,
+                                  type: MediaType.image,
+                                  filterName: _activeFilterName,
+                                  appliedFilter: _activeColorFilter,
+                                )
+                                ..brightness = _brightness
+                                ..contrast = _contrast
+                                ..saturation = _saturation,
+                            );
+                          });
+                        },
+                        onSeekToMs: (_) => setState(() {}),
+                      ),
+
+                      // Tab 2: Voice & Audio Studio
+                      StudioAudioLab(
+                        attachedAudio: _attachedAudio,
+                        onAudioChanged: (audio) {
+                          setState(() => _attachedAudio = audio);
+                        },
+                        voiceoverFile: _voiceoverFile,
+                        onVoiceoverChanged: (vf) {
+                          setState(() => _voiceoverFile = vf);
+                        },
+                        voiceoverVolume: _voiceoverVolume,
+                        onVoiceoverVolumeChanged: (v) {
+                          setState(() => _voiceoverVolume = v);
+                        },
+                        musicVolume: _musicVolume,
+                        onMusicVolumeChanged: (v) {
+                          setState(() => _musicVolume = v);
+                        },
+                      ),
+
+                      // Tab 3: Visual FX & Deep Editor Launcher
+                      StudioVisualFxLab(
+                        assets: _assets,
+                        activeIndex: _activeIndex,
+                        activeFilterName: _activeFilterName,
+                        onFilterChanged: (name, filter) {
+                          setState(() {
+                            _activeFilterName = name;
+                            _activeColorFilter = filter;
+                            if (_activeIndex < _assets.length) {
+                              _assets[_activeIndex].filterName = name;
+                              _assets[_activeIndex].appliedFilter = filter;
+                            }
+                          });
+                        },
+                        brightness: _brightness,
+                        onBrightnessChanged: (b) {
+                          setState(() {
+                            _brightness = b;
+                            if (_activeIndex < _assets.length) {
+                              _assets[_activeIndex].brightness = b;
+                            }
+                          });
+                        },
+                        contrast: _contrast,
+                        onContrastChanged: (c) {
+                          setState(() {
+                            _contrast = c;
+                            if (_activeIndex < _assets.length) {
+                              _assets[_activeIndex].contrast = c;
+                            }
+                          });
+                        },
+                        saturation: _saturation,
+                        onSaturationChanged: (s) {
+                          setState(() {
+                            _saturation = s;
+                            if (_activeIndex < _assets.length) {
+                              _assets[_activeIndex].saturation = s;
+                            }
+                          });
+                        },
+                        onAssetsUpdated: (updatedList) {
+                          setState(() {
+                            _assets = updatedList;
+                            _loadAssetVisuals(_activeIndex);
+                          });
+                          _initActiveAsset();
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-
-            // ── 4. Tab Content Decks ──
-            Expanded(
-              flex: 6,
-              child: TabBarView(
-                controller: _tabController,
-                children: [
-                  // Tab 1: Video Lab
-                  StudioVideoLab(
-                    controller: _videoController,
-                    videoFile: _assets.isNotEmpty &&
-                            _assets[_activeIndex].type == MediaType.video
-                        ? (_assets[_activeIndex].editedFile ??
-                            _assets[_activeIndex].file)
-                        : null,
-                    playbackSpeed: _playbackSpeed,
-                    onSpeedChanged: (s) {
-                      setState(() => _playbackSpeed = s);
-                      _videoController?.setPlaybackSpeed(s);
-                    },
-                    trimRange: _trimRange,
-                    totalDurationSeconds: _totalVideoDuration,
-                    onTrimChanged: (range) {
-                      setState(() => _trimRange = range);
-                    },
-                    selectedAspectRatio: _targetAspectRatio,
-                    onAspectRatioChanged: (r) {
-                      setState(() => _targetAspectRatio = r);
-                    },
-                    isMuted: _isVideoMuted,
-                    onMuteToggled: (muted) {
-                      setState(() => _isVideoMuted = muted);
-                      _videoController?.setVolume(muted ? 0.0 : _videoVolume);
-                    },
-                    videoVolume: _videoVolume,
-                    onVolumeChanged: (v) {
-                      setState(() => _videoVolume = v);
-                      if (!_isVideoMuted) _videoController?.setVolume(v);
-                    },
-                    onCaptureFrame: (still) {
-                      HapticFeedback.heavyImpact();
-                      setState(() {
-                        _assets.insert(
-                          _activeIndex + 1,
-                          MediaAssetModel(
-                            id: const Uuid().v4(),
-                            file: still,
-                            type: MediaType.image,
-                            filterName: _activeFilterName,
-                            appliedFilter: _activeColorFilter,
-                          )
-                            ..brightness = _brightness
-                            ..contrast = _contrast
-                            ..saturation = _saturation,
-                        );
-                      });
-                    },
-                    onSeekToMs: (_) => setState(() {}),
+            if (_isExporting)
+              Container(
+                color: Colors.black.withValues(alpha: 0.7),
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const CircularProgressIndicator(color: Color(0xFF00F2FE)),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Baking & Refining Media...',
+                        style: GoogleFonts.inter(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ],
                   ),
-
-                  // Tab 2: Voice & Audio Studio
-                  StudioAudioLab(
-                    attachedAudio: _attachedAudio,
-                    onAudioChanged: (audio) {
-                      setState(() => _attachedAudio = audio);
-                    },
-                    voiceoverFile: _voiceoverFile,
-                    onVoiceoverChanged: (vf) {
-                      setState(() => _voiceoverFile = vf);
-                    },
-                    voiceoverVolume: _voiceoverVolume,
-                    onVoiceoverVolumeChanged: (v) {
-                      setState(() => _voiceoverVolume = v);
-                    },
-                    musicVolume: _musicVolume,
-                    onMusicVolumeChanged: (v) {
-                      setState(() => _musicVolume = v);
-                    },
-                  ),
-
-                  // Tab 3: Visual FX & Deep Editor Launcher
-                  StudioVisualFxLab(
-                    assets: _assets,
-                    activeIndex: _activeIndex,
-                    activeFilterName: _activeFilterName,
-                    onFilterChanged: (name, filter) {
-                      setState(() {
-                        _activeFilterName = name;
-                        _activeColorFilter = filter;
-                        if (_activeIndex < _assets.length) {
-                          _assets[_activeIndex].filterName = name;
-                          _assets[_activeIndex].appliedFilter = filter;
-                        }
-                      });
-                    },
-                    brightness: _brightness,
-                    onBrightnessChanged: (b) {
-                      setState(() {
-                        _brightness = b;
-                        if (_activeIndex < _assets.length) {
-                          _assets[_activeIndex].brightness = b;
-                        }
-                      });
-                    },
-                    contrast: _contrast,
-                    onContrastChanged: (c) {
-                      setState(() {
-                        _contrast = c;
-                        if (_activeIndex < _assets.length) {
-                          _assets[_activeIndex].contrast = c;
-                        }
-                      });
-                    },
-                    saturation: _saturation,
-                    onSaturationChanged: (s) {
-                      setState(() {
-                        _saturation = s;
-                        if (_activeIndex < _assets.length) {
-                          _assets[_activeIndex].saturation = s;
-                        }
-                      });
-                    },
-                    onAssetsUpdated: (updatedList) {
-                      setState(() {
-                        _assets = updatedList;
-                        _loadAssetVisuals(_activeIndex);
-                      });
-                      _initActiveAsset();
-                    },
-                  ),
-                ],
+                ),
               ),
-            ),
           ],
         ),
-        if (_isExporting)
-          Container(
-            color: Colors.black.withValues(alpha: 0.7),
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const CircularProgressIndicator(
-                    color: Color(0xFF00F2FE),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Baking & Refining Media...',
-                    style: GoogleFonts.inter(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-      ],
-    ),
-  ),
-);
+      ),
+    );
   }
 
   Widget _applyStageColorFilter(Widget child) {
@@ -1242,10 +1256,7 @@ class _MediaStudioScreenState extends State<MediaStudioScreen>
                 decoration: BoxDecoration(
                   color: Colors.black.withValues(alpha: 0.65),
                   shape: BoxShape.circle,
-                  border: Border.all(
-                    color: Colors.white24,
-                    width: 1.5,
-                  ),
+                  border: Border.all(color: Colors.white24, width: 1.5),
                 ),
                 child: const Icon(
                   Icons.play_arrow_rounded,

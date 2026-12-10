@@ -103,7 +103,8 @@ Uint8List? _processImageSingleIsolate(_SingleIsolateParams params) {
     final maxSide = processed.width > processed.height
         ? processed.width
         : processed.height;
-    final needsResize = params.maxDimension > 0 && maxSide > params.maxDimension;
+    final needsResize =
+        params.maxDimension > 0 && maxSide > params.maxDimension;
 
     if (params.skipIfUnrotated &&
         !rotated &&
@@ -203,13 +204,13 @@ class ImageRotationFixer {
             : ((bytes[pos] << 8) | bytes[pos + 1]);
         int readU32(int pos) => littleEndian
             ? (bytes[pos] |
-                (bytes[pos + 1] << 8) |
-                (bytes[pos + 2] << 16) |
-                (bytes[pos + 3] << 24))
+                  (bytes[pos + 1] << 8) |
+                  (bytes[pos + 2] << 16) |
+                  (bytes[pos + 3] << 24))
             : ((bytes[pos] << 24) |
-                (bytes[pos + 1] << 16) |
-                (bytes[pos + 2] << 8) |
-                bytes[pos + 3]);
+                  (bytes[pos + 1] << 16) |
+                  (bytes[pos + 2] << 8) |
+                  bytes[pos + 3]);
 
         final ifdOffset = readU32(tiffStart + 4);
         final ifdStart = tiffStart + ifdOffset;
@@ -622,14 +623,16 @@ class ImageRotationFixer {
       if (maxDimension > 0 &&
           (outWidth > maxDimension || outHeight > maxDimension)) {
         if (outWidth >= outHeight) {
-          outHeight = (outHeight * maxDimension / outWidth)
-              .round()
-              .clamp(1, maxDimension);
+          outHeight = (outHeight * maxDimension / outWidth).round().clamp(
+            1,
+            maxDimension,
+          );
           outWidth = maxDimension;
         } else {
-          outWidth = (outWidth * maxDimension / outHeight)
-              .round()
-              .clamp(1, maxDimension);
+          outWidth = (outWidth * maxDimension / outHeight).round().clamp(
+            1,
+            maxDimension,
+          );
           outHeight = maxDimension;
         }
       }
@@ -665,14 +668,12 @@ class ImageRotationFixer {
       }
       rawImage.dispose();
 
-      if (filterName != null && !ColorFilters.isIdentityOrNoFilter(filterName)) {
+      if (filterName != null &&
+          !ColorFilters.isIdentityOrNoFilter(filterName)) {
         ColorFilters.paintOverlayOnCanvas(canvas, dstRect, filterName);
       }
 
-      drawExtras?.call(
-        canvas,
-        Size(outWidth.toDouble(), outHeight.toDouble()),
-      );
+      drawExtras?.call(canvas, Size(outWidth.toDouble(), outHeight.toDouble()));
 
       final picture = recorder.endRecording();
       final rendered = await picture.toImage(outWidth, outHeight);

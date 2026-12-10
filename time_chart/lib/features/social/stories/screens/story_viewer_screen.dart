@@ -1246,6 +1246,10 @@ class _StoryVideoPlayerState extends State<_StoryVideoPlayer> {
       if (!widget.isPaused) {
         await controller.play();
       }
+      if (!mounted) {
+        controller.dispose();
+        return;
+      }
 
       setState(() {
         _controller = controller;

@@ -44,7 +44,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:time_chart/notifications/handlers/generic_notification_handler.dart';
-import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import '../core/utils/location_timezone_service.dart';
 import '../widgets/logger.dart';
@@ -183,18 +182,16 @@ class NotificationSetup with WidgetsBindingObserver {
       await _core.initialize(context: context);
 
       try {
-        tz.initializeTimeZones();
+        LocationTimezoneService.ensureTimeZonesInitialized();
         final String currentTimeZone =
             await LocationTimezoneService.getDeviceTimezone();
-        try {
-          tz.setLocalLocation(tz.getLocation(currentTimeZone));
-          logI('✅ Global timezone set to $currentTimeZone for notifications');
-        } catch (tzError) {
-          tz.setLocalLocation(tz.getLocation('UTC'));
-          logW(
-            '⚠️ Location $currentTimeZone not found in tz database, fell back to UTC: $tzError',
-          );
-        }
+        final resolved = LocationTimezoneService.resolveTzLocation(
+          currentTimeZone,
+        );
+        tz.setLocalLocation(resolved);
+        logI(
+          '✅ Global timezone set to ${resolved.name} for notifications',
+        );
       } catch (e) {
         logW('⚠️ Failed to set global timezone for notifications: $e');
       }

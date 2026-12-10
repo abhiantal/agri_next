@@ -20,17 +20,74 @@ class CallRingtoneService {
 
   bool get isPlaying => _isPlaying;
 
-  /// Play incoming call ringtone (delegated to CallKit; kept here as safe stub)
-  Future<void> playIncomingRingtone({String? callId}) async {
-    // Incoming calls ring natively through CallKit with system ringtone
-    logI(
-      '🔔 [CallRingtoneService] Incoming ringtone managed natively via CallKit',
+  static final AudioContext _outgoingAudioContext = AudioContext(
+    android: const AudioContextAndroid(
+      isSpeakerphoneOn: false,
+      stayAwake: true,
+      contentType: AndroidContentType.sonification,
+      usageType: AndroidUsageType.voiceCommunicationSignalling,
+      audioFocus: AndroidAudioFocus.none,
+    ),
+    iOS: AudioContextIOS(
+      category: AVAudioSessionCategory.playAndRecord,
+      options: const {
+        AVAudioSessionOptions.allowBluetooth,
+        AVAudioSessionOptions.mixWithOthers,
+      },
+    ),
+  );
+
+  static final AudioContext _incomingAudioContext = AudioContext(
+    android: const AudioContextAndroid(
+      isSpeakerphoneOn: true,
+      stayAwake: true,
+      contentType: AndroidContentType.sonification,
+      usageType: AndroidUsageType.notificationRingtone,
+      audioFocus: AndroidAudioFocus.gainTransient,
+    ),
+    iOS: AudioContextIOS(
+      category: AVAudioSessionCategory.playback,
+      options: const {AVAudioSessionOptions.mixWithOthers},
+    ),
+  );
+
+  /// Play incoming call ringtone natively or via in-app fallback when CallKit
+  /// notifications are disabled/unavailable.
+  Future<void> playIncomingRingtone({
+    String? callId,
+    bool forceInApp = false,
+  }) async {
+    if (!forceInApp) {
+      logI(
+        '🔔 [CallRingtoneService] Incoming ringtone delegated to CallKit (fallback ready)',
+      );
+      return;
+    }
+    await _startTone(
+      toneKey: 'incoming',
+      assetPath: 'sounds/digital_bell.mp3',
+      volume: 1.0,
+      audioContext: _incomingAudioContext,
     );
   }
 
-  /// Play outgoing call dialing ringback tone seamlessly
+  /// Play outgoing call dialing ringback tone without stealing WebRTC audio focus
   Future<void> playOutgoingRingtone({String? callId}) async {
-    if (_isPlaying && _currentTone == 'outgoing') return;
+    await _startTone(
+      toneKey: 'outgoing',
+      assetPath: 'sounds/chat_outgoing_ringtone.wav',
+      volume: 0.75,
+      audioContext: _outgoingAudioContext,
+    );
+  }
+
+  Future<void> _startTone({
+    required String toneKey,
+    required String assetPath,
+    required double volume,
+    required AudioContext audioContext,
+  }) async {
+    if (_isPlaying && _currentTone == toneKey) return;
 
     final int token = ++_sessionToken;
     _watchdogTimer?.cancel();
@@ -43,10 +100,11 @@ class CallRingtoneService {
       final player = AudioPlayer();
       _player = player;
       _isPlaying = true;
-      _currentTone = 'outgoing';
+      _currentTone = toneKey;
 
+      await player.setAudioContext(audioContext);
       await player.setReleaseMode(ReleaseMode.loop);
-      await player.setVolume(0.85);
+      await player.setVolume(volume);
 
       if (_sessionToken != token) {
         try {
@@ -56,14 +114,14 @@ class CallRingtoneService {
         return;
       }
 
-      await player.play(AssetSource('sounds/chat_outgoing_ringtone.wav'));
-      logI('📞 [CallRingtoneService] Playing outgoing ringback tone');
+      await player.play(AssetSource(assetPath));
+      logI('📞 [CallRingtoneService] Playing $toneKey tone');
 
-      // Safety watchdog: stop ringback after 45s
+      // Safety watchdog: stop tone after 45s
       _watchdogTimer = Timer(const Duration(seconds: 45), () {
         if (_sessionToken == token && _isPlaying) {
           logI(
-            '⏱️ [CallRingtoneService] Watchdog timeout (45s), stopping ringback',
+            '⏱️ [CallRingtoneService] Watchdog timeout (45s), stopping $toneKey tone',
           );
           stop();
         }
@@ -74,7 +132,7 @@ class CallRingtoneService {
         _currentTone = null;
       }
       logW(
-        '⚠️ [CallRingtoneService] Failed to play outgoing ringback tone: $e',
+        '⚠️ [CallRingtoneService] Failed to play $toneKey tone: $e',
       );
     }
   }

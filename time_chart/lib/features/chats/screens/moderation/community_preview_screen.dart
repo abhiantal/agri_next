@@ -205,7 +205,7 @@ class _CommunityPreviewScreenState extends State<CommunityPreviewScreen> {
   Future<void> _showPostProgressDialog() async {
     final newMilestone = await CommunityMilestoneBottomSheet.show(context);
 
-    if (newMilestone != null && _community != null) {
+    if (newMilestone != null && _community != null && mounted) {
       final updatedMilestones = List<Map<String, dynamic>>.from(_milestones)
         ..insert(0, newMilestone);
 

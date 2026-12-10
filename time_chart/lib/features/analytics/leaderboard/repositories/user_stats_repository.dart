@@ -38,6 +38,10 @@ class LeaderboardRepository {
 
   static const String _analyticsTable = 'performance_analytics';
   static const String _profilesTable = 'user_profiles';
+  static const String _publicProfileColumns =
+      'id, user_id, username, display_name, profile_url, badge_type, score, global_rank, social_stats, organization, address, subscription_tier, updated_at';
+  static const String _analyticsColumns =
+      'id, user_id, overview, rewards, updated_at';
 
   // Max rows to fetch per request. 200 covers most apps comfortably.
   static const int _defaultLimit = 200;
@@ -66,7 +70,7 @@ class LeaderboardRepository {
       try {
         final profilesRes = await _supabase
             .from(_profilesTable)
-            .select('*')
+            .select(_publicProfileColumns)
             .limit(limit);
         profiles = profilesRes;
       } catch (e) {
@@ -79,7 +83,7 @@ class LeaderboardRepository {
       try {
         final analyticsRes = await _supabase
             .from(_analyticsTable)
-            .select('id, user_id, overview, rewards, updated_at')
+            .select(_analyticsColumns)
             .limit(limit);
         analyticsRows = analyticsRes;
       } catch (e) {
@@ -106,10 +110,10 @@ class LeaderboardRepository {
     if (PowerSyncService().isInitialized) {
       try {
         final localProfiles = await PowerSyncService().db.getAll(
-          'SELECT * FROM $_profilesTable LIMIT $limit',
+          'SELECT $_publicProfileColumns FROM $_profilesTable LIMIT $limit',
         );
         final localAnalytics = await PowerSyncService().db.getAll(
-          'SELECT * FROM $_analyticsTable LIMIT $limit',
+          'SELECT $_analyticsColumns FROM $_analyticsTable LIMIT $limit',
         );
         if (localProfiles.isNotEmpty || localAnalytics.isNotEmpty) {
           final entries = await _processProfilesAndAnalytics(
@@ -224,7 +228,7 @@ class LeaderboardRepository {
     try {
       if (PowerSyncService().isInitialized) {
         final localProfiles = await PowerSyncService().db.getAll(
-          'SELECT * FROM $_profilesTable',
+          'SELECT $_publicProfileColumns FROM $_profilesTable LIMIT 500',
         );
         for (final lp in localProfiles) {
           final uid = lp['user_id']?.toString() ?? lp['id']?.toString() ?? '';
@@ -265,8 +269,9 @@ class LeaderboardRepository {
       try {
         final fetched = await _supabase
             .from(_profilesTable)
-            .select('*')
-            .inFilter('user_id', missingUids);
+            .select(_publicProfileColumns)
+            .inFilter('user_id', missingUids)
+            .limit(500);
         for (final fp in fetched) {
           final uid = fp['user_id']?.toString() ?? fp['id']?.toString() ?? '';
           if (uid.isNotEmpty) {
@@ -500,7 +505,7 @@ class LeaderboardRepository {
     try {
       final rows = await _supabase
           .from(_analyticsTable)
-          .select('id, user_id, overview, rewards, updated_at')
+          .select(_analyticsColumns)
           .eq('user_id', userId)
           .limit(1);
 
@@ -518,7 +523,7 @@ class LeaderboardRepository {
       try {
         final p = await _supabase
             .from(_profilesTable)
-            .select('*')
+            .select(_publicProfileColumns)
             .eq('user_id', userId)
             .limit(1)
             .maybeSingle();

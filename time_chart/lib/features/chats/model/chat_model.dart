@@ -276,20 +276,62 @@ class ChatModel {
   }
 
   factory ChatModel.fromJson(Map<String, dynamic> json) {
-    // Helper function to safely convert int to bool
+    // Helper function to safely convert int/string/bool to bool
     bool? toBool(dynamic value) {
       if (value == null) return null;
       if (value is bool) return value;
-      if (value is int) return value == 1;
+      if (value is num) return value != 0;
       if (value is String) {
-        if (value.toLowerCase() == 'true' || value == '1') return true;
-        if (value.toLowerCase() == 'false' || value == '0') return false;
+        final normalized = value.trim().toLowerCase();
+        if (normalized == 'true' || normalized == '1') return true;
+        if (normalized == 'false' || normalized == '0') return false;
       }
       return false; // default
     }
 
+    int? toInt(dynamic value) {
+      if (value == null) return null;
+      if (value is int) return value;
+      if (value is num) return value.toInt();
+      if (value is String) return int.tryParse(value.trim());
+      return null;
+    }
+
+    Map<String, dynamic> parseMetadata(dynamic raw) {
+      if (raw is Map) {
+        return Map<String, dynamic>.from(raw);
+      }
+      if (raw is String) {
+        final trimmed = raw.trim();
+        if (trimmed.isEmpty || trimmed == 'null') return {};
+        try {
+          final decoded = jsonDecode(trimmed);
+          if (decoded is Map) return Map<String, dynamic>.from(decoded);
+        } catch (_) {}
+      }
+      return {};
+    }
+
+    ChatMessageModel? parseLastMessage(dynamic raw) {
+      if (raw == null) return null;
+      try {
+        dynamic decoded = raw;
+        if (raw is String) {
+          final trimmed = raw.trim();
+          if (trimmed.isEmpty || trimmed == 'null') return null;
+          decoded = jsonDecode(trimmed);
+        }
+        if (decoded is Map) {
+          return ChatMessageModel.fromJson(Map<String, dynamic>.from(decoded));
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    final parsedMetadata = parseMetadata(json['metadata']);
+
     return ChatModel(
-      id: json['id'] as String,
+      id: json['id']?.toString() ?? '',
       type: ChatType.fromString(json['type'] as String? ?? 'one_on_one'),
       communityId: json['community_id'] as String?,
       name: json['name'] as String?,
@@ -308,11 +350,9 @@ class ChatModel {
       // FIX: Use toBool() instead of direct cast
       disappearingMessages: toBool(json['disappearing_messages']) ?? false,
 
-      disappearingDuration: json['disappearing_duration'] as int?,
-      metadata: json['metadata'] is String
-          ? Map<String, dynamic>.from(jsonDecode(json['metadata']))
-          : json['metadata'] as Map<String, dynamic>? ?? {},
-      totalMembers: json['total_members'] as int? ?? 0,
+      disappearingDuration: toInt(json['disappearing_duration']),
+      metadata: parsedMetadata,
+      totalMembers: toInt(json['total_members']) ?? 0,
       lastMessageAt: json['last_message_at'] != null
           ? DateTime.tryParse(json['last_message_at'].toString())?.toLocal()
           : null,
@@ -325,33 +365,25 @@ class ChatModel {
           DateTime.now(),
 
       // FIX: Use toBool() for all boolean fields
-      unreadCount: json['unread_count'] as int? ?? 0,
-      unreadMentions: json['unread_mentions'] as int? ?? 0,
+      unreadCount: toInt(json['unread_count']) ?? 0,
+      unreadMentions: toInt(json['unread_mentions']) ?? 0,
       isPinned: toBool(json['is_pinned']) ?? false,
       isMuted: toBool(json['is_muted']) ?? false,
       isArchived: toBool(json['is_archived']) ?? false,
 
       myRole: json['member_role'] != null
-          ? ChatMemberRole.fromString(json['member_role'])
+          ? ChatMemberRole.fromString(json['member_role'].toString())
           : null,
 
       otherUserId:
           json['other_user_id'] as String? ??
-          (json['metadata'] is Map
-              ? json['metadata']['other_user_id'] as String?
-              : null),
+          parsedMetadata['other_user_id']?.toString(),
       otherUserFullName: json['other_full_name'] as String?,
       otherUserName: json['other_username'] as String?,
       otherUserAvatarUrl: json['other_avatar_url'] as String?,
 
       // Attempt to parse lastMessage from joined data or direct field
-      lastMessage: json['last_message_data'] != null
-          ? ChatMessageModel.fromJson(
-              json['last_message_data'] is String
-                  ? jsonDecode(json['last_message_data'])
-                  : Map<String, dynamic>.from(json['last_message_data']),
-            )
-          : null,
+      lastMessage: parseLastMessage(json['last_message_data']),
     );
   }
 

@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:time_chart/services/powersync_service.dart';
+import 'package:time_chart/services/supabase_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 import '../../../widgets/logger.dart';
@@ -32,12 +33,22 @@ class NotificationRepository {
   Future<void> _ensureFreshSession() async {
     try {
       final session = _supabase.auth.currentSession;
-      if (session != null) {
-        if (session.isExpired ||
-            (session.expiresAt != null &&
-                session.expiresAt! < (DateTime.now().millisecondsSinceEpoch / 1000) + 60)) {
-          await _supabase.auth.refreshSession();
+      if (session != null &&
+          (session.isExpired ||
+              SupabaseService.isSessionExpiringSoon(session) ||
+              (session.expiresAt != null &&
+                  session.expiresAt! <
+                      (DateTime.now().millisecondsSinceEpoch / 1000) + 60))) {
+        final result = await SupabaseService.refreshSessionLocked(
+          _supabase,
+          forceRefresh: true,
+        );
+        if (result.session != null) {
           logI('🔑 NotificationRepository: Refreshed Supabase session');
+        } else if (result.error != null) {
+          logW(
+            '⚠️ NotificationRepository session refresh warning: ${result.error}',
+          );
         }
       }
     } catch (e) {

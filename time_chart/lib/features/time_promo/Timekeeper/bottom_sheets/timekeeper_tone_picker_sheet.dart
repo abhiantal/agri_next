@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../widgets/standard_bottom_sheet_header.dart';
 import '../../../../widgets/app_snackbar.dart';
+import '../services/custom_audio_storage.dart';
 import '../services/timekeeper_audio_service.dart';
 
 class TimekeeperTonePickerSheet extends StatefulWidget {
@@ -51,25 +52,59 @@ class _TimekeeperTonePickerSheetState extends State<TimekeeperTonePickerSheet> {
   late String _selectedTitle;
   late double _volume;
   late int _gradualRampSeconds;
+  List<Map<String, String>> _customTracks = <Map<String, String>>[];
 
   @override
   void initState() {
     super.initState();
     _selectedPath = widget.currentSoundPath;
     _selectedTitle = widget.currentSoundTitle;
-    _volume = widget.initialVolume;
+    _volume = widget.initialVolume.clamp(0.05, 1.0);
     _gradualRampSeconds = widget.initialGradualRamp;
+    TimekeeperAudioService.instance.currentlyPreviewingNotifier.addListener(
+      _onPreviewStateChanged,
+    );
+    _loadCustomTracks();
+  }
+
+  Future<void> _loadCustomTracks() async {
+    final loaded = await CustomAudioStorage.loadCustomTracks();
+    final updated = <Map<String, String>>[...loaded];
+    if (!_selectedPath.startsWith('assets/') &&
+        _selectedPath.isNotEmpty &&
+        CustomAudioStorage.resolvePlayablePath(_selectedPath) ==
+            _selectedPath &&
+        !updated.any((t) => t['path'] == _selectedPath)) {
+      updated.insert(0, <String, String>{
+        'path': _selectedPath,
+        'title': _selectedTitle.isNotEmpty ? _selectedTitle : 'Custom Tone',
+      });
+    }
+    if (mounted) {
+      setState(() => _customTracks = updated);
+    }
+  }
+
+  void _onPreviewStateChanged() {
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   @override
   void dispose() {
+    TimekeeperAudioService.instance.currentlyPreviewingNotifier
+        .removeListener(_onPreviewStateChanged);
     TimekeeperAudioService.instance.stopPreview();
     super.dispose();
   }
 
-  void _preview(String path) {
+  void _preview(String path, {String? title}) {
     setState(() {
       _selectedPath = path;
+      if (title != null) {
+        _selectedTitle = title;
+      }
     });
     TimekeeperAudioService.instance.previewSound(path, volume: _volume);
   }
@@ -77,13 +112,35 @@ class _TimekeeperTonePickerSheetState extends State<TimekeeperTonePickerSheet> {
   Future<void> _pickCustom() async {
     final res = await TimekeeperAudioService.instance.pickCustomSound();
     if (res != null && mounted) {
+      final path = res['path']!;
+      final title = res['title']!;
+      final updated = <Map<String, String>>[
+        <String, String>{'path': path, 'title': title},
+        ..._customTracks.where((t) => t['path'] != path),
+      ];
       setState(() {
-        _selectedPath = res['path']!;
-        _selectedTitle = res['title']!;
+        _customTracks = updated;
+        _selectedPath = path;
+        _selectedTitle = title;
       });
-      _preview(_selectedPath);
+      _preview(_selectedPath, title: _selectedTitle);
       AppSnackbar.success('Custom tone selected', description: res['title']);
     }
+  }
+
+  Future<void> _removeCustomTrack(String path) async {
+    if (TimekeeperAudioService.instance.currentlyPreviewingPath == path) {
+      await TimekeeperAudioService.instance.stopPreview();
+    }
+    final remaining = await CustomAudioStorage.removeCustomTrack(path);
+    if (!mounted) return;
+    setState(() {
+      _customTracks = remaining;
+      if (_selectedPath == path) {
+        _selectedPath = 'assets/sounds/alarm_default.mp3';
+        _selectedTitle = 'Default Alarm';
+      }
+    });
   }
 
   void _confirm() {
@@ -173,19 +230,16 @@ class _TimekeeperTonePickerSheetState extends State<TimekeeperTonePickerSheet> {
                           ],
                         ),
                         Slider(
-                          value: _volume,
+                          value: _volume.clamp(0.05, 1.0),
                           min: 0.05,
                           max: 1.0,
                           divisions: 19,
                           activeColor: colorScheme.primary,
                           onChanged: (val) {
                             setState(() => _volume = val);
-                            if (currentlyPlaying != null) {
-                              TimekeeperAudioService.instance.previewSound(
-                                currentlyPlaying,
-                                volume: val,
-                              );
-                            }
+                            TimekeeperAudioService.instance.setPreviewVolume(
+                              val,
+                            );
                           },
                         ),
 
@@ -263,6 +317,107 @@ class _TimekeeperTonePickerSheetState extends State<TimekeeperTonePickerSheet> {
 
                   const SizedBox(height: 14),
 
+                  if (_customTracks.isNotEmpty) ...[
+                    Text(
+                      'YOUR ADDED SOUNDS',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.1,
+                        color: colorScheme.onSurfaceVariant.withValues(
+                          alpha: 0.8,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ..._customTracks.map((track) {
+                      final trackPath = track['path'] ?? '';
+                      final trackTitle = track['title'] ?? 'Custom Tone';
+                      final isSelected = _selectedPath == trackPath;
+                      final isPlaying = currentlyPlaying == trackPath;
+
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        child: Material(
+                          color: isSelected
+                              ? colorScheme.primaryContainer.withValues(
+                                  alpha: 0.4,
+                                )
+                              : colorScheme.surfaceContainerHighest.withValues(
+                                  alpha: 0.3,
+                                ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            side: BorderSide(
+                              color: isSelected
+                                  ? colorScheme.primary.withValues(alpha: 0.6)
+                                  : Colors.transparent,
+                            ),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: ListTile(
+                            leading: IconButton(
+                              icon: Icon(
+                                isPlaying
+                                    ? Icons.pause_circle_filled_rounded
+                                    : Icons.play_circle_fill_rounded,
+                                color: isSelected
+                                    ? colorScheme.primary
+                                    : colorScheme.onSurfaceVariant,
+                                size: 32,
+                              ),
+                              onPressed: () =>
+                                  _preview(trackPath, title: trackTitle),
+                            ),
+                            title: Text(
+                              trackTitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontWeight: isSelected
+                                    ? FontWeight.bold
+                                    : FontWeight.w500,
+                                color: isSelected
+                                    ? colorScheme.onSurface
+                                    : colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            subtitle: Text(
+                              'Device Storage Audio',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: colorScheme.onSurfaceVariant.withValues(
+                                  alpha: 0.7,
+                                ),
+                              ),
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (isSelected)
+                                  Icon(
+                                    Icons.check_circle_rounded,
+                                    color: colorScheme.primary,
+                                  ),
+                                IconButton(
+                                  icon: Icon(
+                                    Icons.delete_outline_rounded,
+                                    color: colorScheme.error,
+                                    size: 20,
+                                  ),
+                                  onPressed: () =>
+                                      _removeCustomTrack(trackPath),
+                                ),
+                              ],
+                            ),
+                            onTap: () => _preview(trackPath, title: trackTitle),
+                          ),
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 8),
+                  ],
+
                   Text(
                     'BUILT-IN SOUNDS',
                     style: TextStyle(
@@ -310,7 +465,10 @@ class _TimekeeperTonePickerSheetState extends State<TimekeeperTonePickerSheet> {
                                   : colorScheme.onSurfaceVariant,
                               size: 32,
                             ),
-                            onPressed: () => _preview(sound.assetPath),
+                            onPressed: () => _preview(
+                              sound.assetPath,
+                              title: sound.title,
+                            ),
                           ),
                           title: Text(
                             sound.title,
@@ -339,11 +497,7 @@ class _TimekeeperTonePickerSheetState extends State<TimekeeperTonePickerSheet> {
                                 )
                               : null,
                           onTap: () {
-                            setState(() {
-                              _selectedPath = sound.assetPath;
-                              _selectedTitle = sound.title;
-                            });
-                            _preview(sound.assetPath);
+                            _preview(sound.assetPath, title: sound.title);
                           },
                         ),
                       ),

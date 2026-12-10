@@ -809,5 +809,128 @@ void main() {
         expect(todayDy, lessThan(futureDy));
       },
     );
+
+    testWidgets(
+      'AlarmScreen sanitizes legacy quoted headers, shows mode/snooze controls, and Snooze reschedules +10m',
+      (tester) async {
+        configurePortraitPhoneView(tester);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(AlarmManagerService.resetForTesting);
+
+        final stoppedIds = <int>[];
+        native_alarm.AlarmSettings? rescheduledAlarm;
+
+        final navKey = GlobalKey<NavigatorState>();
+        AlarmManagerService.navigatorContextResolver = () =>
+            navKey.currentContext;
+        AlarmManagerService.currentUserIdResolver = () async => 'u-test-1';
+        AlarmManagerService.shouldShowAlarmOverride = (_) async => true;
+        AlarmManagerService.bringToForegroundHandler = () async => true;
+        AlarmManagerService.getAlarmsHandler = () async =>
+            const <native_alarm.AlarmSettings>[];
+        AlarmManagerService.alarmStopHandler = (id) async {
+          stoppedIds.add(id);
+          return true;
+        };
+        AlarmManagerService.setAlarmHandler = (settings) async {
+          rescheduledAlarm = settings;
+          return true;
+        };
+        AlarmManagerService.inboxRecorderForTesting = (_, _) async {};
+
+        final legacyCorruptedAlarm = native_alarm.AlarmSettings(
+          id: 992,
+          dateTime: DateTime.now(),
+          assetAudioPath: 'assets/sounds/gentle_chime.mp3',
+          loopAudio: true,
+          vibrate: true,
+          payload:
+              '{"type":"day_task_reminder","targetId":"task-992","is_snoozed":true,"isTts":false}',
+          androidFullScreenIntent: true,
+          volumeSettings: native_alarm.VolumeSettings.fixed(volume: 0.0),
+          notificationSettings: const native_alarm.NotificationSettings(
+            title: '🗓️ Day Task · Reminder',
+            body: "'🗓️ Day Task · Reminder' starts in 10 minutes. Get ready to begin!",
+            stopButton: 'Stop',
+            icon: 'ic_notification',
+          ),
+        );
+
+        await tester.pumpWidget(
+          buildHostApp(navKey: navKey, profile: testProfile),
+        );
+        await tester.pump();
+
+        await AlarmManagerService.presentAlarmForTesting(legacyCorruptedAlarm);
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(find.byType(AlarmScreen), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        expect(find.text('ALARM SOUND'), findsOneWidget);
+        expect(find.text('SNOOZED'), findsOneWidget);
+        expect(find.text('Open'), findsOneWidget);
+        expect(find.text('Dismiss'), findsOneWidget);
+        expect(find.text('Snooze · 10 mins'), findsOneWidget);
+        // Legacy self-quoted header must not render verbatim on AlarmScreen
+        expect(find.textContaining("'🗓️ Day Task · Reminder'"), findsNothing);
+
+        await tester.tap(find.text('Snooze · 10 mins'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AlarmScreen), findsNothing);
+        expect(stoppedIds, contains(992));
+        expect(rescheduledAlarm, isNotNull);
+        expect(rescheduledAlarm!.id, 992);
+      },
+    );
+
+    testWidgets(
+      'triggerPomodoroAlarm shows AlarmScreen and keeps Pomodoro selected tune playing when isTts=true',
+      (tester) async {
+        configurePortraitPhoneView(tester);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(AlarmManagerService.resetForTesting);
+
+        final navKey = GlobalKey<NavigatorState>();
+        final stoppedIds = <int>[];
+        AlarmManagerService.navigatorContextResolver =
+            () => navKey.currentContext;
+        AlarmManagerService.currentUserIdResolver = () async => null;
+        AlarmManagerService.setAlarmHandler = (_) async => true;
+        AlarmManagerService.alarmStopHandler = (id) async {
+          stoppedIds.add(id);
+          return true;
+        };
+
+        await tester.pumpWidget(
+          buildHostApp(navKey: navKey, profile: testProfile),
+        );
+        await tester.pump();
+
+        final presented = await AlarmManagerService.triggerPomodoroAlarm(
+          id: 950001,
+          assetAudioPath: 'assets/sounds/digital_bell.mp3',
+          title: 'Focus Sprint Complete',
+          body: 'Tap to continue your momentum.',
+          volume: 0.85,
+          payload:
+              '{"type":"pomodoro","mode":"deepFocus","isTts":true,"isMuted":false,"tonePath":"assets/sounds/digital_bell.mp3"}',
+        );
+        expect(presented, isTrue);
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(find.byType(AlarmScreen), findsOneWidget);
+        expect(find.text('Dismiss'), findsOneWidget);
+        // Selected Pomodoro tune must NOT be stopped immediately for TTS
+        expect(stoppedIds, isEmpty);
+
+        await tester.tap(find.text('Dismiss'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AlarmScreen), findsNothing);
+        expect(stoppedIds, contains(950001));
+      },
+    );
   });
 }

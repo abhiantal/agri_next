@@ -199,6 +199,7 @@ class ChatMessageProvider extends ChangeNotifier {
 
   // -- Lifecycle --
   Future<void> initialize({required String userId}) async {
+    if (_initialized && _currentUserId == userId) return;
     _currentUserId = userId;
     _messageRepo.setCurrentUserId(userId);
     _chatRepo.setCurrentUserId(userId);

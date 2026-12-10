@@ -116,7 +116,8 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
         // 1. Load Profile Data First
         UserProfile? profile;
         final currentAuthId = Supabase.instance.client.auth.currentUser?.id;
-        final isOwnProfile = widget.userId == null ||
+        final isOwnProfile =
+            widget.userId == null ||
             widget.userId!.trim().isEmpty ||
             widget.userId == currentAuthId;
 
@@ -146,17 +147,20 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
           }
           // Reliable session fallback so returning user never sees "Profile not found"
           if (profile == null) {
-            final uid = AuthNavigationHelper.activeUserIdOrCached ??
+            final uid =
+                AuthNavigationHelper.activeUserIdOrCached ??
                 Supabase.instance.client.auth.currentUser?.id;
             if (uid != null && uid.isNotEmpty) {
               final authUser = Supabase.instance.client.auth.currentUser;
               final meta = authUser?.userMetadata ?? {};
               final email = authUser?.email ?? '';
-              final fallbackName = meta['display_name'] as String? ??
+              final fallbackName =
+                  meta['display_name'] as String? ??
                   meta['full_name'] as String? ??
                   meta['name'] as String? ??
                   (email.isNotEmpty ? email.split('@').first : 'User');
-              final fallbackUsername = meta['username'] as String? ??
+              final fallbackUsername =
+                  meta['username'] as String? ??
                   (email.isNotEmpty ? email.split('@').first : 'user');
               profile = UserProfile(
                 id: uid,
@@ -173,9 +177,11 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
         } else {
           setState(() => _isLoading = true);
           final raw = widget.userId!.trim().replaceFirst('@', '');
-          profile = await userProvider.getProfileById(raw)
+          profile = await userProvider
+              .getProfileById(raw)
               .timeout(const Duration(seconds: 8), onTimeout: () => null);
-          profile ??= await userProvider.getProfileByUsername(raw)
+          profile ??= await userProvider
+              .getProfileByUsername(raw)
               .timeout(const Duration(seconds: 8), onTimeout: () => null);
         }
 
@@ -216,26 +222,31 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
         String? validUrl;
 
         try {
-          final followersFuture = followProvider.getFollowersCount(profile.id)
+          final followersFuture = followProvider
+              .getFollowersCount(profile.id)
               .timeout(const Duration(seconds: 5), onTimeout: () => 0);
-          final followingFuture = followProvider.getFollowingCount(profile.id)
+          final followingFuture = followProvider
+              .getFollowingCount(profile.id)
               .timeout(const Duration(seconds: 5), onTimeout: () => 0);
           final avatarFuture = profile.profileUrl != null
-              ? mediaService.getValidAvatarUrl(profile.profileUrl)
-                  .timeout(const Duration(seconds: 5), onTimeout: () => null)
+              ? mediaService
+                    .getValidAvatarUrl(profile.profileUrl)
+                    .timeout(const Duration(seconds: 5), onTimeout: () => null)
               : Future<String?>.value(null);
-          final postCountFuture = postProvider.getPostCount(profile.id)
+          final postCountFuture = postProvider
+              .getPostCount(profile.id)
               .timeout(const Duration(seconds: 5), onTimeout: () => 0);
 
-          final results = await Future.wait<Object?>([
-            followersFuture,
-            followingFuture,
-            avatarFuture,
-            postCountFuture,
-          ]).timeout(
-            const Duration(seconds: 8),
-            onTimeout: () => [0, 0, null, 0],
-          );
+          final results =
+              await Future.wait<Object?>([
+                followersFuture,
+                followingFuture,
+                avatarFuture,
+                postCountFuture,
+              ]).timeout(
+                const Duration(seconds: 8),
+                onTimeout: () => [0, 0, null, 0],
+              );
 
           logI(
             'Stats loaded - Followers: ${results[0]}, Following: ${results[1]}, Posts: ${results[3]}',
@@ -247,23 +258,27 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
           postCount = results[3] as int;
 
           // Relationship checks
-          final currentAuthId = Supabase.instance.client.auth.currentUser?.id ??
+          final currentAuthId =
+              Supabase.instance.client.auth.currentUser?.id ??
               userProvider.myProfile?.userId ??
               userProvider.myProfile?.id;
 
           if (currentAuthId != null &&
               profile.id != currentAuthId &&
               profile.userId != currentAuthId) {
-            isFollowing = await followProvider.isFollowing(profile.id)
+            isFollowing = await followProvider
+                .isFollowing(profile.id)
                 .timeout(const Duration(seconds: 5), onTimeout: () => false);
 
             if (!competitionProvider.isInitialized) {
-              await competitionProvider.initialize(currentAuthId)
+              await competitionProvider
+                  .initialize(currentAuthId)
                   .timeout(const Duration(seconds: 5), onTimeout: () {});
             }
 
-            final targetAuthId =
-                profile.userId.isNotEmpty ? profile.userId : profile.id;
+            final targetAuthId = profile.userId.isNotEmpty
+                ? profile.userId
+                : profile.id;
             isCompeting = competitionProvider.isCompetingWith(
               targetAuthId,
               targetProfileId: profile.id,
@@ -273,9 +288,10 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
               final targetBattles = await BattleChallengeRepository()
                   .getBattlesForUser(targetAuthId, forceRemote: true)
                   .timeout(const Duration(seconds: 5), onTimeout: () => []);
-              competitions = BattleChallengeRepository
-                  .extractBattlesAddingUser(targetBattles, targetAuthId)
-                  .length;
+              competitions = BattleChallengeRepository.extractBattlesAddingUser(
+                targetBattles,
+                targetAuthId,
+              ).length;
             } catch (e, s) {
               logE(
                 'Error loading target user competition count',
@@ -284,7 +300,8 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
               );
             }
           } else if (currentAuthId != null &&
-              (profile.id == currentAuthId || profile.userId == currentAuthId)) {
+              (profile.id == currentAuthId ||
+                  profile.userId == currentAuthId)) {
             await competitionProvider
                 .initialize(currentAuthId, force: true, silent: true)
                 .timeout(const Duration(seconds: 5), onTimeout: () {});
@@ -347,15 +364,18 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
     if (_profile == null) return;
     final userProvider = context.read<ProfileProvider>();
     final competitionProvider = context.read<BattleChallengeProvider>();
-    final currentUserId = Supabase.instance.client.auth.currentUser?.id ??
+    final currentUserId =
+        Supabase.instance.client.auth.currentUser?.id ??
         userProvider.myProfile?.userId ??
         userProvider.myProfile?.id;
 
     if (currentUserId == null) return;
 
-    final targetAuthId =
-        _profile!.userId.isNotEmpty ? _profile!.userId : _profile!.id;
-    final isCurrentlyCompeting = competitionProvider.isCompetingWith(
+    final targetAuthId = _profile!.userId.isNotEmpty
+        ? _profile!.userId
+        : _profile!.id;
+    final isCurrentlyCompeting =
+        competitionProvider.isCompetingWith(
           targetAuthId,
           targetProfileId: _profile!.id,
         ) ||
@@ -400,21 +420,24 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
           );
         } else {
           final err = competitionProvider.error ?? '';
-          final isQuotaError = err.toLowerCase().contains('upgrade') ||
+          final isQuotaError =
+              err.toLowerCase().contains('upgrade') ||
               err.toLowerCase().contains('plan') ||
               err.toLowerCase().contains('limit') ||
               err.toLowerCase().contains('entitlement');
           if (isQuotaError) {
             EntitlementGuard.showPlanUpgrade(
               context,
-              currentTier:
-                  EntitlementGuard.getEntitlements(context).tier.dbValue,
+              currentTier: EntitlementGuard.getEntitlements(
+                context,
+              ).tier.dbValue,
             );
           } else {
             AppSnackbar.error(
               'Failed to Add',
-              description:
-                  err.isNotEmpty ? err : 'Please check your connection.',
+              description: err.isNotEmpty
+                  ? err
+                  : 'Please check your connection.',
             );
           }
         }
@@ -423,6 +446,7 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
 
     if (success && mounted) {
       await competitionProvider.refresh();
+      if (!mounted) return;
       final newStatus = competitionProvider.isCompetingWith(
         targetAuthId,
         targetProfileId: _profile!.id,
@@ -432,8 +456,9 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
         if (newStatus) {
           _competitionsCount++;
         } else {
-          _competitionsCount =
-              _competitionsCount > 0 ? _competitionsCount - 1 : 0;
+          _competitionsCount = _competitionsCount > 0
+              ? _competitionsCount - 1
+              : 0;
         }
       });
     }
@@ -453,8 +478,9 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
 
     try {
       final chatRepo = ChatRepository();
-      final targetUserId =
-          _profile!.userId.isNotEmpty ? _profile!.userId : _profile!.id;
+      final targetUserId = _profile!.userId.isNotEmpty
+          ? _profile!.userId
+          : _profile!.id;
       final result = await chatRepo.getOrCreateDirectChat(targetUserId);
       if (result.success && result.data != null && mounted) {
         context.pushNamed(
@@ -496,10 +522,7 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
       return;
     }
 
-    PromotedCommunitiesBottomSheet.show(
-      context,
-      communityIds: ids,
-    );
+    PromotedCommunitiesBottomSheet.show(context, communityIds: ids);
   }
 
   @override
@@ -719,8 +742,6 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
               ],
             ),
 
-
-
             const SizedBox(height: 12),
 
             // Stats Row
@@ -742,7 +763,8 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
     final targetAuthId = _profile?.userId.isNotEmpty == true
         ? _profile!.userId
         : (_profile?.id ?? '');
-    final bool isActuallyCompeting = _profile != null &&
+    final bool isActuallyCompeting =
+        _profile != null &&
         !_isOwnProfile &&
         competitionProvider.isCompetingWith(
           targetAuthId,
@@ -822,9 +844,14 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
 
   /// Location and Organization / Headline Row
   Widget _buildLocationRow(ThemeData theme) {
-    final hasAddress = _profile?.address != null && _profile!.address!.trim().isNotEmpty;
-    final hasOrg = _profile?.organizationName != null && _profile!.organizationName!.trim().isNotEmpty;
-    final hasRole = _profile?.organizationRole != null && _profile!.organizationRole!.trim().isNotEmpty;
+    final hasAddress =
+        _profile?.address != null && _profile!.address!.trim().isNotEmpty;
+    final hasOrg =
+        _profile?.organizationName != null &&
+        _profile!.organizationName!.trim().isNotEmpty;
+    final hasRole =
+        _profile?.organizationRole != null &&
+        _profile!.organizationRole!.trim().isNotEmpty;
 
     // Secondary label (Org name, or Role, or Status)
     String? secondaryText;
@@ -881,11 +908,7 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
               ),
             ),
           if (secondaryText != null) ...[
-            Icon(
-              secondaryIcon,
-              color: theme.colorScheme.primary,
-              size: 16,
-            ),
+            Icon(secondaryIcon, color: theme.colorScheme.primary, size: 16),
             const SizedBox(width: 4),
             Flexible(
               child: Text(
@@ -1001,7 +1024,8 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
                     ),
                   );
                   if (mounted) {
-                    final compProvider = context.read<BattleChallengeProvider>();
+                    final compProvider = context
+                        .read<BattleChallengeProvider>();
                     if (_isOwnProfile) {
                       compProvider.refresh(silent: true).ignore();
                     } else {
@@ -1013,12 +1037,11 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
                           );
                       if (mounted) {
                         setState(() {
-                          _competitionsCount = BattleChallengeRepository
-                              .extractBattlesAddingUser(
+                          _competitionsCount =
+                              BattleChallengeRepository.extractBattlesAddingUser(
                                 targetBattles,
                                 targetAuthId,
-                              )
-                              .length;
+                              ).length;
                         });
                       }
                     }
@@ -1435,8 +1458,9 @@ class _ProfileSocialPageState extends State<UserProfileScreen>
   }
 
   Widget _buildTabContent(ThemeData theme) {
-    final effectiveUserId =
-        _profile!.userId.isNotEmpty ? _profile!.userId : _profile!.id;
+    final effectiveUserId = _profile!.userId.isNotEmpty
+        ? _profile!.userId
+        : _profile!.id;
     return TabBarView(
       controller: _tabController,
       children: [

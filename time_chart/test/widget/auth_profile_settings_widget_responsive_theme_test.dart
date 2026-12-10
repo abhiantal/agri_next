@@ -467,12 +467,17 @@ void main() {
           AppLinks.gamifiedRulesUrl,
           'https://abhiantal.github.io/timechart-web/#billing',
         );
+        expect(
+          AppLinks.deleteAccountUrl,
+          'https://abhiantal.github.io/timechart-web/#delete-account',
+        );
 
         for (final url in [
           AppLinks.termsOfServiceUrl,
           AppLinks.privacyPolicyUrl,
           AppLinks.refundPolicyUrl,
           AppLinks.gamifiedRulesUrl,
+          AppLinks.deleteAccountUrl,
         ]) {
           expect(url, isNot(contains('timechart.com')));
           expect(url, isNot(contains('timechart.app')));
@@ -552,15 +557,25 @@ void main() {
             findsWidgets,
           );
           expect(find.text('Web Terms & Privacy'), findsOneWidget);
+          expect(find.text('Web Account & Deletion Portal'), findsOneWidget);
+          expect(find.textContaining('1.0.0 (Version 1)'), findsWidgets);
+          expect(find.textContaining('December 2026'), findsWidgets);
           expect(find.text('All Policies (26)'), findsOneWidget);
           expect(find.text('Terms of Service (18)'), findsOneWidget);
           expect(find.text('Privacy & Permissions (8)'), findsOneWidget);
+          expect(find.text('Account & Data Deletion'), findsOneWidget);
           expect(
             find.text('PART I • TERMS OF SERVICE (18 CLAUSES)'),
             findsOneWidget,
           );
           expect(
             find.text('PART II • PRIVACY POLICY & DATA SAFETY (8 CLAUSES)'),
+            findsOneWidget,
+          );
+          expect(
+            find.text(
+              'PART III • ACCOUNT & DATA DELETION & RETENTION (3 SECTIONS)',
+            ),
             findsOneWidget,
           );
           expect(find.text('(a)'), findsWidgets);
@@ -606,6 +621,30 @@ void main() {
           expect(
             find.text('PART II • PRIVACY POLICY & DATA SAFETY (8 CLAUSES)'),
             findsNothing,
+          );
+          expect(
+            find.text(
+              'PART III • ACCOUNT & DATA DELETION & RETENTION (3 SECTIONS)',
+            ),
+            findsNothing,
+          );
+
+          await tester.ensureVisible(find.text('Account & Data Deletion'));
+          await tester.tap(find.text('Account & Data Deletion'));
+          await tester.pump();
+          expect(
+            find.text('PART I • TERMS OF SERVICE (18 CLAUSES)'),
+            findsNothing,
+          );
+          expect(
+            find.text('PART II • PRIVACY POLICY & DATA SAFETY (8 CLAUSES)'),
+            findsNothing,
+          );
+          expect(
+            find.text(
+              'PART III • ACCOUNT & DATA DELETION & RETENTION (3 SECTIONS)',
+            ),
+            findsOneWidget,
           );
         } finally {
           await tester.binding.setSurfaceSize(null);

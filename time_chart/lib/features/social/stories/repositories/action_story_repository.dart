@@ -302,7 +302,8 @@ class ActionStoryRepository {
                 .select('id, media')
                 .eq('user_id', ownUid)
                 .eq('post_type', 'story')
-                .lt('created_at', cutoffIso);
+                .lt('created_at', cutoffIso)
+                .limit(200);
             for (final r in onlineExpired) {
               final id = r['id']?.toString();
               if (id != null && id.isNotEmpty) expiredIds.add(id);
@@ -607,6 +608,7 @@ class ActionStoryRepository {
           WHERE LOWER(TRIM(p.post_type)) = 'story'
             AND (julianday('now') - julianday(p.created_at)) * 24 <= 24
           ORDER BY p.created_at ASC
+          LIMIT 200
           ''',
           parameters: [effectiveUid],
         );
@@ -631,13 +633,15 @@ class ActionStoryRepository {
           .select('*')
           .eq('post_type', 'story')
           .gte('created_at', cutoffIso)
-          .order('created_at', ascending: true);
+          .order('created_at', ascending: false)
+          .limit(200);
 
-      for (final row in onlineRows) {
-        final id = row['id']?.toString() ?? '';
+      for (final row in (onlineRows as List).reversed) {
+        final rowMap = Map<String, dynamic>.from(row as Map);
+        final id = rowMap['id']?.toString() ?? '';
         if (id.isEmpty) continue;
         if (!combinedRows.containsKey(id)) {
-          combinedRows[id] = {...row, 'is_viewed_by_me': 0};
+          combinedRows[id] = {...rowMap, 'is_viewed_by_me': 0};
         }
       }
     } catch (supaErr) {
@@ -712,6 +716,7 @@ class ActionStoryRepository {
         WHERE LOWER(TRIM(p.post_type)) = 'story'
           AND (julianday('now') - julianday(p.created_at)) * 24 <= 24
         ORDER BY p.created_at ASC
+        LIMIT 200
         ''',
             parameters: [currentUserId],
           )

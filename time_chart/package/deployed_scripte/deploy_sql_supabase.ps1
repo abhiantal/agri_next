@@ -14,8 +14,13 @@ param (
     [switch]$DryRun,
     [switch]$ForceReset,
     [switch]$IndividualFiles,
-    [switch]$SkipLink
+    [switch]$SkipLink,
+    [string]$DbPassword
 )
+
+Set-StrictMode -Off
+# Never turn native CLI stderr warnings (e.g. Docker config warnings) into terminating exceptions
+$ErrorActionPreference = "Continue"
 
 # Helper function to execute db push with automatic self-healing for missing migration history
 function Invoke-SupabaseDbPush {
@@ -29,12 +34,19 @@ function Invoke-SupabaseDbPush {
 
     while ($attempt -lt $maxRetries) {
         $attempt++
-        $pushArgs = @("db", "push", "--yes")
+        $pushArgs = @("db", "push", "--linked", "--yes")
         if ($DryRun) { $pushArgs += "--dry-run" }
         if ($IncludeAll) { $pushArgs += "--include-all" }
 
         Write-Host "`n[INFO] Executing: supabase $($pushArgs -join ' ') (Attempt $attempt)..." -ForegroundColor Cyan
-        $outputLines = & supabase @pushArgs 2>&1
+        $rawLines = & supabase @pushArgs 2>&1
+        $outputLines = $rawLines | ForEach-Object {
+            if ($_ -is [System.Management.Automation.ErrorRecord]) {
+                $_.Exception.Message
+            } else {
+                "$_"
+            }
+        }
         $outputLines | ForEach-Object { Write-Host $_ }
         $output = $outputLines -join "`n"
 
@@ -75,7 +87,10 @@ function Invoke-SupabaseDbPush {
                 Write-Host "[FIX] Auto-repairing orphaned version(s) in remote database: $($versionsToRevert -join ', ')..." -ForegroundColor Magenta
                 foreach ($ver in $versionsToRevert) {
                     Write-Host "   -> Marking reverted: supabase migration repair --status reverted $ver" -ForegroundColor DarkGray
-                    & supabase migration repair --status reverted $ver --yes
+                    & supabase migration repair --linked --status reverted $ver --yes
+                    if ($LASTEXITCODE -ne 0) {
+                        throw "supabase migration repair failed for version $ver with exit code $LASTEXITCODE"
+                    }
                 }
                 Write-Host "[INFO] Re-attempting db push now that history is repaired..." -ForegroundColor Cyan
                 continue
@@ -89,8 +104,22 @@ function Invoke-SupabaseDbPush {
     throw "Supabase db push failed after $maxRetries attempts."
 }
 
+$IsScriptFile = -not [string]::IsNullOrWhiteSpace($PSScriptRoot)
+
+function Invoke-DeploySql {
+    param (
+        [string]$ProjectRef,
+        [bool]$DryRun,
+        [bool]$ForceReset,
+        [bool]$IndividualFiles,
+        [bool]$SkipLink,
+        [string]$DbPassword,
+        [string]$ScriptRootDir,
+        [bool]$IsScriptFile
+    )
+
 try {
-    $ScriptDir = $PSScriptRoot
+    $ScriptDir = $ScriptRootDir
     if ([string]::IsNullOrWhiteSpace($ScriptDir)) {
         $ScriptDir = "D:\flutter_projects\time_chart\package\deployed_scripte"
     }
@@ -109,22 +138,43 @@ try {
     $MigrationFolder = Join-Path $SupabaseFolder "migrations"
 
     Write-Host "`n=============================================================" -ForegroundColor Cyan
-    Write-Host "🚀 SUPABASE SQL DEPLOYMENT (POWERSHELL)" -ForegroundColor Cyan
+    Write-Host "[DEPLOY] SUPABASE SQL DEPLOYMENT (POWERSHELL)" -ForegroundColor Cyan
     Write-Host "=============================================================" -ForegroundColor Cyan
 
     if (!(Test-Path $SqlSchemaRepo) -or !(Test-Path $HelpersDir) -or !(Test-Path $SupabaseFolder)) {
         throw "Error: Required directory not found.`n  SqlSchemaRepo: $SqlSchemaRepo`n  HelpersDir: $HelpersDir`n  SupabaseFolder: $SupabaseFolder"
     }
 
+    if (!(Get-Command supabase -ErrorAction SilentlyContinue)) {
+        throw "Error: 'supabase' CLI not found. Please install it and ensure it is in your PATH."
+    }
+
     Push-Location $PackageRoot
 
     # -- STEP 1: LINK PROJECT --
-    if (-not $SkipLink) {
-        Write-Host "`n[INFO] Linking project $ProjectRef..." -ForegroundColor Yellow
-        supabase link --project-ref $ProjectRef
-        if ($LASTEXITCODE -ne 0) { throw "Supabase link failed." }
-    } else {
+    $tempRefPath = Join-Path $SupabaseFolder ".temp\project-ref"
+    $tempPoolerPath = Join-Path $SupabaseFolder ".temp\pooler-url"
+    $alreadyLinked = $false
+    if ((Test-Path $tempRefPath) -and (Test-Path $tempPoolerPath)) {
+        $existingRef = (Get-Content $tempRefPath -ErrorAction SilentlyContinue | Out-String).Trim()
+        if ($existingRef -eq $ProjectRef) {
+            $alreadyLinked = $true
+        }
+    }
+
+    if ($SkipLink) {
         Write-Host "`n[INFO] Skipping project link as requested (-SkipLink)..." -ForegroundColor Yellow
+    } elseif ($alreadyLinked -and [string]::IsNullOrWhiteSpace($DbPassword)) {
+        Write-Host "`n[OK] Project already linked to $ProjectRef ($SupabaseFolder\.temp)." -ForegroundColor Green
+    } else {
+        Write-Host "`n[INFO] Linking project $ProjectRef..." -ForegroundColor Yellow
+        $linkArgs = @("link", "--project-ref", $ProjectRef)
+        $effectiveDbPassword = if (-not [string]::IsNullOrWhiteSpace($DbPassword)) { $DbPassword } else { $env:SUPABASE_DB_PASSWORD }
+        if (-not [string]::IsNullOrWhiteSpace($effectiveDbPassword)) {
+            $linkArgs += @("--password", $effectiveDbPassword)
+        }
+        & supabase @linkArgs
+        if ($LASTEXITCODE -ne 0) { throw "Supabase link failed." }
     }
 
     # -- STEP 2: BUILD ORDERED MODULE LIST --
@@ -269,35 +319,45 @@ try {
     Write-Host "`n[INFO] Staging SQL files for deployment..." -ForegroundColor Cyan
 
     if ($ForceReset) {
-        # FORCE RESET MODE: Staging individual ordered files for clean rebuild
-        Remove-Item -Path "$MigrationFolder\*.sql" -Force -ErrorAction SilentlyContinue
-
-        $Counter = 1
-        $BaseTime = Get-Date
-
-        foreach ($Module in $Modules.GetEnumerator()) {
-            $ModuleName = $Module.Name
-            $FileList = $Module.Value
-            Write-Host " [DIR] Staging $ModuleName..." -ForegroundColor Magenta
-
-            foreach ($File in $FileList) {
-                if (Test-Path $File) {
-                    $FileTimestamp = $BaseTime.AddSeconds($Counter).ToString("yyyyMMddHHmmss")
-                    $DestFile = "$MigrationFolder\${FileTimestamp}_$(Split-Path $File -Leaf)"
-                    $content = [System.IO.File]::ReadAllText($File)
-                    [System.IO.File]::WriteAllText($DestFile, $content, $utf8NoBom)
-                    $Counter++
-                } else {
-                    Write-Host "   [WARN] File not found: $File" -ForegroundColor Yellow
+        if ($DryRun) {
+            $totalFiles = 0
+            foreach ($Module in $Modules.GetEnumerator()) {
+                foreach ($File in $Module.Value) {
+                    if (Test-Path $File) { $totalFiles++ }
                 }
             }
-        }
-        Write-Host "[SUCCESS] All files staged for reset!" -ForegroundColor Green
+            Write-Host "`n[DRY-RUN] -ForceReset simulated: $totalFiles SQL file(s) verified across $($Modules.Count) modules. No existing migrations removed and no remote database reset executed." -ForegroundColor Green
+        } else {
+            # FORCE RESET MODE: Staging individual ordered files for clean rebuild
+            Remove-Item -Path "$MigrationFolder\*.sql" -Force -ErrorAction SilentlyContinue
 
-        Write-Host "`n🚨 WARNING: FORCE RESET requested: Resetting remote database (DATA WILL BE LOST)..." -ForegroundColor Red
-        "y" | supabase db reset --linked --yes
-        if ($LASTEXITCODE -ne 0) { throw "Supabase db reset failed." }
-        Write-Host "[SUCCESS] Remote database reset and all schemas applied successfully!" -ForegroundColor Green
+            $Counter = 1
+            $BaseTime = Get-Date
+
+            foreach ($Module in $Modules.GetEnumerator()) {
+                $ModuleName = $Module.Name
+                $FileList = $Module.Value
+                Write-Host " [DIR] Staging $ModuleName..." -ForegroundColor Magenta
+
+                foreach ($File in $FileList) {
+                    if (Test-Path $File) {
+                        $FileTimestamp = $BaseTime.AddSeconds($Counter).ToString("yyyyMMddHHmmss")
+                        $DestFile = "$MigrationFolder\${FileTimestamp}_$(Split-Path $File -Leaf)"
+                        $content = [System.IO.File]::ReadAllText($File)
+                        [System.IO.File]::WriteAllText($DestFile, $content, $utf8NoBom)
+                        $Counter++
+                    } else {
+                        Write-Host "   [WARN] File not found: $File" -ForegroundColor Yellow
+                    }
+                }
+            }
+            Write-Host "[SUCCESS] All files staged for reset!" -ForegroundColor Green
+
+            Write-Host "`n[WARNING] FORCE RESET requested: Resetting remote database (DATA WILL BE LOST)..." -ForegroundColor Red
+            & supabase db reset --linked --yes
+            if ($LASTEXITCODE -ne 0) { throw "Supabase db reset failed." }
+            Write-Host "[SUCCESS] Remote database reset and all schemas applied successfully!" -ForegroundColor Green
+        }
     }
     elseif ($IndividualFiles) {
         # INDIVIDUAL FILES MODE: Stages each file individually with self-healing push
@@ -325,7 +385,7 @@ try {
         }
         Write-Host "[SUCCESS] All individual files staged successfully!" -ForegroundColor Green
 
-        Invoke-SupabaseDbPush -DryRun:$DryRun -IncludeAll
+        $null = Invoke-SupabaseDbPush -DryRun:$DryRun -IncludeAll
         Write-Host "`n[SUCCESS] Deployment complete! Migrations preserved in migrations folder." -ForegroundColor Green
     }
     else {
@@ -338,7 +398,7 @@ try {
 
         $masterContent = [System.Text.StringBuilder]::new()
         $null = $masterContent.AppendLine("-- ============================================================")
-        $null = $masterContent.AppendLine("-- 🚀 SUPABASE COMPLETE SCHEMA SYNC")
+        $null = $masterContent.AppendLine("-- SUPABASE COMPLETE SCHEMA SYNC")
         $null = $masterContent.AppendLine("-- Generated at: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')")
         $null = $masterContent.AppendLine("-- Safe In-Place Deployment (Zero Data Loss)")
         $null = $masterContent.AppendLine("-- ============================================================`n")
@@ -375,7 +435,7 @@ try {
 
         # Deploy using self-healing db push
         try {
-            Invoke-SupabaseDbPush -DryRun:$DryRun -IncludeAll
+            $null = Invoke-SupabaseDbPush -DryRun:$DryRun -IncludeAll
             if ($DryRun -and (Test-Path $migrationFile)) {
                 Remove-Item -Path $migrationFile -Force -ErrorAction SilentlyContinue
             }
@@ -388,11 +448,14 @@ try {
         }
         Write-Host "`n[SUCCESS] Safe in-place migration complete! (Zero Data Loss)" -ForegroundColor Green
     }
-
-    Pop-Location -ErrorAction SilentlyContinue
 }
 catch {
-    Pop-Location -ErrorAction SilentlyContinue
-    Write-Host "`n❌ FATAL ERROR: $($_.Exception.Message)" -ForegroundColor Red
-    exit 1
+    Write-Host "`n[FATAL] ERROR: $($_.Exception.Message)" -ForegroundColor Red
+    if ($IsScriptFile) { exit 1 }
 }
+finally {
+    Pop-Location -ErrorAction SilentlyContinue
+}
+}
+
+Invoke-DeploySql -ProjectRef $ProjectRef -DryRun ([bool]$DryRun) -ForceReset ([bool]$ForceReset) -IndividualFiles ([bool]$IndividualFiles) -SkipLink ([bool]$SkipLink) -DbPassword $DbPassword -ScriptRootDir $PSScriptRoot -IsScriptFile $IsScriptFile

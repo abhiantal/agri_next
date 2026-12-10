@@ -101,7 +101,11 @@ class _DashboardHomeScreenState extends State<DashboardHomeScreen>
           provider.initialize(userId);
         }
       }
-      _headerCtrl.forward();
+      if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+        _headerCtrl.value = 1.0;
+      } else {
+        _headerCtrl.forward();
+      }
     });
 
     _fcmSub = FirebaseMessaging.onMessage.listen((message) {
@@ -123,6 +127,14 @@ class _DashboardHomeScreenState extends State<DashboardHomeScreen>
         );
       }
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _headerCtrl.value = 1.0;
+    }
   }
 
   @override

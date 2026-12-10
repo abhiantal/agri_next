@@ -65,6 +65,17 @@ class _OverviewDetailScreenState extends State<OverviewDetailScreen>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _heroTimer?.cancel();
+      _bodyTimer?.cancel();
+      _heroCtrl.value = 1.0;
+      _bodyCtrl.value = 1.0;
+    }
+  }
+
+  @override
   void dispose() {
     _heroTimer?.cancel();
     _bodyTimer?.cancel();

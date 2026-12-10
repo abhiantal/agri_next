@@ -842,7 +842,7 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
       userName: _getMentorName(),
     );
 
-    if (confirmed == true) {
+    if (confirmed == true && mounted) {
       setState(() => _isLoading = true);
       bool success;
       if (isPaused) {

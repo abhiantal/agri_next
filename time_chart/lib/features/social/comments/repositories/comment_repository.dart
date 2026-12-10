@@ -9,13 +9,16 @@ import 'dart:convert';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:time_chart/features/social/comments/models/comments_model.dart';
 import 'package:time_chart/services/powersync_service.dart';
+import 'package:time_chart/services/supabase_service.dart';
 
 import 'package:time_chart/widgets/error_handler.dart';
 import 'package:time_chart/widgets/logger.dart';
 
 class CommentRepository {
   final PowerSyncService _powerSync;
-  final SupabaseClient _supabase;
+  final SupabaseClient? _injectedSupabase;
+  SupabaseClient get _supabase =>
+      _injectedSupabase ?? SupabaseService().tryClient ?? Supabase.instance.client;
 
   // ============================================================
   // SINGLETON
@@ -30,17 +33,17 @@ class CommentRepository {
     if (powerSync != null || supabase != null) {
       return CommentRepository._internal(
         powerSync ?? PowerSyncService(),
-        supabase ?? Supabase.instance.client,
+        supabase,
       );
     }
     _instance ??= CommentRepository._internal(
       PowerSyncService(),
-      Supabase.instance.client,
+      null,
     );
     return _instance!;
   }
 
-  CommentRepository._internal(this._powerSync, this._supabase);
+  CommentRepository._internal(this._powerSync, this._injectedSupabase);
 
   // ============================================================
   // HELPERS
@@ -199,7 +202,8 @@ class CommentRepository {
             final onlineSiblings = await _supabase
                 .from('comments')
                 .select('id')
-                .eq('parent_comment_id', parentCommentId);
+                .eq('parent_comment_id', parentCommentId)
+                .limit(500);
             siblings = (onlineSiblings as List).length;
           } catch (_) {}
         }
@@ -223,7 +227,8 @@ class CommentRepository {
                 .from('comments')
                 .select('id')
                 .eq('post_id', actualPostId)
-                .isFilter('parent_comment_id', null);
+                .isFilter('parent_comment_id', null)
+                .limit(500);
             roots = (onlineRoots as List).length;
           } catch (_) {}
         }

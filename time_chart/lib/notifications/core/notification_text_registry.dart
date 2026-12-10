@@ -909,6 +909,15 @@ class NotificationTextRegistry {
       typeValue: 'subscription_expiry_warn',
     ),
 
+    // Focus & Pomodoro
+    NotificationType.pomodoro: _entry(
+      emoji: '⏱️',
+      colorHex: '#FF416C',
+      module: 'Pomodoro',
+      typeLabel: 'Session Complete',
+      typeValue: 'pomodoro',
+    ),
+
     // ── Default ──────────────────────────────────────────────────
     NotificationType.defaultType: _entry(
       emoji: '🔔',

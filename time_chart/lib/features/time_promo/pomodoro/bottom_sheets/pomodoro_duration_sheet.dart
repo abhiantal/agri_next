@@ -16,7 +16,12 @@ class PomodoroDurationSheet extends StatefulWidget {
   const PomodoroDurationSheet({super.key});
 
   static Future<void> show(BuildContext context) {
-    final pomodoro = context.read<PomodoroProvider>();
+    PomodoroProvider pomodoro;
+    try {
+      pomodoro = Provider.of<PomodoroProvider>(context, listen: false);
+    } catch (_) {
+      pomodoro = PomodoroProvider();
+    }
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -36,6 +41,8 @@ class PomodoroDurationSheet extends StatefulWidget {
 class _PomodoroDurationSheetState extends State<PomodoroDurationSheet> {
   late TextEditingController _customController;
   int _customMinutes = 25;
+  late PomodoroMode _initialMode;
+  late int _initialMinutes;
 
   List<int> _getPresetsForMode(PomodoroMode mode) {
     switch (mode) {
@@ -52,8 +59,16 @@ class _PomodoroDurationSheetState extends State<PomodoroDurationSheet> {
   void initState() {
     super.initState();
     final pomodoro = context.read<PomodoroProvider>();
+    _initialMode = pomodoro.mode;
+    _initialMinutes = pomodoro.targetMinutes;
     _customMinutes = pomodoro.targetMinutes;
     _customController = TextEditingController(text: '$_customMinutes');
+  }
+
+  void _cancelAndRestore(PomodoroProvider pomodoro) {
+    pomodoro.setMode(_initialMode);
+    pomodoro.setPresetMinutes(_initialMinutes);
+    Navigator.pop(context);
   }
 
   @override
@@ -85,12 +100,15 @@ class _PomodoroDurationSheetState extends State<PomodoroDurationSheet> {
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
 
-    return DraggableScrollableSheet(
-      initialChildSize: 0.88,
-      minChildSize: 0.5,
-      maxChildSize: 0.95,
-      expand: false,
-      builder: (context, scrollController) {
+    return AnimatedPadding(
+      duration: const Duration(milliseconds: 160),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: DraggableScrollableSheet(
+        initialChildSize: 0.88,
+        minChildSize: 0.5,
+        maxChildSize: 0.95,
+        expand: false,
+        builder: (context, scrollController) {
         return ClipRRect(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           child: Material(
@@ -548,7 +566,9 @@ class _PomodoroDurationSheetState extends State<PomodoroDurationSheet> {
                                   borderRadius: BorderRadius.circular(14),
                                 ),
                               ),
-                              onPressed: () => Navigator.pop(context),
+                              onPressed: () => _cancelAndRestore(
+                                context.read<PomodoroProvider>(),
+                              ),
                               child: const Text(
                                 'Cancel',
                                 style: TextStyle(
@@ -599,6 +619,7 @@ class _PomodoroDurationSheetState extends State<PomodoroDurationSheet> {
           ),
         );
       },
+      ),
     );
   }
 }

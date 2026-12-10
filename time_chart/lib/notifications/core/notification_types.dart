@@ -49,6 +49,9 @@ enum NotificationType {
   weeklyTaskStatus('weekly_task_status', 'tasks'),
   weeklyTaskWeekComplete('weekly_task_week_complete', 'tasks'),
 
+  // Focus & Pomodoro
+  pomodoro('pomodoro', 'tasks'),
+
   // Social & Chat (Meaningful Full Names)
   chatNewMessage('chat_new_message', 'chats'),
   chatMessageReply('chat_message_reply', 'chats'),
@@ -446,6 +449,9 @@ extension NotificationTypeCategory on NotificationType {
       case NotificationType.weeklyTaskStatus:
       case NotificationType.weeklyTaskWeekComplete:
         return 'Weekly Task';
+
+      case NotificationType.pomodoro:
+        return 'Pomodoro Focus';
 
       case NotificationType.longGoalDeadline:
       case NotificationType.longGoalMilestone:

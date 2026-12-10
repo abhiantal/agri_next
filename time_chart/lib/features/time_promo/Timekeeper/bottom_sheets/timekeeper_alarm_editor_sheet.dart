@@ -1,26 +1,42 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import '../../../../subscription/services/entitlement_guard.dart';
 import '../../../../widgets/standard_bottom_sheet_header.dart';
 import '../models/timekeeper_alarm_model.dart';
+import '../providers/timekeeper_alarm_provider.dart';
 import '../widgets/timekeeper_repeat_selector.dart';
 import 'timekeeper_tone_picker_sheet.dart';
 
 class TimekeeperAlarmEditorSheet extends StatefulWidget {
   final TimekeeperAlarmModel? initialAlarm;
   final ValueChanged<TimekeeperAlarmModel> onSave;
+  final int Function()? generateUniqueId;
 
   const TimekeeperAlarmEditorSheet({
     super.key,
     this.initialAlarm,
     required this.onSave,
+    this.generateUniqueId,
   });
 
   static Future<void> show(
     BuildContext context, {
     TimekeeperAlarmModel? initialAlarm,
     required ValueChanged<TimekeeperAlarmModel> onSave,
+    int Function()? generateUniqueId,
   }) {
+    int Function()? resolvedGenerator = generateUniqueId;
+    if (resolvedGenerator == null && initialAlarm == null) {
+      try {
+        final provider = Provider.of<TimekeeperAlarmProvider>(
+          context,
+          listen: false,
+        );
+        resolvedGenerator = provider.generateUniqueAlarmId;
+      } catch (_) {}
+    }
+
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -29,6 +45,7 @@ class TimekeeperAlarmEditorSheet extends StatefulWidget {
       builder: (ctx) => TimekeeperAlarmEditorSheet(
         initialAlarm: initialAlarm,
         onSave: onSave,
+        generateUniqueId: resolvedGenerator,
       ),
     );
   }
@@ -40,6 +57,7 @@ class TimekeeperAlarmEditorSheet extends StatefulWidget {
 
 class _TimekeeperAlarmEditorSheetState
     extends State<TimekeeperAlarmEditorSheet> {
+  late final int _alarmId;
   late int _hour;
   late int _minute;
   late TextEditingController _labelController;
@@ -74,6 +92,10 @@ class _TimekeeperAlarmEditorSheetState
     final init = widget.initialAlarm;
     final now = DateTime.now();
 
+    _alarmId =
+        init?.id ??
+        widget.generateUniqueId?.call() ??
+        ((now.microsecondsSinceEpoch % 399998) + 1);
     _hour = init?.hour ?? ((now.hour + 8) % 24);
     _minute = init?.minute ?? 0;
     _labelController = TextEditingController(text: init?.label ?? '');
@@ -102,9 +124,7 @@ class _TimekeeperAlarmEditorSheetState
 
   TimekeeperAlarmModel _buildCurrentModel() {
     return TimekeeperAlarmModel(
-      id:
-          widget.initialAlarm?.id ??
-          ((DateTime.now().microsecondsSinceEpoch % 399998) + 1),
+      id: _alarmId,
       hour: _hour,
       minute: _minute,
       label: _labelController.text.trim(),
@@ -181,6 +201,7 @@ class _TimekeeperAlarmEditorSheetState
     );
 
     return Container(
+      width: double.infinity,
       decoration: BoxDecoration(
         color: isDark
             ? colorScheme.surface
@@ -202,25 +223,6 @@ class _TimekeeperAlarmEditorSheetState
                 icon: Icons.alarm_rounded,
                 iconColor: colorScheme.primary,
                 iconBackgroundColor: colorScheme.primaryContainer,
-                trailing: FilledButton(
-                  onPressed: _save,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: colorScheme.primary,
-                    foregroundColor: colorScheme.onPrimary,
-                    visualDensity: VisualDensity.compact,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                  ),
-                  child: const Text(
-                    'Save',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                  ),
-                ),
               ),
 
               ConstrainedBox(
@@ -433,21 +435,37 @@ class _TimekeeperAlarmEditorSheetState
                       title: 'Snooze',
                       subtitle:
                           '$_snoozeDurationMinutes mins • Max ${_maxSnoozeCount == -1 ? 'Unlimited' : '$_maxSnoozeCount times'}',
-                      trailing: DropdownButton<int>(
-                        value: _snoozeDurationMinutes,
-                        underline: const SizedBox.shrink(),
-                        borderRadius: BorderRadius.circular(12),
-                        items: const [
-                          DropdownMenuItem(value: 5, child: Text('5 mins')),
-                          DropdownMenuItem(value: 10, child: Text('10 mins')),
-                          DropdownMenuItem(value: 15, child: Text('15 mins')),
-                          DropdownMenuItem(value: 20, child: Text('20 mins')),
-                        ],
-                        onChanged: (val) {
-                          if (val != null) {
-                            setState(() => _snoozeDurationMinutes = val);
-                          }
-                        },
+                      trailing: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 155),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: DropdownButton<int>(
+                            value: _snoozeDurationMinutes,
+                            underline: const SizedBox.shrink(),
+                            borderRadius: BorderRadius.circular(12),
+                            items: const [
+                              DropdownMenuItem(value: 5, child: Text('5 mins')),
+                              DropdownMenuItem(
+                                value: 10,
+                                child: Text('10 mins'),
+                              ),
+                              DropdownMenuItem(
+                                value: 15,
+                                child: Text('15 mins'),
+                              ),
+                              DropdownMenuItem(
+                                value: 20,
+                                child: Text('20 mins'),
+                              ),
+                            ],
+                            onChanged: (val) {
+                              if (val != null) {
+                                setState(() => _snoozeDurationMinutes = val);
+                              }
+                            },
+                          ),
+                        ),
                       ),
                     ),
 
@@ -459,28 +477,35 @@ class _TimekeeperAlarmEditorSheetState
                       icon: Icons.psychology_rounded,
                       title: 'Wake-Up Challenge',
                       subtitle: _challengeType.displayName,
-                      trailing: DropdownButton<AlarmChallengeType>(
-                        value: _challengeType,
-                        underline: const SizedBox.shrink(),
-                        borderRadius: BorderRadius.circular(12),
-                        items: AlarmChallengeType.values.map((t) {
-                          return DropdownMenuItem(
-                            value: t,
-                            child: Text(t.displayName),
-                          );
-                        }).toList(),
-                        onChanged: (val) {
-                          if (val != null) {
-                            if (val != AlarmChallengeType.none &&
-                                !EntitlementGuard.canSelectAlarmChallenge(
-                                  context: context,
-                                  challengeType: val.name,
-                                )) {
-                              return;
-                            }
-                            setState(() => _challengeType = val);
-                          }
-                        },
+                      trailing: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 165),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: DropdownButton<AlarmChallengeType>(
+                            value: _challengeType,
+                            underline: const SizedBox.shrink(),
+                            borderRadius: BorderRadius.circular(12),
+                            items: AlarmChallengeType.values.map((t) {
+                              return DropdownMenuItem(
+                                value: t,
+                                child: Text(t.displayName),
+                              );
+                            }).toList(),
+                            onChanged: (val) {
+                              if (val != null) {
+                                if (val != AlarmChallengeType.none &&
+                                    !EntitlementGuard.canSelectAlarmChallenge(
+                                      context: context,
+                                      challengeType: val.name,
+                                    )) {
+                                  return;
+                                }
+                                setState(() => _challengeType = val);
+                              }
+                            },
+                          ),
+                        ),
                       ),
                     ),
 

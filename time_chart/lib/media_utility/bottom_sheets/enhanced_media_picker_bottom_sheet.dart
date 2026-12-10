@@ -267,8 +267,11 @@ class _EnhancedMediaPickerBottomSheetState
             crossAxisCount: 2,
             crossAxisSpacing: 16,
             mainAxisSpacing: 16,
-            childAspectRatio:
-                context.responsive(standard: 1.05, compact: 0.95, tablet: 1.2),
+            childAspectRatio: context.responsive(
+              standard: 1.05,
+              compact: 0.95,
+              tablet: 1.2,
+            ),
           ),
           itemCount: options.length,
           itemBuilder: (context, index) => _MediaOptionCard(

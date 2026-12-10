@@ -169,7 +169,14 @@ class ChatProvider extends ChangeNotifier {
     return _typingMap[chatId] ?? [];
   }
 
-  Future<void> initialize({required String userId}) async {
+  Future<void> initialize({required String userId, bool force = false}) async {
+    if (userId.isEmpty) return;
+    if (!force &&
+        _currentUserId == userId &&
+        _chatListSub != null &&
+        (_chats.isNotEmpty || _archivedChats.isNotEmpty || _isLoading)) {
+      return;
+    }
     _currentUserId = userId;
     _chatRepo.setCurrentUserId(userId);
     _messageRepo.setCurrentUserId(userId);
@@ -212,20 +219,28 @@ class ChatProvider extends ChangeNotifier {
   }
 
   void _startSubscriptions() {
+    if (_currentUserId == null || _currentUserId!.isEmpty) {
+      _isLoading = false;
+      notifyListeners();
+      return;
+    }
+
     _chatListSub?.cancel();
     _unreadSub?.cancel();
 
-    _isLoading = true;
+    _isLoading = _chats.isEmpty && _archivedChats.isEmpty;
     notifyListeners();
 
     _chatListSub = _chatRepo.watchChatList().listen(
       (list) {
+        _error = null;
         _chats = list.where((c) => !c.isArchived).toList();
         _archivedChats = list.where((c) => c.isArchived).toList();
         _isLoading = false;
         notifyListeners();
       },
-      onError: (e) {
+      onError: (e, st) {
+        logE('watchChatList stream error', error: e, stackTrace: st);
         _error = e.toString();
         _isLoading = false;
         notifyListeners();

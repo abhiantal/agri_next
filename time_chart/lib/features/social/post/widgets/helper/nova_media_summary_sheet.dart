@@ -86,7 +86,7 @@ class _NovaMediaSummarySheetState extends State<NovaMediaSummarySheet> {
             mediaUrl: widget.mediaUrl,
             isPodcast: widget.isPodcast,
           )
-          .timeout(const Duration(seconds: 4));
+          .timeout(const Duration(seconds: 15));
 
       if (mounted) {
         setState(() {

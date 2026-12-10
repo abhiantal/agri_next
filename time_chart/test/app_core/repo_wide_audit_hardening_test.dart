@@ -2,7 +2,13 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:time_chart/config/database_schema.dart';
 import 'package:time_chart/features/analytics/competition/widgets/common/competition_animations.dart';
+import 'package:time_chart/features/analytics/dashboard/providers/user_dashboard_provider.dart';
+import 'package:time_chart/features/analytics/dashboard/screens/active_items_detail_screen.dart';
+import 'package:time_chart/features/analytics/dashboard/screens/rewards_detail_screen.dart';
+import 'package:time_chart/features/analytics/dashboard/screens/streaks_detail_screen.dart';
 import 'package:time_chart/features/analytics/dashboard/utils/skeleton_widgets.dart';
 import 'package:time_chart/features/chats/utils/chat_scroll_controller.dart';
 import 'package:time_chart/media_utility/media_studio/widgets/studio_waveform_visualizer.dart';
@@ -202,6 +208,192 @@ void main() {
           expect(ts, contains('crypto.getRandomValues'));
           expect(ts, isNot(contains('Math.random()')));
         }
+      },
+    );
+  });
+
+  group('Full-Repo Deep Audit Sync, Cleanup, Lifecycle & Query Bounds', () {
+    test(
+      'PowerSync schema matches Postgres columns for call_sessions, battle_challenges, performance_analytics',
+      () {
+        final byName = {for (final t in schema.tables) t.name: t};
+
+        final callCols = byName['call_sessions']!.columns
+            .map((c) => c.name)
+            .toSet();
+        expect(callCols, contains('last_heartbeat_at'));
+        expect(callCols, isNot(contains('offer_sdp')));
+        expect(callCols, isNot(contains('answer_sdp')));
+        expect(callCols, isNot(contains('caller_candidates')));
+        expect(callCols, isNot(contains('receiver_candidates')));
+
+        final paCols = byName['performance_analytics']!.columns
+            .map((c) => c.name)
+            .toSet();
+        expect(paCols, containsAll(['last_notified', 'metadata']));
+
+        final battleCols = byName['battle_challenges']!.columns
+            .map((c) => c.name)
+            .toSet();
+        expect(battleCols, contains('metadata'));
+
+        final psSource = File(
+          'lib/services/powersync_service.dart',
+        ).readAsStringSync();
+        expect(psSource, contains("'fcm_tokens': {'is_active'}"));
+        expect(psSource, isNot(contains('DEBUG bucket_models payload')));
+      },
+    );
+
+    test(
+      'Verified unreferenced dead files stay removed and repositories bound queries',
+      () {
+        const deadPaths = [
+          'lib/features/chats/widgets/input/chat_attachment_button.dart',
+          'lib/features/chats/widgets/input/chat_emoji_button.dart',
+          'lib/features/social/post/widgets/helper/post_repost_sheet.dart',
+          'lib/features/social/reels/widgets/reels_player.dart',
+        ];
+        for (final p in deadPaths) {
+          expect(
+            File(p).existsSync(),
+            isFalse,
+            reason: '$p should stay deleted',
+          );
+        }
+
+        expect(
+          File('lib/services/supabase_service.dart').readAsStringSync(),
+          contains('int? limit = 200'),
+        );
+        expect(
+          File(
+            'lib/features/social/stories/repositories/action_story_repository.dart',
+          ).readAsStringSync(),
+          contains('.limit(200)'),
+        );
+        expect(
+          File(
+            'lib/features/analytics/leaderboard/repositories/user_stats_repository.dart',
+          ).readAsStringSync(),
+          isNot(contains("SELECT * FROM")),
+        );
+        expect(
+          File('lib/reward_tags/reward_scratch_card.dart').readAsStringSync(),
+          contains("router.pushNamed("),
+        );
+      },
+    );
+
+    testWidgets(
+      'Dashboard detail screens obey disableAnimations and dispose without pending timer errors',
+      (tester) async {
+        final provider = UserDashboardProvider();
+        for (final screen in const <Widget>[
+          ActiveItemsDetailScreen(),
+          RewardsDetailScreen(),
+          StreaksDetailScreen(),
+        ]) {
+          await tester.pumpWidget(
+            ChangeNotifierProvider<UserDashboardProvider>.value(
+              value: provider,
+              child: MaterialApp(
+                home: MediaQuery(
+                  data: const MediaQueryData(disableAnimations: true),
+                  child: screen,
+                ),
+              ),
+            ),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+          expect(tester.takeException(), isNull);
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 1));
+        provider.dispose();
+      },
+    );
+  });
+
+  group('Full-Repo Deep Audit Sync, Cleanup, Lifecycle & Query Bounds', () {
+    test('PowerSync schema matches Postgres columns for call_sessions, battle_challenges, performance_analytics', () {
+      final byName = {for (final t in schema.tables) t.name: t};
+
+      final callCols = byName['call_sessions']!.columns.map((c) => c.name).toSet();
+      expect(callCols, contains('last_heartbeat_at'));
+      expect(callCols, isNot(contains('offer_sdp')));
+      expect(callCols, isNot(contains('answer_sdp')));
+      expect(callCols, isNot(contains('caller_candidates')));
+      expect(callCols, isNot(contains('receiver_candidates')));
+
+      final paCols = byName['performance_analytics']!.columns.map((c) => c.name).toSet();
+      expect(paCols, containsAll(['last_notified', 'metadata']));
+
+      final battleCols = byName['battle_challenges']!.columns.map((c) => c.name).toSet();
+      expect(battleCols, contains('metadata'));
+
+      final psSource = File('lib/services/powersync_service.dart').readAsStringSync();
+      expect(psSource, contains("'fcm_tokens': {'is_active'}"));
+      expect(psSource, isNot(contains('DEBUG bucket_models payload')));
+    });
+
+    test('Verified unreferenced dead files stay removed and repositories bound queries', () {
+      const deadPaths = [
+        'lib/features/chats/widgets/input/chat_attachment_button.dart',
+        'lib/features/chats/widgets/input/chat_emoji_button.dart',
+        'lib/features/social/post/widgets/helper/post_repost_sheet.dart',
+        'lib/features/social/reels/widgets/reels_player.dart',
+      ];
+      for (final p in deadPaths) {
+        expect(File(p).existsSync(), isFalse, reason: '$p should stay deleted');
+      }
+
+      expect(
+        File('lib/services/supabase_service.dart').readAsStringSync(),
+        contains('int? limit = 200'),
+      );
+      expect(
+        File('lib/features/social/stories/repositories/action_story_repository.dart')
+            .readAsStringSync(),
+        contains('.limit(200)'),
+      );
+      expect(
+        File('lib/features/analytics/leaderboard/repositories/user_stats_repository.dart')
+            .readAsStringSync(),
+        isNot(contains("SELECT * FROM")),
+      );
+      expect(
+        File('lib/reward_tags/reward_scratch_card.dart').readAsStringSync(),
+        contains("router.pushNamed("),
+      );
+    });
+
+    testWidgets(
+      'Dashboard detail screens obey disableAnimations and dispose without pending timer errors',
+      (tester) async {
+        final provider = UserDashboardProvider();
+        for (final screen in const <Widget>[
+          ActiveItemsDetailScreen(),
+          RewardsDetailScreen(),
+          StreaksDetailScreen(),
+        ]) {
+          await tester.pumpWidget(
+            ChangeNotifierProvider<UserDashboardProvider>.value(
+              value: provider,
+              child: MaterialApp(
+                home: MediaQuery(
+                  data: const MediaQueryData(disableAnimations: true),
+                  child: screen,
+                ),
+              ),
+            ),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+          expect(tester.takeException(), isNull);
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 1));
+        provider.dispose();
       },
     );
   });

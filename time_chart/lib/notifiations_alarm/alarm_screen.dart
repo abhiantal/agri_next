@@ -1,17 +1,22 @@
-// lib/alarm/alarm_screen.dart
+// lib/notifiations_alarm/alarm_screen.dart
 // HIGH PERFORMANCE - Instant Frame-1 Render without Shader Lag or Black Screen
 
 import 'dart:async';
 import 'dart:convert';
-import 'package:time_chart/core/routes/app_routes.dart';
+import 'package:alarm/alarm.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
+import 'package:time_chart/core/Mode/navigation_bar_type.dart';
+import 'package:time_chart/core/navigation/notification_navigation_handler.dart';
+import 'package:time_chart/core/routes/app_routes.dart';
 import 'package:time_chart/notifiations_alarm/alarm_manager_service.dart';
 import 'package:time_chart/notifiations_alarm/tts_service.dart';
+import 'package:time_chart/notifications/core/notification_content_builder.dart';
 import 'package:time_chart/notifications/core/notification_text_registry.dart';
+import 'package:time_chart/notifications/core/notification_tts_messages.dart';
 import 'package:time_chart/notifications/core/notification_types.dart';
 import 'package:time_chart/user_settings/providers/settings_provider.dart';
-import 'package:time_chart/core/navigation/notification_navigation_handler.dart';
-import 'package:alarm/alarm.dart';
 
 class AlarmScreen extends StatefulWidget {
   final AlarmSettings alarmSettings;
@@ -32,9 +37,16 @@ class _AlarmScreenState extends State<AlarmScreen>
   late final Color _accentColor;
   late final String _emoji;
   late final String _categoryLabel;
+  late final String _cleanTitle;
+  late final String _cleanBody;
+  late final bool _isPomodoro;
+  late final bool _isTtsMode;
+  late final bool _isSnoozed;
   String? _avatarUrl;
   bool _avatarFailed = false;
   bool _isAlarmDismissed = false;
+  bool _isSnoozing = false;
+  Timer? _pomodoroTtsDelayTimer;
 
   @override
   void initState() {
@@ -42,6 +54,7 @@ class _AlarmScreenState extends State<AlarmScreen>
     _payloadMap = _decodePayload(widget.alarmSettings.payload);
 
     final typeValue = (_payloadMap['type'] ?? '').toString();
+    _isPomodoro = typeValue == 'pomodoro';
     _notificationType = NotificationType.fromString(typeValue);
     final displayData = NotificationTextRegistry.getDisplayData(
       _notificationType,
@@ -56,6 +69,17 @@ class _AlarmScreenState extends State<AlarmScreen>
     _categoryLabel = _notificationType.categoryLabel;
     _avatarUrl = (_payloadMap['sender_avatar'] ?? _payloadMap['avatar_url'])
         ?.toString();
+    _isSnoozed = _payloadMap['is_snoozed'] == true;
+
+    final notifSettings = SettingsProvider().notifications;
+    _isTtsMode = _isPomodoro
+        ? (_payloadMap['isTts'] == true && _payloadMap['isMuted'] != true)
+        : ((_payloadMap['isTts'] == true) ||
+              notifSettings.useTTS ||
+              notifSettings.alarmSoundType == 'tts');
+
+    _cleanTitle = _buildCleanHeadline();
+    _cleanBody = _buildCleanBody();
 
     // Energetic pulsing rings on the avatar/emblem
     _pulseController = AnimationController(
@@ -83,7 +107,9 @@ class _AlarmScreenState extends State<AlarmScreen>
   void dispose() {
     final wasAlreadyDismissed = _isAlarmDismissed;
     _isAlarmDismissed = true;
-    _ttsService.stop();
+    _pomodoroTtsDelayTimer?.cancel();
+    _pomodoroTtsDelayTimer = null;
+    unawaited(_ttsService.dispose());
     _pulseController.dispose();
     if (!wasAlreadyDismissed) {
       AlarmManagerService.markAlarmDismissed(
@@ -117,15 +143,51 @@ class _AlarmScreenState extends State<AlarmScreen>
     return {};
   }
 
+  String _buildCleanHeadline() {
+    final rawTitle = widget.alarmSettings.notificationSettings.title.trim();
+    final rawBody = widget.alarmSettings.notificationSettings.body.trim();
+    if (_notificationType != NotificationType.defaultType) {
+      final formatted = NotificationContentBuilder.formatTitle(
+        typeValue: _notificationType.value,
+        itemName: rawTitle,
+        extra: <String, dynamic>{
+          ..._payloadMap,
+          if (rawBody.isNotEmpty) 'body': rawBody,
+        },
+      );
+      final stripped = NotificationContentBuilder.stripLeadingEmoji(formatted);
+      return stripped.isNotEmpty ? stripped : formatted;
+    }
+    final stripped = NotificationContentBuilder.stripLeadingEmoji(rawTitle);
+    if (stripped.isNotEmpty) return stripped;
+    return rawTitle.isNotEmpty ? rawTitle : 'Scheduled Reminder';
+  }
+
+  String _buildCleanBody() {
+    final rawBody = widget.alarmSettings.notificationSettings.body;
+    final clean = NotificationContentBuilder.sanitizeContent(rawBody);
+    if (clean.isNotEmpty) return clean;
+    if (_notificationType != NotificationType.defaultType) {
+      final settings = SettingsProvider().notifications;
+      final fallback = NotificationTtsMessages.getStrings(
+        typeValue: _notificationType.value,
+        title: _cleanTitle,
+        body: '',
+        extra: _payloadMap,
+        assistantName: settings.ttsAssistantName.isNotEmpty
+            ? settings.ttsAssistantName
+            : 'Nova',
+      ).displayBody.trim();
+      if (fallback.isNotEmpty) return fallback;
+    }
+    return 'Scheduled reminder is ready — open to view details or snooze for 10 minutes.';
+  }
+
   void _triggerTtsIfNeeded() async {
     try {
       final settings = SettingsProvider().notifications;
 
-      final bool isTtsMode =
-          (_payloadMap['isTts'] == true) ||
-          (settings.useTTS || settings.alarmSoundType == 'tts');
-
-      if (!isTtsMode) {
+      if (!_isTtsMode) {
         return;
       }
 
@@ -136,6 +198,60 @@ class _AlarmScreenState extends State<AlarmScreen>
         return;
       }
 
+      if (_isPomodoro) {
+        final bool hasActivePomodoroTune =
+            audioPath.isNotEmpty &&
+            !audioPath.endsWith('silence.mp3') &&
+            _payloadMap['isMuted'] != true;
+
+        Future<void> speakPomodoroPrompt() async {
+          if (!mounted || _isAlarmDismissed) return;
+          final customSentence = (_payloadMap['ttsSentence'] ?? '')
+              .toString()
+              .trim();
+          final announcement = customSentence.isNotEmpty
+              ? customSentence
+              : NotificationTextRegistry.buildAnnouncement(
+                  typeValue: 'pomodoro',
+                  title: _cleanTitle,
+                  body: _cleanBody,
+                  assistantName: settings.ttsAssistantName.isNotEmpty
+                      ? settings.ttsAssistantName
+                      : 'Nova',
+                  extra: _payloadMap,
+                );
+
+          await _ttsService.speakText(
+            announcement,
+            voiceType: (_payloadMap['ttsVoiceType'] ?? 'mentor').toString(),
+            customVoiceName: _payloadMap['customTtsVoiceName']?.toString(),
+            customVoiceLocale: _payloadMap['customTtsVoiceLocale']?.toString(),
+            volume:
+                (widget.alarmSettings.volumeSettings.volume ??
+                        settings.alarmVolume)
+                    .clamp(0.15, 1.0),
+            useAlarmStream: true,
+          );
+        }
+
+        // Preserve the user's chosen Pomodoro tune/song until dismissed. If
+        // muted or silence-only, stop native audio first; otherwise wait briefly
+        // so the tune is clearly heard before speaking the coach prompt once.
+        if (!hasActivePomodoroTune) {
+          try {
+            await AlarmManagerService.stopAlarmAudio(widget.alarmSettings.id);
+          } catch (_) {}
+          await speakPomodoroPrompt();
+        } else {
+          _pomodoroTtsDelayTimer?.cancel();
+          _pomodoroTtsDelayTimer = Timer(
+            const Duration(milliseconds: 1800),
+            () => unawaited(speakPomodoroPrompt()),
+          );
+        }
+        return;
+      }
+
       // Stop background alarm audio so TTS speaks with 100% clarity
       try {
         await AlarmManagerService.stopAlarmAudio(widget.alarmSettings.id);
@@ -143,21 +259,19 @@ class _AlarmScreenState extends State<AlarmScreen>
 
       if (!mounted || _isAlarmDismissed) return;
 
-      final title = widget.alarmSettings.notificationSettings.title;
-      final body = widget.alarmSettings.notificationSettings.body;
       final typeValue = (_payloadMap['type'] ?? '').toString();
 
       final announcement = NotificationTextRegistry.buildAnnouncement(
         typeValue: typeValue,
-        title: title,
-        body: body,
+        title: _cleanTitle,
+        body: _cleanBody,
         assistantName: settings.ttsAssistantName.isNotEmpty
             ? settings.ttsAssistantName
             : 'Nova',
         extra: _payloadMap,
       );
 
-      // Speak continuously 3 times
+      // Speak continuously 3 times over Android's Alarm volume stream
       for (int i = 0; i < 3; i++) {
         if (!mounted || _isAlarmDismissed) break;
 
@@ -167,6 +281,7 @@ class _AlarmScreenState extends State<AlarmScreen>
           customVoiceName: settings.customTtsVoiceName,
           customVoiceLocale: settings.customTtsVoiceLocale,
           volume: settings.alarmVolume,
+          useAlarmStream: true,
         );
 
         if (i < 2 && mounted && !_isAlarmDismissed) {
@@ -176,9 +291,24 @@ class _AlarmScreenState extends State<AlarmScreen>
     } catch (_) {}
   }
 
+  Future<void> _snoozeAlarm(BuildContext _) async {
+    if (_isAlarmDismissed || _isSnoozing) return;
+    _isSnoozing = true;
+    _isAlarmDismissed = true;
+    _pomodoroTtsDelayTimer?.cancel();
+    _pomodoroTtsDelayTimer = null;
+    HapticFeedback.mediumImpact().ignore();
+    unawaited(_ttsService.stop());
+    await AlarmManagerService.snoozeAlarm(widget.alarmSettings);
+    _popAlarmRoute();
+  }
+
   Future<void> _disableAlarm(BuildContext _) async {
     if (_isAlarmDismissed) return;
     _isAlarmDismissed = true;
+    _pomodoroTtsDelayTimer?.cancel();
+    _pomodoroTtsDelayTimer = null;
+    HapticFeedback.lightImpact().ignore();
     AlarmManagerService.markAlarmDismissed(
       widget.alarmSettings.id,
       fromUser: true,
@@ -210,20 +340,24 @@ class _AlarmScreenState extends State<AlarmScreen>
   Future<void> _navigateToRelatedScreen(BuildContext _) async {
     if (_isAlarmDismissed) return;
     _isAlarmDismissed = true;
+    _pomodoroTtsDelayTimer?.cancel();
+    _pomodoroTtsDelayTimer = null;
     AlarmManagerService.markAlarmDismissed(
       widget.alarmSettings.id,
       fromUser: true,
     );
     unawaited(_ttsService.stop());
     await AlarmManagerService.stopAlarm(widget.alarmSettings.id);
+    await AlarmManagerService.setLockscreenVisibility(false, unlock: true);
 
     final typeValue = (_payloadMap['type'] ?? '').toString();
-    final targetId = _payloadMap['targetId']?.toString();
+    final targetId =
+        (_payloadMap['targetId'] ?? _payloadMap['target_id'])?.toString();
 
     final notificationData = NotificationData(
       type: typeValue.isNotEmpty ? typeValue : _notificationType.value,
-      title: widget.alarmSettings.notificationSettings.title,
-      body: widget.alarmSettings.notificationSettings.body,
+      title: _cleanTitle,
+      body: _cleanBody,
       data: _payloadMap,
       targetId: targetId,
     );
@@ -234,7 +368,24 @@ class _AlarmScreenState extends State<AlarmScreen>
     // 2. Allow pop transition to finish so AlarmScreen is completely gone
     await Future.delayed(const Duration(milliseconds: 100));
 
-    // 3. Navigate using the root context
+    // 3. If app was cold-started directly into the alarm over /splash, establish
+    // the home navigation shell before pushing the destination detail screen.
+    try {
+      final currentLoc = AppRoutes
+          .router
+          .routerDelegate
+          .currentConfiguration
+          .uri
+          .toString();
+      if (currentLoc.isEmpty || currentLoc == '/splash' || currentLoc == '/') {
+        final isSocial =
+            SettingsProvider().navigationBarType == NavigationBarType.social;
+        AppRoutes.router.go(isSocial ? '/socialNav' : '/personalNav');
+        await Future.delayed(const Duration(milliseconds: 120));
+      }
+    } catch (_) {}
+
+    // 4. Navigate using the root context
     final rootContext =
         AppRoutes.router.routerDelegate.navigatorKey.currentContext;
 
@@ -306,59 +457,83 @@ class _AlarmScreenState extends State<AlarmScreen>
             ),
           ),
 
-          // 3. Main Alarm Content - 100% visible on Frame 1
+          // 3. Main Alarm Content - 100% visible on Frame 1, overflow-free
           SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {
                 return SingleChildScrollView(
                   physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.symmetric(horizontal: 24.0),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24.0,
+                    vertical: 16.0,
+                  ),
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight,
-                    ),
-                    child: IntrinsicHeight(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          const SizedBox(height: 16),
-                          // Isolated live clock (never re-renders whole screen)
-                          const _LiveClockText(),
-                          const SizedBox(height: 16),
-                          _buildCategoryChip(),
-                          const Spacer(),
-                          const SizedBox(height: 12),
-                          _buildAvatarOrIcon(screenSize),
-                          const SizedBox(height: 12),
-                          const Spacer(),
-                          Text(
-                            widget.alarmSettings.notificationSettings.title,
-                            style: const TextStyle(
-                              fontSize: 26,
-                              fontWeight: FontWeight.w900,
-                              color: Colors.white,
-                              letterSpacing: 0.3,
-                              height: 1.2,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            widget.alarmSettings.notificationSettings.body,
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w500,
-                              color: Colors.white.withValues(alpha: 0.85),
-                              height: 1.4,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                          const Spacer(flex: 2),
-                          const SizedBox(height: 24),
-                          _buildActionButtons(context),
-                          const SizedBox(height: 24),
-                        ],
+                      minHeight: (constraints.maxHeight - 32.0).clamp(
+                        0.0,
+                        double.infinity,
                       ),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Column(
+                          children: [
+                            const SizedBox(height: 8),
+                            _buildTopStatusPills(),
+                            const SizedBox(height: 16),
+                            _LiveClockDisplay(accentColor: _accentColor),
+                          ],
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 20),
+                          child: Column(
+                            children: [
+                              _buildAvatarOrIcon(screenSize),
+                              const SizedBox(height: 20),
+                              Text(
+                                _cleanTitle,
+                                style: const TextStyle(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                  letterSpacing: 0.2,
+                                  height: 1.25,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 12),
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 18,
+                                  vertical: 14,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.06),
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.12),
+                                    width: 1,
+                                  ),
+                                ),
+                                child: Text(
+                                  _cleanBody,
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w500,
+                                    color: Colors.white.withValues(alpha: 0.88),
+                                    height: 1.45,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        _buildActionButtons(context),
+                      ],
                     ),
                   ),
                 );
@@ -371,14 +546,27 @@ class _AlarmScreenState extends State<AlarmScreen>
     );
   }
 
+  Widget _buildTopStatusPills() {
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        _buildCategoryChip(),
+        _buildModePill(),
+        if (_isSnoozed) _buildSnoozedPill(),
+      ],
+    );
+  }
+
   Widget _buildCategoryChip() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
       decoration: BoxDecoration(
         color: _accentColor.withValues(alpha: 0.18),
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: _accentColor.withValues(alpha: 0.35),
+          color: _accentColor.withValues(alpha: 0.38),
           width: 1,
         ),
         boxShadow: [
@@ -391,13 +579,73 @@ class _AlarmScreenState extends State<AlarmScreen>
       child: Text(
         _categoryLabel.toUpperCase(),
         style: TextStyle(
-          fontSize: 12,
+          fontSize: 11,
           fontWeight: FontWeight.w800,
           letterSpacing: 1.2,
           color: _accentColor.computeLuminance() > 0.5
               ? _accentColor
-              : _accentColor.withValues(alpha: 0.9),
+              : Colors.white.withValues(alpha: 0.92),
         ),
+      ),
+    );
+  }
+
+  Widget _buildModePill() {
+    final String label = _isTtsMode ? 'NOVA VOICE' : 'ALARM SOUND';
+    final IconData icon = _isTtsMode
+        ? Icons.record_voice_over_rounded
+        : Icons.notifications_active_rounded;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: Colors.white70),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.0,
+              color: Colors.white70,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSnoozedPill() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF59E0B).withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: const Color(0xFFF59E0B).withValues(alpha: 0.45),
+        ),
+      ),
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.snooze_rounded, size: 13, color: Color(0xFFFCD34D)),
+          SizedBox(width: 5),
+          Text(
+            'SNOOZED',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.0,
+              color: Color(0xFFFCD34D),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -412,7 +660,7 @@ class _AlarmScreenState extends State<AlarmScreen>
   }
 
   Widget _buildAvatarOrIcon(Size screenSize) {
-    final double dimension = screenSize.width * 0.42;
+    final double dimension = (screenSize.width * 0.34).clamp(108.0, 168.0);
     final bool showAvatar = _isValidHttpUrl(_avatarUrl) && !_avatarFailed;
 
     return AnimatedBuilder(
@@ -423,8 +671,8 @@ class _AlarmScreenState extends State<AlarmScreen>
           (_pulseController.value + 0.5) % 1.0,
         );
         return SizedBox(
-          width: dimension + 80,
-          height: dimension + 80,
+          width: dimension + 68,
+          height: dimension + 68,
           child: Stack(
             alignment: Alignment.center,
             children: [_ring(dimension, t1), _ring(dimension, t2), child!],
@@ -529,28 +777,96 @@ class _AlarmScreenState extends State<AlarmScreen>
   }
 
   Widget _buildActionButtons(BuildContext context) {
-    return Row(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Expanded(
-          child: _GlassActionButton(
-            label: 'Dismiss',
-            icon: Icons.close_rounded,
-            baseColor: Colors.white24,
-            textColor: Colors.white,
-            onTap: () => _disableAlarm(context),
-          ),
+        _SnoozePillButton(
+          label: 'Snooze · 10 mins',
+          accentColor: _accentColor,
+          onTap: () => _snoozeAlarm(context),
         ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: _GlassActionButton(
-            label: 'Open',
-            icon: Icons.arrow_forward_rounded,
-            baseColor: _accentColor,
-            textColor: Colors.white,
-            onTap: () => _navigateToRelatedScreen(context),
-          ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: _GlassActionButton(
+                label: 'Dismiss',
+                icon: Icons.alarm_off_rounded,
+                baseColor: Colors.white24,
+                textColor: Colors.white,
+                onTap: () => _disableAlarm(context),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: _GlassActionButton(
+                label: 'Open',
+                icon: Icons.arrow_forward_rounded,
+                baseColor: _accentColor,
+                textColor: Colors.white,
+                isPrimary: true,
+                onTap: () => _navigateToRelatedScreen(context),
+              ),
+            ),
+          ],
         ),
+        const SizedBox(height: 8),
       ],
+    );
+  }
+}
+
+class _SnoozePillButton extends StatelessWidget {
+  final String label;
+  final Color accentColor;
+  final VoidCallback onTap;
+
+  const _SnoozePillButton({
+    required this.label,
+    required this.accentColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(28),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(28),
+        splashColor: accentColor.withValues(alpha: 0.25),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 13),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.18),
+              width: 1,
+            ),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.snooze_rounded, size: 18, color: accentColor),
+                const SizedBox(width: 8),
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.2,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -561,6 +877,7 @@ class _GlassActionButton extends StatelessWidget {
   final IconData icon;
   final Color baseColor;
   final Color textColor;
+  final bool isPrimary;
   final VoidCallback onTap;
 
   const _GlassActionButton({
@@ -568,6 +885,7 @@ class _GlassActionButton extends StatelessWidget {
     required this.icon,
     required this.baseColor,
     required this.textColor,
+    this.isPrimary = false,
     required this.onTap,
   });
 
@@ -582,17 +900,21 @@ class _GlassActionButton extends StatelessWidget {
         highlightColor: Colors.white10,
         splashColor: Colors.white24,
         child: Ink(
-          padding: const EdgeInsets.symmetric(vertical: 20),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
           decoration: BoxDecoration(
-            color: baseColor.withValues(alpha: 0.22),
+            color: isPrimary
+                ? baseColor.withValues(alpha: 0.38)
+                : baseColor.withValues(alpha: 0.18),
             borderRadius: BorderRadius.circular(24),
             border: Border.all(
-              color: baseColor.withValues(alpha: 0.45),
+              color: isPrimary
+                  ? baseColor.withValues(alpha: 0.78)
+                  : baseColor.withValues(alpha: 0.40),
               width: 1.2,
             ),
             boxShadow: [
               BoxShadow(
-                color: baseColor.withValues(alpha: 0.20),
+                color: baseColor.withValues(alpha: isPrimary ? 0.28 : 0.16),
                 blurRadius: 14,
                 offset: const Offset(0, 4),
               ),
@@ -603,7 +925,7 @@ class _GlassActionButton extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(icon, color: textColor, size: 22),
+                Icon(icon, color: textColor, size: 21),
                 const SizedBox(width: 8),
                 Text(
                   label,
@@ -611,7 +933,7 @@ class _GlassActionButton extends StatelessWidget {
                     color: textColor,
                     fontWeight: FontWeight.w700,
                     fontSize: 16,
-                    letterSpacing: 0.5,
+                    letterSpacing: 0.4,
                   ),
                 ),
               ],
@@ -623,15 +945,17 @@ class _GlassActionButton extends StatelessWidget {
   }
 }
 
-/// Isolated live clock widget to avoid rebuilding the parent screen every second
-class _LiveClockText extends StatefulWidget {
-  const _LiveClockText();
+/// Isolated hero live clock widget to avoid rebuilding the parent screen every second
+class _LiveClockDisplay extends StatefulWidget {
+  final Color accentColor;
+
+  const _LiveClockDisplay({required this.accentColor});
 
   @override
-  State<_LiveClockText> createState() => _LiveClockTextState();
+  State<_LiveClockDisplay> createState() => _LiveClockDisplayState();
 }
 
-class _LiveClockTextState extends State<_LiveClockText> {
+class _LiveClockDisplayState extends State<_LiveClockDisplay> {
   Timer? _timer;
   DateTime _now = DateTime.now();
 
@@ -651,14 +975,62 @@ class _LiveClockTextState extends State<_LiveClockText> {
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      TimeOfDay.fromDateTime(_now).format(context),
-      style: const TextStyle(
-        fontSize: 16,
-        fontWeight: FontWeight.w700,
-        color: Colors.white70,
-        letterSpacing: 1.5,
-      ),
+    final bool use24Hour = MediaQuery.alwaysUse24HourFormatOf(context);
+    final String timeStr = use24Hour
+        ? DateFormat('HH:mm').format(_now)
+        : DateFormat('h:mm').format(_now);
+    final String amPm = use24Hour ? '' : DateFormat('a').format(_now);
+    final String dateStr = DateFormat('EEEE, d MMM').format(_now);
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                timeStr,
+                style: const TextStyle(
+                  fontSize: 54,
+                  fontWeight: FontWeight.w200,
+                  color: Colors.white,
+                  letterSpacing: -1.5,
+                  height: 1.0,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+              if (amPm.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Text(
+                  amPm,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: widget.accentColor.computeLuminance() > 0.5
+                        ? widget.accentColor
+                        : Colors.white70,
+                    letterSpacing: 1.0,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          dateStr,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: Colors.white.withValues(alpha: 0.65),
+            letterSpacing: 0.4,
+          ),
+        ),
+      ],
     );
   }
 }

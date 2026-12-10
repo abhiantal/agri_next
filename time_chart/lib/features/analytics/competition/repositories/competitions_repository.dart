@@ -111,10 +111,9 @@ class BattleChallengeRepository {
     : _psOverride = powerSync,
       _disableDefaultPs = powerSync == null;
 
-  String get _currentUserId =>
-      (_disableDefaultPs && _psOverride == null)
-          ? ''
-          : (_ps.currentUserId ?? '');
+  String get _currentUserId => (_disableDefaultPs && _psOverride == null)
+      ? ''
+      : (_ps.currentUserId ?? '');
 
   // ============================================================
   // CREATE
@@ -306,6 +305,7 @@ class BattleChallengeRepository {
                   'member5_id.eq.$safeRemoteId',
                 )
                 .order('updated_at', ascending: false)
+                .limit(100)
                 .timeout(const Duration(seconds: 6));
 
             rows = List<Map<String, dynamic>>.from(result as List);
@@ -417,7 +417,10 @@ class BattleChallengeRepository {
     Map<String, ({int? progress, int? points})>? preloadedAnalytics,
     bool allowRemoteLookup = true,
   }) async {
-    final challengerBattles = extractBattlesAddingUser(battles, targetAuthUserId);
+    final challengerBattles = extractBattlesAddingUser(
+      battles,
+      targetAuthUserId,
+    );
     if (challengerBattles.isEmpty) return const [];
 
     final ownerIds = challengerBattles.map((b) => b.userId).toSet().toList();
@@ -432,7 +435,10 @@ class BattleChallengeRepository {
 
     if (missingProfileIds.isNotEmpty && _isPsReady) {
       try {
-        final placeholders = List.filled(missingProfileIds.length, '?').join(',');
+        final placeholders = List.filled(
+          missingProfileIds.length,
+          '?',
+        ).join(',');
         final rows = await _ps.executeQuery(
           'SELECT * FROM user_profiles WHERE user_id IN ($placeholders)',
           parameters: missingProfileIds,
@@ -511,7 +517,10 @@ class BattleChallengeRepository {
 
     if (idsNeedingAnalytics.isNotEmpty && _isPsReady) {
       try {
-        final placeholders = List.filled(idsNeedingAnalytics.length, '?').join(',');
+        final placeholders = List.filled(
+          idsNeedingAnalytics.length,
+          '?',
+        ).join(',');
         final rows = await _ps.executeQuery(
           'SELECT user_id, overview FROM performance_analytics WHERE user_id IN ($placeholders)',
           parameters: idsNeedingAnalytics,
@@ -554,8 +563,10 @@ class BattleChallengeRepository {
       final ownerStats = b.userStats;
       final analytics = analyticsByUserId[b.userId];
 
-      final rawUsername = (profile?.username ?? ownerStats?.rawUsername ?? '').trim();
-      final statsDisplay = ownerStats != null &&
+      final rawUsername = (profile?.username ?? ownerStats?.rawUsername ?? '')
+          .trim();
+      final statsDisplay =
+          ownerStats != null &&
               ownerStats.displayName.trim().isNotEmpty &&
               ownerStats.displayName.trim() != 'Competitor'
           ? ownerStats.displayName.trim()
@@ -565,8 +576,8 @@ class BattleChallengeRepository {
       final effectiveDisplayName = profileDisplay.isNotEmpty
           ? profileDisplay
           : (statsDisplay.isNotEmpty
-              ? statsDisplay
-              : (rawUsername.isNotEmpty ? '@$rawUsername' : ''));
+                ? statsDisplay
+                : (rawUsername.isNotEmpty ? '@$rawUsername' : ''));
 
       // Skip entries without any genuine identity data rather than rendering fake labels
       if (effectiveDisplayName.isEmpty) continue;
@@ -574,18 +585,21 @@ class BattleChallengeRepository {
       final badge = profile?.badgeType?.trim().toLowerCase();
       final isVerified = badge != null && badge.isNotEmpty && badge != 'none';
 
-      final avatarUrl = (profile?.profileUrl != null &&
+      final avatarUrl =
+          (profile?.profileUrl != null &&
               profile!.profileUrl!.trim().isNotEmpty)
           ? profile.profileUrl!.trim()
           : ((ownerStats?.profileUrl.trim().isNotEmpty ?? false)
-              ? ownerStats!.profileUrl.trim()
-              : null);
+                ? ownerStats!.profileUrl.trim()
+                : null);
 
-      final int? progress = analytics?.progress ??
+      final int? progress =
+          analytics?.progress ??
           ((ownerStats?.hasProgressData ?? false)
               ? ownerStats!.progressAverage
               : null);
-      final int? points = analytics?.points ??
+      final int? points =
+          analytics?.points ??
           ((ownerStats?.hasProgressData ?? false)
               ? ownerStats!.totalPoints
               : (profile != null && profile.score > 0 ? profile.score : null));

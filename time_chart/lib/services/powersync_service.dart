@@ -119,7 +119,7 @@ class PowerSyncService {
 
   bool get isInitialized => _isInitialized;
   bool get isSyncConnected => _isSyncConnected;
-  String? get currentUserId => Supabase.instance.client.auth.currentUser?.id;
+  String? get currentUserId => SupabaseService().tryClient?.auth.currentUser?.id;
   bool get isOnline => _isOnline;
   bool get isReady => _isInitialized;
 
@@ -132,7 +132,9 @@ class PowerSyncService {
     return _db;
   }
 
-  Future<void> waitForReady({Duration timeout = const Duration(seconds: 30)}) async {
+  Future<void> waitForReady({
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
     if (_isInitialized) return;
     try {
       if (_initializing != null) {
@@ -160,7 +162,9 @@ class PowerSyncService {
 
   Future<bool> checkConnectivity() async {
     final connectivityResult = await Connectivity().checkConnectivity();
-    final hasInterface = connectivityResult.any((r) => r != ConnectivityResult.none);
+    final hasInterface = connectivityResult.any(
+      (r) => r != ConnectivityResult.none,
+    );
     if (!hasInterface) {
       _updateOnlineStatus(false);
       _setSyncState(ServerSyncState.offline);
@@ -218,8 +222,9 @@ class PowerSyncService {
 
   static Future<bool> checkDNS() async {
     try {
-      final result = await InternetAddress.lookup('google.com')
-          .timeout(const Duration(milliseconds: 4000));
+      final result = await InternetAddress.lookup(
+        'google.com',
+      ).timeout(const Duration(milliseconds: 4000));
       return result.isNotEmpty && result[0].rawAddress.isNotEmpty;
     } catch (_) {
       return false;
@@ -232,8 +237,9 @@ class PowerSyncService {
       if (url.isEmpty) return false;
       final uri = Uri.tryParse(url);
       if (uri == null || uri.host.isEmpty) return false;
-      final result = await InternetAddress.lookup(uri.host)
-          .timeout(const Duration(milliseconds: 4000));
+      final result = await InternetAddress.lookup(
+        uri.host,
+      ).timeout(const Duration(milliseconds: 4000));
       return result.isNotEmpty && result[0].rawAddress.isNotEmpty;
     } catch (_) {
       return false;
@@ -246,8 +252,9 @@ class PowerSyncService {
       if (url.isEmpty) return false;
       final uri = Uri.tryParse(url);
       if (uri == null || uri.host.isEmpty) return false;
-      final result = await InternetAddress.lookup(uri.host)
-          .timeout(const Duration(milliseconds: 4000));
+      final result = await InternetAddress.lookup(
+        uri.host,
+      ).timeout(const Duration(milliseconds: 4000));
       return result.isNotEmpty && result[0].rawAddress.isNotEmpty;
     } catch (_) {
       return false;
@@ -276,9 +283,15 @@ class PowerSyncService {
       return;
     }
 
+    final supaClient = SupabaseService().tryClient;
+    if (supaClient == null) {
+      logW('⚠️ Supabase not initialized during retry');
+      return;
+    }
+
     // Supabase is reachable! Try refreshing auth session (coalesced across services)
     final retryRefresh = await SupabaseService.refreshSessionLocked(
-      Supabase.instance.client,
+      supaClient,
       forceRefresh: true,
     );
     if (retryRefresh.error == null) {
@@ -313,7 +326,9 @@ class PowerSyncService {
     if (_lastInitError != null && _lastInitAttempt != null) {
       final elapsed = DateTime.now().difference(_lastInitAttempt!);
       if (elapsed < const Duration(seconds: 10)) {
-        throw PowerSyncException('PowerSync initialization in cooldown: $_lastInitError');
+        throw PowerSyncException(
+          'PowerSync initialization in cooldown: $_lastInitError',
+        );
       }
     }
     _initializing = _doInitialize();
@@ -339,15 +354,6 @@ class PowerSyncService {
 
       _isInitialized = true;
       logI('✓ PowerSync initialized at: $dbPath');
-
-      Future.microtask(() async {
-        try {
-          await _cleanupOrphanChatData();
-          logD('✓ PowerSync background cleanup completed');
-        } catch (e) {
-          logW('PowerSync background cleanup failed (non-critical): $e');
-        }
-      });
     } catch (error, stackTrace) {
       _lastInitError = error;
       logE(
@@ -390,11 +396,15 @@ class PowerSyncService {
 
   Future<void> connectSync() async {
     if (!_isInitialized) {
-      logI('PowerSync not yet initialized. Waiting for initialization before connecting sync...');
+      logI(
+        'PowerSync not yet initialized. Waiting for initialization before connecting sync...',
+      );
       await waitForReady(timeout: const Duration(seconds: 30));
     }
     if (!_isInitialized) {
-      logW('⚠️ PowerSync is still not initialized. Cannot connect sync at this time.');
+      logW(
+        '⚠️ PowerSync is still not initialized. Cannot connect sync at this time.',
+      );
       return;
     }
     if (_isSyncConnected) return;
@@ -423,7 +433,7 @@ class PowerSyncService {
 
       logI('🔗 Attempting PowerSync connection...');
 
-      final session = Supabase.instance.client.auth.currentSession;
+      final session = SupabaseService().tryClient?.auth.currentSession;
       if (session == null) {
         logI('⚠️ Cannot connect sync - user not authenticated');
         return;
@@ -549,7 +559,9 @@ class PowerSyncService {
       if (_isInitialized) {
         try {
           await _db.disconnectAndClear(clearLocal: true);
-          logI('✓ PowerSync disconnectAndClear(clearLocal: true) executed successfully.');
+          logI(
+            '✓ PowerSync disconnectAndClear(clearLocal: true) executed successfully.',
+          );
         } catch (e) {
           logW('⚠️ disconnectAndClear warning: $e');
         }
@@ -1003,6 +1015,11 @@ class PowerSyncService {
 
     try {
       final processedData = _processJsonbFields(data);
+      if (!processedData.containsKey('id') ||
+          processedData['id'] == null ||
+          processedData['id'].toString().trim().isEmpty) {
+        processedData['id'] = const Uuid().v4();
+      }
       final now = DateTime.now().toIso8601String();
       if (_tableHasColumn(table, 'created_at') &&
           !processedData.containsKey('created_at')) {
@@ -1196,23 +1213,24 @@ class PowerSyncService {
     logI('✓ Cache cleared');
   }
 
+  /// Records a local deletion tombstone in `local_sync_exclusions` with a
+  /// synthetic primary key (`<table>_<excludedId>`) required by PowerSync SQLite.
+  static Future<void> recordLocalSyncExclusion(
+    PowerSyncService powerSync,
+    String tableName,
+    String excludedId,
+  ) async {
+    final exclusionId = '${tableName}_$excludedId';
+    await powerSync.execute(
+      'INSERT OR REPLACE INTO local_sync_exclusions (id, excluded_id, table_name, created_at) VALUES (?, ?, ?, ?)',
+      [exclusionId, excludedId, tableName, DateTime.now().toIso8601String()],
+    );
+  }
+
+  /// No-op: deleting rows from synced chat tables on startup before chats finish
+  /// syncing queues destructive `DELETE` operations back to Supabase.
   Future<void> _cleanupOrphanChatData() async {
-    try {
-      await _db.writeTransaction((tx) async {
-        await tx.execute(
-          'DELETE FROM chat_messages WHERE chat_id NOT IN (SELECT id FROM chats)',
-        );
-        await tx.execute(
-          'DELETE FROM chat_members WHERE chat_id NOT IN (SELECT id FROM chats)',
-        );
-        await tx.execute(
-          'DELETE FROM chat_invites WHERE chat_id NOT IN (SELECT id FROM chats)',
-        );
-      });
-      logI('✓ Cleaned orphan chat records');
-    } catch (error) {
-      logE('Orphan chat cleanup failed', error: error);
-    }
+    logD('ℹ️ Skipping startup orphan chat delete to protect synced chat_members');
   }
 
   // ============================================================
@@ -1235,10 +1253,13 @@ class PowerSyncService {
     'social_stats',
   };
 
-  /// Core user tables whose local SQLite records must never be wiped on upload error.
+  /// Core user & chat cache tables whose local SQLite records must never be wiped on upload error.
   static const Set<String> neverDeleteLocalTables = <String>{
     'user_profiles',
     'user_settings',
+    'chats',
+    'chat_members',
+    'chat_messages',
   };
 
   /// Test hook delegating to [_SupabaseConnector._sanitizeDataForSupabaseStatic].
@@ -1265,6 +1286,21 @@ class PowerSyncService {
   @visibleForTesting
   static bool shouldPreserveLocalRecordForTest(String tableName) =>
       neverDeleteLocalTables.contains(tableName);
+
+  /// Test hook verifying whether a PowerSync CRUD entry is a cross-user
+  /// hydrated cache write that must not be uploaded back to Supabase.
+  @visibleForTesting
+  static bool shouldSkipCrossUserUploadForTest(
+    String tableName,
+    UpdateType op,
+    Map<String, dynamic>? opData,
+    String? currentUserId,
+  ) => _SupabaseConnector._shouldSkipCrossUserUpload(
+    tableName,
+    op,
+    opData,
+    currentUserId,
+  );
 
   static dynamic normalizeNumericValues(dynamic value) {
     if (value == null) return null;
@@ -1498,14 +1534,19 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
     },
     'study_notes': {'is_pinned'},
 
-
+    'fcm_tokens': {'is_active'},
     'call_sessions': {'is_video'},
   };
 
   @override
   Future<PowerSyncCredentials?> fetchCredentials() async {
     try {
-      var session = Supabase.instance.client.auth.currentSession;
+      final supaClient = SupabaseService().tryClient;
+      if (supaClient == null) {
+        logD('fetchCredentials: Supabase not initialized yet, returning null');
+        return null;
+      }
+      var session = supaClient.auth.currentSession;
       if (session == null) {
         logD('fetchCredentials: No active session, returning null');
         return null;
@@ -1517,7 +1558,7 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
       )) {
         logI('Session expired/expiring — refreshing...');
         final refreshResult = await SupabaseService.refreshSessionLocked(
-          Supabase.instance.client,
+          supaClient,
           expiryBuffer: const Duration(seconds: 60),
         );
         session = refreshResult.session;
@@ -1568,10 +1609,11 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
 
   @override
   void invalidateCredentials() {
-    if (service.isOnline) {
+    final supaClient = SupabaseService().tryClient;
+    if (service.isOnline && supaClient != null) {
       logI('Credentials invalidated - refreshing...');
       SupabaseService.refreshSessionLocked(
-        Supabase.instance.client,
+        supaClient,
         forceRefresh: true,
       ).then((res) {
         if (res.error == null) {
@@ -1659,6 +1701,48 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
     }
   }
 
+  static bool _shouldSkipCrossUserUpload(
+    String tableName,
+    UpdateType op,
+    Map<String, dynamic>? opData,
+    String? currentUserId,
+  ) {
+    if (opData == null || currentUserId == null || currentUserId.isEmpty) {
+      return false;
+    }
+    if (tableName == 'chats' && op == UpdateType.put) {
+      final createdBy = opData['created_by']?.toString();
+      if (createdBy != null &&
+          createdBy.isNotEmpty &&
+          createdBy != currentUserId) {
+        return true;
+      }
+    }
+    if (tableName == 'user_profiles' &&
+        (op == UpdateType.put || op == UpdateType.patch)) {
+      final rowUid = opData['user_id']?.toString();
+      if (rowUid != null && rowUid.isNotEmpty && rowUid != currentUserId) {
+        return true;
+      }
+    }
+    if (tableName == 'chat_messages' &&
+        (op == UpdateType.put || op == UpdateType.patch)) {
+      final senderId = opData['sender_id']?.toString();
+      if (senderId != null && senderId.isNotEmpty && senderId != currentUserId) {
+        return true;
+      }
+    }
+    if (tableName == 'chat_members' && op == UpdateType.put) {
+      final memberUid = opData['user_id']?.toString();
+      if (memberUid != null &&
+          memberUid.isNotEmpty &&
+          memberUid != currentUserId) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   Future<bool> _safeUploadOperation(
     CrudEntry op,
     List<CrudEntry> allOpEntries,
@@ -1667,7 +1751,23 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
       // 🛡️ S1 FIX: call_sessions state changes go ONLY through Supabase RPCs.
       // PowerSync is READ-ONLY for call history. Never upload local call_sessions writes.
       if (op.table == 'call_sessions' || op.table == 'call_signals') {
-        logI('🛡️ Skipping PowerSync upload for ${op.table}/${op.id} (handled exclusively via Supabase RPC)');
+        logI(
+          '🛡️ Skipping PowerSync upload for ${op.table}/${op.id} (handled exclusively via Supabase RPC)',
+        );
+        return true;
+      }
+
+      final supaClient = SupabaseService().tryClient;
+      if (supaClient == null) {
+        logW('⏳ Supabase client not initialized yet, deferring ${op.table}/${op.id}');
+        return false;
+      }
+
+      final currentUid = supaClient.auth.currentUser?.id;
+      if (_shouldSkipCrossUserUpload(op.table, op.op, op.opData, currentUid)) {
+        logI(
+          '🛡️ Skipping cross-user hydrated write upload for ${op.table}/${op.id}',
+        );
         return true;
       }
 
@@ -1677,14 +1777,11 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
 
       final data = _sanitizeDataForSupabase(op.table, op.opData ?? {});
       final opId = op.id;
-      final table = Supabase.instance.client.from(op.table);
+      final table = supaClient.from(op.table);
 
       logI(
         'SYNC: ${op.op.name.toUpperCase()} ${op.table}/$opId → ${data.keys.toList()}',
       );
-      if (op.table == 'bucket_models') {
-        logD('📦 DEBUG bucket_models payload: ${jsonEncode(data)}');
-      }
 
       switch (op.op) {
         case UpdateType.put:
@@ -1704,6 +1801,9 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
             'user_profiles',
             'user_settings',
             'fcm_tokens',
+            'chats',
+            'chat_members',
+            'chat_invites',
             'chat_messages',
           ];
           if (preservedTables.contains(op.table)) {
@@ -1929,7 +2029,7 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
       }
       final existingUid = payload['user_id'] as String?;
       if (existingUid == null || existingUid.isEmpty) {
-        final currentUid = Supabase.instance.client.auth.currentUser?.id;
+        final currentUid = SupabaseService().tryClient?.auth.currentUser?.id;
         if (currentUid != null && currentUid.isNotEmpty) {
           payload['user_id'] = currentUid;
         }
@@ -1938,9 +2038,13 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
     } else if (tableName == 'fcm_tokens') {
       payload.remove('id');
       await table.upsert(payload, onConflict: 'user_id, token');
+    } else if (tableName == 'chat_members' &&
+        payload.containsKey('chat_id') &&
+        payload.containsKey('user_id')) {
+      payload.remove('id');
+      await table.upsert(payload, onConflict: 'chat_id, user_id');
     } else if (tableName == 'mentorship_connections') {
-      if (payload.containsKey('owner_id') &&
-          payload.containsKey('mentor_id')) {
+      if (payload.containsKey('owner_id') && payload.containsKey('mentor_id')) {
         await table.upsert(payload, onConflict: 'owner_id, mentor_id');
       } else {
         await _updateForTable(table, tableName, payload, opId);
@@ -1966,7 +2070,7 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
       }
       final ownerUserId =
           (updateData.remove('user_id') as String?) ??
-          Supabase.instance.client.auth.currentUser?.id;
+          SupabaseService().tryClient?.auth.currentUser?.id;
       if (updateData.isEmpty) {
         logI('SYNC: Skipping empty UPDATE $tableName/$opId after sanitization');
         return;
@@ -1991,6 +2095,15 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
           .update(updateData)
           .eq('owner_id', updateData['owner_id'])
           .eq('mentor_id', updateData['mentor_id']);
+    } else if (tableName == 'chat_members' &&
+        updateData.containsKey('chat_id') &&
+        updateData.containsKey('user_id')) {
+      final chatId = updateData['chat_id'];
+      final userId = updateData['user_id'];
+      await table
+          .update(updateData)
+          .eq('chat_id', chatId)
+          .eq('user_id', userId);
     } else {
       await table.update(updateData).eq('id', opId);
     }
@@ -2028,8 +2141,11 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
 
         if (code == '42501' ||
             code == '23505' ||
-            message.contains('duplicate key')) {
-          logI('⚠️ Upsert conflict for $tableName/$opId → UPDATE fallback');
+            message.contains('duplicate key') ||
+            (tableName == 'chats' &&
+                code == 'p0001' &&
+                message.contains('created_by must match authenticated user'))) {
+          logI('⚠️ Upsert conflict/guard for $tableName/$opId → UPDATE fallback');
           try {
             await _updateForTable(table, tableName, data, opId);
             return;
@@ -2138,12 +2254,18 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
         message.contains('competitions and battle challenges') ||
         message.contains('plan to participate') ||
         message.contains('entitlement')) {
-      logW('⚠️ Plan entitlement restriction on ${op.table}/${op.id}: ${e.message}');
+      logW(
+        '⚠️ Plan entitlement restriction on ${op.table}/${op.id}: ${e.message}',
+      );
       if (op.table == 'battle_challenges' || op.table == 'competitions') {
-        logW('⚠️ Removing unentitled local ${op.table} record to rescue sync queue.');
+        logW(
+          '⚠️ Removing unentitled local ${op.table} record to rescue sync queue.',
+        );
         await _deleteLocalRecord(op.table, op.id);
       } else {
-        logW('⚠️ Preserving local user data for ${op.table}/${op.id} and unblocking sync queue.');
+        logW(
+          '⚠️ Preserving local user data for ${op.table}/${op.id} and unblocking sync queue.',
+        );
       }
       return true;
     }
@@ -2156,8 +2278,12 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
         message.contains('internal.') ||
         (message.contains('type') && message.contains('does not exist')) ||
         (message.contains('function') && message.contains('does not exist'))) {
-      logE('🚨 Supabase server-side defect (${e.code}): ${e.message} on ${op.table}/${op.id}.');
-      logW('⚠️ Swallowing server-side defect to prevent BATCH BLOCKER; local data is safely preserved.');
+      logE(
+        '🚨 Supabase server-side defect (${e.code}): ${e.message} on ${op.table}/${op.id}.',
+      );
+      logW(
+        '⚠️ Swallowing server-side defect to prevent BATCH BLOCKER; local data is safely preserved.',
+      );
       return true;
     }
 
@@ -2190,7 +2316,9 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
         logW('⚠️ Retrying ${op.table} without "$badColumn"...');
         try {
           data.remove(badColumn);
-          final table = Supabase.instance.client.from(op.table);
+          final supa = SupabaseService().tryClient;
+          if (supa == null) return false;
+          final table = supa.from(op.table);
           if (op.op == UpdateType.put) {
             await _upsertForTable(table, op.table, data, op.id);
           } else if (op.op == UpdateType.patch) {
@@ -2281,7 +2409,9 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
       logI('⚠️ Permission/conflict for ${op.table}/${op.id} → UPDATE fallback');
       try {
         final data = _sanitizeDataForSupabase(op.table, op.opData ?? {});
-        final table = Supabase.instance.client.from(op.table);
+        final supa = SupabaseService().tryClient;
+        if (supa == null) return false;
+        final table = supa.from(op.table);
         await _updateForTable(table, op.table, data, op.id);
         return true;
       } catch (updateError) {
@@ -2291,7 +2421,9 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
             errStr.contains('permission denied') ||
             errStr.contains('pro feature') ||
             errStr.contains('upgrade your plan')) {
-          logW('⚠️ Permanent permission/plan restriction on ${op.table}/${op.id}. Unblocking queue.');
+          logW(
+            '⚠️ Permanent permission/plan restriction on ${op.table}/${op.id}. Unblocking queue.',
+          );
           return true;
         }
         return false;
@@ -2306,11 +2438,12 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
       );
       try {
         final aggressiveData = Map<String, dynamic>.from(
-          _deepNormalize(
-            _sanitizeDataForSupabase(op.table, op.opData ?? {}),
-          ) as Map,
+          _deepNormalize(_sanitizeDataForSupabase(op.table, op.opData ?? {}))
+              as Map,
         );
-        final table = Supabase.instance.client.from(op.table);
+        final supa = SupabaseService().tryClient;
+        if (supa == null) return false;
+        final table = supa.from(op.table);
         if (op.op == UpdateType.put) {
           await _upsertForTable(table, op.table, aggressiveData, op.id);
         } else if (op.op == UpdateType.patch) {
@@ -2353,7 +2486,9 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
         for (final col in PowerSyncService.protectedUserProfileColumns) {
           sanitized.remove(col);
         }
-        final table = Supabase.instance.client.from(op.table);
+        final supa = SupabaseService().tryClient;
+        if (supa == null) return false;
+        final table = supa.from(op.table);
         await _updateForTable(table, op.table, sanitized, op.id);
         logI(
           '✓ Protected-field recovery UPDATE succeeded for ${op.table}/${op.id}',
@@ -2371,6 +2506,7 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
     if (code == '23514' ||
         message.contains('violates check constraint') ||
         code == 'p0001' ||
+        message.contains('unauthorized') ||
         message.contains('free plan allows') ||
         message.contains('pro plan allows') ||
         message.contains('upgrade to pro') ||
@@ -2378,11 +2514,12 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
         message.contains('limit reached') ||
         message.contains('billing gate')) {
       logE(
-        '⛔ Check constraint or limit rejection for ${op.table}/${op.id}: ${e.message}',
+        '⛔ Check constraint, auth guard, or limit rejection for ${op.table}/${op.id}: ${e.message}',
       );
-      if (PowerSyncService.neverDeleteLocalTables.contains(op.table)) {
+      if (PowerSyncService.neverDeleteLocalTables.contains(op.table) ||
+          message.contains('unauthorized')) {
         logW(
-          '⚠️ Preserving local ${op.table}/${op.id} despite constraint rejection.',
+          '⚠️ Preserving local ${op.table}/${op.id} despite constraint/guard rejection.',
         );
         return true;
       }
@@ -2396,9 +2533,7 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
     if (code == '0a000' ||
         message.contains('set-returning functions are not allowed in case') ||
         message.contains('feature_not_supported')) {
-      logE(
-        '⛔ Database trigger error for ${op.table}/${op.id}: ${e.message}',
-      );
+      logE('⛔ Database trigger error for ${op.table}/${op.id}: ${e.message}');
       logW(
         '⚠️ Record blocked by database trigger error. Deleting local record to rescue sync flow.',
       );
@@ -2439,7 +2574,7 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
 
   void _injectEmailIfMissing(Map<String, dynamic> data) {
     if (!data.containsKey('email') || data['email'] == null) {
-      final currentUser = Supabase.instance.client.auth.currentUser;
+      final currentUser = SupabaseService().tryClient?.auth.currentUser;
       if (currentUser?.email != null) {
         data['email'] = currentUser!.email;
         logI('SYNC: Injected email into user_profiles');

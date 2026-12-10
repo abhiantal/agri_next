@@ -87,7 +87,8 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    final hasActiveToneAdjustments = widget.brightness != 0 ||
+    final hasActiveToneAdjustments =
+        widget.brightness != 0 ||
         widget.contrast != 0 ||
         widget.saturation != 0;
 
@@ -110,7 +111,9 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: colorScheme.shadow.withValues(alpha: isDark ? 0.2 : 0.04),
+                    color: colorScheme.shadow.withValues(
+                      alpha: isDark ? 0.2 : 0.04,
+                    ),
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),
@@ -171,8 +174,11 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
               Expanded(
                 child: Row(
                   children: [
-                    Icon(Icons.auto_fix_high_rounded,
-                        size: 16, color: colorScheme.primary),
+                    Icon(
+                      Icons.auto_fix_high_rounded,
+                      size: 16,
+                      color: colorScheme.primary,
+                    ),
                     const SizedBox(width: 6),
                     Flexible(
                       child: Text(
@@ -188,7 +194,9 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
                   ],
                 ),
               ),
-              if (!ColorFilters.isIdentityOrNoFilter(widget.activeFilterName)) ...[
+              if (!ColorFilters.isIdentityOrNoFilter(
+                widget.activeFilterName,
+              )) ...[
                 const SizedBox(width: 8),
                 GestureDetector(
                   onTap: () {
@@ -196,8 +204,10 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
                     widget.onFilterChanged(null, null);
                   },
                   child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       color: colorScheme.surfaceContainerHighest,
                       borderRadius: BorderRadius.circular(6),
@@ -205,8 +215,11 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.close_rounded,
-                            size: 12, color: colorScheme.primary),
+                        Icon(
+                          Icons.close_rounded,
+                          size: 12,
+                          color: colorScheme.primary,
+                        ),
                         const SizedBox(width: 4),
                         Text(
                           'Clear Filter',
@@ -238,8 +251,10 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
 
           // Horizontal Snapchat-Style Emoji Filter Selector
           SizedBox(
-            height: 76 +
-                24 * MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.5),
+            height:
+                76 +
+                24 *
+                    MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.5),
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               physics: const BouncingScrollPhysics(),
@@ -307,8 +322,11 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
                     Expanded(
                       child: Row(
                         children: [
-                          Icon(Icons.tune_rounded,
-                              size: 15, color: colorScheme.primary),
+                          Icon(
+                            Icons.tune_rounded,
+                            size: 15,
+                            color: colorScheme.primary,
+                          ),
                           const SizedBox(width: 6),
                           Flexible(
                             child: Text(
@@ -336,7 +354,9 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
                         },
                         child: Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
                           decoration: BoxDecoration(
                             color: colorScheme.surfaceContainerHighest,
                             borderRadius: BorderRadius.circular(6),
@@ -344,8 +364,11 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.refresh_rounded,
-                                  size: 12, color: colorScheme.primary),
+                              Icon(
+                                Icons.refresh_rounded,
+                                size: 12,
+                                color: colorScheme.primary,
+                              ),
                               const SizedBox(width: 4),
                               Text(
                                 'Reset',
@@ -367,8 +390,11 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
                 // Brightness
                 Row(
                   children: [
-                    const Icon(Icons.brightness_6_rounded,
-                        size: 16, color: Colors.amber),
+                    const Icon(
+                      Icons.brightness_6_rounded,
+                      size: 16,
+                      color: Colors.amber,
+                    ),
                     const SizedBox(width: 8),
                     SizedBox(
                       width: 72,
@@ -384,9 +410,11 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
                       child: SliderTheme(
                         data: SliderTheme.of(context).copyWith(
                           thumbShape: const RoundSliderThumbShape(
-                              enabledThumbRadius: 6),
+                            enabledThumbRadius: 6,
+                          ),
                           overlayShape: const RoundSliderOverlayShape(
-                              overlayRadius: 14),
+                            overlayRadius: 14,
+                          ),
                           trackHeight: 3,
                         ),
                         child: Slider(
@@ -394,8 +422,9 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
                           min: -1.0,
                           max: 1.0,
                           activeColor: Colors.amber,
-                          inactiveColor:
-                              colorScheme.outline.withValues(alpha: 0.2),
+                          inactiveColor: colorScheme.outline.withValues(
+                            alpha: 0.2,
+                          ),
                           onChanged: widget.onBrightnessChanged,
                         ),
                       ),
@@ -410,8 +439,9 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
                           fontWeight: FontWeight.bold,
                           color: widget.brightness != 0
                               ? Colors.amber
-                              : colorScheme.onSurfaceVariant
-                                  .withValues(alpha: 0.4),
+                              : colorScheme.onSurfaceVariant.withValues(
+                                  alpha: 0.4,
+                                ),
                         ),
                       ),
                     ),
@@ -421,8 +451,11 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
                 // Contrast
                 Row(
                   children: [
-                    Icon(Icons.contrast_rounded,
-                        size: 16, color: colorScheme.primary),
+                    Icon(
+                      Icons.contrast_rounded,
+                      size: 16,
+                      color: colorScheme.primary,
+                    ),
                     const SizedBox(width: 8),
                     SizedBox(
                       width: 72,
@@ -438,9 +471,11 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
                       child: SliderTheme(
                         data: SliderTheme.of(context).copyWith(
                           thumbShape: const RoundSliderThumbShape(
-                              enabledThumbRadius: 6),
+                            enabledThumbRadius: 6,
+                          ),
                           overlayShape: const RoundSliderOverlayShape(
-                              overlayRadius: 14),
+                            overlayRadius: 14,
+                          ),
                           trackHeight: 3,
                         ),
                         child: Slider(
@@ -448,8 +483,9 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
                           min: -1.0,
                           max: 1.0,
                           activeColor: colorScheme.primary,
-                          inactiveColor:
-                              colorScheme.outline.withValues(alpha: 0.2),
+                          inactiveColor: colorScheme.outline.withValues(
+                            alpha: 0.2,
+                          ),
                           onChanged: widget.onContrastChanged,
                         ),
                       ),
@@ -464,8 +500,9 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
                           fontWeight: FontWeight.bold,
                           color: widget.contrast != 0
                               ? colorScheme.primary
-                              : colorScheme.onSurfaceVariant
-                                  .withValues(alpha: 0.4),
+                              : colorScheme.onSurfaceVariant.withValues(
+                                  alpha: 0.4,
+                                ),
                         ),
                       ),
                     ),
@@ -475,8 +512,11 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
                 // Saturation
                 Row(
                   children: [
-                    Icon(Icons.color_lens_rounded,
-                        size: 16, color: colorScheme.secondary),
+                    Icon(
+                      Icons.color_lens_rounded,
+                      size: 16,
+                      color: colorScheme.secondary,
+                    ),
                     const SizedBox(width: 8),
                     SizedBox(
                       width: 72,
@@ -492,9 +532,11 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
                       child: SliderTheme(
                         data: SliderTheme.of(context).copyWith(
                           thumbShape: const RoundSliderThumbShape(
-                              enabledThumbRadius: 6),
+                            enabledThumbRadius: 6,
+                          ),
                           overlayShape: const RoundSliderOverlayShape(
-                              overlayRadius: 14),
+                            overlayRadius: 14,
+                          ),
                           trackHeight: 3,
                         ),
                         child: Slider(
@@ -502,8 +544,9 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
                           min: -1.0,
                           max: 1.0,
                           activeColor: colorScheme.secondary,
-                          inactiveColor:
-                              colorScheme.outline.withValues(alpha: 0.2),
+                          inactiveColor: colorScheme.outline.withValues(
+                            alpha: 0.2,
+                          ),
                           onChanged: widget.onSaturationChanged,
                         ),
                       ),
@@ -518,8 +561,9 @@ class _StudioVisualFxLabState extends State<StudioVisualFxLab> {
                           fontWeight: FontWeight.bold,
                           color: widget.saturation != 0
                               ? colorScheme.secondary
-                              : colorScheme.onSurfaceVariant
-                                  .withValues(alpha: 0.4),
+                              : colorScheme.onSurfaceVariant.withValues(
+                                  alpha: 0.4,
+                                ),
                         ),
                       ),
                     ),

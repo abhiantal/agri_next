@@ -339,6 +339,9 @@ class AppLinks {
   /// Gamified reward program rules, plans, and Nova AI token limits.
   static const String gamifiedRulesUrl = '$officialWebsiteUrl#billing';
 
+  /// Unified account login, signup, and Google Play account deletion portal.
+  static const String deleteAccountUrl = '$officialWebsiteUrl#delete-account';
+
   // ============================================================================
   // 7. CUSTOMER SUPPORT & CONTACT INFORMATION
   // ============================================================================

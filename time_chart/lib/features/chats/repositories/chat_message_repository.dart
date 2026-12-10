@@ -37,7 +37,9 @@ class ChatMessageRepository {
     _currentUserId = userId;
   }
 
-  String? get currentUserId => _currentUserId ?? _supabase.auth.currentUser?.id;
+  String? get currentUserId =>
+      _currentUserId ??
+      (_injectedSupabase ?? SupabaseService().tryClient)?.auth.currentUser?.id;
 
   Stream<Map<String, List<String>>> get typingStream =>
       _typingController.stream;
@@ -585,6 +587,90 @@ class ChatMessageRepository {
         params: {'p_chat_id': chatId, 'p_user_id': userId},
       );
     } catch (e) {
+      final errStr = e.toString().toLowerCase();
+      if (errStr.contains('not an active member') ||
+          errStr.contains('p0001')) {
+        logW(
+          'Remote mark_chat_as_read unauthorized for $chatId ($e) — checking 1:1 membership recovery',
+        );
+        try {
+          String? otherUid;
+          if (_powerSync.isReady) {
+            final memberRow = await _powerSync.db.getOptional(
+              'SELECT is_blocked FROM chat_members WHERE chat_id = ? AND user_id = ? LIMIT 1',
+              [chatId, userId],
+            );
+            final blockedVal = memberRow?['is_blocked'];
+            final isBlocked =
+                blockedVal == 1 ||
+                blockedVal == true ||
+                blockedVal == '1' ||
+                blockedVal == 'true';
+            if (!isBlocked) {
+              final chatRow = await _powerSync.db.getOptional(
+                'SELECT type, created_by, metadata FROM chats WHERE id = ? LIMIT 1',
+                [chatId],
+              );
+              if (chatRow != null && chatRow['type'] == 'one_on_one') {
+                final createdBy = chatRow['created_by']?.toString();
+                if (createdBy != null &&
+                    createdBy.isNotEmpty &&
+                    createdBy != userId) {
+                  otherUid = createdBy;
+                } else if (chatRow['metadata'] != null) {
+                  final rawMeta = chatRow['metadata'];
+                  dynamic meta;
+                  if (rawMeta is Map) {
+                    meta = rawMeta;
+                  } else if (rawMeta is String) {
+                    final trimmed = rawMeta.trim();
+                    if (trimmed.isNotEmpty && trimmed != 'null') {
+                      try {
+                        meta = jsonDecode(trimmed);
+                      } catch (_) {}
+                    }
+                  }
+                  if (meta is Map) {
+                    for (final key in const [
+                      'user1_id',
+                      'user2_id',
+                      'other_user_id',
+                    ]) {
+                      final candidate = meta[key]?.toString();
+                      if (candidate != null &&
+                          candidate.isNotEmpty &&
+                          candidate != userId) {
+                        otherUid = candidate;
+                        break;
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+          if (otherUid != null && otherUid.isNotEmpty) {
+            final supa = await _supaClient;
+            await supa.rpc(
+              'get_or_create_direct_chat',
+              params: {
+                'p_user1_id': userId,
+                'p_user2_id': otherUid,
+                'p_metadata': <String, dynamic>{'other_user_id': otherUid},
+              },
+            );
+            await supa.rpc(
+              'mark_chat_as_read',
+              params: {'p_chat_id': chatId, 'p_user_id': userId},
+            );
+            return;
+          }
+        } catch (healErr) {
+          logW('Remote markAsRead self-heal note: $healErr');
+        }
+        return;
+      }
+
       logW(
         'Remote mark_chat_as_read RPC error, falling back to direct update: $e',
       );

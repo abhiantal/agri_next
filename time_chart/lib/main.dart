@@ -15,7 +15,6 @@ import 'core/routes/app_routes.dart';
 import 'notifications/notification_setup.dart';
 import 'notifications/core/firebase_notification_core.dart';
 import 'notifications/presentation/widgets/firebase_options.dart';
-import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import 'core/utils/location_timezone_service.dart';
 import 'user_settings/providers/settings_provider.dart';
@@ -68,25 +67,19 @@ void main() {
     Future.microtask(() async {
       // 1. Initialize Global Timezone asynchronously
       try {
-        tz.initializeTimeZones();
+        LocationTimezoneService.ensureTimeZonesInitialized();
         final currentTimeZone =
             await LocationTimezoneService.getDeviceTimezone();
-        try {
-          tz.setLocalLocation(tz.getLocation(currentTimeZone));
-        } catch (_) {
-          tz.setLocalLocation(tz.getLocation('UTC'));
-        }
-        logI('✅ Global timezone set to $currentTimeZone on startup');
+        final resolved = LocationTimezoneService.resolveTzLocation(
+          currentTimeZone,
+        );
+        tz.setLocalLocation(resolved);
+        logI('✅ Global timezone set to ${resolved.name} on startup');
       } catch (e) {
         logW('⚠️ Timezone background init: $e');
       }
 
-      // App UI starts immediately with SplashScreen; early services already queued.
-      TimekeeperAlarmService.instance.initialize().catchError((e) {
-        logW('⚠️ Failed to initialize TimekeeperAlarmService early: $e');
-      });
-
-      // 3. Initialize Firebase & FCM handler
+      // 2. Initialize Firebase & FCM handler
       Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform)
           .then((_) {
             FirebaseMessaging.onBackgroundMessage(firebaseBackgroundHandler);
@@ -228,6 +221,9 @@ class _AppLockWrapperState extends State<AppLockWrapper>
     AlarmManagerService.isAlarmActiveNotifier.addListener(
       _onAlarmActiveChanged,
     );
+    TimekeeperAlarmService.instance.isAlarmActiveNotifier.addListener(
+      _onAlarmActiveChanged,
+    );
     _checkInitialLockState();
   }
 
@@ -273,6 +269,9 @@ class _AppLockWrapperState extends State<AppLockWrapper>
     AlarmManagerService.isAlarmActiveNotifier.removeListener(
       _onAlarmActiveChanged,
     );
+    TimekeeperAlarmService.instance.isAlarmActiveNotifier.removeListener(
+      _onAlarmActiveChanged,
+    );
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -286,6 +285,7 @@ class _AppLockWrapperState extends State<AppLockWrapper>
         _pausedAt = DateTime.now();
       } else if (state == AppLifecycleState.resumed) {
         AlarmManagerService.checkAndPresentActiveAlarm().ignore();
+        TimekeeperAlarmService.instance.checkAndPresentActiveAlarm().ignore();
         if (_pausedAt == null) return;
 
         final pausedAtCopy = _pausedAt!;
@@ -343,7 +343,8 @@ class _AppLockWrapperState extends State<AppLockWrapper>
     final bool isAlarmActive =
         AlarmManagerService.isAlarmActiveNotifier.value ||
         AlarmManagerService.isShowingAlarm ||
-        AlarmManagerService.pendingAlarmSettings != null;
+        AlarmManagerService.pendingAlarmSettings != null ||
+        TimekeeperAlarmService.instance.isAlarmBusy;
 
     if (_isLocked && !isAlarmActive) {
       return Directionality(

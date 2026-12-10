@@ -59,12 +59,16 @@ class CallPermissionService {
         }
       }
 
-      // 3. Optional Bluetooth headset permission on Android 12+ (non-blocking)
+      // 3. Optional Bluetooth & Notification permissions on Android 12+/13+ (non-blocking)
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
         try {
           final btStatus = await Permission.bluetoothConnect.status;
           if (!btStatus.isGranted && !btStatus.isPermanentlyDenied) {
             await Permission.bluetoothConnect.request();
+          }
+          final notifStatus = await Permission.notification.status;
+          if (!notifStatus.isGranted && !notifStatus.isPermanentlyDenied) {
+            await Permission.notification.request();
           }
         } catch (_) {}
       }
@@ -94,11 +98,36 @@ class CallPermissionService {
         }
         // Even if camera is denied on headless accept, allow audio-only fallback rather than dropping the call
       }
+
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        try {
+          final btStatus = await Permission.bluetoothConnect.status;
+          if (!btStatus.isGranted && !btStatus.isPermanentlyDenied) {
+            await Permission.bluetoothConnect.request();
+          }
+        } catch (_) {}
+      }
       return true;
     } on MissingPluginException {
       return true;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Returns whether OS notifications (needed for Android CallKit alerts &
+  /// native ringtone channel) are currently permitted.
+  Future<bool> hasNotificationPermission() async {
+    try {
+      if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+        return true;
+      }
+      final status = await Permission.notification.status;
+      return status.isGranted;
+    } on MissingPluginException {
+      return true;
+    } catch (_) {
+      return true;
     }
   }
 

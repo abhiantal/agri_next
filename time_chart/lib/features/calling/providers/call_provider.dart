@@ -18,7 +18,7 @@ import '../services/call_permission_service.dart';
 import '../services/call_ringtone_service.dart';
 import '../services/incoming_call_coordinator.dart';
 
-class CallProvider extends ChangeNotifier {
+class CallProvider extends ChangeNotifier with WidgetsBindingObserver {
   final WebRTCCallService _webrtcService = WebRTCCallService();
   final CallApiService _callApi = CallApiService();
   final CallRingtoneService _ringtoneService = CallRingtoneService();
@@ -126,12 +126,24 @@ class CallProvider extends ChangeNotifier {
     }
   }
 
+  bool _observerAttached = false;
+
   /// Initialize listener for current user
   void initialize({required String userId}) {
     if (_currentUserId == userId && _incomingRealtimeSub != null) return;
     _currentUserId = userId;
 
+    if (!_observerAttached) {
+      try {
+        WidgetsBinding.instance.addObserver(this);
+        _observerAttached = true;
+      } catch (_) {}
+    }
+
     _setupIncomingCallSubscription(userId);
+    if (_injectedSupabaseClient == null) {
+      unawaited(_pollPendingIncomingCall(userId));
+    }
 
     _webrtcService.onLocalStreamReceived = (_) {
       logI('🎥 [CallProvider] Local media stream attached');
@@ -279,49 +291,114 @@ class CallProvider extends ChangeNotifier {
           ),
       onStatusChanged: (status, [error]) {
         logI('📡 [CallProvider] Realtime channel status: $status');
+        if (status == RealtimeSubscribeStatus.subscribed &&
+            _injectedSupabaseClient == null &&
+            !_isDisposed &&
+            _currentUserId == userId) {
+          unawaited(_pollPendingIncomingCall(userId));
+        }
       },
     )..start();
 
     _watchPowerSyncIncomingCalls(userId);
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        !_isDisposed &&
+        _currentUserId != null &&
+        _injectedSupabaseClient == null) {
+      unawaited(_pollPendingIncomingCall(_currentUserId!));
+    }
+  }
+
+  Future<void> _pollPendingIncomingCall(String userId) async {
+    if (_isDisposed ||
+        userId.isEmpty ||
+        (_activeCall != null && !_activeCall!.isTerminated) ||
+        _incomingCall != null) {
+      return;
+    }
+    try {
+      final client = _injectedSupabaseClient ?? Supabase.instance.client;
+      if (client.auth.currentSession == null) return;
+      final cutoff = DateTime.now()
+          .toUtc()
+          .subtract(const Duration(seconds: 55))
+          .toIso8601String();
+      final rows = await client
+          .from('call_sessions')
+          .select('*')
+          .eq('receiver_id', userId)
+          .inFilter('status', ['calling', 'ringing'])
+          .gte('started_at', cutoff)
+          .order('created_at', ascending: false)
+          .limit(1);
+      if (_isDisposed || _currentUserId != userId) return;
+      if (rows.isNotEmpty) {
+        final call = CallModel.fromJson(Map<String, dynamic>.from(rows.first));
+        if (!_handledCallIds.contains(call.callId)) {
+          logI(
+            '📞 [CallProvider] Direct poll recovered incoming call: ${call.callId}',
+          );
+          unawaited(handleIncomingCall(call));
+        }
+      }
+    } catch (_) {}
+  }
+
   void _watchPowerSyncIncomingCalls(String userId) {
     _powerSyncIncomingCallSub?.cancel();
+    unawaited(_attachPowerSyncIncomingWatcher(userId));
+  }
+
+  Future<void> _attachPowerSyncIncomingWatcher(String userId) async {
     try {
       final powerSync = PowerSyncService();
-      if (powerSync.isReady) {
-        _powerSyncIncomingCallSub = powerSync.db
-            .watch(
-              'SELECT * FROM call_sessions WHERE receiver_id = ? AND status = ? ORDER BY created_at DESC LIMIT 1',
-              parameters: [userId, 'calling'],
-            )
-            .listen((rows) {
-              if (rows.isNotEmpty) {
-                final row = rows.first;
-                final call = CallModel.fromJson(row);
-                // Ignore stale offline PowerSync rows older than 55s to prevent ghost ringing
-                if (call.startedAt != null &&
-                    DateTime.now()
-                            .toUtc()
-                            .difference(call.startedAt!)
-                            .inSeconds >
-                        55) {
-                  return;
-                }
-                logI(
-                  '📞 [CallProvider] PowerSync detected incoming call: ${call.callId}',
-                );
-                handleIncomingCall(call);
-              }
-            });
+      if (!powerSync.isReady) {
+        try {
+          await powerSync.waitForReady().timeout(const Duration(seconds: 20));
+        } catch (_) {
+          return;
+        }
       }
+      if (_isDisposed || _currentUserId != userId || !powerSync.isReady) return;
+      _powerSyncIncomingCallSub?.cancel();
+      _powerSyncIncomingCallSub = powerSync.db
+          .watch(
+            'SELECT * FROM call_sessions WHERE receiver_id = ? AND status IN (?, ?) ORDER BY created_at DESC LIMIT 1',
+            parameters: [userId, 'calling', 'ringing'],
+          )
+          .listen((rows) {
+            if (rows.isNotEmpty) {
+              final row = rows.first;
+              final call = CallModel.fromJson(row);
+              // Ignore stale offline PowerSync rows older than 55s to prevent ghost ringing
+              if (call.startedAt != null &&
+                  DateTime.now()
+                          .toUtc()
+                          .difference(call.startedAt!)
+                          .inSeconds >
+                      55) {
+                return;
+              }
+              logI(
+                '📞 [CallProvider] PowerSync detected incoming call: ${call.callId}',
+              );
+              handleIncomingCall(call);
+            }
+          });
     } catch (e) {
       logW('⚠️ [CallProvider] PowerSync incoming call watcher note: $e');
     }
   }
 
   /// Handle incoming call offered via PushKit / FCM Data / Realtime
-  Future<void> handleIncomingCall(CallModel call) async {
+  Future<void> handleIncomingCall(
+    CallModel call, {
+    bool showSystemUi = true,
+  }) async {
     final callId = call.callId;
     if (callId.isEmpty || call.isTerminated) return;
     if (_currentUserId != null && call.callerId == _currentUserId) return;
@@ -355,14 +432,13 @@ class CallProvider extends ChangeNotifier {
     // Expose incoming call synchronously before profile enrichment so immediate
     // CallKit/notification Accept actions never see a null incomingCall window.
     _incomingCall = call;
-    _ringtoneService.playIncomingRingtone(callId: callId);
     notifyListeners();
 
-    // Trigger native OS CallKit / full-screen incoming UI
-    unawaited(IncomingCallCoordinator().showIncomingCall(call));
-
-    // Acknowledge ringing state to backend
-    unawaited(_callApi.markRinging(callId));
+    if (showSystemUi) {
+      unawaited(_presentIncomingCallAlerts(call));
+      // Acknowledge ringing state to backend
+      unawaited(_callApi.markRinging(callId));
+    }
 
     final enriched = await _enrichCallWithCallerProfile(call);
     if (_isDisposed) return;
@@ -371,6 +447,21 @@ class CallProvider extends ChangeNotifier {
             enriched.callerAvatar != call.callerAvatar)) {
       _incomingCall = enriched;
       notifyListeners();
+    }
+  }
+
+  Future<void> _presentIncomingCallAlerts(CallModel call) async {
+    final callId = call.callId;
+    final hasNotif = await CallPermissionService().hasNotificationPermission();
+    final shown = await IncomingCallCoordinator().showIncomingCall(call);
+    if (_isDisposed || _incomingCall?.callId != callId) return;
+    if (!hasNotif || !shown) {
+      await _ringtoneService.playIncomingRingtone(
+        callId: callId,
+        forceInApp: true,
+      );
+    } else {
+      await _ringtoneService.playIncomingRingtone(callId: callId);
     }
   }
 
@@ -571,9 +662,8 @@ class CallProvider extends ChangeNotifier {
     _autoExitTimer?.cancel();
     _autoExitTimer = null;
 
-    _ringtoneService.stop();
-    unawaited(IncomingCallCoordinator().endIncomingCall(call.callId));
-
+    // Synchronously transition into connecting before any awaits so immediate
+    // callers / UI / cancellation checks observe connecting state.
     _activeCall = call.copyWith(status: CallStatus.connecting);
     _isMuted = false;
     _isCameraOff = false;
@@ -584,6 +674,17 @@ class CallProvider extends ChangeNotifier {
     _errorMessage = null;
     _isEnding = false;
     notifyListeners();
+
+    await _ringtoneService.stop();
+    await IncomingCallCoordinator().markIncomingCallAccepted(call);
+
+    if (_isDisposed ||
+        _isEnding ||
+        _activeCall == null ||
+        _activeCall!.callId != call.callId ||
+        _activeCall!.isTerminated) {
+      return;
+    }
 
     unawaited(_webrtcService.initializeRenderers());
 
@@ -685,8 +786,22 @@ class CallProvider extends ChangeNotifier {
     _startTicker();
     _startHeartbeat();
 
-    // Re-apply audio route once native audio session is active
-    unawaited(_webrtcService.setSpeakerphoneOn(_isSpeakerOn));
+    unawaited(IncomingCallCoordinator().markCallConnected(_activeCall!.callId));
+
+    // Re-apply audio route only when speakerphone was explicitly requested
+    // (avoid overriding Bluetooth / wired headsets with setSpeakerphoneOn(false))
+    if (_isSpeakerOn) {
+      unawaited(_webrtcService.setSpeakerphoneOn(true));
+      Future.delayed(const Duration(milliseconds: 350), () {
+        if (!_isDisposed &&
+            _activeCall != null &&
+            !_activeCall!.isTerminated &&
+            _activeCall!.isConnected &&
+            _isSpeakerOn) {
+          unawaited(_webrtcService.setSpeakerphoneOn(true));
+        }
+      });
+    }
 
     _activeCall = _activeCall!.copyWith(
       status: CallStatus.connected,
@@ -940,8 +1055,11 @@ class CallProvider extends ChangeNotifier {
   }
 
   /// Legacy alias for notification handlers
-  Future<void> handleIncomingCallFromNotification(CallModel call) async {
-    await handleIncomingCall(call);
+  Future<void> handleIncomingCallFromNotification(
+    CallModel call, {
+    bool showSystemUi = true,
+  }) async {
+    await handleIncomingCall(call, showSystemUi: showSystemUi);
   }
 
   @override
@@ -954,6 +1072,12 @@ class CallProvider extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
+    if (_observerAttached) {
+      _observerAttached = false;
+      try {
+        WidgetsBinding.instance.removeObserver(this);
+      } catch (_) {}
+    }
     _outgoingRingTimeoutTimer?.cancel();
     _tickerTimer?.cancel();
     _heartbeatTimer?.cancel();

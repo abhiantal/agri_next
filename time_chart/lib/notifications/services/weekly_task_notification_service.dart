@@ -13,13 +13,13 @@
 import 'dart:convert';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
-import 'package:timezone/data/latest.dart' as tz;
 import 'package:intl/intl.dart';
 import 'package:time_chart/features/personal/task_model/week_task/models/week_task_model.dart';
 import 'package:time_chart/widgets/logger.dart';
 import 'package:time_chart/notifiations_alarm/alarm_controller.dart';
 import 'package:time_chart/user_settings/providers/settings_provider.dart';
 import 'package:time_chart/notifications/core/notification_content_builder.dart';
+import 'package:time_chart/core/utils/location_timezone_service.dart';
 
 class WeeklyTaskNotificationService {
   static final WeeklyTaskNotificationService _instance =
@@ -28,7 +28,7 @@ class WeeklyTaskNotificationService {
   factory WeeklyTaskNotificationService() => _instance;
 
   WeeklyTaskNotificationService._internal() {
-    tz.initializeTimeZones();
+    LocationTimezoneService.ensureTimeZonesInitialized();
   }
 
   final FlutterLocalNotificationsPlugin _localNotifications =
@@ -49,7 +49,6 @@ class WeeklyTaskNotificationService {
         priority: Priority.high,
         showWhen: true,
         icon: '@drawable/ic_notification',
-        largeIcon: DrawableResourceAndroidBitmap('@drawable/brand_logo'),
       ),
       iOS: DarwinNotificationDetails(
         presentAlert: true,
@@ -95,16 +94,9 @@ class WeeklyTaskNotificationService {
       final scheduledAlarmIds =
           await AlarmController.getScheduledAlarmIdsSafely();
 
-      tz.Location location;
-      try {
-        final tzStr = timeline.timezone;
-        location = (tzStr != null && tzStr != 'auto')
-            ? tz.getLocation(tzStr)
-            : tz.local;
-      } catch (e) {
-        logW('Timezone ${timeline.timezone} not found, using local');
-        location = tz.local;
-      }
+      final tz.Location location = LocationTimezoneService.resolveTzLocation(
+        timeline.timezone,
+      );
 
       final taskStart = DateTime(
         timeline.startingDate.year,

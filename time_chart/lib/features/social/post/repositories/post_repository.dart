@@ -922,7 +922,8 @@ class PostRepository {
               .not('published_at', 'is', null)
               .neq('post_type', 'story')
               .order('is_pinned', ascending: false)
-              .order('published_at', ascending: false);
+              .order('published_at', ascending: false)
+              .limit(100);
           rawList = response.map((e) => Map<String, dynamic>.from(e)).toList();
         } catch (_) {
           try {
@@ -933,7 +934,8 @@ class PostRepository {
                 .not('published_at', 'is', null)
                 .neq('post_type', 'story')
                 .order('is_pinned', ascending: false)
-                .order('published_at', ascending: false);
+                .order('published_at', ascending: false)
+                .limit(100);
             rawList = response
                 .map((e) => Map<String, dynamic>.from(e))
                 .toList();
@@ -946,7 +948,8 @@ class PostRepository {
               .from('post_reposts')
               .select('id, quote, created_at, post_id')
               .eq('user_id', profileUserId)
-              .order('created_at', ascending: false);
+              .order('created_at', ascending: false)
+              .limit(100);
 
           if (repostResponse.isNotEmpty) {
             final postIds = repostResponse

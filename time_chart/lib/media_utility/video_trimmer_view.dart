@@ -132,6 +132,7 @@ class _VideoTrimmerViewState extends State<VideoTrimmerView> {
                       startValue: _startValue,
                       endValue: _endValue,
                     );
+                    if (!mounted) return;
                     setState(() {
                       _isPlaying = playbackState;
                     });

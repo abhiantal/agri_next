@@ -2010,9 +2010,10 @@ class WeekTaskRepository {
 
       // 1. Write to local_sync_exclusions table to prevent resurrecting deleted task
       try {
-        await _powerSync.execute(
-          'INSERT OR REPLACE INTO local_sync_exclusions (excluded_id, table_name, created_at) VALUES (?, ?, ?)',
-          [taskId, _tableName, DateTime.now().toIso8601String()],
+        await PowerSyncService.recordLocalSyncExclusion(
+          _powerSync,
+          _tableName,
+          taskId,
         );
       } catch (e) {
         logW('Could not write to local_sync_exclusions: $e');

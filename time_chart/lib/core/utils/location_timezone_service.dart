@@ -2,10 +2,80 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:geocoding/geocoding.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
+import 'package:timezone/data/latest.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
 import '../../widgets/logger.dart';
 
 class LocationTimezoneService {
   static String? _cachedTimezone;
+
+  /// Normalizes legacy or shorthand timezone IDs (`UTC`, `GMT`, `Asia/Calcutta`, etc.)
+  /// to canonical IANA names recognized by the `timezone` package database.
+  static String normalizeTzName(String tzId) {
+    final trimmed = tzId.trim();
+    switch (trimmed) {
+      case 'UTC':
+      case 'GMT':
+      case 'Z':
+      case 'Etc/GMT':
+      case 'Etc/Greenwich':
+        return 'Etc/UTC';
+      case 'Asia/Calcutta':
+        return 'Asia/Kolkata';
+      case 'Asia/Rangoon':
+        return 'Asia/Yangon';
+      case 'Asia/Katmandu':
+        return 'Asia/Kathmandu';
+      case 'Asia/Saigon':
+        return 'Asia/Ho_Chi_Minh';
+      default:
+        return trimmed;
+    }
+  }
+
+  /// Ensures timezone database is loaded once without resetting [tz.local].
+  static void ensureTimeZonesInitialized() {
+    if (tz.timeZoneDatabase.locations.isEmpty) {
+      tz_data.initializeTimeZones();
+    }
+  }
+
+  /// Resolves a timezone string safely to a [tz.Location], handling `UTC`,
+  /// `GMT`, `auto`, empty strings, and legacy IANA names without throwing.
+  static tz.Location resolveTzLocation(String? tzName) {
+    ensureTimeZonesInitialized();
+    final raw = tzName?.trim() ?? '';
+    if (raw.isEmpty || raw.toLowerCase() == 'auto') {
+      return _ensureValidLocalLocation();
+    }
+
+    final normalized = normalizeTzName(raw);
+    if (normalized == 'Etc/UTC') {
+      return tz.UTC;
+    }
+
+    try {
+      return tz.getLocation(normalized);
+    } catch (_) {
+      logW('Timezone $tzName not found, falling back to device local');
+      return _ensureValidLocalLocation();
+    }
+  }
+
+  static tz.Location _ensureValidLocalLocation() {
+    if (tz.local.name == 'UTC' &&
+        DateTime.now().timeZoneOffset != Duration.zero) {
+      try {
+        final fallbackName = normalizeTzName(getDeviceTimezoneSync());
+        if (fallbackName != 'Etc/UTC') {
+          final loc = tz.getLocation(fallbackName);
+          tz.setLocalLocation(loc);
+          return loc;
+        }
+      } catch (_) {}
+    }
+    return tz.local;
+  }
 
   /// Returns the device local timezone synchronously (cached or inferred from DateTime offset)
   static String getDeviceTimezoneSync() {
@@ -22,7 +92,7 @@ class LocationTimezoneService {
         return 'Asia/Kolkata';
       }
       if (name == 'UTC' || name == 'GMT' || offset.inMinutes == 0) {
-        return 'UTC';
+        return 'Etc/UTC';
       }
 
       final totalMinutes = offset.inMinutes;
@@ -46,7 +116,7 @@ class LocationTimezoneService {
         case -480:
           return 'America/Los_Angeles';
         case 0:
-          return 'UTC';
+          return 'Etc/UTC';
         case 60:
           return 'Europe/London';
         case 120:
@@ -81,20 +151,7 @@ class LocationTimezoneService {
       }
 
       if (tzId.isNotEmpty) {
-        switch (tzId) {
-          case 'Asia/Calcutta':
-            tzId = 'Asia/Kolkata';
-            break;
-          case 'Asia/Rangoon':
-            tzId = 'Asia/Yangon';
-            break;
-          case 'Asia/Katmandu':
-            tzId = 'Asia/Kathmandu';
-            break;
-          case 'Asia/Saigon':
-            tzId = 'Asia/Ho_Chi_Minh';
-            break;
-        }
+        tzId = normalizeTzName(tzId);
         _cachedTimezone = tzId;
         return tzId;
       }

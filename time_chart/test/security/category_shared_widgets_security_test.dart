@@ -124,7 +124,7 @@ void main() {
 
   group('Dart Static Hygiene & Secret Scan', () {
     test(
-      'All 22 Dart files pass secret, snackbar, logging & sentinel checks',
+      'All 23 Dart files pass secret, snackbar, logging & sentinel checks',
       () {
         final categoryDir = Directory('lib/features/personal/category_model');
         final sharedDir = Directory('lib/features/personal/shared_widgets');
@@ -141,7 +141,7 @@ void main() {
               .whereType<File>()
               .where((f) => f.path.endsWith('.dart')),
         ];
-        expect(files.length, 22);
+        expect(files.length, 23);
 
         final secretPatterns = [
           RegExp(r'eyJ[A-Za-z0-9_-]{20,}\.'), // JWT token

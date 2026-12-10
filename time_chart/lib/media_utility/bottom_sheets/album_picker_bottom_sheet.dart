@@ -82,7 +82,10 @@ class AlbumPickerBottomSheet extends StatelessWidget {
                       future: album.assetCountAsync,
                       builder: (context, snapshot) {
                         if (snapshot.hasError) {
-                          return Text('0', style: TextStyle(color: Colors.grey[500]));
+                          return Text(
+                            '0',
+                            style: TextStyle(color: Colors.grey[500]),
+                          );
                         }
                         return Text(
                           '${snapshot.data ?? 0}',

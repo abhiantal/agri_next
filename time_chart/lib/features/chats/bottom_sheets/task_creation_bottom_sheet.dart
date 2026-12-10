@@ -137,7 +137,7 @@ class _TaskCreationSheetState extends State<TaskCreationSheet> {
         );
       },
     );
-    if (picked != null && picked != _selectedDate) {
+    if (picked != null && picked != _selectedDate && mounted) {
       setState(() {
         _selectedDate = picked;
       });
@@ -150,7 +150,7 @@ class _TaskCreationSheetState extends State<TaskCreationSheet> {
       context: context,
       initialTime: _selectedTime,
     );
-    if (picked != null && picked != _selectedTime) {
+    if (picked != null && picked != _selectedTime && mounted) {
       setState(() {
         _selectedTime = picked;
       });

@@ -305,7 +305,7 @@ Return ONLY a raw JSON array:
             temperature: 0.92,
           )
           .timeout(
-            const Duration(seconds: 15),
+            const Duration(seconds: 25),
             onTimeout: () => throw TimeoutException('AI response timed out'),
           );
 

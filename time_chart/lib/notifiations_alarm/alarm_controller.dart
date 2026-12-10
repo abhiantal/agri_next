@@ -34,6 +34,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:time_chart/widgets/logger.dart';
 import 'package:time_chart/core/utils/location_timezone_service.dart';
+import 'package:time_chart/features/time_promo/Timekeeper/services/custom_audio_storage.dart';
 
 class AlarmController {
   /// The 5 core notification modules that support waking up the phone with Full-Screen Alarm & TTS
@@ -725,11 +726,10 @@ class AlarmController {
       } else {
         // In Tone/Melody mode: Pure tone playback at configured volume. Zero TTS.
         final String customPath = notificationsSettings?.customAlarmSound ?? '';
-        if (customPath.isNotEmpty) {
-          assetAudioPath = customPath;
-        } else {
-          assetAudioPath = 'assets/sounds/gentle_chime.mp3';
-        }
+        assetAudioPath = CustomAudioStorage.resolvePlayablePath(
+          customPath,
+          fallback: 'assets/sounds/gentle_chime.mp3',
+        );
         volume = notificationsSettings?.alarmVolume ?? 0.8;
       }
 
@@ -781,9 +781,7 @@ class AlarmController {
       sound: playSound ? existingAndroid?.sound : null,
       tag: existingAndroid?.tag ?? (typeValue.isNotEmpty ? typeValue : null),
       icon: existingAndroid?.icon ?? '@drawable/ic_notification',
-      largeIcon:
-          existingAndroid?.largeIcon ??
-          const DrawableResourceAndroidBitmap('@drawable/brand_logo'),
+      largeIcon: existingAndroid?.largeIcon,
     );
 
     final updatedDetails = NotificationDetails(
@@ -796,7 +794,7 @@ class AlarmController {
         DateTime.now().timeZoneOffset != Duration.zero) {
       try {
         final deviceTzName = await LocationTimezoneService.getDeviceTimezone();
-        final devLoc = tz.getLocation(deviceTzName);
+        final devLoc = LocationTimezoneService.resolveTzLocation(deviceTzName);
         tz.setLocalLocation(devLoc);
         resolvedLocation = devLoc;
       } catch (_) {}

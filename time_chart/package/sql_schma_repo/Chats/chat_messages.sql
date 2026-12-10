@@ -340,12 +340,15 @@ CREATE OR REPLACE FUNCTION public.toggle_message_reaction(
     p_emoji TEXT
 )
 RETURNS JSONB
-SECURITY INVOKER
-SET search_path = ''
+SECURITY DEFINER
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
-    IF auth.uid() IS NOT NULL AND auth.uid() != p_user_id THEN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Unauthorized: authentication required';
+    END IF;
+    IF auth.uid() != p_user_id THEN
         RAISE EXCEPTION 'Unauthorized: You can only toggle reactions for yourself';
     END IF;
     RETURN internal.toggle_message_reaction(p_message_id, p_user_id, p_emoji);
@@ -556,11 +559,14 @@ RETURNS TABLE (
     sent_at TIMESTAMPTZ,
     rank REAL
 )
-SECURITY INVOKER
-SET search_path = public, pg_temp
+SECURITY DEFINER
+SET search_path = public, internal, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
+    IF auth.uid() IS NULL AND auth.role() != 'service_role' THEN
+        RAISE EXCEPTION 'Unauthorized: authentication required';
+    END IF;
     IF auth.uid() IS NOT NULL AND auth.uid() != p_user_id AND auth.role() != 'service_role' THEN
         RAISE EXCEPTION 'Unauthorized: You can only search messages for yourself';
     END IF;

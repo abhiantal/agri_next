@@ -197,7 +197,7 @@ class CallApiService {
         '🧹 [CallApiService] call_end RPC ($reason) succeeded for callId: $callId',
       );
 
-      if (receiverId != null && (reason == 'cancelled' || reason == 'missed')) {
+      if (receiverId != null && reason == 'cancelled') {
         unawaited(
           _dispatchCallPush(
             type: 'call_cancelled',

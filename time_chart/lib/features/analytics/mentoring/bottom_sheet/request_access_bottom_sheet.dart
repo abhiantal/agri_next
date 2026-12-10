@@ -671,7 +671,7 @@ class _RequestAccessBottomSheetState extends State<RequestAccessBottomSheet> {
       selectedScreens: _selectedScreens,
     );
 
-    if (result != null) {
+    if (result != null && mounted) {
       setState(() => _selectedScreens = result);
     }
   }

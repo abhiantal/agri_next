@@ -5,7 +5,6 @@
 import 'dart:convert';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
-import 'package:timezone/data/latest.dart' as tz;
 import 'package:time_chart/widgets/logger.dart';
 import 'package:time_chart/notifiations_alarm/alarm_controller.dart';
 import 'package:time_chart/user_settings/providers/settings_provider.dart';
@@ -22,10 +21,10 @@ class DiaryNotificationService {
   factory DiaryNotificationService() => _instance;
 
   DiaryNotificationService._internal() {
-    tz.initializeTimeZones();
+    LocationTimezoneService.ensureTimeZonesInitialized();
     try {
       final tzName = LocationTimezoneService.getDeviceTimezoneSync();
-      tz.setLocalLocation(tz.getLocation(tzName));
+      tz.setLocalLocation(LocationTimezoneService.resolveTzLocation(tzName));
     } catch (_) {}
   }
 
@@ -47,7 +46,6 @@ class DiaryNotificationService {
         priority: Priority.high,
         showWhen: true,
         icon: '@drawable/ic_notification',
-        largeIcon: const DrawableResourceAndroidBitmap('@drawable/brand_logo'),
         tag: tag,
       ),
       iOS: const DarwinNotificationDetails(
@@ -68,6 +66,9 @@ class DiaryNotificationService {
       final todayStr = DateTime.now().toIso8601String().split('T')[0];
       Map<String, dynamic>? entry;
       try {
+        if (!PowerSyncService().isReady) {
+          await PowerSyncService().waitForReady();
+        }
         entry = await PowerSyncService().db.getOptional(
           'SELECT id FROM diary_entries WHERE user_id = ? AND entry_date = ?',
           [userId, todayStr],
@@ -246,15 +247,9 @@ class DiaryNotificationService {
       scheduledDate = scheduledDate.add(const Duration(days: 1));
     }
 
-    tz.Location location;
-    try {
-      location = (timezone != null && timezone != 'auto')
-          ? tz.getLocation(timezone)
-          : tz.local;
-    } catch (e) {
-      logW('Timezone $timezone not found, using local');
-      location = tz.local;
-    }
+    final tz.Location location = LocationTimezoneService.resolveTzLocation(
+      timezone,
+    );
 
     final copy = NotificationContentBuilder.build(
       typeValue: payloadType,

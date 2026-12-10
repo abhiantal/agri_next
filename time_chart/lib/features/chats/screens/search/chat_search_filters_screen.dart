@@ -281,7 +281,7 @@ class _ChatSearchFiltersScreenState extends State<ChatSearchFiltersScreen> {
       lastDate: DateTime.now(),
     );
 
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         if (isFrom) {
           _dateFrom = picked;

@@ -9,6 +9,7 @@ import 'package:time_chart/features/calling/models/call_model.dart';
 import 'package:time_chart/features/calling/providers/call_provider.dart';
 import 'package:time_chart/features/calling/services/call_ringtone_service.dart';
 import 'package:time_chart/features/calling/services/ice_server_service.dart';
+import 'package:time_chart/features/calling/services/incoming_call_coordinator.dart';
 import 'package:time_chart/services/supabase_service.dart';
 
 void main() {
@@ -408,6 +409,75 @@ void main() {
       createdChannels[2].emitStatus(RealtimeSubscribeStatus.subscribed);
       expect(transientSub.isSubscribed, isTrue);
       transientSub.disposeSync();
+    });
+
+    test('IncomingCallCoordinator hides (does not endCall) on in-app accept and handles Ringtone AudioContext cleanly', () async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final callkitMethods = <String>[];
+      messenger.setMockMethodCallHandler(
+        const MethodChannel('flutter_callkit_incoming'),
+        (call) async {
+          callkitMethods.add(call.method);
+          if (call.method == 'activeCalls') {
+            return <dynamic>[];
+          }
+          return true;
+        },
+      );
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(
+          const MethodChannel('flutter_callkit_incoming'),
+          null,
+        ),
+      );
+
+      final ringtone = CallRingtoneService();
+      await ringtone.playIncomingRingtone(callId: 'ring-ctx-1', forceInApp: true);
+      await ringtone.stop();
+      await ringtone.playOutgoingRingtone(callId: 'ring-ctx-2');
+      await ringtone.stop();
+      expect(ringtone.isPlaying, isFalse);
+
+      final provider = CallProvider();
+      IncomingCallCoordinator().initialize(provider);
+
+      final incoming = CallModel(
+        callId: 'pickup-no-end-1',
+        callerId: 'u-caller',
+        callerName: 'Alice',
+        receiverId: 'u-me',
+        receiverName: 'Me',
+        chatId: 'c1',
+        type: CallType.voice,
+        startedAt: DateTime.now().toUtc(),
+      );
+
+      await provider.handleIncomingCall(incoming);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(callkitMethods, contains('showCallkitIncoming'));
+
+      callkitMethods.clear();
+      await IncomingCallCoordinator().markIncomingCallAccepted(incoming);
+      expect(callkitMethods, contains('hideCallkitIncoming'));
+      expect(callkitMethods, isNot(contains('endCall')));
+
+      callkitMethods.clear();
+      await IncomingCallCoordinator().showIncomingCall(incoming);
+      final acceptFuture = provider.acceptIncomingCall();
+      expect(provider.activeCall?.callId, equals('pickup-no-end-1'));
+      expect(provider.activeCall?.status, equals(CallStatus.connecting));
+      expect(provider.activeCall?.isTerminated, isFalse);
+
+      // Pump microtasks until markIncomingCallAccepted runs (before WebRTC MissingPlugin fails)
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(callkitMethods, contains('hideCallkitIncoming'));
+
+      await provider.endCall(reason: 'ended');
+      await acceptFuture;
+      await IncomingCallCoordinator().dispose();
+      provider.dispose();
     });
   });
 }

@@ -22,6 +22,7 @@ import 'package:crypto/crypto.dart';
 import '../widgets/logger.dart';
 import '../widgets/app_snackbar.dart';
 import '../services/powersync_service.dart';
+import '../services/supabase_service.dart';
 import '../media_utility/media_asset_model.dart';
 
 // ============================================================
@@ -37,7 +38,11 @@ enum MediaBucket {
   /// Path: {userId}/{groupId}/group-avatars/{hash}.ext
   /// Path: {userId}/{communityId}/community-avatars/{hash}.ext
   /// Path: {userId}/{communityId}/community-background/{hash}.ext
-  userAvatars('user-avatars', 15, true), // 15MB  - PUBLIC bucket (avatars, chat wallpapers, community backgrounds)
+  userAvatars(
+    'user-avatars',
+    15,
+    true,
+  ), // 15MB  - PUBLIC bucket (avatars, chat wallpapers, community backgrounds)
 
   /// Main: {userId}/{bucketId}/bucket-media/{hash}.ext
   /// Feedback: {userId}/{bucketId}/{feedbackNumber}/{hash}.ext
@@ -45,7 +50,11 @@ enum MediaBucket {
 
   /// Main: {userId}/{taskId}/daily-task-media/{hash}.ext
   /// Feedback: {userId}/{taskId}/{feedbackNumber}/{hash}.ext
-  dailyTaskMedia('daily-task-media', 50, false), // 50MB - private (consistent with weekly/long-goal)
+  dailyTaskMedia(
+    'daily-task-media',
+    50,
+    false,
+  ), // 50MB - private (consistent with weekly/long-goal)
 
   /// Main: {userId}/{taskId}/weekly-task-media/{hash}.ext
   /// Feedback: {userId}/{taskId}/{feedbackNumber}/{hash}.ext
@@ -60,7 +69,11 @@ enum MediaBucket {
   socialMedia('social-media', 100, false), // 100MB - private (signed URLs)
 
   /// Path: {userId}/{chatId}/chat-media/{hash}.ext
-  chatMedia('chat-media', 50, false), // 50MB - private (chat docs, videos, audios)
+  chatMedia(
+    'chat-media',
+    50,
+    false,
+  ), // 50MB - private (chat docs, videos, audios)
 
   /// Path: {userId}/{diaryId}/diary-media/{hash}.ext
   diaryMedia('diary-media', 50, false), // 50MB - private
@@ -71,7 +84,8 @@ enum MediaBucket {
   const MediaBucket(this.bucketName, this.maxSizeMB, this.isPublic);
   final String bucketName;
   final int maxSizeMB;
-  final bool isPublic; // true = public bucket, use getPublicUrl; false = private, use signed URL
+  final bool
+  isPublic; // true = public bucket, use getPublicUrl; false = private, use signed URL
 
   int get maxSizeBytes => maxSizeMB * 1024 * 1024;
 
@@ -322,17 +336,23 @@ class UniversalMediaService {
 
       case MediaBucket.chatMedia:
         if (cleanCustom.isEmpty) cleanCustom = 'general';
-        final chatId = cleanCustom.contains('/') ? cleanCustom.split('/')[0] : cleanCustom;
+        final chatId = cleanCustom.contains('/')
+            ? cleanCustom.split('/')[0]
+            : cleanCustom;
         return '$userId/$chatId/chat-media/$uniqueName';
 
       case MediaBucket.diaryMedia:
         if (cleanCustom.isEmpty) cleanCustom = 'general';
-        final diaryId = cleanCustom.contains('/') ? cleanCustom.split('/')[0] : cleanCustom;
+        final diaryId = cleanCustom.contains('/')
+            ? cleanCustom.split('/')[0]
+            : cleanCustom;
         return '$userId/$diaryId/diary-media/$uniqueName';
 
       case MediaBucket.notesMedia:
         if (cleanCustom.isEmpty) cleanCustom = 'general';
-        final noteId = cleanCustom.contains('/') ? cleanCustom.split('/')[0] : cleanCustom;
+        final noteId = cleanCustom.contains('/')
+            ? cleanCustom.split('/')[0]
+            : cleanCustom;
         return '$userId/$noteId/notes-media/$uniqueName';
     }
   }
@@ -383,19 +403,27 @@ class UniversalMediaService {
       return 0.0;
     }
   }
+
   /// Ensure Supabase auth session is valid and not expired before calling Storage API
   Future<void> _ensureFreshAuthSession() async {
     try {
-      final session = Supabase.instance.client.auth.currentSession;
+      final client = Supabase.instance.client;
+      final session = client.auth.currentSession;
       if (session != null &&
           (session.isExpired ||
+              SupabaseService.isSessionExpiringSoon(session) ||
               (session.expiresAt != null &&
-                  DateTime.fromMillisecondsSinceEpoch(session.expiresAt! * 1000)
-                          .difference(DateTime.now())
-                          .inSeconds <
+                  DateTime.fromMillisecondsSinceEpoch(
+                        session.expiresAt! * 1000,
+                      ).difference(DateTime.now()).inSeconds <
                       60))) {
-        logI('Storage: Auth session expired or expiring — refreshing before storage call...');
-        await Supabase.instance.client.auth.refreshSession();
+        logI(
+          'Storage: Auth session expired or expiring — refreshing before storage call...',
+        );
+        await SupabaseService.refreshSessionLocked(
+          client,
+          forceRefresh: true,
+        );
       }
     } catch (e) {
       logW('Storage: Auth session refresh warning: $e');
@@ -414,13 +442,15 @@ class UniversalMediaService {
       final String query;
       final List<dynamic> params;
       if (bucket != null) {
-        query = '''SELECT storage_path, public_url, signed_url, local_path, bucket_name 
+        query =
+            '''SELECT storage_path, public_url, signed_url, local_path, bucket_name 
                    FROM media_cache_index 
                    WHERE bucket_name = ? AND storage_path LIKE ? AND (public_url IS NOT NULL OR signed_url IS NOT NULL)
                    LIMIT 1''';
         params = [bucket.bucketName, '%/$fileHashSnippet%'];
       } else {
-        query = '''SELECT storage_path, public_url, signed_url, local_path, bucket_name 
+        query =
+            '''SELECT storage_path, public_url, signed_url, local_path, bucket_name 
                    FROM media_cache_index 
                    WHERE storage_path LIKE ? AND (public_url IS NOT NULL OR signed_url IS NOT NULL)
                    LIMIT 1''';
@@ -494,7 +524,11 @@ class UniversalMediaService {
           await raf.setPosition(length - 32 * 1024);
           tail = await raf.read(32 * 1024);
         }
-        final bytes = <int>[...head, ...utf8.encode(length.toString()), ...tail];
+        final bytes = <int>[
+          ...head,
+          ...utf8.encode(length.toString()),
+          ...tail,
+        ];
         return sha256.convert(bytes).toString().substring(0, 16);
       } finally {
         await raf.close();
@@ -562,7 +596,9 @@ class UniversalMediaService {
 
         // Deduplication 1: In-flight upload deduplication (concurrency safe)
         if (_inFlightUploads.containsKey(storagePath)) {
-          logI('⚡ [Media Deduplication] Joining in-flight upload for $storagePath');
+          logI(
+            '⚡ [Media Deduplication] Joining in-flight upload for $storagePath',
+          );
           final result = await _inFlightUploads[storagePath];
           processedCount++;
           onProgress?.call(processedCount / totalFiles);
@@ -576,12 +612,15 @@ class UniversalMediaService {
         );
         if (existingMedia != null) {
           final existingPath = existingMedia['storage_path'] as String;
-          final existingUrl = existingMedia['public_url'] as String? ??
+          final existingUrl =
+              existingMedia['public_url'] as String? ??
               existingMedia['signed_url'] as String?;
           if (existingUrl != null) {
             _urlUpdateController.add(UrlUpdateEvent(existingPath, existingUrl));
           }
-          logI('⚡ [Media Deduplication] Reusing existing media in ${bucket.bucketName}: $existingPath (Zero duplicate upload!)');
+          logI(
+            '⚡ [Media Deduplication] Reusing existing media in ${bucket.bucketName}: $existingPath (Zero duplicate upload!)',
+          );
           processedCount++;
           onProgress?.call(processedCount / totalFiles);
           return existingPath;
@@ -593,7 +632,8 @@ class UniversalMediaService {
             final cacheDir = Directory(
               p.join(appDir.path, 'media_cache', bucket.bucketName),
             );
-            if (!await cacheDir.exists()) await cacheDir.create(recursive: true);
+            if (!await cacheDir.exists())
+              await cacheDir.create(recursive: true);
             final cachePath = p.join(cacheDir.path, uniqueName);
             if (file.path != cachePath && !File(cachePath).existsSync()) {
               await file.copy(cachePath);
@@ -612,8 +652,12 @@ class UniversalMediaService {
           try {
             String? existingRemoteUrl;
             if (bucket.isPublic) {
-              final checkUrl = _supabase.storage.from(bucket.bucketName).getPublicUrl(storagePath);
-              final headResp = await http.head(Uri.parse(checkUrl)).timeout(const Duration(seconds: 3));
+              final checkUrl = _supabase.storage
+                  .from(bucket.bucketName)
+                  .getPublicUrl(storagePath);
+              final headResp = await http
+                  .head(Uri.parse(checkUrl))
+                  .timeout(const Duration(seconds: 3));
               if (headResp.statusCode == 200) {
                 existingRemoteUrl = checkUrl;
               }
@@ -624,13 +668,19 @@ class UniversalMediaService {
             }
 
             if (existingRemoteUrl != null) {
-              logI('⚡ [Storage Deduplication] File already exists in Supabase bucket (${bucket.bucketName}): $storagePath. Skipping duplicate upload!');
+              logI(
+                '⚡ [Storage Deduplication] File already exists in Supabase bucket (${bucket.bucketName}): $storagePath. Skipping duplicate upload!',
+              );
               _signedUrlCache[storagePath] = _CachedUrl(
                 existingRemoteUrl,
                 DateTime.now().add(const Duration(hours: 1)),
               );
-              _urlUpdateController.add(UrlUpdateEvent(storagePath, existingRemoteUrl));
-              unawaited(cacheFileLocally(bucket.isPublic ? existingRemoteUrl : null));
+              _urlUpdateController.add(
+                UrlUpdateEvent(storagePath, existingRemoteUrl),
+              );
+              unawaited(
+                cacheFileLocally(bucket.isPublic ? existingRemoteUrl : null),
+              );
               processedCount++;
               onProgress?.call(processedCount / totalFiles);
               return storagePath;
@@ -656,10 +706,15 @@ class UniversalMediaService {
                 DateTime.now().toIso8601String(),
               ],
             );
-            logI('📡 Enqueued file for offline/background upload retry: $storagePath');
+            logI(
+              '📡 Enqueued file for offline/background upload retry: $storagePath',
+            );
             unawaited(_processUploadQueue());
           } catch (queueErr) {
-            logE('Failed to enqueue file upload: $storagePath', error: queueErr);
+            logE(
+              'Failed to enqueue file upload: $storagePath',
+              error: queueErr,
+            );
           }
         }
 
@@ -940,7 +995,8 @@ class UniversalMediaService {
     // Auto-correct: If a legacy path stored the path without any folder,
     // ensure the bucket folder is inserted. Do not modify paths that already
     // contain any standard subfolder.
-    final hasKnownSubfolder = normalizedPath.contains('/feedback-') ||
+    final hasKnownSubfolder =
+        normalizedPath.contains('/feedback-') ||
         normalizedPath.contains('/chat-wallpaper/') ||
         normalizedPath.contains('/grup-avatars/') ||
         normalizedPath.contains('/group-avatars/') ||
@@ -1760,8 +1816,15 @@ class UniversalMediaService {
             if (candidate == bucket) continue;
             final pathsToTry = <String>[storagePath];
             if (storagePath.contains('/${bucket.bucketName}/')) {
-              pathsToTry.add(storagePath.replaceAll('/${bucket.bucketName}/', '/${candidate.bucketName}/'));
-              pathsToTry.add(storagePath.replaceAll('/${bucket.bucketName}/', '/'));
+              pathsToTry.add(
+                storagePath.replaceAll(
+                  '/${bucket.bucketName}/',
+                  '/${candidate.bucketName}/',
+                ),
+              );
+              pathsToTry.add(
+                storagePath.replaceAll('/${bucket.bucketName}/', '/'),
+              );
             }
 
             for (final candPath in pathsToTry) {
@@ -1769,8 +1832,9 @@ class UniversalMediaService {
                 final candidateUrl = await _supabase.storage
                     .from(candidate.bucketName)
                     .createSignedUrl(candPath, 3600);
-                final candidateExpiresAt =
-                    DateTime.now().add(const Duration(hours: 1));
+                final candidateExpiresAt = DateTime.now().add(
+                  const Duration(hours: 1),
+                );
                 logI(
                   '🔍 [Media] _fetchFreshUrl: Successfully recovered file from candidate bucket: ${candidate.bucketName} ($candPath)',
                 );
@@ -1799,7 +1863,11 @@ class UniversalMediaService {
                   );
                 } catch (_) {}
 
-                _downloadAndCacheBackground(candidateUrl, storagePath, candidate);
+                _downloadAndCacheBackground(
+                  candidateUrl,
+                  storagePath,
+                  candidate,
+                );
                 return candidateUrl;
               } catch (_) {
                 // Try next path/candidate
@@ -1821,15 +1889,23 @@ class UniversalMediaService {
             final file = File(localDiskPath);
             final ext = p.extension(storagePath).toLowerCase();
             final mimeType = _mimeFromExtension(ext);
-            await _supabase.storage.from(bucket.bucketName).upload(
-              storagePath,
-              file,
-              fileOptions: FileOptions(upsert: true, contentType: mimeType),
+            await _supabase.storage
+                .from(bucket.bucketName)
+                .upload(
+                  storagePath,
+                  file,
+                  fileOptions: FileOptions(upsert: true, contentType: mimeType),
+                );
+            logI(
+              '✅ [Media Self-Healing] Successfully auto-uploaded missing file to $storagePath',
             );
-            logI('✅ [Media Self-Healing] Successfully auto-uploaded missing file to $storagePath');
             final freshUrl = bucket.isPublic
-                ? _supabase.storage.from(bucket.bucketName).getPublicUrl(storagePath)
-                : await _supabase.storage.from(bucket.bucketName).createSignedUrl(storagePath, 3600);
+                ? _supabase.storage
+                      .from(bucket.bucketName)
+                      .getPublicUrl(storagePath)
+                : await _supabase.storage
+                      .from(bucket.bucketName)
+                      .createSignedUrl(storagePath, 3600);
             await _upsertCacheIndex(
               storagePath: storagePath,
               bucketName: bucket.bucketName,
@@ -1839,7 +1915,9 @@ class UniversalMediaService {
             _urlUpdateController.add(UrlUpdateEvent(storagePath, freshUrl));
             return freshUrl;
           } catch (healErr) {
-            logE('❌ [Media Self-Healing] Failed to auto-upload local file: $healErr');
+            logE(
+              '❌ [Media Self-Healing] Failed to auto-upload local file: $healErr',
+            );
           }
         }
 
@@ -1905,8 +1983,9 @@ class UniversalMediaService {
       }
 
       if (!url.startsWith('http://') && !url.startsWith('https://')) {
-        final cleanPath =
-            url.startsWith('file://') ? url.replaceFirst('file://', '') : url;
+        final cleanPath = url.startsWith('file://')
+            ? url.replaceFirst('file://', '')
+            : url;
         final localSrc = File(cleanPath);
         if (await localSrc.exists()) {
           if (!await file.parent.exists()) {
@@ -1987,7 +2066,10 @@ class UniversalMediaService {
   // HELPER: GET LOCAL PATH
   // ============================================================
 
-  Future<String?> _getLocalPath(String storagePath, [MediaBucket? bucket]) async {
+  Future<String?> _getLocalPath(
+    String storagePath, [
+    MediaBucket? bucket,
+  ]) async {
     try {
       final appDir = await getApplicationDocumentsDirectory();
 
@@ -2047,7 +2129,10 @@ class UniversalMediaService {
   }
 
   /// Locate a media file on local disk in any media_cache folder by filename/basename
-  Future<String?> findFileOnDisk(String pathOrUrl, [MediaBucket? preferredBucket]) async {
+  Future<String?> findFileOnDisk(
+    String pathOrUrl, [
+    MediaBucket? preferredBucket,
+  ]) async {
     try {
       final fileName = p.basename(pathOrUrl).split('?').first;
       if (fileName.isEmpty || !fileName.contains('.')) return null;
@@ -2057,7 +2142,12 @@ class UniversalMediaService {
       // 1. Check preferred bucket first
       if (preferredBucket != null) {
         final preferredFile = File(
-          p.join(appDir.path, 'media_cache', preferredBucket.bucketName, fileName),
+          p.join(
+            appDir.path,
+            'media_cache',
+            preferredBucket.bucketName,
+            fileName,
+          ),
         );
         if (preferredFile.existsSync() && preferredFile.lengthSync() > 0) {
           return preferredFile.path;
@@ -2067,7 +2157,9 @@ class UniversalMediaService {
       // 2. Check all bucket folders
       for (final b in MediaBucket.values) {
         if (b == preferredBucket) continue;
-        final file = File(p.join(appDir.path, 'media_cache', b.bucketName, fileName));
+        final file = File(
+          p.join(appDir.path, 'media_cache', b.bucketName, fileName),
+        );
         if (file.existsSync() && file.lengthSync() > 0) {
           return file.path;
         }
@@ -2308,8 +2400,7 @@ class UniversalMediaService {
       return MediaBucket.userAvatars;
     }
 
-    if (storagePath.contains('/social/') ||
-        storagePath.contains('/comment/')) {
+    if (storagePath.contains('/social/') || storagePath.contains('/comment/')) {
       return MediaBucket.socialMedia;
     }
 

@@ -89,15 +89,12 @@ class _JoinSquadCardState extends State<JoinSquadCard> {
   }
 
   String _cleanCode(String raw) {
-    return raw
-        .replaceAll(' ', '')
-        .replaceAll('-', '')
-        .toUpperCase()
-        .trim();
+    return raw.replaceAll(' ', '').replaceAll('-', '').toUpperCase().trim();
   }
 
   Future<void> _pasteFromClipboard() async {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
+    if (!mounted) return;
     final text = data?.text ?? '';
     final cleaned = _cleanCode(text);
 
@@ -131,7 +128,8 @@ class _JoinSquadCardState extends State<JoinSquadCard> {
       _errorMessage = null;
     });
 
-    final profile = context.read<ProfileProvider>().currentProfile ??
+    final profile =
+        context.read<ProfileProvider>().currentProfile ??
         context.read<ProfileProvider>().myProfile;
 
     final userId = profile?.id ?? '';
@@ -153,19 +151,13 @@ class _JoinSquadCardState extends State<JoinSquadCard> {
     setState(() => _isSubmitting = false);
 
     if (res.success) {
-      AppSnackbar.success(
-        'Welcome to the Squad!',
-        description: res.message,
-      );
+      AppSnackbar.success('Welcome to the Squad!', description: res.message);
       widget.onJoined();
     } else {
       setState(() {
         _errorMessage = res.message;
       });
-      AppSnackbar.error(
-        'Cannot Join Squad',
-        description: res.message,
-      );
+      AppSnackbar.error('Cannot Join Squad', description: res.message);
     }
   }
 
@@ -202,7 +194,9 @@ class _JoinSquadCardState extends State<JoinSquadCard> {
               ),
         borderRadius: BorderRadius.circular(26),
         border: Border.all(
-          color: isDark ? _purple.withValues(alpha: 0.35) : colorScheme.outlineVariant,
+          color: isDark
+              ? _purple.withValues(alpha: 0.35)
+              : colorScheme.outlineVariant,
           width: 1.5,
         ),
         boxShadow: [
@@ -229,12 +223,17 @@ class _JoinSquadCardState extends State<JoinSquadCard> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: _purple.withValues(alpha: isDark ? 0.2 : 0.1),
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                    color: (isDark ? _purpleLight : _purple).withValues(alpha: 0.4),
+                    color: (isDark ? _purpleLight : _purple).withValues(
+                      alpha: 0.4,
+                    ),
                   ),
                 ),
                 child: Row(
@@ -263,7 +262,9 @@ class _JoinSquadCardState extends State<JoinSquadCard> {
                   onPressed: widget.onCancel,
                   icon: Icon(
                     Icons.close_rounded,
-                    color: isDark ? Colors.white60 : colorScheme.onSurfaceVariant,
+                    color: isDark
+                        ? Colors.white60
+                        : colorScheme.onSurfaceVariant,
                     size: 20,
                   ),
                   padding: EdgeInsets.zero,
@@ -295,7 +296,11 @@ class _JoinSquadCardState extends State<JoinSquadCard> {
                     ),
                   ],
                 ),
-                child: const Icon(Icons.vpn_key_rounded, color: Colors.white, size: 22),
+                child: const Icon(
+                  Icons.vpn_key_rounded,
+                  color: Colors.white,
+                  size: 22,
+                ),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -315,7 +320,9 @@ class _JoinSquadCardState extends State<JoinSquadCard> {
                     Text(
                       'Enter the 6-digit squad code from your leader to unlock full Ultimate Elite access for free.',
                       style: TextStyle(
-                        color: isDark ? Colors.white70 : colorScheme.onSurfaceVariant,
+                        color: isDark
+                            ? Colors.white70
+                            : colorScheme.onSurfaceVariant,
                         fontSize: 12.5,
                         height: 1.35,
                       ),
@@ -359,14 +366,18 @@ class _JoinSquadCardState extends State<JoinSquadCard> {
                 // Rendered 6 Neon Character Boxes (Adaptive & Responsive)
                 LayoutBuilder(
                   builder: (context, constraints) {
-                    final boxWidth = ((constraints.maxWidth - (_codeLength - 1) * 6) / _codeLength).clamp(32.0, 48.0);
+                    final boxWidth =
+                        ((constraints.maxWidth - (_codeLength - 1) * 6) /
+                                _codeLength)
+                            .clamp(32.0, 48.0);
                     final boxHeight = boxWidth * 1.18;
 
                     return Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: List.generate(_codeLength, (index) {
                         final isFilled = index < code.length;
-                        final isCurrent = index == code.length && _focusNode.hasFocus;
+                        final isCurrent =
+                            index == code.length && _focusNode.hasFocus;
                         final char = isFilled ? code[index].toUpperCase() : '';
 
                         return AnimatedContainer(
@@ -377,19 +388,24 @@ class _JoinSquadCardState extends State<JoinSquadCard> {
                           height: boxHeight,
                           decoration: BoxDecoration(
                             color: isFilled
-                                ? _purple.withValues(alpha: isDark ? 0.22 : 0.12)
+                                ? _purple.withValues(
+                                    alpha: isDark ? 0.22 : 0.12,
+                                  )
                                 : (isDark
-                                    ? Colors.white.withValues(alpha: 0.05)
-                                    : colorScheme.surfaceContainerHighest.withValues(alpha: 0.6)),
+                                      ? Colors.white.withValues(alpha: 0.05)
+                                      : colorScheme.surfaceContainerHighest
+                                            .withValues(alpha: 0.6)),
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: isCurrent
                                   ? (isDark ? _purpleLight : _purple)
                                   : isFilled
-                                      ? _purple.withValues(alpha: isDark ? 0.7 : 0.5)
-                                      : (isDark
-                                          ? Colors.white.withValues(alpha: 0.12)
-                                          : colorScheme.outlineVariant),
+                                  ? _purple.withValues(
+                                      alpha: isDark ? 0.7 : 0.5,
+                                    )
+                                  : (isDark
+                                        ? Colors.white.withValues(alpha: 0.12)
+                                        : colorScheme.outlineVariant),
                               width: isCurrent ? 2 : 1.2,
                             ),
                             boxShadow: isCurrent
@@ -406,16 +422,23 @@ class _JoinSquadCardState extends State<JoinSquadCard> {
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
                               child: Text(
-                                char.isNotEmpty ? char : (isCurrent ? '|' : '•'),
+                                char.isNotEmpty
+                                    ? char
+                                    : (isCurrent ? '|' : '•'),
                                 style: TextStyle(
                                   fontFamily: 'monospace',
                                   color: char.isNotEmpty
-                                      ? (isDark ? Colors.white : colorScheme.onSurface)
+                                      ? (isDark
+                                            ? Colors.white
+                                            : colorScheme.onSurface)
                                       : (isCurrent
-                                          ? (isDark ? _purpleLight : _purple)
-                                          : (isDark
-                                              ? Colors.white24
-                                              : colorScheme.onSurfaceVariant.withValues(alpha: 0.3))),
+                                            ? (isDark ? _purpleLight : _purple)
+                                            : (isDark
+                                                  ? Colors.white24
+                                                  : colorScheme.onSurfaceVariant
+                                                        .withValues(
+                                                          alpha: 0.3,
+                                                        ))),
                                   fontWeight: FontWeight.w900,
                                   fontSize: 20,
                                 ),
@@ -453,7 +476,10 @@ class _JoinSquadCardState extends State<JoinSquadCard> {
                   ),
                 ),
                 style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
@@ -467,7 +493,9 @@ class _JoinSquadCardState extends State<JoinSquadCard> {
                   child: Text(
                     'Clear',
                     style: TextStyle(
-                      color: isDark ? Colors.white54 : colorScheme.onSurfaceVariant,
+                      color: isDark
+                          ? Colors.white54
+                          : colorScheme.onSurfaceVariant,
                       fontWeight: FontWeight.bold,
                       fontSize: 12,
                     ),
@@ -484,16 +512,25 @@ class _JoinSquadCardState extends State<JoinSquadCard> {
               decoration: BoxDecoration(
                 color: Colors.red.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.redAccent.withValues(alpha: 0.3)),
+                border: Border.all(
+                  color: Colors.redAccent.withValues(alpha: 0.3),
+                ),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.error_outline_rounded, color: Colors.redAccent, size: 16),
+                  const Icon(
+                    Icons.error_outline_rounded,
+                    color: Colors.redAccent,
+                    size: 16,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       _errorMessage!,
-                      style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+                      style: const TextStyle(
+                        color: Colors.redAccent,
+                        fontSize: 12,
+                      ),
                     ),
                   ),
                 ],
@@ -525,7 +562,9 @@ class _JoinSquadCardState extends State<JoinSquadCard> {
                   child: Text(
                     'Unlocks unlimited tasks, personal diary, deep analytics, and squad rank board.',
                     style: TextStyle(
-                      color: isDark ? Colors.white70 : colorScheme.onSurfaceVariant,
+                      color: isDark
+                          ? Colors.white70
+                          : colorScheme.onSurfaceVariant,
                       fontSize: 11.5,
                       height: 1.3,
                     ),
@@ -546,8 +585,8 @@ class _JoinSquadCardState extends State<JoinSquadCard> {
                 backgroundColor: isComplete
                     ? _purple
                     : (isDark
-                        ? Colors.white.withValues(alpha: 0.08)
-                        : colorScheme.surfaceContainerHighest),
+                          ? Colors.white.withValues(alpha: 0.08)
+                          : colorScheme.surfaceContainerHighest),
                 foregroundColor: Colors.white,
                 disabledBackgroundColor: isDark
                     ? Colors.white.withValues(alpha: 0.08)
@@ -565,18 +604,25 @@ class _JoinSquadCardState extends State<JoinSquadCard> {
                   ? const SizedBox(
                       width: 22,
                       height: 22,
-                      child: FuturisticLoadingIndicator(strokeWidth: 2, color: Colors.white),
+                      child: FuturisticLoadingIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
                     )
                   : Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(
-                          isComplete ? Icons.check_circle_rounded : Icons.login_rounded,
+                          isComplete
+                              ? Icons.check_circle_rounded
+                              : Icons.login_rounded,
                           size: 18,
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          isComplete ? 'Join Squad Now (Free)' : 'Enter 6-Digit Code',
+                          isComplete
+                              ? 'Join Squad Now (Free)'
+                              : 'Enter 6-Digit Code',
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 14,

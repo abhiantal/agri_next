@@ -4,7 +4,6 @@ import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 import 'package:time_chart/features/analytics/analytics_sidebar.dart';
 import 'package:time_chart/features/time_promo/pomodoro/bottom_sheets/pomodoro_soundscape_sheet.dart';
-import 'package:time_chart/features/time_promo/pomodoro/models/pomodoro_session_model.dart';
 import 'package:time_chart/features/time_promo/pomodoro/providers/pomodoro_provider.dart';
 import 'package:time_chart/features/time_promo/pomodoro/screens/pomodoro_screen.dart';
 import '../bottom_sheets/timekeeper_alarm_editor_sheet.dart';
@@ -29,14 +28,29 @@ class _PomodoroTimekeeperHomeScreenState
   late int _currentIndex;
   late PomodoroProvider _pomodoroProvider;
   late TimekeeperAlarmProvider _timekeeperProvider;
+  bool _isProgrammaticScroll = false;
 
   @override
   void initState() {
     super.initState();
-    _currentIndex = widget.initialIndex;
-    _pageController = PageController(initialPage: widget.initialIndex);
+    _currentIndex = widget.initialIndex.clamp(0, 1);
+    _pageController = PageController(initialPage: _currentIndex);
     _pomodoroProvider = PomodoroProvider();
     _timekeeperProvider = TimekeeperAlarmProvider();
+  }
+
+  @override
+  void didUpdateWidget(covariant PomodoroTimekeeperHomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final next = widget.initialIndex.clamp(0, 1);
+    if (oldWidget.initialIndex != widget.initialIndex && next != _currentIndex) {
+      _currentIndex = next;
+      if (_pageController.hasClients) {
+        _isProgrammaticScroll = true;
+        _pageController.jumpToPage(next);
+        _isProgrammaticScroll = false;
+      }
+    }
   }
 
   @override
@@ -49,12 +63,17 @@ class _PomodoroTimekeeperHomeScreenState
   void _onTabTapped(int index) {
     if (_currentIndex == index) return;
     HapticFeedback.selectionClick();
+    _isProgrammaticScroll = true;
     setState(() => _currentIndex = index);
-    _pageController.animateToPage(
-      index,
-      duration: const Duration(milliseconds: 320),
-      curve: Curves.easeInOutCubic,
-    );
+    _pageController
+        .animateToPage(
+          index,
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeInOutCubic,
+        )
+        .whenComplete(() {
+          _isProgrammaticScroll = false;
+        });
   }
 
   @override
@@ -152,13 +171,57 @@ class _PomodoroTimekeeperHomeScreenState
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               if (_currentIndex == 0) ...[
-                                // Soundscape Quick Action
+                                // Audio Mute / Unmute Toggle
                                 IconButton(
                                   icon: Icon(
-                                    pomodoroProv.soundscape.icon,
-                                    size: 20,
+                                    pomodoroProv.isMuted
+                                        ? Icons.volume_off_rounded
+                                        : Icons.volume_up_rounded,
+                                    size: 19,
                                   ),
-                                  tooltip: 'Soundscapes',
+                                  tooltip: pomodoroProv.isMuted
+                                      ? 'Unmute Focus Audio'
+                                      : 'Mute Focus Audio',
+                                  constraints: const BoxConstraints.tightFor(
+                                    width: 36,
+                                    height: 36,
+                                  ),
+                                  padding: EdgeInsets.zero,
+                                  style: IconButton.styleFrom(
+                                    backgroundColor:
+                                        (pomodoroProv.isMuted
+                                                ? colorScheme.error
+                                                : colorScheme.primary)
+                                            .withValues(alpha: 0.12),
+                                    foregroundColor: pomodoroProv.isMuted
+                                        ? colorScheme.error
+                                        : colorScheme.primary,
+                                  ),
+                                  onPressed: () {
+                                    pomodoroProv.toggleMute();
+                                    AppSnackbar.info(
+                                      title: pomodoroProv.isMuted
+                                          ? 'Focus Audio Muted'
+                                          : 'Focus Audio Enabled',
+                                      message: pomodoroProv.isMuted
+                                          ? 'Tones, songs, and voice prompts are silenced.'
+                                          : 'Tones, songs, and voice prompts are active.',
+                                    );
+                                  },
+                                ),
+                                const SizedBox(width: 4),
+                                // Audio & Sound Center Sheet
+                                IconButton(
+                                  icon: const Icon(
+                                    Icons.graphic_eq_rounded,
+                                    size: 19,
+                                  ),
+                                  tooltip: 'Audio & Sound Center',
+                                  constraints: const BoxConstraints.tightFor(
+                                    width: 36,
+                                    height: 36,
+                                  ),
+                                  padding: EdgeInsets.zero,
                                   style: IconButton.styleFrom(
                                     backgroundColor: colorScheme.primary
                                         .withValues(alpha: 0.1),
@@ -168,20 +231,6 @@ class _PomodoroTimekeeperHomeScreenState
                                     HapticFeedback.mediumImpact();
                                     PomodoroSoundscapeSheet.show(ctx);
                                   },
-                                ),
-                                // Zen Mode Toggle
-                                IconButton(
-                                  icon: const Icon(
-                                    Icons.fullscreen_rounded,
-                                    size: 20,
-                                  ),
-                                  tooltip: 'Zen Mode',
-                                  style: IconButton.styleFrom(
-                                    backgroundColor: colorScheme.primary
-                                        .withValues(alpha: 0.1),
-                                    foregroundColor: colorScheme.primary,
-                                  ),
-                                  onPressed: pomodoroProv.toggleZenMode,
                                 ),
                               ] else ...[
                                 // Add Alarm Quick Action
@@ -288,10 +337,16 @@ class _PomodoroTimekeeperHomeScreenState
                     ),
               body: PageView(
                 controller: _pageController,
-                physics: const BouncingScrollPhysics(),
+                physics: (_currentIndex == 0 && isZen)
+                    ? const NeverScrollableScrollPhysics()
+                    : const BouncingScrollPhysics(),
                 onPageChanged: (index) {
-                  HapticFeedback.selectionClick();
-                  setState(() => _currentIndex = index);
+                  if (!_isProgrammaticScroll) {
+                    HapticFeedback.selectionClick();
+                  }
+                  if (_currentIndex != index) {
+                    setState(() => _currentIndex = index);
+                  }
                 },
                 children: const [
                   PomodoroScreen(isEmbedded: true),

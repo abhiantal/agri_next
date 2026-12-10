@@ -17,12 +17,48 @@ class PomodoroTaskSelectorSheet extends StatefulWidget {
   const PomodoroTaskSelectorSheet({super.key});
 
   static Future<void> show(BuildContext context) {
+    PomodoroProvider pomodoro;
+    try {
+      pomodoro = Provider.of<PomodoroProvider>(context, listen: false);
+    } catch (_) {
+      pomodoro = PomodoroProvider();
+    }
+    DayTaskProvider? dayTaskProvider;
+    WeekTaskProvider? weekTaskProvider;
+    LongGoalsProvider? goalsProvider;
+    try {
+      dayTaskProvider = Provider.of<DayTaskProvider>(context, listen: false);
+    } catch (_) {}
+    try {
+      weekTaskProvider = Provider.of<WeekTaskProvider>(context, listen: false);
+    } catch (_) {}
+    try {
+      goalsProvider = Provider.of<LongGoalsProvider>(context, listen: false);
+    } catch (_) {}
+
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       useSafeArea: true,
-      builder: (_) => const PomodoroTaskSelectorSheet(),
+      builder: (_) => MultiProvider(
+        providers: [
+          ChangeNotifierProvider<PomodoroProvider>.value(value: pomodoro),
+          if (dayTaskProvider != null)
+            ChangeNotifierProvider<DayTaskProvider>.value(
+              value: dayTaskProvider,
+            ),
+          if (weekTaskProvider != null)
+            ChangeNotifierProvider<WeekTaskProvider>.value(
+              value: weekTaskProvider,
+            ),
+          if (goalsProvider != null)
+            ChangeNotifierProvider<LongGoalsProvider>.value(
+              value: goalsProvider,
+            ),
+        ],
+        child: const PomodoroTaskSelectorSheet(),
+      ),
     );
   }
 
@@ -33,6 +69,31 @@ class PomodoroTaskSelectorSheet extends StatefulWidget {
 
 class _PomodoroTaskSelectorSheetState extends State<PomodoroTaskSelectorSheet> {
   int _selectedFilter = 0; // 0: All, 1: Day Tasks, 2: Weekly Tasks, 3: Goals
+  String? _initialTaskId;
+  String? _initialTaskName;
+  String? _initialTaskType;
+
+  @override
+  void initState() {
+    super.initState();
+    final pomodoro = context.read<PomodoroProvider>();
+    _initialTaskId = pomodoro.linkedTaskId;
+    _initialTaskName = pomodoro.linkedTaskName;
+    _initialTaskType = pomodoro.linkedTaskType;
+  }
+
+  void _cancelAndRestore(PomodoroProvider pomodoro) {
+    if (_initialTaskId != null && _initialTaskName != null) {
+      pomodoro.setLinkedTask(
+        _initialTaskId!,
+        _initialTaskName!,
+        taskType: _initialTaskType ?? 'Day Task',
+      );
+    } else {
+      pomodoro.clearLinkedTask();
+    }
+    Navigator.pop(context);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -85,16 +146,22 @@ class _PomodoroTaskSelectorSheetState extends State<PomodoroTaskSelectorSheet> {
                   Expanded(
                     child: Consumer<PomodoroProvider>(
                       builder: (context, pomodoro, _) {
-                        final dayTaskProvider = context
-                            .watch<DayTaskProvider>();
-                        final weekTaskProvider = context
-                            .watch<WeekTaskProvider>();
-                        final goalsProvider = context
-                            .watch<LongGoalsProvider>();
+                        DayTaskProvider? dayTaskProvider;
+                        WeekTaskProvider? weekTaskProvider;
+                        LongGoalsProvider? goalsProvider;
+                        try {
+                          dayTaskProvider = context.watch<DayTaskProvider>();
+                        } catch (_) {}
+                        try {
+                          weekTaskProvider = context.watch<WeekTaskProvider>();
+                        } catch (_) {}
+                        try {
+                          goalsProvider = context.watch<LongGoalsProvider>();
+                        } catch (_) {}
 
-                        final todayTasks = dayTaskProvider.todayTasks;
-                        final weeklyTasks = weekTaskProvider.tasks;
-                        final goals = goalsProvider.activeGoals;
+                        final todayTasks = dayTaskProvider?.todayTasks ?? [];
+                        final weeklyTasks = weekTaskProvider?.tasks ?? [];
+                        final goals = goalsProvider?.activeGoals ?? [];
 
                         return ListView(
                           controller: scrollController,
@@ -268,7 +335,9 @@ class _PomodoroTaskSelectorSheetState extends State<PomodoroTaskSelectorSheet> {
                       children: [
                         Expanded(
                           child: OutlinedButton(
-                            onPressed: () => Navigator.pop(context),
+                            onPressed: () => _cancelAndRestore(
+                              context.read<PomodoroProvider>(),
+                            ),
                             child: const Text('Cancel'),
                           ),
                         ),

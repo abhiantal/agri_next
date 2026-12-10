@@ -102,6 +102,15 @@ class NotificationNavigationHandler {
             explicitScreen == 'diary_list') {
           context.pushNamed('diaryListScreen');
           return;
+        } else if (explicitScreen == 'focusTimekeeperScreen' ||
+            explicitScreen == 'focusTimekeeper' ||
+            explicitScreen == 'pomodoro') {
+          context.pushNamed('focusTimekeeperScreen', extra: 0);
+          return;
+        } else if (explicitScreen == 'timekeeper' ||
+            explicitScreen == 'timekeeperHomeScreen') {
+          context.pushNamed('focusTimekeeperScreen', extra: 1);
+          return;
         }
       }
 
@@ -519,6 +528,39 @@ class NotificationNavigationHandler {
         case NotificationType.subscriptionPostBoostActivated:
         case NotificationType.subscriptionPostBoostExpired:
           context.pushNamed('socialNav');
+          break;
+
+        case NotificationType.pomodoro:
+          final linkedId = (targetId ??
+                  payload['targetId'] ??
+                  payload['taskId'] ??
+                  payload['task_id'] ??
+                  '')
+              .toString();
+          final linkedType = (payload['taskType'] ?? payload['task_type'] ?? '')
+              .toString();
+          if (linkedId.isNotEmpty) {
+            if (linkedType == 'dayTask') {
+              context.pushNamed(
+                'dayTaskDetailScreen',
+                pathParameters: {'taskId': linkedId},
+              );
+              break;
+            } else if (linkedType == 'weekTask') {
+              context.pushNamed(
+                'weekTaskDetailScreen',
+                pathParameters: {'taskId': linkedId},
+              );
+              break;
+            } else if (linkedType == 'longGoal') {
+              context.pushNamed(
+                'longGoalDetailScreen',
+                pathParameters: {'goalId': linkedId},
+              );
+              break;
+            }
+          }
+          context.pushNamed('focusTimekeeperScreen', extra: 0);
           break;
 
         default:

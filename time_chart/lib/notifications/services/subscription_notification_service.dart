@@ -4,6 +4,7 @@
 
 import 'dart:convert';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:powersync/powersync.dart';
 import 'package:time_chart/widgets/logger.dart';
 import 'package:time_chart/notifications/core/notification_content_builder.dart';
 import 'package:time_chart/notifications/presentation/repository/notification_repository.dart';
@@ -17,6 +18,14 @@ class SubscriptionNotificationService {
   factory SubscriptionNotificationService() => _instance;
 
   SubscriptionNotificationService._internal();
+
+  Future<PowerSyncDatabase?> _readyDb() async {
+    final ps = PowerSyncService();
+    if (!ps.isReady) {
+      await ps.waitForReady();
+    }
+    return ps.isReady ? ps.db : null;
+  }
 
   final FlutterLocalNotificationsPlugin _localNotifications =
       FlutterLocalNotificationsPlugin();
@@ -36,7 +45,6 @@ class SubscriptionNotificationService {
         priority: Priority.high,
         showWhen: true,
         icon: '@drawable/ic_notification',
-        largeIcon: const DrawableResourceAndroidBitmap('@drawable/brand_logo'),
         tag: tag,
       ),
       iOS: const DarwinNotificationDetails(
@@ -63,7 +71,7 @@ class SubscriptionNotificationService {
           .subtract(const Duration(days: 7))
           .toIso8601String();
 
-      final countRow = await PowerSyncService().db.getOptional(
+      final countRow = await (await _readyDb())?.getOptional(
         'SELECT COUNT(*) as count FROM day_tasks WHERE user_id = ? AND created_at >= ?',
         [userId, sevenDaysAgo],
       );
@@ -121,7 +129,7 @@ class SubscriptionNotificationService {
       final monthStart =
           '${now.year}-${now.month.toString().padLeft(2, '0')}-01';
 
-      final countRow = await PowerSyncService().db.getOptional(
+      final countRow = await (await _readyDb())?.getOptional(
         'SELECT COUNT(*) as count FROM diary_entries WHERE user_id = ? AND entry_date >= ?',
         [userId, monthStart],
       );
@@ -170,7 +178,7 @@ class SubscriptionNotificationService {
 
       int count = activeCount ?? 0;
       if (activeCount == null) {
-        final countRow = await PowerSyncService().db.getOptional(
+        final countRow = await (await _readyDb())?.getOptional(
           "SELECT COUNT(*) as count FROM weekly_tasks WHERE user_id = ? AND COALESCE(json_extract(indicators, '\$.status'), '') NOT IN ('completed', 'cancelled', 'missed', 'failed')",
           [userId],
         );
@@ -207,7 +215,7 @@ class SubscriptionNotificationService {
 
       int count = activeCount ?? 0;
       if (activeCount == null) {
-        final countRow = await PowerSyncService().db.getOptional(
+        final countRow = await (await _readyDb())?.getOptional(
           "SELECT COUNT(*) as count FROM long_goals WHERE user_id = ? AND json_extract(indicators, '\$.status') != 'completed'",
           [userId],
         );
@@ -244,7 +252,7 @@ class SubscriptionNotificationService {
 
       int count = activeCount ?? 0;
       if (activeCount == null) {
-        final countRow = await PowerSyncService().db.getOptional(
+        final countRow = await (await _readyDb())?.getOptional(
           "SELECT COUNT(*) as count FROM bucket_models WHERE user_id = ? AND COALESCE(json_extract(metadata, '\$.status'), '') != 'completed' AND json_extract(timeline, '\$.complete_date') IS NULL",
           [userId],
         );
@@ -291,7 +299,7 @@ class SubscriptionNotificationService {
           now.month,
           now.day,
         ).toIso8601String();
-        final countRow = await PowerSyncService().db.getOptional(
+        final countRow = await (await _readyDb())?.getOptional(
           "SELECT COUNT(*) as count FROM posts WHERE user_id = ? AND created_at >= ?",
           [userId, dayStart],
         );
@@ -332,7 +340,7 @@ class SubscriptionNotificationService {
 
       int count = countActive ?? 0;
       if (countActive == null) {
-        final countRow = await PowerSyncService().db.getOptional(
+        final countRow = await (await _readyDb())?.getOptional(
           "SELECT COUNT(*) as count FROM battle_challenges WHERE (user_id = ? OR member1_id = ? OR member2_id = ?) AND status NOT IN ('completed', 'cancelled')",
           [userId, userId, userId],
         );
@@ -373,7 +381,7 @@ class SubscriptionNotificationService {
 
       int count = countActive ?? 0;
       if (countActive == null) {
-        final countRow = await PowerSyncService().db.getOptional(
+        final countRow = await (await _readyDb())?.getOptional(
           "SELECT COUNT(*) as count FROM mentorship_connections WHERE (owner_id = ? OR mentor_id = ?) AND access_status IN ('active', 'pending')",
           [userId, userId],
         );
@@ -467,7 +475,7 @@ class SubscriptionNotificationService {
 
   Future<String> _getUserTierOffline(String userId) async {
     try {
-      final row = await PowerSyncService().db.getOptional(
+      final row = await (await _readyDb())?.getOptional(
         'SELECT subscription_tier FROM user_profiles WHERE user_id = ?',
         [userId],
       );
@@ -483,7 +491,8 @@ class SubscriptionNotificationService {
     try {
       int days = streakDays ?? 0;
       if (streakDays == null) {
-        final row = await PowerSyncService().db.getOptional(
+        final db = await _readyDb();
+        final row = await db?.getOptional(
           'SELECT streaks FROM performance_analytics WHERE user_id = ?',
           [userId],
         );
@@ -562,7 +571,8 @@ class SubscriptionNotificationService {
       DateTime? exp = expiryDate;
       String currentTier = tier ?? 'free';
       if (exp == null) {
-        final row = await PowerSyncService().db.getOptional(
+        final db = await _readyDb();
+        final row = await db?.getOptional(
           'SELECT subscription_tier, subscription_expires_at FROM user_profiles WHERE user_id = ?',
           [userId],
         );
@@ -624,11 +634,12 @@ class SubscriptionNotificationService {
     Duration cooldown = const Duration(hours: 12),
   }) async {
     try {
-      final rows = await PowerSyncService().db.getAll(
+      final db = await _readyDb();
+      final rows = await db?.getAll(
         'SELECT created_at FROM notifications WHERE user_id = ? AND (type = ? OR notification_info LIKE ?) ORDER BY created_at DESC LIMIT 1',
         [userId, typeValue, '%"type":"$typeValue"%'],
       );
-      if (rows.isNotEmpty) {
+      if (rows != null && rows.isNotEmpty) {
         final rawDate = rows.first['created_at']?.toString();
         if (rawDate != null) {
           final dt = DateTime.tryParse(rawDate);

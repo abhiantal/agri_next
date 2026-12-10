@@ -886,7 +886,7 @@ class _TimeSlotAddDialogState extends State<_TimeSlotAddDialog> {
       referenceStartTime: isStartTime ? null : _startTime,
     );
 
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         _errorMessage = null;
         if (isStartTime) {
@@ -1188,7 +1188,7 @@ class _TimeSlotEditDialogState extends State<_TimeSlotEditDialog> {
       referenceStartTime: isStartTime ? null : _startTime,
     );
 
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         _errorMessage = null;
         if (isStartTime) {

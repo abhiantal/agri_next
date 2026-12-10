@@ -17,10 +17,8 @@ import '../widgets/logger.dart';
 import 'bottom_sheets/enhanced_media_picker_bottom_sheet.dart';
 import 'camera_capture_screen.dart';
 import 'package:path_provider/path_provider.dart';
-import 'gallery_picker_screen.dart';
 import 'image_rotation_fixer.dart';
 import 'enhanced_audio_recorder.dart';
-import 'package:photo_manager/photo_manager.dart';
 import 'video_trimmer_view.dart';
 import '../core/utils/security_service.dart';
 import 'media_asset_model.dart';
@@ -43,9 +41,10 @@ class EnhancedMediaCompressor {
     try {
       if (!await file.exists()) return file;
       final size = await file.length();
-      final isJpg = ['.jpg', '.jpeg'].contains(
-        path.extension(file.path).toLowerCase(),
-      );
+      final isJpg = [
+        '.jpg',
+        '.jpeg',
+      ].contains(path.extension(file.path).toLowerCase());
       if (isJpg && size <= 900 * 1024) {
         final needsFix =
             fixRotation && await ImageRotationFixer.needsRotationFix(file);
@@ -158,7 +157,8 @@ class EnhancedMediaCompressor {
       }
 
       // Use LowQuality whenever compressing >45MB so hardware encoder finishes 3-4x faster
-      final VideoQuality effectiveQuality = quality == VideoQuality.MediumQuality
+      final VideoQuality effectiveQuality =
+          quality == VideoQuality.MediumQuality
           ? VideoQuality.LowQuality
           : quality;
 
@@ -426,6 +426,121 @@ class MediaPickerConfig {
 // ============================================================
 
 class EnhancedMediaPicker {
+  static const _videoExtensions = <String>{
+    '.mp4',
+    '.mov',
+    '.avi',
+    '.mkv',
+    '.webm',
+    '.3gp',
+    '.m4v',
+  };
+
+  static bool _isVideoPath(String filePath) {
+    return _videoExtensions.contains(path.extension(filePath).toLowerCase());
+  }
+
+  /// Picks image/video files via Android's permissionless System Photo Picker
+  /// (no READ_MEDIA_IMAGES / READ_MEDIA_VIDEO storage permissions needed).
+  static Future<List<XFile>> pickSystemGalleryFiles({
+    bool allowMultiple = false,
+    int? maxSelection,
+    bool allowImage = true,
+    bool allowVideo = false,
+    int imageQuality = 85,
+    bool fixRotation = true,
+    int? maxFileSizeMB,
+  }) async {
+    final picker = ImagePicker();
+    final wantImage = allowImage || !allowVideo;
+    final wantVideo = allowVideo;
+    final int? pickerLimit =
+        (maxSelection != null && maxSelection >= 2) ? maxSelection : null;
+
+    SecurityService().ignoreNextLifecycle();
+
+    List<XFile> picked = [];
+    if (allowMultiple) {
+      if (wantImage && wantVideo) {
+        picked = await picker.pickMultipleMedia(
+          maxWidth: 1920,
+          maxHeight: 1920,
+          imageQuality: imageQuality,
+          limit: pickerLimit,
+        );
+      } else if (wantVideo) {
+        picked = await picker.pickMultipleMedia(limit: pickerLimit);
+        picked = picked.where((f) => _isVideoPath(f.path)).toList();
+      } else {
+        picked = await picker.pickMultiImage(
+          maxWidth: 1920,
+          maxHeight: 1920,
+          imageQuality: imageQuality,
+          limit: pickerLimit,
+        );
+      }
+      if (maxSelection != null && picked.length > maxSelection) {
+        picked = picked.take(maxSelection).toList();
+      }
+    } else {
+      XFile? single;
+      if (wantImage && wantVideo) {
+        single = await picker.pickMedia(
+          maxWidth: 1920,
+          maxHeight: 1920,
+          imageQuality: imageQuality,
+        );
+      } else if (wantVideo) {
+        single = await picker.pickVideo(source: ImageSource.gallery);
+      } else {
+        single = await picker.pickImage(
+          source: ImageSource.gallery,
+          maxWidth: 1920,
+          maxHeight: 1920,
+          imageQuality: imageQuality,
+        );
+      }
+      if (single != null) picked = [single];
+    }
+
+    if (picked.isEmpty) return [];
+
+    final int? maxBytes =
+        maxFileSizeMB != null ? maxFileSizeMB * 1024 * 1024 : null;
+    final results = <XFile>[];
+    final rejectedNames = <String>[];
+
+    for (final xFile in picked) {
+      File fileObj = File(xFile.path);
+      if (maxBytes != null &&
+          fileObj.existsSync() &&
+          fileObj.lengthSync() > maxBytes) {
+        final sizeMB =
+            (fileObj.lengthSync() / (1024 * 1024)).toStringAsFixed(1);
+        rejectedNames.add('${path.basename(xFile.path)} ($sizeMB MB)');
+        continue;
+      }
+
+      if (fixRotation && !_isVideoPath(fileObj.path)) {
+        fileObj = await ImageRotationFixer.fixRotation(
+          fileObj,
+          maxDimension: 1920,
+        );
+      }
+      results.add(XFile(fileObj.path));
+    }
+
+    if (rejectedNames.isNotEmpty) {
+      AppSnackbar.warning(
+        'File(s) Exceeded Limit',
+        description:
+            '${rejectedNames.length} file(s) exceeded the $maxFileSizeMB MB limit and were skipped.',
+      );
+    }
+
+    return results;
+  }
+
   static Future<XFile?> pickMedia(
     BuildContext context, {
     MediaPickerConfig? config,
@@ -502,25 +617,15 @@ class EnhancedMediaPicker {
             allowMultiple &&
             mediaType != 'document' &&
             !mediaType.startsWith('audio')) {
-          final allowedTypes = <AssetType>[];
-          if (cfg.allowImage) allowedTypes.add(AssetType.image);
-          if (cfg.allowVideo) allowedTypes.add(AssetType.video);
-          if (allowedTypes.isEmpty) allowedTypes.add(AssetType.image);
-
-          final filesResult = await Navigator.push<List<MediaAssetModel>>(
-            context,
-            MaterialPageRoute(
-              builder: (context) => GalleryPickerScreen(
-                allowMultiple: true,
-                maxSelection: maxFiles,
-                allowedTypes: allowedTypes,
-                maxFileSizeMB: cfg.effectiveMaxFileSizeMB,
-              ),
-            ),
+          files = await pickSystemGalleryFiles(
+            allowMultiple: true,
+            maxSelection: maxFiles,
+            allowImage: cfg.allowImage || !cfg.allowVideo,
+            allowVideo: cfg.allowVideo,
+            imageQuality: cfg.imageQuality,
+            fixRotation: cfg.fixRotation,
+            maxFileSizeMB: cfg.effectiveMaxFileSizeMB,
           );
-          if (filesResult != null) {
-            files = filesResult.map((e) => XFile(e.file.path)).toList();
-          }
         } else if (mediaType == 'document' && allowMultiple) {
           SecurityService().ignoreNextLifecycle();
           final pickerResult = await FilePicker.pickFiles(
@@ -625,42 +730,6 @@ class EnhancedMediaPicker {
       return null;
     }
 
-    // Gallery
-    if (source == ImageSource.gallery &&
-        (mediaType == 'image' ||
-            mediaType == 'video' ||
-            mediaType == 'media')) {
-      final allowedTypes = <AssetType>[];
-      if (mediaType == 'image' || (mediaType == 'media' && config.allowImage)) {
-        allowedTypes.add(AssetType.image);
-      }
-      if (mediaType == 'video' || (mediaType == 'media' && config.allowVideo)) {
-        allowedTypes.add(AssetType.video);
-      }
-
-      if (allowedTypes.isEmpty) allowedTypes.add(AssetType.image);
-
-      final result = await Navigator.push<List<MediaAssetModel>>(
-        context,
-        MaterialPageRoute(
-          builder: (context) => GalleryPickerScreen(
-            allowMultiple: false,
-            maxSelection: 1,
-            allowedTypes: allowedTypes.isNotEmpty
-                ? allowedTypes
-                : [AssetType.image, AssetType.video],
-            maxFileSizeMB: config.effectiveMaxFileSizeMB,
-          ),
-        ),
-      );
-
-      if (result != null && result.isNotEmpty) {
-        // Gallery picker already fixes rotation
-        return XFile(result.first.file.path);
-      }
-      return null;
-    }
-
     // Other types
     final picker = ImagePicker();
 
@@ -703,23 +772,16 @@ class EnhancedMediaPicker {
         case 'image':
         case 'media':
           if (source == ImageSource.gallery) {
-            // Force-route system intent to our local RAM-safe picker
-            final result = await Navigator.push<List<MediaAssetModel>>(
-              context,
-              MaterialPageRoute(
-                builder: (context) => GalleryPickerScreen(
-                  allowMultiple: false,
-                  maxSelection: 1,
-                  allowedTypes: mediaType == 'image'
-                      ? [AssetType.image]
-                      : [AssetType.image, AssetType.video],
-                  maxFileSizeMB: config.effectiveMaxFileSizeMB,
-                ),
-              ),
+            final picked = await pickSystemGalleryFiles(
+              allowMultiple: false,
+              allowImage: mediaType == 'image' || config.allowImage,
+              allowVideo: mediaType == 'media' && config.allowVideo,
+              imageQuality: config.imageQuality,
+              fixRotation: config.fixRotation,
+              maxFileSizeMB: config.effectiveMaxFileSizeMB,
             );
-
-            if (result != null && result.isNotEmpty) {
-              file = XFile(result.first.file.path);
+            if (picked.isNotEmpty) {
+              file = picked.first;
             }
           } else {
             SecurityService().ignoreNextLifecycle();
@@ -742,18 +804,15 @@ class EnhancedMediaPicker {
 
         case 'video':
           if (source == ImageSource.gallery) {
-            final result = await Navigator.push<List<MediaAssetModel>>(
-              context,
-              MaterialPageRoute(
-                builder: (context) => GalleryPickerScreen(
-                  allowMultiple: false,
-                  maxSelection: 1,
-                  allowedTypes: [AssetType.video],
-                ),
-              ),
+            final picked = await pickSystemGalleryFiles(
+              allowMultiple: false,
+              allowImage: false,
+              allowVideo: true,
+              fixRotation: false,
+              maxFileSizeMB: config.effectiveMaxFileSizeMB,
             );
-            if (result != null && result.isNotEmpty) {
-              file = XFile(result.first.file.path);
+            if (picked.isNotEmpty) {
+              file = picked.first;
             }
           } else {
             SecurityService().ignoreNextLifecycle();
@@ -1318,8 +1377,10 @@ class _BatchProcessingDialogState extends State<_BatchProcessingDialog> {
       );
       if (mounted) {
         setState(
-          () => _currentIndex =
-              (completedCount - 1).clamp(0, widget.files.length - 1),
+          () => _currentIndex = (completedCount - 1).clamp(
+            0,
+            widget.files.length - 1,
+          ),
         );
       }
     }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:alarm/alarm.dart';
+import 'package:alarm/utils/alarm_set.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -12,6 +13,7 @@ import 'package:time_chart/widgets/logger.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:time_chart/notifications/presentation/repository/notification_repository.dart';
 import 'package:time_chart/Authentication/widgets/auth_navigation_helper.dart';
+import 'package:time_chart/features/time_promo/Timekeeper/services/custom_audio_storage.dart';
 import 'package:time_chart/features/time_promo/Timekeeper/services/timekeeper_alarm_service.dart';
 
 class AlarmManagerService {
@@ -21,12 +23,17 @@ class AlarmManagerService {
   static bool _isShowingAlarm = false;
   static bool _isPushingAlarmScreen = false;
   static int? _activeAlarmId;
+  static bool _activeRingSeenInAlarmSet = false;
+  static PageRoute<void>? _activeAlarmRoute;
+  static int? _audioStoppedForTtsId;
   static AlarmSettings? _pendingAlarmSettings;
   static StreamSubscription<AlarmSettings>? _ringSubscription;
+  static StreamSubscription<AlarmSet>? _ringingSetSubscription;
   static final Set<int> _inFlightPresentationIds = <int>{};
   static final Set<int> _dismissedAlarmIds = <int>{};
   static final Map<int, DateTime> _userDismissedAtById = <int, DateTime>{};
   static const Duration _recentUserDismissCooldown = Duration(seconds: 15);
+  static const Duration defaultSnoozeDuration = Duration(minutes: 10);
   static final ValueNotifier<bool> isAlarmActiveNotifier = ValueNotifier<bool>(
     false,
   );
@@ -111,12 +118,16 @@ class AlarmManagerService {
     }
     if (_activeAlarmId == id) {
       _activeAlarmId = null;
+      _activeRingSeenInAlarmSet = false;
       _isPushingAlarmScreen = false;
     }
     if (_pendingAlarmSettings == null &&
         !_isShowingAlarm &&
         !_isPushingAlarmScreen) {
       isAlarmActiveNotifier.value = false;
+      if (!TimekeeperAlarmService.instance.isAlarmBusy) {
+        setLockscreenVisibility(false).ignore();
+      }
     }
   }
 
@@ -132,12 +143,17 @@ class AlarmManagerService {
     _isShowingAlarm = false;
     _isPushingAlarmScreen = false;
     _activeAlarmId = null;
+    _activeRingSeenInAlarmSet = false;
+    _activeAlarmRoute = null;
+    _audioStoppedForTtsId = null;
     _pendingAlarmSettings = null;
     _inFlightPresentationIds.clear();
     _dismissedAlarmIds.clear();
     _userDismissedAtById.clear();
     _ringSubscription?.cancel();
     _ringSubscription = null;
+    _ringingSetSubscription?.cancel();
+    _ringingSetSubscription = null;
     isAlarmActiveNotifier.value = false;
     navigatorContextResolver = null;
     alarmScreenBuilder = null;
@@ -203,6 +219,19 @@ class AlarmManagerService {
     }
   }
 
+  /// Toggles show-over-lockscreen flags cleanly on Android MainActivity.
+  static Future<void> setLockscreenVisibility(
+    bool enabled, {
+    bool unlock = false,
+  }) async {
+    try {
+      await _permissionChannel.invokeMethod<bool>('setLockscreenVisibility', {
+        'enabled': enabled,
+        'unlock': unlock,
+      });
+    } catch (_) {}
+  }
+
   /// Requests the native Android layer to bring MainActivity to the foreground over lockscreen/other apps
   static Future<bool> bringAppToForeground() async {
     try {
@@ -236,6 +265,11 @@ class AlarmManagerService {
       // ignore: deprecated_member_use
       _ringSubscription = Alarm.ringStream.stream.listen((alarmSettings) {
         _presentAlarmScreen(alarmSettings);
+      });
+
+      await _ringingSetSubscription?.cancel();
+      _ringingSetSubscription = Alarm.ringing.listen((ringingSet) {
+        _syncWithRingingSet(ringingSet);
       });
 
       try {
@@ -294,6 +328,9 @@ class AlarmManagerService {
       return;
     }
 
+    // Check auth only after routing Timekeeper and parsing payload so
+    // standalone user-initiated Pomodoro alarms are never dropped if cached auth
+    // is still hydrating during cold start.
     final int alarmId = alarmSettings.id;
 
     if (_dismissedAlarmIds.contains(alarmId)) {
@@ -318,22 +355,6 @@ class AlarmManagerService {
     _inFlightPresentationIds.add(alarmId);
 
     try {
-      // Check in-memory active or offline cached session
-      final currentUserId = await _resolveCurrentUserId();
-      if (_dismissedAlarmIds.contains(alarmId)) {
-        try {
-          _stopNativeAlarm(alarmId).ignore();
-        } catch (_) {}
-        return;
-      }
-      if (currentUserId == null || currentUserId.isEmpty) {
-        logI('🛑 AlarmScreen presentation suppressed: user is logged out.');
-        try {
-          _stopNativeAlarm(alarmId).ignore();
-        } catch (_) {}
-        return;
-      }
-
       String typeValue = '';
       String? alarmUserId;
       if (alarmSettings.payload != null && alarmSettings.payload!.isNotEmpty) {
@@ -346,8 +367,30 @@ class AlarmManagerService {
         } catch (_) {}
       }
 
+      final bool isPomodoro =
+          typeValue == 'pomodoro' ||
+          (alarmSettings.payload?.contains('"type":"pomodoro"') ?? false);
+
+      // Check in-memory active or offline cached session
+      final currentUserId = await _resolveCurrentUserId();
+      if (_dismissedAlarmIds.contains(alarmId)) {
+        try {
+          _stopNativeAlarm(alarmId).ignore();
+        } catch (_) {}
+        return;
+      }
+      if (!isPomodoro && (currentUserId == null || currentUserId.isEmpty)) {
+        logI('🛑 AlarmScreen presentation suppressed: user is logged out.');
+        try {
+          _stopNativeAlarm(alarmId).ignore();
+        } catch (_) {}
+        return;
+      }
+
       if (alarmUserId != null &&
           alarmUserId.isNotEmpty &&
+          currentUserId != null &&
+          currentUserId.isNotEmpty &&
           alarmUserId != currentUserId) {
         logI(
           '🛑 AlarmScreen presentation suppressed: alarm belongs to user $alarmUserId, active user is $currentUserId.',
@@ -357,10 +400,6 @@ class AlarmManagerService {
         } catch (_) {}
         return;
       }
-
-      final bool isPomodoro =
-          typeValue == 'pomodoro' ||
-          (alarmSettings.payload?.contains('"type":"pomodoro"') ?? false);
 
       // ────────────────────────────────────────────────────────────
       // 1. ISOLATED PATH FOR POMODORO ALARMS
@@ -383,7 +422,13 @@ class AlarmManagerService {
         }
         _activeAlarmId = alarmId;
         _isPushingAlarmScreen = true;
+        try {
+          _activeRingSeenInAlarmSet = Alarm.ringing.value.containsId(alarmId);
+        } catch (_) {
+          _activeRingSeenInAlarmSet = false;
+        }
         isAlarmActiveNotifier.value = true;
+        setLockscreenVisibility(true).ignore();
         bringAppToForeground().catchError((e) {
           logW('⚠️ bringAppToForeground failed for pomodoro alarm: $e');
           return false;
@@ -467,9 +512,15 @@ class AlarmManagerService {
 
       _activeAlarmId = alarmId;
       _isPushingAlarmScreen = true;
+      try {
+        _activeRingSeenInAlarmSet = Alarm.ringing.value.containsId(alarmId);
+      } catch (_) {
+        _activeRingSeenInAlarmSet = false;
+      }
       isAlarmActiveNotifier.value = true;
 
       // Request native Android to bring MainActivity to foreground over lockscreen/other apps once
+      setLockscreenVisibility(true).ignore();
       bringAppToForeground().catchError((e) {
         logW('⚠️ bringAppToForeground failed: $e');
         return false;
@@ -499,6 +550,9 @@ class AlarmManagerService {
           _presentAlarmScreen(nextAlarm);
         } else if (_activeAlarmId == null) {
           isAlarmActiveNotifier.value = false;
+          if (!TimekeeperAlarmService.instance.isAlarmBusy) {
+            setLockscreenVisibility(false).ignore();
+          }
         }
       }
     }
@@ -518,26 +572,35 @@ class AlarmManagerService {
         _isPushingAlarmScreen = false;
         _isShowingAlarm = true;
         _activeAlarmId = targetId;
+        try {
+          _activeRingSeenInAlarmSet =
+              _activeRingSeenInAlarmSet || Alarm.ringing.value.containsId(targetId);
+        } catch (_) {}
         isAlarmActiveNotifier.value = true;
 
         final Widget destinationScreen = alarmScreenBuilder != null
             ? alarmScreenBuilder!(targetAlarm)
             : AlarmScreen(alarmSettings: targetAlarm);
 
+        final PageRoute<void> route = PageRouteBuilder<void>(
+          pageBuilder: (context, animation, secondaryAnimation) =>
+              destinationScreen,
+          transitionDuration: Duration.zero,
+          reverseTransitionDuration: const Duration(milliseconds: 150),
+        );
+        _activeAlarmRoute = route;
+
         Navigator.of(context, rootNavigator: true)
-            .push(
-              PageRouteBuilder(
-                pageBuilder: (context, animation, secondaryAnimation) =>
-                    destinationScreen,
-                transitionDuration: Duration.zero,
-                reverseTransitionDuration: const Duration(milliseconds: 150),
-              ),
-            )
+            .push<void>(route)
             .then((_) {
+              if (identical(_activeAlarmRoute, route)) {
+                _activeAlarmRoute = null;
+              }
               _isShowingAlarm = false;
               _isPushingAlarmScreen = false;
               if (_activeAlarmId == targetId) {
                 _activeAlarmId = null;
+                _activeRingSeenInAlarmSet = false;
               }
               final nextAlarm = _pendingAlarmSettings;
               _pendingAlarmSettings = null;
@@ -548,6 +611,9 @@ class AlarmManagerService {
                 _presentAlarmScreen(nextAlarm);
               } else {
                 isAlarmActiveNotifier.value = false;
+                if (!TimekeeperAlarmService.instance.isAlarmBusy) {
+                  setLockscreenVisibility(false).ignore();
+                }
               }
             });
       } else if (attemptsLeft > 0) {
@@ -595,12 +661,25 @@ class AlarmManagerService {
               (alarm.id >= 500000 && alarm.id < 900000) ||
               (alarm.payload?.contains('"module":"timekeeper"') ?? false) ||
               (alarm.payload?.contains('"module": "timekeeper"') ?? false);
-          if (isTimekeeper) continue;
+          final bool isPomodoro =
+              (alarm.payload?.contains('"type":"pomodoro"') ?? false) ||
+              (alarm.payload?.contains('"type": "pomodoro"') ?? false);
+          if (isTimekeeper || isPomodoro) continue;
           try {
             await _stopNativeAlarm(alarm.id);
           } catch (_) {}
         }
-        return;
+        if (alarms.every((a) {
+          final isTk =
+              (a.id >= 500000 && a.id < 900000) ||
+              (a.payload?.contains('"module":"timekeeper"') ?? false);
+          final isPomo =
+              (a.payload?.contains('"type":"pomodoro"') ?? false) ||
+              (a.payload?.contains('"type": "pomodoro"') ?? false);
+          return !isTk && !isPomo;
+        })) {
+          return;
+        }
       }
 
       for (final alarm in alarms) {
@@ -644,6 +723,8 @@ class AlarmManagerService {
 
           if (alarmUserId != null &&
               alarmUserId.isNotEmpty &&
+              currentUserId != null &&
+              currentUserId.isNotEmpty &&
               alarmUserId != currentUserId) {
             logI(
               '🛑 Active ringing alarm suppressed: belongs to user $alarmUserId, active user is $currentUserId',
@@ -659,6 +740,10 @@ class AlarmManagerService {
           if (isPomodoro) {
             await _presentAlarmScreen(alarm);
             break;
+          }
+
+          if (currentUserId == null || currentUserId.isEmpty) {
+            continue;
           }
 
           final bool shouldShowAlarm;
@@ -760,7 +845,6 @@ class AlarmManagerService {
         tag: typeValue.isNotEmpty ? typeValue : null,
         color: const Color(0xFF2196F3),
         icon: '@drawable/ic_notification',
-        largeIcon: const DrawableResourceAndroidBitmap('@drawable/brand_logo'),
       );
 
       final details = NotificationDetails(
@@ -910,9 +994,10 @@ class AlarmManagerService {
       volume = 0.0;
     } else {
       final customPath = settings.customAlarmSound;
-      assetAudioPath = customPath.isNotEmpty
-          ? customPath
-          : 'assets/sounds/gentle_chime.mp3';
+      assetAudioPath = CustomAudioStorage.resolvePlayablePath(
+        customPath,
+        fallback: 'assets/sounds/gentle_chime.mp3',
+      );
       volume = settings.alarmVolume;
     }
 
@@ -945,10 +1030,10 @@ class AlarmManagerService {
       vibrate: true,
       payload: finalPayload,
       androidFullScreenIntent: true,
-      volumeSettings: volume == 0.0
-          ? VolumeSettings.fixed(volume: 0.0)
+      volumeSettings: volume <= 0.0
+          ? const VolumeSettings.fixed(volume: null, showSystemUI: false)
           : VolumeSettings.fade(
-              volume: volume.clamp(0.0, 1.0),
+              volume: volume.clamp(0.05, 1.0),
               fadeDuration: const Duration(seconds: 3),
             ),
       notificationSettings: NotificationSettings(
@@ -964,6 +1049,85 @@ class AlarmManagerService {
     }
   }
 
+  /// Returns whether [id] is already active in-app or actively ringing natively.
+  static Future<bool> isAlarmActiveOrRinging(int id) async {
+    if (_activeAlarmId == id ||
+        _pendingAlarmSettings?.id == id ||
+        _inFlightPresentationIds.contains(id) ||
+        (_isShowingAlarm && _activeAlarmId == id)) {
+      return true;
+    }
+    try {
+      return await _checkAlarmRinging(id);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Rings and immediately presents [AlarmScreen] for a completed Pomodoro
+  /// session with the user's selected tone/song and TTS payload intact.
+  /// Returns `true` if a live AlarmScreen presentation was started.
+  static Future<bool> triggerPomodoroAlarm({
+    required int id,
+    required String assetAudioPath,
+    required String title,
+    required String body,
+    double volume = 0.85,
+    String? payload,
+  }) async {
+    final String resolvedAudio = volume <= 0.0
+        ? 'assets/sounds/silence.mp3'
+        : CustomAudioStorage.resolvePlayablePath(
+            assetAudioPath,
+            fallback: 'assets/sounds/gentle_chime.mp3',
+          );
+    final fireTime = DateTime.now();
+    _dismissedAlarmIds.remove(id);
+    _userDismissedAtById.remove(id);
+
+    try {
+      await setAlarm(
+        id: id,
+        dateTime: fireTime,
+        assetAudioPath: resolvedAudio,
+        title: title,
+        body: body,
+        volume: volume,
+        fadeVolume: false,
+        payload: payload,
+      );
+    } catch (_) {}
+
+    if (_dismissedAlarmIds.contains(id)) {
+      return false;
+    }
+
+    final immediateAlarm = AlarmSettings(
+      id: id,
+      dateTime: fireTime,
+      assetAudioPath: resolvedAudio,
+      loopAudio: true,
+      vibrate: true,
+      payload: payload,
+      androidFullScreenIntent: true,
+      volumeSettings: volume <= 0.0
+          ? const VolumeSettings.fixed(volume: null, showSystemUI: false)
+          : VolumeSettings.fixed(volume: volume.clamp(0.05, 1.0)),
+      notificationSettings: NotificationSettings(
+        title: title,
+        body: body,
+        stopButton: 'Stop',
+        icon: 'ic_notification',
+      ),
+    );
+
+    if (_isInitialized || _resolveNavigatorContext() != null) {
+      await _presentAlarmScreen(immediateAlarm);
+      return true;
+    }
+    return false;
+  }
+
   static Future<bool> setAlarm({
     required int id,
     required DateTime dateTime,
@@ -971,6 +1135,7 @@ class AlarmManagerService {
     required String title,
     required String body,
     double volume = 0.8,
+    bool fadeVolume = true,
     // ⭐ NEW: carries the notification's type/targetId (JSON string) through to
     // the ringing AlarmScreen, so its "Open Screen" button can navigate to the
     // *actual* related screen instead of a hardcoded route.
@@ -978,6 +1143,22 @@ class AlarmManagerService {
   }) async {
     _dismissedAlarmIds.remove(id);
     _userDismissedAtById.remove(id);
+    final VolumeSettings resolvedVolumeSettings;
+    if (volume <= 0.0) {
+      resolvedVolumeSettings = const VolumeSettings.fixed(
+        volume: null,
+        showSystemUI: false,
+      );
+    } else if (!fadeVolume) {
+      resolvedVolumeSettings = VolumeSettings.fixed(
+        volume: volume.clamp(0.05, 1.0),
+      );
+    } else {
+      resolvedVolumeSettings = VolumeSettings.fade(
+        volume: volume.clamp(0.05, 1.0),
+        fadeDuration: const Duration(seconds: 3),
+      );
+    }
     final alarmSettings = AlarmSettings(
       id: id,
       dateTime: dateTime,
@@ -986,12 +1167,7 @@ class AlarmManagerService {
       vibrate: true,
       payload: payload,
       androidFullScreenIntent: true,
-      volumeSettings: volume == 0.0
-          ? VolumeSettings.fixed(volume: 0.0)
-          : VolumeSettings.fade(
-              volume: volume.clamp(0.0, 1.0),
-              fadeDuration: const Duration(seconds: 3),
-            ),
+      volumeSettings: resolvedVolumeSettings,
       notificationSettings: NotificationSettings(
         title: title,
         body: body,
@@ -1006,8 +1182,129 @@ class AlarmManagerService {
     return await Alarm.set(alarmSettings: alarmSettings);
   }
 
+  static Future<void> _syncWithRingingSet(AlarmSet ringingSet) async {
+    final activeId = _activeAlarmId;
+    if (activeId == null) return;
+
+    if (ringingSet.containsId(activeId)) {
+      _activeRingSeenInAlarmSet = true;
+      if (_audioStoppedForTtsId == activeId) {
+        _audioStoppedForTtsId = null;
+      }
+      return;
+    }
+
+    if (_audioStoppedForTtsId == activeId) {
+      // AlarmScreen intentionally stopped native loop audio to speak TTS aloud.
+      return;
+    }
+
+    if (_activeRingSeenInAlarmSet &&
+        _isShowingAlarm &&
+        !_isPushingAlarmScreen) {
+      final stillRinging =
+          await _checkAlarmRinging(activeId).catchError((_) => false);
+      if (!stillRinging &&
+          _activeAlarmId == activeId &&
+          _audioStoppedForTtsId != activeId) {
+        markAlarmDismissed(activeId, fromUser: true);
+        _dismissVisibleAlarmRoute();
+      }
+    }
+  }
+
+  static void _dismissVisibleAlarmRoute() {
+    final route = _activeAlarmRoute;
+    _activeAlarmRoute = null;
+    if (route != null && route.isActive) {
+      final navigator = route.navigator;
+      if (navigator != null) {
+        navigator.removeRoute(route);
+        return;
+      }
+    }
+    final context = _resolveNavigatorContext();
+    if (context != null && context.mounted) {
+      final nav = Navigator.maybeOf(context, rootNavigator: true);
+      if (nav != null && nav.canPop()) {
+        nav.pop();
+      }
+    }
+  }
+
+  /// Snoozes an active notification alarm for [duration] (default 10 minutes),
+  /// preserving its destination payload and audio/TTS preferences.
+  static Future<bool> snoozeAlarm(
+    AlarmSettings currentSettings, {
+    Duration duration = defaultSnoozeDuration,
+  }) async {
+    final int id = currentSettings.id;
+    markAlarmDismissed(id, fromUser: true);
+    if (_audioStoppedForTtsId == id) {
+      _audioStoppedForTtsId = null;
+    }
+    try {
+      await _stopNativeAlarm(id);
+    } catch (_) {}
+
+    final DateTime nextFireTime = DateTime.now().add(duration);
+    final Map<String, dynamic> payloadMap = <String, dynamic>{};
+    if (currentSettings.payload != null &&
+        currentSettings.payload!.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(currentSettings.payload!);
+        if (decoded is Map<String, dynamic>) {
+          payloadMap.addAll(decoded);
+        }
+      } catch (_) {}
+    }
+    payloadMap['is_snoozed'] = true;
+    payloadMap['snooze_minutes'] = duration.inMinutes;
+
+    final bool isPomodoro =
+        (payloadMap['type'] ?? '').toString() == 'pomodoro';
+    final bool isTtsMode = payloadMap['isTts'] == true;
+    final bool isMutedPomodoro = payloadMap['isMuted'] == true;
+    final String rawAudio = currentSettings.assetAudioPath ?? '';
+    final String resolvedAudio;
+    final double resolvedVolume;
+
+    if (isPomodoro) {
+      if (isMutedPomodoro) {
+        resolvedAudio = 'assets/sounds/silence.mp3';
+        resolvedVolume = 0.0;
+      } else {
+        resolvedAudio = CustomAudioStorage.resolvePlayablePath(
+          rawAudio,
+          fallback: 'assets/sounds/gentle_chime.mp3',
+        );
+        resolvedVolume = currentSettings.volumeSettings.volume ?? 0.85;
+      }
+    } else if (isTtsMode) {
+      resolvedAudio = 'assets/sounds/silence.mp3';
+      resolvedVolume = 0.0;
+    } else {
+      resolvedAudio = CustomAudioStorage.resolvePlayablePath(
+        rawAudio,
+        fallback: 'assets/sounds/gentle_chime.mp3',
+      );
+      resolvedVolume = currentSettings.volumeSettings.volume ?? 0.8;
+    }
+
+    return await setAlarm(
+      id: id,
+      dateTime: nextFireTime,
+      assetAudioPath: resolvedAudio,
+      title: currentSettings.notificationSettings.title,
+      body: currentSettings.notificationSettings.body,
+      volume: resolvedVolume,
+      payload: jsonEncode(payloadMap),
+    );
+  }
+
   /// Stops the native alarm ringtone audio without marking the alarm dismissed (e.g. for TTS playback)
   static Future<bool> stopAlarmAudio(int id) async {
+    _audioStoppedForTtsId = id;
     try {
       return await _stopNativeAlarm(id);
     } catch (_) {
@@ -1016,6 +1313,9 @@ class AlarmManagerService {
   }
 
   static Future<bool> stopAlarm(int id) async {
+    if (_audioStoppedForTtsId == id) {
+      _audioStoppedForTtsId = null;
+    }
     markAlarmDismissed(id);
     try {
       return await _stopNativeAlarm(id);

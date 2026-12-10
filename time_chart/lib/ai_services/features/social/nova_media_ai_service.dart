@@ -10,7 +10,7 @@
 
 import 'dart:convert';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:time_chart/services/supabase_service.dart';
 import 'package:time_chart/ai_services/constants/ai_constants.dart';
 import 'package:time_chart/ai_services/services/nova_cache_engine.dart';
 import 'package:time_chart/ai_services/services/token_manager_service.dart';
@@ -224,7 +224,7 @@ Output ONLY valid JSON with this exact schema:
           'You are Nova AI. Output valid JSON only without markdown formatting.';
 
       // 4. Token Quota Verification
-      final userId = Supabase.instance.client.auth.currentUser?.id;
+      final userId = SupabaseService().tryClient?.auth.currentUser?.id;
       if (userId != null && userId.isNotEmpty) {
         final estimatedTokens = _tokenManager.estimateTokensFromMessages(
           prompt: prompt,

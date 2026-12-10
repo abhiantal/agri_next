@@ -12,12 +12,12 @@
 import 'dart:convert';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
-import 'package:timezone/data/latest.dart' as tz;
 import '../../features/personal/task_model/long_goal/models/long_goal_model.dart';
 import '../../widgets/logger.dart';
 import 'package:time_chart/notifiations_alarm/alarm_controller.dart';
 import 'package:time_chart/user_settings/providers/settings_provider.dart';
 import 'package:time_chart/notifications/core/notification_content_builder.dart';
+import 'package:time_chart/core/utils/location_timezone_service.dart';
 
 class LongGoalNotificationService {
   static final LongGoalNotificationService _instance =
@@ -26,7 +26,7 @@ class LongGoalNotificationService {
   factory LongGoalNotificationService() => _instance;
 
   LongGoalNotificationService._internal() {
-    tz.initializeTimeZones();
+    LocationTimezoneService.ensureTimeZonesInitialized();
   }
 
   final FlutterLocalNotificationsPlugin _localNotifications =
@@ -47,7 +47,6 @@ class LongGoalNotificationService {
         priority: Priority.high,
         showWhen: true,
         icon: '@drawable/ic_notification',
-        largeIcon: DrawableResourceAndroidBitmap('@drawable/brand_logo'),
       ),
       iOS: DarwinNotificationDetails(
         presentAlert: true,
@@ -179,16 +178,9 @@ class LongGoalNotificationService {
       final navSettings = SettingsProvider().notifications;
       final scheduledAlarmIds = await AlarmController.getScheduledAlarmIdsSafely();
 
-      tz.Location location;
-      try {
-        final tzStr = timeline.timezone;
-        location = (tzStr != null && tzStr != 'auto')
-            ? tz.getLocation(tzStr)
-            : tz.local;
-      } catch (e) {
-        logW('Timezone ${timeline.timezone} not found, using local');
-        location = tz.local;
-      }
+      final tz.Location location = LocationTimezoneService.resolveTzLocation(
+        timeline.timezone,
+      );
 
       DateTime current = today;
       final limitDate = today.add(const Duration(days: 30));

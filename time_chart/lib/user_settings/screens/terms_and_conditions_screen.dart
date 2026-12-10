@@ -6,7 +6,7 @@ import 'package:time_chart/core/theme/app_theme.dart';
 import 'package:time_chart/widgets/app_snackbar.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-enum _LegalTabFilter { all, terms, privacy }
+enum _LegalTabFilter { all, terms, privacy, deletion }
 
 /// Comprehensive, offline-first Terms of Service and Privacy Policy screen
 /// for Time Chart by NextGen Technologies, with structured sub-clauses (a, b, c...).
@@ -19,7 +19,8 @@ class TermsAndConditionsScreen extends StatefulWidget {
 }
 
 class _TermsAndConditionsScreenState extends State<TermsAndConditionsScreen> {
-  static const String _lastUpdated = 'November 2026';
+  static const String _lastUpdated = 'December 2026';
+  static const String _appVersion = '1.0.0 (Version 1)';
   static const String _appName = 'Time Chart';
   static const String _companyName = 'NextGen Technologies';
   static const String _developerName = 'A. K. Antal';
@@ -28,6 +29,7 @@ class _TermsAndConditionsScreenState extends State<TermsAndConditionsScreen> {
 
   static const Color _termsAccent = AppTheme.blueAccent;
   static const Color _privacyAccent = Color(0xFF10B981);
+  static const Color _deletionAccent = Color(0xFFE11D48);
 
   _LegalTabFilter _filter = _LegalTabFilter.all;
   final Set<String> _collapsedIds = <String>{};
@@ -64,12 +66,18 @@ class _TermsAndConditionsScreenState extends State<TermsAndConditionsScreen> {
         _filter == _LegalTabFilter.all || _filter == _LegalTabFilter.terms;
     final showPrivacy =
         _filter == _LegalTabFilter.all || _filter == _LegalTabFilter.privacy;
+    final showDeletion =
+        _filter == _LegalTabFilter.all ||
+        _filter == _LegalTabFilter.privacy ||
+        _filter == _LegalTabFilter.deletion;
 
     final termsData = _termsSectionsData();
     final privacyData = _privacySectionsData();
+    final deletionData = _deletionSectionsData();
     final visibleIds = <String>[
       if (showTerms) ...termsData.map((s) => s.id),
       if (showPrivacy) ...privacyData.map((s) => s.id),
+      if (showDeletion) ...deletionData.map((s) => s.id),
     ];
     final anyExpanded = visibleIds.any(_isExpanded);
 
@@ -131,6 +139,29 @@ class _TermsAndConditionsScreenState extends State<TermsAndConditionsScreen> {
                   ),
                   const SizedBox(height: 12),
                   ...privacyData.map(
+                    (sec) => _TermSectionCard(
+                      section: sec,
+                      theme: theme,
+                      isDark: isDark,
+                      isExpanded: _isExpanded(sec.id),
+                      onToggle: () => _toggleClause(sec.id),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (showDeletion) ...[
+                  _buildSectionHeaderBanner(
+                    theme: theme,
+                    isDark: isDark,
+                    label:
+                        'PART III • ACCOUNT & DATA DELETION & RETENTION (3 SECTIONS)',
+                    subtitle:
+                        'In-app, web & email deletion steps, clear data, and retention timelines',
+                    accent: _deletionAccent,
+                    icon: Icons.delete_sweep_rounded,
+                  ),
+                  const SizedBox(height: 12),
+                  ...deletionData.map(
                     (sec) => _TermSectionCard(
                       section: sec,
                       theme: theme,
@@ -206,7 +237,7 @@ class _TermsAndConditionsScreenState extends State<TermsAndConditionsScreen> {
                 ),
               ),
               Text(
-                'Updated: $_lastUpdated',
+                'App Version $_appVersion • Last Updated: $_lastUpdated • Governing Law: India',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                   fontSize: 11,
@@ -277,6 +308,12 @@ class _TermsAndConditionsScreenState extends State<TermsAndConditionsScreen> {
                 icon: Icons.open_in_new_rounded,
                 label: 'Web Terms & Privacy',
                 onTap: () => _openExternalUrl(AppLinks.termsOfServiceUrl),
+              ),
+              _buildWebActionPill(
+                theme: theme,
+                icon: Icons.manage_accounts_outlined,
+                label: 'Web Account & Deletion Portal',
+                onTap: () => _openExternalUrl(AppLinks.deleteAccountUrl),
               ),
             ],
           ),
@@ -411,6 +448,7 @@ class _TermsAndConditionsScreenState extends State<TermsAndConditionsScreen> {
             chip(_LegalTabFilter.all, 'All Policies (26)'),
             chip(_LegalTabFilter.terms, 'Terms of Service (18)'),
             chip(_LegalTabFilter.privacy, 'Privacy & Permissions (8)'),
+            chip(_LegalTabFilter.deletion, 'Account & Data Deletion'),
           ],
         ),
         const SizedBox(height: 10),
@@ -932,7 +970,7 @@ class _TermsAndConditionsScreenState extends State<TermsAndConditionsScreen> {
         id: 'p6',
         title: '6. Storage Security, Encryption & Retention',
         content:
-            'Sync traffic uses HTTPS/TLS encryption, PostgreSQL Row-Level Security (RLS), and time-limited signed media URLs. Auth tokens remain stored inside sandboxed OS storage, and active records remain retained only while your account stays open.',
+            'Cloud synchronization runs over HTTPS/TLS with PostgreSQL Row-Level Security (RLS) access rules and short-lived signed URLs for media buckets. Auth tokens stay inside OS sandbox storage, and records persist only while your account remains active (see Part III below for post-deletion timelines and statutory processor exceptions).',
         icon: Icons.enhanced_encryption_outlined,
         accentColor: _privacyAccent,
       ),
@@ -940,9 +978,9 @@ class _TermsAndConditionsScreenState extends State<TermsAndConditionsScreen> {
         id: 'p7',
         title: '7. Data Rights & Account Deletion Procedure',
         content:
-            'Under India’s Digital Personal Data Protection Act (DPDP Act) and global privacy standards, you may inspect, correct, export (e.g., StudyBook A4 PDFs), withdraw optional consent, and permanently erase all data.',
+            'Under India’s Digital Personal Data Protection Act (DPDP Act) and Google Play Data Safety standards, you may access, correct, export (e.g., StudyBook A4 PDFs), clear app data (Settings > Storage & Data > Clear all data), or permanently erase your account.',
         highlightNote:
-            'Delete Account Anytime: Open Settings > Danger Zone > Delete Account in-app for immediate purge, or email $_supportEmail ("Account Deletion Request") for full erasure within 7–30 days.',
+            'Delete Account Anytime: Open Settings > Danger Zone > Delete Account in-app for immediate purge, use the Web Account & Deletion Portal (https://abhiantal.github.io/timechart-web/#delete-account), or email $_supportEmail ("Account Deletion Request — Time Chart") for full erasure within 7–30 days.',
         icon: Icons.delete_forever_outlined,
         accentColor: _privacyAccent,
       ),
@@ -953,6 +991,111 @@ class _TermsAndConditionsScreenState extends State<TermsAndConditionsScreen> {
             '$_appName does not knowingly collect personal information from children under 13 (or under the applicable statutory minimum age without verifiable parental consent). Parents/guardians may contact the $_companyName Privacy & Grievance Desk ($_supportEmail) for immediate record removal.',
         icon: Icons.policy_outlined,
         accentColor: _privacyAccent,
+      ),
+    ];
+  }
+
+  // ---------------------------------------------------------------------
+  // PART III: ACCOUNT & DATA DELETION & RETENTION (3 SECTIONS)
+  // ---------------------------------------------------------------------
+
+  List<_TermSection> _deletionSectionsData() {
+    return <_TermSection>[
+      _TermSection(
+        id: 'd1',
+        title:
+            '1. How to Request Account Deletion — $_appName by $_companyName',
+        content:
+            'This official deletion guide applies to $_appName (Android Package ID: com.timechart.app, Version $_appVersion), published and operated by $_companyName. You can permanently delete your account and associated data either directly inside the app, through the Web Account & Deletion Portal, or via email without reinstalling the app:',
+        subClauses: const [
+          _TermSubClause(
+            code: 'Step 1',
+            heading: 'In-App Instant Self-Service Deletion',
+            detail:
+                'Open $_appName -> go to Settings -> scroll to Danger Zone -> tap Delete Account -> confirm permanent deletion. Your authentication account, cloud database records, media files, and offline local SQLite cache are permanently purged immediately (0 days delay).',
+          ),
+          _TermSubClause(
+            code: 'Step 2',
+            heading: 'Web Portal or Email Request (If App Uninstalled)',
+            detail:
+                'Visit https://abhiantal.github.io/timechart-web/#delete-account to sign in and delete immediately online, or send an email from your registered email address to $_supportEmail with the subject "Account Deletion Request — $_appName" and include your registered email address or @username for verification.',
+          ),
+          _TermSubClause(
+            code: 'Step 3',
+            heading: 'Processing & Verification Timeline',
+            detail:
+                'Email requests are acknowledged within 48 hours and full permanent deletion of your account and associated user data is completed within 7–30 days after ownership verification.',
+          ),
+        ],
+        icon: Icons.person_remove_outlined,
+        accentColor: _deletionAccent,
+      ),
+      _TermSection(
+        id: 'd2',
+        title: '2. How to Clear App Data Without Deleting Your Account',
+        content:
+            'If you want to erase your productivity, social, or media data while keeping your $_appName login and profile active:',
+        subClauses: const [
+          _TermSubClause(
+            code: 'a',
+            heading: 'Clear All Data In-App or via Web Portal',
+            detail:
+                'Open $_appName -> Settings -> Storage & Data -> tap Clear all data (or use Clear App Data Only on the web portal). This permanently wipes cloud storage attachments, tasks, goals, bucket items, diary entries, StudyBook notes, social posts, chats, notifications, AI history, and analytics while resetting preferences and keeping your login account.',
+          ),
+          _TermSubClause(
+            code: 'b',
+            heading: 'Selective Item Deletion',
+            detail:
+                'You can delete individual tasks, diary entries, study notes, posts, comments, or media files directly inside the app anytime, or email $_supportEmail from your registered email to request selective content removal.',
+          ),
+        ],
+        icon: Icons.cleaning_services_outlined,
+        accentColor: _privacyAccent,
+      ),
+      _TermSection(
+        id: 'd3',
+        title:
+            '3. Types of Data Deleted vs. Kept & Additional Retention Periods',
+        content:
+            'Transparency specification for $_appName accounts managed by $_companyName:',
+        subClauses: const [
+          _TermSubClause(
+            code: 'Deleted',
+            heading:
+                'Account & Profile Credentials (Immediate in-app/web; 7–30 days via email)',
+            detail:
+                'Authentication account (auth.users), registered email address, full name, @username, bio, profile avatar, user settings, and Firebase Cloud Messaging (FCM) push tokens.',
+          ),
+          _TermSubClause(
+            code: 'Deleted',
+            heading:
+                'Personal Productivity, StudyBook & AI Data (Immediate in-app/web; 7–30 days via email)',
+            detail:
+                'Day tasks (including optional location tags), weekly tasks, long-term goals, bucket list items, diary entries, categories, StudyBook subjects, notes, PDFs, sketches, audio memos, app feedback, analytics (performance_analytics), Nova AI prompt history (ai_history), and local SQLite/PowerSync cache.',
+          ),
+          _TermSubClause(
+            code: 'Deleted',
+            heading:
+                'Social, Chat, Calls & Media Buckets (Immediate in-app/web; 7–30 days via email)',
+            detail:
+                'Community posts, comments, reactions, saves, reposts, follow & mentorship connections, challenge participation slots, chat messages/attachments, call session logs/signals, uploaded storage files, and app-linked payment_transactions rows.',
+          ),
+          _TermSubClause(
+            code: 'Kept (30d)',
+            heading: 'Encrypted Infrastructure Backups & Security Logs',
+            detail:
+                'Automated encrypted database snapshots and server diagnostic logs are retained strictly for disaster recovery and abuse prevention, and automatically expire within 30 days of account deletion.',
+          ),
+          _TermSubClause(
+            code: 'Kept (Tax)',
+            heading:
+                'Payment Processor Statutory Records (Razorpay / Google Play Billing)',
+            detail:
+                'If you purchased a paid plan, crunch/sprint pass, or post boost, external payment order IDs, invoices, and tax settlement records held by Razorpay or Google Play Billing may be retained by those payment processors strictly as required for statutory tax/GST accounting, financial audit, and chargeback/fraud compliance (up to 7–8 years under applicable Indian tax law or Google Play policy). These records are not used for profiling or advertising.',
+          ),
+        ],
+        icon: Icons.security_update_good_outlined,
+        accentColor: _deletionAccent,
       ),
     ];
   }
@@ -1384,8 +1527,8 @@ class _SubClauseRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 24,
-            height: 24,
+            constraints: const BoxConstraints(minWidth: 26, minHeight: 24),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: accent.withValues(alpha: 0.14),
@@ -1393,7 +1536,7 @@ class _SubClauseRow extends StatelessWidget {
               border: Border.all(color: accent.withValues(alpha: 0.35)),
             ),
             child: Text(
-              '(${sub.code})',
+              sub.code.length == 1 ? '(${sub.code})' : sub.code,
               style: TextStyle(
                 fontSize: 10.5,
                 fontWeight: FontWeight.w700,

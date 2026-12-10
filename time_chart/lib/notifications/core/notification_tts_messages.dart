@@ -23,7 +23,7 @@ class NotificationTtsMessages {
   NotificationTtsMessages._();
 
   static final RegExp _selfQuotedHeaderPattern = RegExp(
-    r"""^['"][^'"]*[·•][^'"]*['"]""",
+    r"""^['"\u2018\u2019\u201C\u201D][^'"\u2018\u2019\u201C\u201D]*[·•][^'"\u2018\u2019\u201C\u201D]*['"\u2018\u2019\u201C\u201D]""",
   );
 
   static bool _hasSelfQuotedHeader(String b) =>
@@ -1179,6 +1179,30 @@ class NotificationTtsMessages {
         _messages['subscription_day_task_limit_reached']!(t, b, e, a),
     'subscription_expiry_warn': (t, b, e, a) =>
         _messages['subscription_expiry_warning']!(t, b, e, a),
+
+    'pomodoro': (t, b, e, a) {
+      final mode = (e['mode'] ?? '').toString();
+      final taskTitle = (e['taskTitle'] ?? '').toString().trim();
+      final isBreak = mode == 'shortBreak' || mode == 'longBreak';
+      if (isBreak) {
+        return NotificationMessageStrings(
+          b.isNotEmpty
+              ? b
+              : 'Your break is over — ready for your next focus sprint!',
+          'Hello, this is $a. Your break has ended${taskTitle.isNotEmpty ? ' for $taskTitle' : ''}. Ready to get back into focus mode!',
+        );
+      }
+      return NotificationMessageStrings(
+        b.isNotEmpty
+            ? b
+            : (taskTitle.isNotEmpty
+                  ? "Focus sprint finished for '$taskTitle'! Take a breather."
+                  : 'Focus sprint complete! Time for a restorative break.'),
+        b.isNotEmpty
+            ? b
+            : 'Great work! Your focus sprint${taskTitle.isNotEmpty ? ' on $taskTitle' : ''} is complete. Take a moment to breathe and recharge.',
+      );
+    },
 
     'default_type': (t, b, e, a) {
       final has = _hasEntity(t);

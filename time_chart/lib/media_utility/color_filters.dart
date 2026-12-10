@@ -924,10 +924,26 @@ class ColorFilters {
   static bool isIdentityMatrix(List<double>? m, {double epsilon = 1e-4}) {
     if (m == null || m.length != 20) return true;
     const identity = <double>[
-      1, 0, 0, 0, 0,
-      0, 1, 0, 0, 0,
-      0, 0, 1, 0, 0,
-      0, 0, 0, 1, 0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
     ];
     for (int i = 0; i < 20; i++) {
       if ((m[i] - identity[i]).abs() > epsilon) return false;
@@ -1160,10 +1176,7 @@ class ColorFilters {
       case 'lark':
         return (
           color: null,
-          gradientColors: const [
-            Color(0x1A00E676),
-            Color(0x1A00B0FF),
-          ],
+          gradientColors: const [Color(0x1A00E676), Color(0x1A00B0FF)],
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
         );
@@ -1205,10 +1218,7 @@ class ColorFilters {
       case 'brannan':
         return (
           color: null,
-          gradientColors: const [
-            Color(0x1C5D4037),
-            Color(0x183949AB),
-          ],
+          gradientColors: const [Color(0x1C5D4037), Color(0x183949AB)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         );
@@ -1232,7 +1242,8 @@ class ColorFilters {
     if (spec.color != null) {
       paint.color = spec.color!;
       canvas.drawRect(rect, paint);
-    } else if (spec.gradientColors != null && spec.gradientColors!.length >= 2) {
+    } else if (spec.gradientColors != null &&
+        spec.gradientColors!.length >= 2) {
       paint.shader = LinearGradient(
         begin: spec.begin ?? Alignment.topLeft,
         end: spec.end ?? Alignment.bottomRight,
@@ -1294,11 +1305,11 @@ class SnapchatFilterLensCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final resolvedEmoji =
-        (emoji != null && emoji!.trim().isNotEmpty)
-            ? emoji!
-            : ColorFilters.getFilterEmoji(filterName);
-    final ringColor = accentColor ?? ColorFilters.getFilterAccentColor(filterName);
+    final resolvedEmoji = (emoji != null && emoji!.trim().isNotEmpty)
+        ? emoji!
+        : ColorFilters.getFilterEmoji(filterName);
+    final ringColor =
+        accentColor ?? ColorFilters.getFilterAccentColor(filterName);
     final isOriginal = ColorFilters.isIdentityOrNoFilter(filterName);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final activeDiameter = isSelected ? size + 6 : size;
@@ -1375,7 +1386,9 @@ class SnapchatFilterLensCard extends StatelessWidget {
                     if (!isOriginal)
                       Positioned.fill(
                         child: IgnorePointer(
-                          child: ColorFilters.buildLiveFilterOverlay(filterName),
+                          child: ColorFilters.buildLiveFilterOverlay(
+                            filterName,
+                          ),
                         ),
                       ),
                     // Top glass reflection highlight
@@ -1402,10 +1415,7 @@ class SnapchatFilterLensCard extends StatelessWidget {
                         duration: const Duration(milliseconds: 180),
                         child: Text(
                           resolvedEmoji,
-                          style: TextStyle(
-                            fontSize: size * 0.44,
-                            height: 1.05,
-                          ),
+                          style: TextStyle(fontSize: size * 0.44, height: 1.05),
                         ),
                       ),
                     ),

@@ -272,6 +272,10 @@ class _ChatListFilterScreenState extends State<ChatListFilterScreen>
           return const Center(child: FuturisticLoadingIndicator());
         }
 
+        if (chatProvider.error != null && allTypeItems.isEmpty) {
+          return _buildErrorState(chatProvider);
+        }
+
         // Trigger batch follow status fetch for personal chats only when participant list changes
         if (widget.filterType == ChatListFilterType.personal &&
             followProvider != null) {

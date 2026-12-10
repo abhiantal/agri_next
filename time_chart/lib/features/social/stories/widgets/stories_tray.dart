@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:time_chart/features/chats/widgets/common/user_avatar_cached.dart';
 import 'package:time_chart/services/powersync_service.dart';
+import 'package:time_chart/services/supabase_service.dart';
 import 'package:time_chart/user_profile/create_edit_profile/profile_models.dart';
 import 'package:time_chart/user_profile/create_edit_profile/profile_provider.dart';
 import '../models/action_story_model.dart';
@@ -43,7 +44,7 @@ class _StoriesTrayState extends State<StoriesTray> {
 
   void _loadAndSubscribe() {
     _subscription?.cancel();
-    final authUser = Supabase.instance.client.auth.currentUser;
+    final authUser = SupabaseService().tryClient?.auth.currentUser;
     final psUid = PowerSyncService().currentUserId;
     final effectiveUid = widget.currentUserId.isNotEmpty
         ? widget.currentUserId
@@ -105,9 +106,12 @@ class _StoriesTrayState extends State<StoriesTray> {
     try {
       final uid = widget.currentUserId.isNotEmpty
           ? widget.currentUserId
-          : Supabase.instance.client.auth.currentUser?.id;
+          : SupabaseService().tryClient?.auth.currentUser?.id;
       if (uid == null || uid.isEmpty) return;
 
+      if (!PowerSyncService().isReady) {
+        await PowerSyncService().waitForReady();
+      }
       final row = await PowerSyncService().db.getOptional(
         'SELECT profile_url, display_name, username FROM user_profiles WHERE user_id = ? OR id = ? LIMIT 1',
         [uid, uid],

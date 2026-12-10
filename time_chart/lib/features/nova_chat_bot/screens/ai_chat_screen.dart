@@ -273,6 +273,11 @@ class _AiChatScreenState extends State<AiChatScreen> {
         ? '[Replying to previous statement: "$replySnippet"]\n\n$promptText'
         : promptText;
 
+    // Prior session messages before the current prompt (ChatGPT multi-turn context)
+    final priorHistory = _messages.length > 1
+        ? _messages.sublist(0, _messages.length - 1)
+        : const <AiChatMessage>[];
+
     // Call free unlimited online / local router
     try {
       final reply = await _chatService.sendMessage(
@@ -280,6 +285,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
         enableMemPalace: _memPalaceActive,
         mediaPath: mediaPath,
         mediaType: mediaType,
+        conversationHistory: priorHistory,
       );
 
       if (mounted) {
@@ -354,6 +360,11 @@ class _AiChatScreenState extends State<AiChatScreen> {
       );
     }
 
+    // Prior session messages before the edited prompt
+    final priorHistory = _messages.length > 1
+        ? _messages.sublist(0, _messages.length - 1)
+        : const <AiChatMessage>[];
+
     // Call free unlimited online AI router
     try {
       final reply = await _chatService.sendMessage(
@@ -361,6 +372,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
         enableMemPalace: _memPalaceActive,
         mediaPath: updatedMsg.mediaPath,
         mediaType: updatedMsg.mediaType,
+        conversationHistory: priorHistory,
       );
 
       if (mounted) {

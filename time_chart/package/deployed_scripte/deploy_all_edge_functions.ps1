@@ -1,4 +1,4 @@
-﻿# =============================================================
+# =============================================================
 # SUPABASE EDGE FUNCTIONS DEPLOYMENT - TIME CHART
 # =============================================================
 # Deploys all 4 function groups (9 functions total):
@@ -21,7 +21,8 @@ param (
 )
 
 Set-StrictMode -Off
-$ErrorActionPreference = "Stop"
+# Never turn native CLI stderr warnings (e.g. Docker config warnings) into terminating exceptions
+$ErrorActionPreference = "Continue"
 
 $ScriptDir = $PSScriptRoot
 if ([string]::IsNullOrWhiteSpace($ScriptDir)) {
@@ -51,6 +52,19 @@ $VoipSourceDir = Join-Path $EdgeFunctionsDir "voip"
 
 $DeployWorkDir = $PackageRoot
 $FunctionsDir = Join-Path $PackageRoot "supabase\functions"
+
+$IsScriptFile = -not [string]::IsNullOrWhiteSpace($PSScriptRoot)
+
+function Invoke-DeployEdgeFunctions {
+    param (
+        [string]$ProjectRef,
+        [string]$Target,
+        [string]$EnvFilePath,
+        [string]$ServiceAccountPath,
+        [bool]$SkipSecrets,
+        [bool]$DryRun,
+        [bool]$IsScriptFile
+    )
 
 try {
     Write-Host ""
@@ -201,7 +215,13 @@ try {
             }
             if (-not [string]::IsNullOrWhiteSpace($turnUrls) -and -not [string]::IsNullOrWhiteSpace($turnUser) -and -not [string]::IsNullOrWhiteSpace($turnPass)) {
                 if (-not $DryRun) {
-                    supabase secrets set TURN_SERVER_URLS="$turnUrls" TURN_USERNAME="$turnUser" TURN_CREDENTIAL="$turnPass" --project-ref $ProjectRef
+                    & supabase secrets set "TURN_SERVER_URLS=$turnUrls" "TURN_USERNAME=$turnUser" "TURN_CREDENTIAL=$turnPass" --project-ref $ProjectRef
+                    if ($LASTEXITCODE -eq 0) {
+                        Write-Host "   [OK] TURN secrets set." -ForegroundColor Green
+                    }
+                    else {
+                        Write-Host "   [WARN] Could not set TURN secrets." -ForegroundColor Yellow
+                    }
                 } else {
                     Write-Host "   [DRY-RUN] Custom TURN credentials detected." -ForegroundColor Green
                 }
@@ -272,7 +292,9 @@ try {
             if (Test-Path $path) { Remove-Item -Path $path -Recurse -Force -ErrorAction SilentlyContinue }
             Copy-Item -Path "$NotifSourceDir\$name" -Destination $path -Recurse -Force
             if (Test-Path "$NotifSourceDir\_shared") {
-                Copy-Item -Path "$NotifSourceDir\_shared" -Destination "$FunctionsDir\_shared" -Recurse -Force
+                $sharedDest = Join-Path $FunctionsDir "_shared"
+                if (Test-Path $sharedDest) { Remove-Item -Path $sharedDest -Recurse -Force -ErrorAction SilentlyContinue }
+                Copy-Item -Path "$NotifSourceDir\_shared" -Destination $sharedDest -Recurse -Force
             }
             $staged = $true
         }
@@ -296,9 +318,16 @@ try {
         Write-Host ""
         Write-Host "   -> $name ($desc)..." -ForegroundColor White
 
-        if (-not (Test-Path $path)) {
-            Write-Host "      [ERROR] Not found: $path" -ForegroundColor Red
+        $entryPoint = Join-Path $path "index.ts"
+        if (-not (Test-Path $path) -or -not (Test-Path $entryPoint)) {
+            Write-Host "      [ERROR] Not found (or missing index.ts): $path" -ForegroundColor Red
             $results.Add([PSCustomObject]@{ Function = $name; Status = "MISSING"; Url = "N/A" })
+            if ($staged) {
+                Remove-Item -Path $path -Recurse -Force -ErrorAction SilentlyContinue
+                if (Test-Path "$FunctionsDir\_shared") {
+                    Remove-Item -Path "$FunctionsDir\_shared" -Recurse -Force -ErrorAction SilentlyContinue
+                }
+            }
             continue
         }
 
@@ -385,9 +414,22 @@ try {
     Write-Host "============================================================="
     Write-Host ""
 
+    $failedResults = @($results | Where-Object { $_.Status -in @("FAILED", "MISSING") })
+    if ($failedResults.Count -gt 0) {
+        Write-Host "[ERROR] $($failedResults.Count) function(s) failed or were missing." -ForegroundColor Red
+        if ($IsScriptFile) { exit 1 }
+        return
+    }
+
 }
 catch {
-    Pop-Location -ErrorAction SilentlyContinue
     Write-Host ""
     Write-Host "[FATAL] $($_.Exception.Message)" -ForegroundColor Red
+    if ($IsScriptFile) { exit 1 }
 }
+finally {
+    Pop-Location -ErrorAction SilentlyContinue
+}
+}
+
+Invoke-DeployEdgeFunctions -ProjectRef $ProjectRef -Target $Target -EnvFilePath $EnvFilePath -ServiceAccountPath $ServiceAccountPath -SkipSecrets ([bool]$SkipSecrets) -DryRun ([bool]$DryRun) -IsScriptFile $IsScriptFile

@@ -263,10 +263,11 @@ class AppSetup {
         ),
         update: (_, auth, chatProvider) {
           final p = chatProvider!;
-          final uid = auth.currentUser?.id;
-          if (uid != null) {
+          final uid =
+              auth.currentUser?.id ?? SupabaseService.instance.currentUserId;
+          if (uid != null && uid.isNotEmpty) {
             p.initialize(userId: uid);
-          } else {
+          } else if (!auth.isAuthenticated) {
             p.clear();
           }
           return p;
@@ -289,10 +290,11 @@ class AppSetup {
         ),
         update: (_, auth, provider) {
           final p = provider!;
-          final uid = auth.currentUser?.id;
-          if (uid != null) {
+          final uid =
+              auth.currentUser?.id ?? SupabaseService.instance.currentUserId;
+          if (uid != null && uid.isNotEmpty) {
             p.initialize(userId: uid);
-          } else {
+          } else if (!auth.isAuthenticated) {
             p.clear();
           }
           return p;

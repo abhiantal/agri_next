@@ -5,12 +5,12 @@
 import 'dart:convert';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
-import 'package:timezone/data/latest.dart' as tz;
 import 'package:time_chart/features/personal/bucket_model/models/bucket_model.dart';
 import 'package:time_chart/widgets/logger.dart';
 import 'package:time_chart/notifiations_alarm/alarm_controller.dart';
 import 'package:time_chart/user_settings/providers/settings_provider.dart';
 import 'package:time_chart/notifications/core/notification_content_builder.dart';
+import 'package:time_chart/core/utils/location_timezone_service.dart';
 
 class BucketNotificationService {
   static final BucketNotificationService _instance =
@@ -19,7 +19,7 @@ class BucketNotificationService {
   factory BucketNotificationService() => _instance;
 
   BucketNotificationService._internal() {
-    tz.initializeTimeZones();
+    LocationTimezoneService.ensureTimeZonesInitialized();
   }
 
   final FlutterLocalNotificationsPlugin _localNotifications =
@@ -40,7 +40,6 @@ class BucketNotificationService {
         priority: Priority.high,
         showWhen: true,
         icon: '@drawable/ic_notification',
-        largeIcon: DrawableResourceAndroidBitmap('@drawable/brand_logo'),
       ),
       iOS: DarwinNotificationDetails(
         presentAlert: true,
@@ -73,16 +72,9 @@ class BucketNotificationService {
       final details = _getNotificationDetails();
       final baseHash = bucket.id.hashCode;
 
-      tz.Location location;
-      try {
-        final tzStr = bucket.timeline.timezone;
-        location = (tzStr != null && tzStr != 'auto')
-            ? tz.getLocation(tzStr)
-            : tz.local;
-      } catch (e) {
-        logW('Timezone ${bucket.timeline.timezone} not found, using local');
-        location = tz.local;
-      }
+      final tz.Location location = LocationTimezoneService.resolveTzLocation(
+        bucket.timeline.timezone,
+      );
 
       if (!SettingsProvider().isInitialized) {
         await SettingsProvider().initialize();

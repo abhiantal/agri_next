@@ -1,4 +1,4 @@
-﻿# PowerShell script to combine all notification SQL modules into a single deployment file
+# PowerShell script to combine all notification SQL modules into a single deployment file
 $ErrorActionPreference = "Stop"
 
 $ScriptDir = $PSScriptRoot
@@ -39,7 +39,7 @@ $filesInOrder = @(
 
 $header = @"
 -- ==============================================================================
--- 🚀 SUPABASE MASTER NOTIFICATION DEPLOYMENT SCRIPT
+-- SUPABASE MASTER NOTIFICATION DEPLOYMENT SCRIPT
 -- FILE: all_notifications_supabase_complete.sql
 -- COMBINED AT: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
 -- ==============================================================================
@@ -73,6 +73,6 @@ if (-not (Test-Path $migrationDir)) {
 $migrationDest = Join-Path $migrationDir "20261014194500_update_notification_helpers_and_crons.sql"
 [System.IO.File]::WriteAllText($migrationDest, $combinedText, $utf8NoBom)
 
-Write-Host "✅ Successfully combined all 16 notification files (including cron jobs) into:"
+Write-Host "[OK] Successfully combined all 16 notification files (including cron jobs) into:"
 Write-Host "   $outputFile"
 Write-Host "   File size: $((Get-Item $outputFile).Length) bytes"

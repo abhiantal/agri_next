@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // FILE: test/features/chats/chats_unit_and_security_test.dart
 // PURPOSE: Exhaustive Unit, Business Logic, Security (40 Accounts) & Load Hardening Tests for Chats Module
 // ============================================================
@@ -10,6 +10,7 @@ import 'package:time_chart/features/chats/model/chat_member_model.dart';
 import 'package:time_chart/features/chats/model/chat_message_model.dart';
 import 'package:time_chart/features/chats/model/chat_model.dart';
 import 'package:time_chart/features/chats/model/community_report_model.dart';
+import 'package:time_chart/services/powersync_service.dart';
 
 void main() {
   group('ChatModel Unit Tests', () {
@@ -295,6 +296,12 @@ void main() {
       expect(messages.length, 40);
       expect(stopwatch.elapsedMilliseconds, lessThan(50),
           reason: '40 message models in-memory instantiation must complete under 50ms');
+    });
+
+    test('13. PowerSync local chat & membership caches are preserved on upload error', () {
+      expect(PowerSyncService.shouldPreserveLocalRecordForTest('chats'), isTrue);
+      expect(PowerSyncService.shouldPreserveLocalRecordForTest('chat_members'), isTrue);
+      expect(PowerSyncService.shouldPreserveLocalRecordForTest('chat_messages'), isTrue);
     });
   });
 }

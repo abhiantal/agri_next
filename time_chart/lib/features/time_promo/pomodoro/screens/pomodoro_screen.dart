@@ -3,10 +3,17 @@
 // PURPOSE: Deep Focus Pomodoro & Cyber-Alarm Clock Screen
 // ============================================================
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
+import '../../../../notifiations_alarm/alarm_manager_service.dart';
+import '../../../../widgets/app_snackbar.dart';
+import '../../Timekeeper/services/timekeeper_alarm_service.dart';
 import '../bottom_sheets/pomodoro_duration_sheet.dart';
+import '../bottom_sheets/pomodoro_soundscape_sheet.dart';
 import '../bottom_sheets/pomodoro_task_selector_sheet.dart';
 import '../models/pomodoro_session_model.dart';
 import '../providers/pomodoro_provider.dart';
@@ -23,6 +30,12 @@ class PomodoroScreen extends StatefulWidget {
 
 class _PomodoroScreenState extends State<PomodoroScreen>
     with AutomaticKeepAliveClientMixin, WidgetsBindingObserver {
+  bool _canFullScreen = true;
+  bool _canExactAlarm = true;
+  bool _notificationsEnabled = true;
+  bool _canDrawOverlays = true;
+  bool _bannerDismissed = false;
+
   @override
   bool get wantKeepAlive => true;
 
@@ -30,6 +43,7 @@ class _PomodoroScreenState extends State<PomodoroScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _checkAlarmPermissions();
   }
 
   @override
@@ -42,6 +56,46 @@ class _PomodoroScreenState extends State<PomodoroScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
       PomodoroProvider().syncWithClock();
+      _checkAlarmPermissions();
+    }
+  }
+
+  Future<void> _checkAlarmPermissions() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    final canFull = await AlarmManagerService.canUseFullScreenIntent();
+    final canExact = await TimekeeperAlarmService.canScheduleExactAlarms();
+    final notifEnabled = await TimekeeperAlarmService.areNotificationsEnabled();
+    final canOverlay = await AlarmManagerService.canDrawOverlays();
+    if (!mounted) return;
+    setState(() {
+      _canFullScreen = canFull;
+      _canExactAlarm = canExact;
+      _notificationsEnabled = notifEnabled;
+      _canDrawOverlays = canOverlay;
+    });
+  }
+
+  Future<void> _requestMissingPermissions() async {
+    if (!_notificationsEnabled) {
+      try {
+        final status = await Permission.notification.request();
+        if (status.isPermanentlyDenied) {
+          await openAppSettings();
+        }
+      } catch (_) {}
+      await _checkAlarmPermissions();
+      return;
+    }
+    if (!_canExactAlarm) {
+      await TimekeeperAlarmService.openExactAlarmSettings();
+      return;
+    }
+    if (!_canFullScreen) {
+      await AlarmManagerService.openFullScreenIntentSettings();
+      return;
+    }
+    if (!_canDrawOverlays) {
+      await AlarmManagerService.openOverlaySettings();
     }
   }
 
@@ -53,6 +107,37 @@ class _PomodoroScreenState extends State<PomodoroScreen>
   void _openDurationSheet() {
     HapticFeedback.mediumImpact();
     PomodoroDurationSheet.show(context);
+  }
+
+  void _openLinkedTarget(BuildContext ctx, PomodoroProvider provider) {
+    final targetId = provider.linkedTaskId?.trim() ?? '';
+    final taskType = (provider.linkedTaskType ?? '').toLowerCase();
+    if (targetId.isEmpty) return;
+
+    HapticFeedback.selectionClick();
+    try {
+      if (taskType.contains('week')) {
+        ctx.pushNamed(
+          'weekTaskDetailScreen',
+          pathParameters: {'taskId': targetId},
+        );
+      } else if (taskType.contains('goal')) {
+        ctx.pushNamed(
+          'longGoalDetailScreen',
+          pathParameters: {'goalId': targetId},
+        );
+      } else {
+        ctx.pushNamed(
+          'dayTaskDetailScreen',
+          pathParameters: {'taskId': targetId},
+        );
+      }
+    } catch (_) {
+      AppSnackbar.info(
+        title: 'Unable to open linked item',
+        message: 'Check the item directly in your tasks list.',
+      );
+    }
   }
 
   @override
@@ -132,55 +217,76 @@ class _PomodoroScreenState extends State<PomodoroScreen>
                 linkedTaskName: provider.linkedTaskName,
               ),
               const SizedBox(height: 36),
-              // Minimalist Control Pill
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 10,
-                ),
-                decoration: BoxDecoration(
-                  color: pillFill,
-                  borderRadius: BorderRadius.circular(30),
-                  border: Border.all(color: pillBorder),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      icon: Icon(
-                        provider.isRunning
-                            ? Icons.pause_rounded
-                            : Icons.play_arrow_rounded,
-                        color: primaryIconColor,
-                        size: 28,
+              // Minimalist Control Pill (absorbs taps so gaps don't dismiss Zen Mode)
+              GestureDetector(
+                onTap: () {},
+                behavior: HitTestBehavior.opaque,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: pillFill,
+                    borderRadius: BorderRadius.circular(30),
+                    border: Border.all(color: pillBorder),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: Icon(
+                          provider.isRunning
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
+                          color: primaryIconColor,
+                          size: 28,
+                        ),
+                        tooltip: provider.isRunning ? 'Pause' : 'Start',
+                        onPressed: () {
+                          if (provider.isRunning) {
+                            provider.pauseTimer();
+                          } else {
+                            provider.startTimer();
+                          }
+                        },
                       ),
-                      onPressed: () {
-                        if (provider.isRunning) {
-                          provider.pauseTimer();
-                        } else {
-                          provider.startTimer();
-                        }
-                      },
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton(
-                      icon: Icon(
-                        Icons.refresh_rounded,
-                        color: secondaryIconColor,
-                        size: 22,
+                      const SizedBox(width: 4),
+                      IconButton(
+                        icon: Icon(
+                          provider.isMuted
+                              ? Icons.volume_off_rounded
+                              : Icons.volume_up_rounded,
+                          color: provider.isMuted
+                              ? colorScheme.error
+                              : secondaryIconColor,
+                          size: 21,
+                        ),
+                        tooltip: provider.isMuted ? 'Unmute' : 'Mute',
+                        onPressed: provider.toggleMute,
                       ),
-                      onPressed: provider.resetTimer,
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton(
-                      icon: Icon(
-                        Icons.fullscreen_exit_rounded,
-                        color: secondaryIconColor,
-                        size: 22,
+                      const SizedBox(width: 4),
+                      IconButton(
+                        icon: Icon(
+                          Icons.refresh_rounded,
+                          color: secondaryIconColor,
+                          size: 22,
+                        ),
+                        tooltip: 'Reset',
+                        onPressed: provider.resetTimer,
                       ),
-                      onPressed: provider.toggleZenMode,
-                    ),
-                  ],
+                      const SizedBox(width: 4),
+                      IconButton(
+                        icon: Icon(
+                          Icons.fullscreen_exit_rounded,
+                          color: secondaryIconColor,
+                          size: 22,
+                        ),
+                        tooltip: 'Exit Zen Mode',
+                        onPressed: provider.toggleZenMode,
+                      ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 16),
@@ -212,6 +318,94 @@ class _PomodoroScreenState extends State<PomodoroScreen>
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       child: Column(
         children: [
+          if (widget.isEmbedded == false) ...[
+            Row(
+              children: [
+                if (Navigator.canPop(context))
+                  IconButton(
+                    icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 19),
+                    onPressed: () => Navigator.maybePop(context),
+                  ),
+                Expanded(
+                  child: Text(
+                    'Pomodoro Focus',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  icon: Icon(
+                    provider.isMuted
+                        ? Icons.volume_off_rounded
+                        : Icons.volume_up_rounded,
+                    size: 20,
+                    color: provider.isMuted
+                        ? colorScheme.error
+                        : colorScheme.primary,
+                  ),
+                  onPressed: provider.toggleMute,
+                ),
+                IconButton(
+                  icon: Icon(
+                    Icons.graphic_eq_rounded,
+                    size: 20,
+                    color: colorScheme.primary,
+                  ),
+                  tooltip: 'Audio & Sound Center',
+                  onPressed: () => PomodoroSoundscapeSheet.show(context),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+          ],
+
+          if (!_bannerDismissed &&
+              (!_canFullScreen ||
+                  !_canExactAlarm ||
+                  !_notificationsEnabled ||
+                  !_canDrawOverlays))
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: colorScheme.errorContainer.withValues(alpha: 0.35),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: colorScheme.error.withValues(alpha: 0.4),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.warning_amber_rounded,
+                    color: colorScheme.error,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Enable alarm permissions so completed sprints can open the full-screen alarm screen.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _requestMissingPermissions,
+                    child: const Text('Enable'),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                    onPressed: () => setState(() => _bannerDismissed = true),
+                  ),
+                ],
+              ),
+            ),
+
           // Linked Task Card (Works independently or with Day/Week/Goal)
           GestureDetector(
             onTap: _openTaskSelectorSheet,
@@ -288,7 +482,29 @@ class _PomodoroScreenState extends State<PomodoroScreen>
                       ],
                     ),
                   ),
-                  if (provider.linkedTaskName != null)
+                  if (provider.linkedTaskName != null) ...[
+                    if (provider.linkedTaskId != null &&
+                        provider.linkedTaskId!.isNotEmpty) ...[
+                      GestureDetector(
+                        onTap: () => _openLinkedTarget(context, provider),
+                        child: Tooltip(
+                          message: 'Open linked item',
+                          child: Container(
+                            padding: const EdgeInsets.all(5),
+                            decoration: BoxDecoration(
+                              color: primaryColor.withValues(alpha: 0.12),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Icons.open_in_new_rounded,
+                              color: primaryColor,
+                              size: 15,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
                     GestureDetector(
                       onTap: () {
                         HapticFeedback.lightImpact();
@@ -306,8 +522,8 @@ class _PomodoroScreenState extends State<PomodoroScreen>
                           size: 16,
                         ),
                       ),
-                    )
-                  else
+                    ),
+                  ] else
                     Icon(
                       Icons.arrow_forward_ios_rounded,
                       size: 13,
@@ -322,13 +538,20 @@ class _PomodoroScreenState extends State<PomodoroScreen>
 
           const SizedBox(height: 18),
 
-          // Futuristic Holographic Radial Dial
-          HolographicDial(
-            progress: provider.progress,
-            formattedTime: provider.formattedTime,
-            mode: provider.mode,
-            isRunning: provider.isRunning,
-            linkedTaskName: provider.linkedTaskName,
+          // Futuristic Holographic Radial Dial (tap to toggle Full View / Zen Mode)
+          Tooltip(
+            message: 'Tap clock for full view',
+            child: GestureDetector(
+              onTap: provider.toggleZenMode,
+              behavior: HitTestBehavior.opaque,
+              child: HolographicDial(
+                progress: provider.progress,
+                formattedTime: provider.formattedTime,
+                mode: provider.mode,
+                isRunning: provider.isRunning,
+                linkedTaskName: provider.linkedTaskName,
+              ),
+            ),
           ),
 
           const SizedBox(height: 20),
@@ -463,7 +686,9 @@ class _PomodoroScreenState extends State<PomodoroScreen>
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            provider.isRunning ? 'PAUSE' : 'START',
+                            provider.isRunning
+                                ? 'PAUSE'
+                                : (provider.isPaused ? 'RESUME' : 'START'),
                             style: const TextStyle(
                               color: Colors.black,
                               fontSize: 14,

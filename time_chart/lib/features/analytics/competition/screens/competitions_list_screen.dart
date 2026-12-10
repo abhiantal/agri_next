@@ -277,7 +277,8 @@ class _CompetitionsListScreenState extends State<CompetitionsListScreen> {
         await provider.refresh(silent: true);
       } else {
         final err = provider.error ?? '';
-        final isQuotaError = err.toLowerCase().contains('upgrade') ||
+        final isQuotaError =
+            err.toLowerCase().contains('upgrade') ||
             err.toLowerCase().contains('plan') ||
             err.toLowerCase().contains('limit') ||
             err.toLowerCase().contains('entitlement');
@@ -323,9 +324,7 @@ class _CompetitionsListScreenState extends State<CompetitionsListScreen> {
     } catch (_) {
       Navigator.push(
         context,
-        MaterialPageRoute(
-          builder: (_) => UserProfileScreen(userId: cleanId),
-        ),
+        MaterialPageRoute(builder: (_) => UserProfileScreen(userId: cleanId)),
       );
     }
   }
@@ -423,11 +422,12 @@ class _CompetitionsListScreenState extends State<CompetitionsListScreen> {
                               horizontal: 12,
                             ),
                             itemCount: filtered.length,
-                            itemBuilder: (context, index) => _buildCompetitorTile(
-                              theme,
-                              filtered[index],
-                              competitionProvider,
-                            ),
+                            itemBuilder: (context, index) =>
+                                _buildCompetitorTile(
+                                  theme,
+                                  filtered[index],
+                                  competitionProvider,
+                                ),
                           ),
                         ),
                 ),
@@ -530,9 +530,7 @@ class _CompetitionsListScreenState extends State<CompetitionsListScreen> {
       }
     }
 
-    final initialChar = competitor.displayName
-        .replaceFirst('@', '')
-        .trim();
+    final initialChar = competitor.displayName.replaceFirst('@', '').trim();
     final avatarText = initialChar.isNotEmpty
         ? initialChar.substring(0, 1).toUpperCase()
         : '?';
@@ -780,7 +778,9 @@ class _CompetitionsListScreenState extends State<CompetitionsListScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
             color: isCompeting
-                ? theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.7)
+                ? theme.colorScheme.surfaceContainerHighest.withValues(
+                    alpha: 0.7,
+                  )
                 : theme.colorScheme.primary,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(

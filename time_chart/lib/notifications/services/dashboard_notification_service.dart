@@ -5,7 +5,6 @@
 import 'dart:convert';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
-import 'package:timezone/data/latest.dart' as tz;
 import 'package:time_chart/widgets/logger.dart';
 import 'package:time_chart/notifiations_alarm/alarm_controller.dart';
 import 'package:time_chart/user_settings/providers/settings_provider.dart';
@@ -19,24 +18,20 @@ class DashboardNotificationService {
   factory DashboardNotificationService() => _instance;
 
   DashboardNotificationService._internal() {
-    tz.initializeTimeZones();
+    LocationTimezoneService.ensureTimeZonesInitialized();
     _configureLocalTimezone();
   }
 
   void _configureLocalTimezone() {
     try {
       final tzName = LocationTimezoneService.getDeviceTimezoneSync();
-      tz.setLocalLocation(tz.getLocation(tzName));
+      tz.setLocalLocation(LocationTimezoneService.resolveTzLocation(tzName));
     } catch (_) {}
   }
 
   tz.Location _getLocalLocation() {
-    try {
-      final tzName = LocationTimezoneService.getDeviceTimezoneSync();
-      return tz.getLocation(tzName);
-    } catch (_) {
-      return tz.local;
-    }
+    final tzName = LocationTimezoneService.getDeviceTimezoneSync();
+    return LocationTimezoneService.resolveTzLocation(tzName);
   }
 
   final FlutterLocalNotificationsPlugin _localNotifications =
@@ -57,7 +52,6 @@ class DashboardNotificationService {
         priority: Priority.high,
         showWhen: true,
         icon: '@drawable/ic_notification',
-        largeIcon: DrawableResourceAndroidBitmap('@drawable/brand_logo'),
       ),
       iOS: DarwinNotificationDetails(
         presentAlert: true,

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:time_chart/features/time_promo/Timekeeper/services/custom_audio_storage.dart';
 import 'package:time_chart/notifiations_alarm/alarm_manager_service.dart';
 import 'package:time_chart/notifiations_alarm/tts_service.dart';
 import 'package:time_chart/widgets/app_snackbar.dart';
@@ -342,11 +343,19 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
       final result = await FilePicker.pickFiles(type: FileType.audio);
 
       if (result.isNotEmpty && result.first.path != null) {
-        final path = result.first.path!;
         final name = result.first.name;
+        final durablePath = await CustomAudioStorage.persistPickedAudioFile(
+          sourcePath: result.first.path!,
+          fileName: name,
+        );
+        final cleanTitle = name.replaceAll(RegExp(r'\.[a-zA-Z0-9]+$'), '');
+        await CustomAudioStorage.addCustomTrack(
+          path: durablePath,
+          title: cleanTitle.isNotEmpty ? cleanTitle : name,
+        );
         await provider.updateNotifications(
           notifications.copyWith(
-            customAlarmSound: path,
+            customAlarmSound: durablePath,
             alarmSoundType: 'custom',
             useTTS: false,
           ),
@@ -958,11 +967,21 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                           color: isPlaying ? Colors.red : Colors.blue,
                           size: 24,
                         ),
-                        onPressed: () => _toggleTonePreview(
-                          context,
-                          path,
-                          volume: notifications.alarmVolume,
-                        ),
+                        onPressed: () async {
+                          await provider.updateNotifications(
+                            notifications.copyWith(
+                              customAlarmSound: path,
+                              alarmSoundType: 'custom',
+                              useTTS: false,
+                            ),
+                          );
+                          if (!context.mounted) return;
+                          _toggleTonePreview(
+                            context,
+                            path,
+                            volume: notifications.alarmVolume,
+                          );
+                        },
                         tooltip: isPlaying ? 'Stop Preview' : 'Play Preview',
                       ),
                       const SizedBox(width: 4),

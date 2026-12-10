@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
+import 'package:time_chart/core/utils/security_service.dart';
+import 'custom_audio_storage.dart';
 
 /// Available built-in alarm sounds with human-friendly titles
 class BuiltInAlarmSound {
@@ -24,7 +27,21 @@ class TimekeeperAudioService {
 
   final AudioPlayer _player = AudioPlayer();
   String? _currentlyPreviewingPath;
+  final ValueNotifier<String?> currentlyPreviewingNotifier = ValueNotifier<String?>(null);
   StreamSubscription? _playerCompleteSub;
+
+  static final AudioContext _alarmAudioContext = AudioContext(
+    android: const AudioContextAndroid(
+      contentType: AndroidContentType.sonification,
+      usageType: AndroidUsageType.alarm,
+      audioFocus: AndroidAudioFocus.gainTransientMayDuck,
+    ),
+  );
+
+  void _setPreviewingPath(String? path) {
+    _currentlyPreviewingPath = path;
+    currentlyPreviewingNotifier.value = path;
+  }
 
   /// Default pre-bundled sound library
   static const List<BuiltInAlarmSound> defaultSounds = [
@@ -67,8 +84,11 @@ class TimekeeperAudioService {
       }
 
       await _player.stop();
-      _currentlyPreviewingPath = path;
-      await _player.setVolume(volume.clamp(0.0, 1.0));
+      _setPreviewingPath(path);
+      try {
+        await _player.setAudioContext(_alarmAudioContext);
+      } catch (_) {}
+      await _player.setVolume(volume.clamp(0.05, 1.0));
 
       if (path.startsWith('assets/')) {
         // Asset sound
@@ -81,11 +101,19 @@ class TimekeeperAudioService {
 
       await _playerCompleteSub?.cancel();
       _playerCompleteSub = _player.onPlayerComplete.listen((_) {
-        _currentlyPreviewingPath = null;
+        _setPreviewingPath(null);
       });
     } catch (_) {
-      _currentlyPreviewingPath = null;
+      _setPreviewingPath(null);
     }
+  }
+
+  /// Dynamically adjust the volume of the active audio preview without stopping playback.
+  Future<void> setPreviewVolume(double volume) async {
+    if (_currentlyPreviewingPath == null) return;
+    try {
+      await _player.setVolume(volume.clamp(0.05, 1.0));
+    } catch (_) {}
   }
 
   /// Stop any active audio preview
@@ -95,22 +123,38 @@ class TimekeeperAudioService {
       _playerCompleteSub = null;
       await _player.stop();
     } catch (_) {}
-    _currentlyPreviewingPath = null;
+    _setPreviewingPath(null);
   }
 
   /// Pick custom audio file from device storage
   Future<Map<String, String>?> pickCustomSound() async {
     try {
-      final file = await FilePicker.pickFile(
-        type: FileType.custom,
-        allowedExtensions: ['mp3', 'm4a', 'wav', 'ogg', 'aac'],
-      );
+      await SecurityService().ignoreNextLifecycle();
+      PlatformFile? file;
+      try {
+        file = await FilePicker.pickFile(type: FileType.audio);
+      } catch (_) {
+        file = await FilePicker.pickFile(
+          type: FileType.custom,
+          allowedExtensions: ['mp3', 'm4a', 'wav', 'ogg', 'aac', 'flac', 'opus'],
+        );
+      }
 
       if (file != null && file.path != null) {
         final fileName = file.name;
+        final durablePath = await CustomAudioStorage.persistPickedAudioFile(
+          sourcePath: file.path!,
+          fileName: fileName,
+        );
+        final cleanTitle = fileName.replaceAll(RegExp(r'\.[a-zA-Z0-9]+$'), '');
+        final resolvedTitle = cleanTitle.isNotEmpty ? cleanTitle : fileName;
+        await CustomAudioStorage.addCustomTrack(
+          path: durablePath,
+          title: resolvedTitle,
+        );
         return {
-          'path': file.path!,
-          'title': fileName.replaceAll(RegExp(r'\.[a-zA-Z0-9]+$'), ''),
+          'path': durablePath,
+          'title': resolvedTitle,
         };
       }
     } catch (_) {}
@@ -127,12 +171,13 @@ class TimekeeperAudioService {
     try {
       if (_isFallbackPlaying) return;
       _isFallbackPlaying = true;
+      try {
+        await _alarmFallbackPlayer.setAudioContext(_alarmAudioContext);
+      } catch (_) {}
       await _alarmFallbackPlayer.setReleaseMode(ReleaseMode.loop);
       await _alarmFallbackPlayer.setVolume(volume.clamp(0.1, 1.0));
 
-      final cleanPath = soundPath.trim().isNotEmpty
-          ? soundPath.trim()
-          : 'assets/sounds/alarm_default.mp3';
+      final cleanPath = CustomAudioStorage.resolvePlayablePath(soundPath);
 
       if (cleanPath.startsWith('assets/')) {
         final assetRel = cleanPath.replaceFirst('assets/', '');

@@ -1,6 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
+import '../../../../notifiations_alarm/alarm_manager_service.dart';
 import '../../../../subscription/services/entitlement_guard.dart';
 import '../../../../widgets/app_snackbar.dart';
 import '../bottom_sheets/timekeeper_alarm_editor_sheet.dart';
@@ -21,16 +24,68 @@ class TimekeeperHomeScreen extends StatefulWidget {
 }
 
 class _TimekeeperHomeScreenState extends State<TimekeeperHomeScreen>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, WidgetsBindingObserver {
   TimekeeperAlarmProvider? _localProvider;
+  bool _canFullScreen = true;
+  bool _canExactAlarm = true;
+  bool _notificationsEnabled = true;
+  bool _bannerDismissed = false;
 
   @override
   bool get wantKeepAlive => true;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _checkAlarmPermissions();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _localProvider?.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _checkAlarmPermissions();
+    }
+  }
+
+  Future<void> _checkAlarmPermissions() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    final canFull = await AlarmManagerService.canUseFullScreenIntent();
+    final canExact = await TimekeeperAlarmService.canScheduleExactAlarms();
+    final notifEnabled = await TimekeeperAlarmService.areNotificationsEnabled();
+    if (!mounted) return;
+    setState(() {
+      _canFullScreen = canFull;
+      _canExactAlarm = canExact;
+      _notificationsEnabled = notifEnabled;
+    });
+  }
+
+  Future<void> _requestMissingPermissions() async {
+    if (!_notificationsEnabled) {
+      try {
+        final status = await Permission.notification.request();
+        if (status.isPermanentlyDenied) {
+          await openAppSettings();
+        }
+      } catch (_) {}
+      await _checkAlarmPermissions();
+      return;
+    }
+    if (!_canExactAlarm) {
+      await TimekeeperAlarmService.openExactAlarmSettings();
+      return;
+    }
+    if (!_canFullScreen) {
+      await AlarmManagerService.openFullScreenIntentSettings();
+    }
   }
 
   @override
@@ -45,23 +100,54 @@ class _TimekeeperHomeScreenState extends State<TimekeeperHomeScreen>
       }
     }
 
+    final showPermissionBanner =
+        !_bannerDismissed &&
+        (!_canFullScreen || !_canExactAlarm || !_notificationsEnabled);
+    final isStandalone = !(widget.isEmbedded ?? true);
+
+    final content = _TimekeeperHomeContent(
+      isStandalone: isStandalone,
+      showPermissionBanner: showPermissionBanner,
+      missingNotifications: !_notificationsEnabled,
+      missingExactAlarms: !_canExactAlarm,
+      missingFullScreen: !_canFullScreen,
+      onFixPermissions: _requestMissingPermissions,
+      onDismissBanner: () => setState(() => _bannerDismissed = true),
+    );
+
     if (ancestor != null) {
       return ChangeNotifierProvider<TimekeeperAlarmProvider>.value(
         value: ancestor,
-        child: const _TimekeeperHomeContent(),
+        child: content,
       );
     }
 
     _localProvider ??= TimekeeperAlarmProvider();
     return ChangeNotifierProvider<TimekeeperAlarmProvider>.value(
       value: _localProvider!,
-      child: const _TimekeeperHomeContent(),
+      child: content,
     );
   }
 }
 
 class _TimekeeperHomeContent extends StatelessWidget {
-  const _TimekeeperHomeContent();
+  final bool isStandalone;
+  final bool showPermissionBanner;
+  final bool missingNotifications;
+  final bool missingExactAlarms;
+  final bool missingFullScreen;
+  final VoidCallback onFixPermissions;
+  final VoidCallback onDismissBanner;
+
+  const _TimekeeperHomeContent({
+    this.isStandalone = false,
+    this.showPermissionBanner = false,
+    this.missingNotifications = false,
+    this.missingExactAlarms = false,
+    this.missingFullScreen = false,
+    required this.onFixPermissions,
+    required this.onDismissBanner,
+  });
 
   void _openEditor(BuildContext context, [TimekeeperAlarmModel? alarm]) {
     HapticFeedback.lightImpact();
@@ -79,6 +165,7 @@ class _TimekeeperHomeContent extends StatelessWidget {
     TimekeeperAlarmEditorSheet.show(
       context,
       initialAlarm: alarm,
+      generateUniqueId: provider.generateUniqueAlarmId,
       onSave: (updated) {
         provider.saveAlarm(updated);
         if (updated.isEnabled) {
@@ -115,16 +202,114 @@ class _TimekeeperHomeContent extends StatelessWidget {
     final alarms = provider.alarms;
     final nextAlarm = provider.nextUpcomingAlarm;
 
+    final missingItems = <String>[
+      if (missingNotifications) 'Notifications',
+      if (missingExactAlarms) 'Alarms & Reminders',
+      if (missingFullScreen) 'Lockscreen Full-Screen Alarms',
+    ];
+
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: isStandalone
+          ? AppBar(
+              title: const Text(
+                'Timekeeper Alarms',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+              centerTitle: true,
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.alarm_add_rounded),
+                  tooltip: 'New Alarm',
+                  onPressed: () => _openEditor(context),
+                ),
+              ],
+            )
+          : null,
       body: provider.isLoading
           ? const Center(child: CircularProgressIndicator())
           : CustomScrollView(
               slivers: [
-                // Top Ambient Digital Clock View
+                // Top Ambient Digital Clock View (tap to open full view)
                 SliverToBoxAdapter(
-                  child: TimekeeperClockView(nextAlarm: nextAlarm),
+                  child: TimekeeperClockView(
+                    nextAlarm: nextAlarm,
+                    onTap: () => TimekeeperFullscreenClockScreen.show(
+                      context,
+                      nextAlarm: nextAlarm,
+                    ),
+                  ),
                 ),
+
+                if (showPermissionBanner && missingItems.isNotEmpty)
+                  SliverToBoxAdapter(
+                    child: Container(
+                      margin: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: colorScheme.errorContainer.withValues(
+                          alpha: 0.35,
+                        ),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: colorScheme.error.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.warning_amber_rounded,
+                                color: colorScheme.error,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Enable Alarm Permissions',
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: colorScheme.onSurface,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.close_rounded, size: 18),
+                                visualDensity: VisualDensity.compact,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(),
+                                onPressed: onDismissBanner,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Required for closed-app & lockscreen ringing: ${missingItems.join(', ')}.',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: FilledButton.icon(
+                              onPressed: onFixPermissions,
+                              icon: const Icon(
+                                Icons.verified_user_outlined,
+                                size: 16,
+                              ),
+                              label: const Text('Enable Now'),
+                              style: FilledButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
 
                 const SliverToBoxAdapter(child: SizedBox(height: 12)),
 
@@ -276,6 +461,12 @@ class _TimekeeperHomeContent extends StatelessWidget {
                             },
                             onTap: () => _openEditor(context, alarm),
                             onDuplicate: () {
+                              if (!EntitlementGuard.canCreateAlarm(
+                                context: context,
+                                currentAlarmCount: provider.alarms.length,
+                              )) {
+                                return;
+                              }
                               provider.duplicateAlarm(alarm);
                               AppSnackbar.success('Alarm duplicated');
                             },

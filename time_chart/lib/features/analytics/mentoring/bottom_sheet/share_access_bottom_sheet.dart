@@ -818,7 +818,7 @@ class _ShareAccessBottomSheetState extends State<ShareAccessBottomSheet> {
       selectedScreens: _selectedScreens,
     );
 
-    if (result != null) {
+    if (result != null && mounted) {
       setState(() => _selectedScreens = result);
     }
   }
@@ -841,7 +841,7 @@ class _ShareAccessBottomSheetState extends State<ShareAccessBottomSheet> {
       relationshipType: _selectedRelationship,
     );
 
-    if (result != null) {
+    if (result != null && mounted) {
       setState(() => _permissions = result);
     }
   }

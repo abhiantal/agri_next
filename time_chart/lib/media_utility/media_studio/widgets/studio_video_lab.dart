@@ -56,13 +56,26 @@ class StudioVideoLab extends StatefulWidget {
 
 class _StudioVideoLabState extends State<StudioVideoLab> {
   // Speed options including ultra slow-mo (0.1x) for frame inspection
-  final List<double> _speedOptions = [0.1, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+  final List<double> _speedOptions = [
+    0.1,
+    0.25,
+    0.5,
+    0.75,
+    1.0,
+    1.25,
+    1.5,
+    2.0,
+  ];
 
   final List<Map<String, dynamic>> _aspectRatios = [
     {'label': 'Original', 'ratio': null, 'icon': Icons.crop_free_rounded},
     {'label': '1:1 Square', 'ratio': 1.0, 'icon': Icons.crop_square_rounded},
     {'label': '4:5 Feed', 'ratio': 4 / 5, 'icon': Icons.crop_portrait_rounded},
-    {'label': '9:16 Reel', 'ratio': 9 / 16, 'icon': Icons.stay_current_portrait_rounded},
+    {
+      'label': '9:16 Reel',
+      'ratio': 9 / 16,
+      'icon': Icons.stay_current_portrait_rounded,
+    },
     {'label': '16:9 Cinema', 'ratio': 16 / 9, 'icon': Icons.crop_16_9_rounded},
   ];
 
@@ -167,7 +180,10 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
     final currentMs = ctrl.value.position.inMilliseconds;
     final totalMs = ctrl.value.duration.inMilliseconds;
     final frameDurationMs = (1000 / _assumedFps).round(); // ~33ms
-    final targetMs = (currentMs + (frameDelta * frameDurationMs)).clamp(0, totalMs);
+    final targetMs = (currentMs + (frameDelta * frameDurationMs)).clamp(
+      0,
+      totalMs,
+    );
 
     ctrl.seekTo(Duration(milliseconds: targetMs));
     widget.onSeekToMs?.call(targetMs);
@@ -196,7 +212,9 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
     final currentSec = ctrl.value.position.inMilliseconds / 1000.0;
     final endSec = widget.trimRange.end;
 
-    final newStart = currentSec < endSec ? currentSec : (endSec - 0.1).clamp(0.0, endSec);
+    final newStart = currentSec < endSec
+        ? currentSec
+        : (endSec - 0.1).clamp(0.0, endSec);
     widget.onTrimChanged(RangeValues(newStart, endSec));
     AppSnackbar.info(
       title: 'Mark In Set',
@@ -250,7 +268,8 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
         widget.onCaptureFrame?.call(stillFile);
         AppSnackbar.success(
           'Frame Captured!',
-          description: 'Frame at ${_formatTimecodeMs(currentMs / 1000.0)} captured as photo still',
+          description:
+              'Frame at ${_formatTimecodeMs(currentMs / 1000.0)} captured as photo still',
         );
       }
     } catch (e) {
@@ -310,13 +329,12 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
               gradient: LinearGradient(
                 colors: isDark
                     ? [
-                        colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
+                        colorScheme.surfaceContainerHighest.withValues(
+                          alpha: 0.6,
+                        ),
                         colorScheme.surfaceContainer.withValues(alpha: 0.8),
                       ]
-                    : [
-                        colorScheme.surfaceContainer,
-                        colorScheme.surface,
-                      ],
+                    : [colorScheme.surfaceContainer, colorScheme.surface],
               ),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
@@ -350,11 +368,15 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
                                 shape: BoxShape.circle,
                                 color: (ctrl?.value.isPlaying ?? false)
                                     ? const Color(0xFF00F2FE)
-                                    : (isInTrimRange ? Colors.greenAccent : Colors.orangeAccent),
+                                    : (isInTrimRange
+                                          ? Colors.greenAccent
+                                          : Colors.orangeAccent),
                                 boxShadow: [
                                   BoxShadow(
                                     color: (ctrl?.value.isPlaying ?? false)
-                                        ? const Color(0xFF00F2FE).withValues(alpha: 0.6)
+                                        ? const Color(
+                                            0xFF00F2FE,
+                                          ).withValues(alpha: 0.6)
                                         : Colors.transparent,
                                     blurRadius: 6,
                                   ),
@@ -401,7 +423,10 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
                         ),
                         const SizedBox(height: 2),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
                           decoration: BoxDecoration(
                             color: colorScheme.primary.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(8),
@@ -435,7 +460,11 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
                     children: [
                       Row(
                         children: [
-                          Icon(Icons.login_rounded, size: 12, color: Colors.greenAccent[400]),
+                          Icon(
+                            Icons.login_rounded,
+                            size: 12,
+                            color: Colors.greenAccent[400],
+                          ),
                           const SizedBox(width: 4),
                           Text(
                             'IN: ${_formatTimecodeMs(widget.trimRange.start)}',
@@ -468,7 +497,11 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
                             ),
                           ),
                           const SizedBox(width: 4),
-                          Icon(Icons.logout_rounded, size: 12, color: Colors.redAccent[400]),
+                          Icon(
+                            Icons.logout_rounded,
+                            size: 12,
+                            color: Colors.redAccent[400],
+                          ),
                         ],
                       ),
                     ],
@@ -491,7 +524,11 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.movie_filter_rounded, size: 16, color: colorScheme.primary),
+                      Icon(
+                        Icons.movie_filter_rounded,
+                        size: 16,
+                        color: colorScheme.primary,
+                      ),
                       const SizedBox(width: 6),
                       Text(
                         'Visual Frame Filmstrip',
@@ -532,22 +569,36 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
                 builder: (context, constraints) {
                   final totalWidth = constraints.maxWidth;
                   final leftDimWidth = widget.totalDurationSeconds > 0
-                      ? ((widget.trimRange.start / widget.totalDurationSeconds).clamp(0.0, 1.0) * totalWidth)
+                      ? ((widget.trimRange.start / widget.totalDurationSeconds)
+                                .clamp(0.0, 1.0) *
+                            totalWidth)
                       : 0.0;
                   final rightDimWidth = widget.totalDurationSeconds > 0
-                      ? (((widget.totalDurationSeconds - widget.trimRange.end) / widget.totalDurationSeconds).clamp(0.0, 1.0) * totalWidth)
+                      ? (((widget.totalDurationSeconds - widget.trimRange.end) /
+                                    widget.totalDurationSeconds)
+                                .clamp(0.0, 1.0) *
+                            totalWidth)
                       : 0.0;
                   final playheadX = widget.totalDurationSeconds > 0
-                      ? ((currentPosSeconds / widget.totalDurationSeconds).clamp(0.0, 1.0) * totalWidth)
+                      ? ((currentPosSeconds / widget.totalDurationSeconds)
+                                .clamp(0.0, 1.0) *
+                            totalWidth)
                       : 0.0;
-                  final clampedPlayhead = (playheadX - 1.5).clamp(0.0, (totalWidth - 3).clamp(0.0, double.infinity));
+                  final clampedPlayhead = (playheadX - 1.5).clamp(
+                    0.0,
+                    (totalWidth - 3).clamp(0.0, double.infinity),
+                  );
 
                   return GestureDetector(
                     onHorizontalDragUpdate: (details) {
                       if (totalWidth <= 0) return;
-                      final localX = details.localPosition.dx.clamp(0.0, totalWidth);
+                      final localX = details.localPosition.dx.clamp(
+                        0.0,
+                        totalWidth,
+                      );
                       final ratio = (localX / totalWidth).clamp(0.0, 1.0);
-                      final totalMs = (widget.totalDurationSeconds * 1000).toInt();
+                      final totalMs = (widget.totalDurationSeconds * 1000)
+                          .toInt();
                       final targetMs = (ratio * totalMs).toInt();
                       ctrl?.seekTo(Duration(milliseconds: targetMs));
                       widget.onSeekToMs?.call(targetMs);
@@ -591,16 +642,21 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
                             top: 8,
                             bottom: 8,
                             child: Row(
-                              children: List.generate(_filmstripSegments, (idx) {
+                              children: List.generate(_filmstripSegments, (
+                                idx,
+                              ) {
                                 final thumb = idx < _filmstripThumbnails.length
                                     ? _filmstripThumbnails[idx]
                                     : null;
 
                                 return Expanded(
                                   child: Container(
-                                    margin: const EdgeInsets.symmetric(horizontal: 1),
+                                    margin: const EdgeInsets.symmetric(
+                                      horizontal: 1,
+                                    ),
                                     decoration: BoxDecoration(
-                                      color: colorScheme.surfaceContainerHighest,
+                                      color:
+                                          colorScheme.surfaceContainerHighest,
                                       borderRadius: BorderRadius.circular(4),
                                     ),
                                     clipBehavior: Clip.antiAlias,
@@ -679,7 +735,9 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
                                 borderRadius: BorderRadius.circular(2),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: const Color(0xFF00F2FE).withValues(alpha: 0.9),
+                                    color: const Color(
+                                      0xFF00F2FE,
+                                    ).withValues(alpha: 0.9),
                                     blurRadius: 6,
                                   ),
                                 ],
@@ -699,16 +757,27 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
               SliderTheme(
                 data: SliderTheme.of(context).copyWith(
                   trackHeight: 3,
-                  thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                  overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+                  thumbShape: const RoundSliderThumbShape(
+                    enabledThumbRadius: 6,
+                  ),
+                  overlayShape: const RoundSliderOverlayShape(
+                    overlayRadius: 14,
+                  ),
                   activeTrackColor: const Color(0xFF00F2FE),
                   thumbColor: const Color(0xFF00F2FE),
-                  inactiveTrackColor: colorScheme.outline.withValues(alpha: 0.2),
+                  inactiveTrackColor: colorScheme.outline.withValues(
+                    alpha: 0.2,
+                  ),
                 ),
                 child: Slider(
-                  value: currentPosSeconds.clamp(0.0, widget.totalDurationSeconds),
+                  value: currentPosSeconds.clamp(
+                    0.0,
+                    widget.totalDurationSeconds,
+                  ),
                   min: 0.0,
-                  max: widget.totalDurationSeconds > 0 ? widget.totalDurationSeconds : 1.0,
+                  max: widget.totalDurationSeconds > 0
+                      ? widget.totalDurationSeconds
+                      : 1.0,
                   onChanged: (val) {
                     final targetMs = (val * 1000).toInt();
                     ctrl?.seekTo(Duration(milliseconds: targetMs));
@@ -980,7 +1049,11 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
           // ══════════════════════════════════════════════════════════
           Row(
             children: [
-              Icon(Icons.aspect_ratio_rounded, size: 16, color: colorScheme.primary),
+              Icon(
+                Icons.aspect_ratio_rounded,
+                size: 16,
+                color: colorScheme.primary,
+              ),
               const SizedBox(width: 6),
               Text(
                 'Aspect Ratio Preset',
@@ -1013,8 +1086,12 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
                       item['label'] as String,
                       style: TextStyle(
                         fontSize: 11,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                        color: isSelected ? colorScheme.onPrimary : colorScheme.onSurface,
+                        fontWeight: isSelected
+                            ? FontWeight.bold
+                            : FontWeight.w500,
+                        color: isSelected
+                            ? colorScheme.onPrimary
+                            : colorScheme.onSurface,
                       ),
                     ),
                     selected: isSelected,
@@ -1072,7 +1149,10 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
                       widget.onSpeedChanged(speed);
                     },
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: isSelected
                             ? colorScheme.primary
@@ -1082,20 +1162,26 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
                           color: isSelected
                               ? colorScheme.primary
                               : (isSlowMo
-                                  ? const Color(0xFF00F2FE).withValues(alpha: 0.3)
-                                  : colorScheme.outline.withValues(alpha: 0.15)),
+                                    ? const Color(
+                                        0xFF00F2FE,
+                                      ).withValues(alpha: 0.3)
+                                    : colorScheme.outline.withValues(
+                                        alpha: 0.15,
+                                      )),
                         ),
                       ),
                       child: Text(
                         '${speed}x${isSlowMo ? " slow" : ""}',
                         style: TextStyle(
                           fontSize: 11,
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                          fontWeight: isSelected
+                              ? FontWeight.bold
+                              : FontWeight.w500,
                           color: isSelected
                               ? colorScheme.onPrimary
                               : (isSlowMo
-                                  ? const Color(0xFF00F2FE)
-                                  : colorScheme.onSurfaceVariant),
+                                    ? const Color(0xFF00F2FE)
+                                    : colorScheme.onSurfaceVariant),
                         ),
                       ),
                     ),
@@ -1173,14 +1259,18 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
                         child: SliderTheme(
                           data: SliderTheme.of(context).copyWith(
                             trackHeight: 3,
-                            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+                            thumbShape: const RoundSliderThumbShape(
+                              enabledThumbRadius: 6,
+                            ),
                           ),
                           child: Slider(
                             value: widget.videoVolume,
                             min: 0.0,
                             max: 1.5,
                             activeColor: colorScheme.primary,
-                            inactiveColor: colorScheme.outline.withValues(alpha: 0.2),
+                            inactiveColor: colorScheme.outline.withValues(
+                              alpha: 0.2,
+                            ),
                             onChanged: (v) {
                               widget.onVolumeChanged(v);
                             },
@@ -1245,7 +1335,9 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
                 Icon(
                   icon,
                   size: 13,
-                  color: isProminent ? colorScheme.primary : colorScheme.onSurface,
+                  color: isProminent
+                      ? colorScheme.primary
+                      : colorScheme.onSurface,
                 ),
                 const SizedBox(width: 2),
               ],
@@ -1254,7 +1346,9 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
                 style: TextStyle(
                   fontSize: isProminent ? 11 : 10,
                   fontWeight: isProminent ? FontWeight.w800 : FontWeight.w600,
-                  color: isProminent ? colorScheme.primary : colorScheme.onSurface,
+                  color: isProminent
+                      ? colorScheme.primary
+                      : colorScheme.onSurface,
                 ),
               ),
             ],
@@ -1294,13 +1388,18 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (!isForward) ...[
-                Icon(Icons.skip_previous_rounded, size: 18, color: colorScheme.primary),
+                Icon(
+                  Icons.skip_previous_rounded,
+                  size: 18,
+                  color: colorScheme.primary,
+                ),
                 const SizedBox(width: 6),
               ],
               Column(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment:
-                    isForward ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+                crossAxisAlignment: isForward
+                    ? CrossAxisAlignment.end
+                    : CrossAxisAlignment.start,
                 children: [
                   Text(
                     isForward ? 'NEXT FRAME' : 'PREV FRAME',
@@ -1323,7 +1422,11 @@ class _StudioVideoLabState extends State<StudioVideoLab> {
               ),
               if (isForward) ...[
                 const SizedBox(width: 6),
-                Icon(Icons.skip_next_rounded, size: 18, color: colorScheme.primary),
+                Icon(
+                  Icons.skip_next_rounded,
+                  size: 18,
+                  color: colorScheme.primary,
+                ),
               ],
             ],
           ),

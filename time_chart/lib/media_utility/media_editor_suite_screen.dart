@@ -335,11 +335,13 @@ class _MediaEditorScreenState extends State<MediaEditorScreen>
         return RepaintBoundary(
           key: _previewKeys[index],
           child: GestureDetector(
-            onPanStart: _currentMode == EditorMode.draw && index == _currentIndex
+            onPanStart:
+                _currentMode == EditorMode.draw && index == _currentIndex
                 ? (details) =>
                       _currentStrokeNotifier.value = [details.localPosition]
                 : null,
-            onPanUpdate: _currentMode == EditorMode.draw && index == _currentIndex
+            onPanUpdate:
+                _currentMode == EditorMode.draw && index == _currentIndex
                 ? (details) {
                     final List<Offset> newList = List.from(
                       _currentStrokeNotifier.value,
@@ -592,7 +594,8 @@ class _MediaEditorScreenState extends State<MediaEditorScreen>
   }
 
   Widget _buildAdjustmentControls() {
-    final hasAdjustments = _currentAsset.brightness != 0 ||
+    final hasAdjustments =
+        _currentAsset.brightness != 0 ||
         _currentAsset.contrast != 0 ||
         _currentAsset.saturation != 0;
     return AnimatedBuilder(
@@ -926,7 +929,11 @@ class _MediaEditorScreenState extends State<MediaEditorScreen>
               ),
               if (_currentAsset.drawingPaths.isNotEmpty)
                 IconButton(
-                  icon: const Icon(Icons.delete_sweep_rounded, color: Colors.redAccent, size: 22),
+                  icon: const Icon(
+                    Icons.delete_sweep_rounded,
+                    color: Colors.redAccent,
+                    size: 22,
+                  ),
                   tooltip: 'Clear all drawings',
                   onPressed: () {
                     setState(() {
@@ -1056,8 +1063,11 @@ class _MediaEditorScreenState extends State<MediaEditorScreen>
                   });
                 },
                 child: Transform(
-                  transform: Matrix4.diagonal3Values(item.scale, item.scale, 1.0)
-                    ..rotateZ(item.rotation),
+                  transform: Matrix4.diagonal3Values(
+                    item.scale,
+                    item.scale,
+                    1.0,
+                  )..rotateZ(item.rotation),
                   alignment: Alignment.center,
                   child: Container(
                     width: 200,
@@ -1190,7 +1200,7 @@ class _MediaEditorScreenState extends State<MediaEditorScreen>
     );
     if (trimmedPath != null && mounted) {
       final trimmedFile = File(trimmedPath);
-      if (await trimmedFile.exists()) {
+      if (await trimmedFile.exists() && mounted) {
         setState(() {
           _currentAsset.editedFile = trimmedFile;
         });
@@ -1223,7 +1233,8 @@ class _MediaEditorScreenState extends State<MediaEditorScreen>
     final futures = <Future<void>>[];
     for (final asset in widget.mediaAssets) {
       if (asset.type != MediaType.image) continue;
-      final needsVisualBake = asset.drawingPaths.isNotEmpty ||
+      final needsVisualBake =
+          asset.drawingPaths.isNotEmpty ||
           asset.appliedFilter != null ||
           !ColorFilters.isIdentityOrNoFilter(asset.filterName) ||
           asset.brightness != 0 ||
@@ -1300,11 +1311,7 @@ class _MediaEditorScreenState extends State<MediaEditorScreen>
             ? null
             : (canvas, outSize) {
                 final viewport = containerSize ?? outSize;
-                final fitted = applyBoxFit(
-                  BoxFit.contain,
-                  outSize,
-                  viewport,
-                );
+                final fitted = applyBoxFit(BoxFit.contain, outSize, viewport);
                 final drawRect = Alignment.center.inscribe(
                   fitted.destination,
                   Offset.zero & viewport,

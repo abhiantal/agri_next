@@ -141,6 +141,9 @@ import '../navigation/personal_nav.dart';
 import '../navigation/social_nav.dart';
 import '../../media_utility/media_display.dart';
 import 'package:time_chart/features/nova_chat_bot/screens/ai_chat_screen.dart';
+import 'package:time_chart/features/time_promo/Timekeeper/screens/pomodoro_timekeeper_home_screen.dart';
+import 'package:time_chart/features/time_promo/Timekeeper/screens/timekeeper_home_screen.dart';
+import 'package:time_chart/features/time_promo/pomodoro/screens/pomodoro_screen.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -1254,6 +1257,34 @@ class AppRoutes {
 
               return DiaryEntryScreen(selectedDate: selectedDate, entry: entry);
             },
+          ),
+
+          // ────────────────────────────────────
+          // TIME PROMO & TIMEKEEPER
+          // ────────────────────────────────────
+          GoRoute(
+            path: 'FocusTimekeeperScreen',
+            name: 'focusTimekeeperScreen',
+            builder: (context, state) {
+              int initialIndex = 0;
+              if (state.extra is int) {
+                initialIndex = state.extra as int;
+              } else if (state.extra is Map) {
+                final raw = (state.extra as Map)['initialIndex'];
+                if (raw is int) initialIndex = raw;
+              }
+              return PomodoroTimekeeperHomeScreen(initialIndex: initialIndex);
+            },
+          ),
+          GoRoute(
+            path: 'PomodoroScreen',
+            name: 'pomodoroScreen',
+            builder: (context, state) => const PomodoroScreen(isEmbedded: false),
+          ),
+          GoRoute(
+            path: 'TimekeeperHomeScreen',
+            name: 'timekeeperHomeScreen',
+            builder: (context, state) => const TimekeeperHomeScreen(isEmbedded: false),
           ),
         ],
       ),

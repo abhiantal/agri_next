@@ -45,7 +45,9 @@ class SupabaseService {
   static bool isNonRetryableRealtimeError(Object? error) {
     if (error == null) return false;
     final msg = error.toString().toLowerCase();
-    return msg.contains('unable to subscribe to changes with given parameters') ||
+    return msg.contains(
+          'unable to subscribe to changes with given parameters',
+        ) ||
         msg.contains('please check realtime is enabled') ||
         msg.contains('realtime is not enabled') ||
         msg.contains('not in publication');
@@ -94,7 +96,9 @@ class SupabaseService {
       return (session: null, error: null);
     }
 
-    if (!forceRefresh && existing != null && !isSessionExpiringSoon(existing, buffer: expiryBuffer)) {
+    if (!forceRefresh &&
+        existing != null &&
+        !isSessionExpiringSoon(existing, buffer: expiryBuffer)) {
       await syncRealtimeAuthToken(client, existing.accessToken);
       return (session: existing, error: null);
     }
@@ -146,6 +150,16 @@ class SupabaseService {
 
   bool get isInitialized => _isInitialized;
 
+  /// Returns the Supabase client if initialized, or `null` during early startup.
+  SupabaseClient? get tryClient {
+    if (_isInitialized) return _client;
+    try {
+      return Supabase.instance.client;
+    } catch (_) {
+      return null;
+    }
+  }
+
   SupabaseClient get client {
     if (!_isInitialized) {
       try {
@@ -174,7 +188,8 @@ class SupabaseService {
       return _initCompleter!.future;
     }
     _initCompleter = Completer<void>();
-    _initCompleter!.future.ignore(); // Prevent unhandled zone exception if completeError is invoked
+    _initCompleter!.future
+        .ignore(); // Prevent unhandled zone exception if completeError is invoked
 
     try {
       try {
@@ -193,7 +208,9 @@ class SupabaseService {
       final supabaseAnonKey = EnvConfig.supabaseAnonKey;
 
       if (supabaseUrl.isEmpty || supabaseAnonKey.isEmpty) {
-        throw Exception('Invalid Supabase environment configuration: URL or AnonKey missing');
+        throw Exception(
+          'Invalid Supabase environment configuration: URL or AnonKey missing',
+        );
       }
 
       await Supabase.initialize(
@@ -263,10 +280,7 @@ class SupabaseService {
 
     try {
       final response = await _client.auth
-          .signUp(
-            email: email,
-            password: password,
-          )
+          .signUp(email: email, password: password)
           .timeout(const Duration(seconds: 20));
       logD('✓ Sign up successful');
       return response;
@@ -284,10 +298,7 @@ class SupabaseService {
 
     try {
       final response = await _client.auth
-          .signInWithPassword(
-            email: email,
-            password: password,
-          )
+          .signInWithPassword(email: email, password: password)
           .timeout(const Duration(seconds: 20));
       logD('✓ Sign in successful');
       return response;
@@ -455,6 +466,7 @@ class SupabaseService {
     required String table,
     String select = '*',
     Map<String, dynamic>? filters,
+    int? limit = 200,
   }) async {
     if (!_isInitialized) throw Exception('Supabase not initialized');
 
@@ -464,7 +476,9 @@ class SupabaseService {
         query = query.eq(key, value);
       });
 
-      final data = await query;
+      final data = (limit != null && limit > 0)
+          ? await query.limit(limit)
+          : await query;
       return List<Map<String, dynamic>>.from(data as List);
     } catch (error, stackTrace) {
       logE('Query error', error: error, stackTrace: stackTrace);
@@ -534,30 +548,29 @@ class SupabaseService {
     try {
       final channel = _client.channel('public:$table');
 
-      channel
-          .onPostgresChanges(
-            event: PostgresChangeEvent.all,
-            schema: 'public',
-            table: table,
-            callback: (payload) {
-              switch (payload.eventType) {
-                case PostgresChangeEvent.insert:
-                  onInsert?.call(payload);
-                  break;
-                case PostgresChangeEvent.update:
-                  onUpdate?.call(payload);
-                  break;
-                case PostgresChangeEvent.delete:
-                  onDelete?.call(payload);
-                  break;
-                case PostgresChangeEvent.all:
-                  logD('Realtime event (ALL): ${payload.newRecord}');
-                  break;
-              }
+      channel.onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: table,
+        callback: (payload) {
+          switch (payload.eventType) {
+            case PostgresChangeEvent.insert:
+              onInsert?.call(payload);
+              break;
+            case PostgresChangeEvent.update:
+              onUpdate?.call(payload);
+              break;
+            case PostgresChangeEvent.delete:
+              onDelete?.call(payload);
+              break;
+            case PostgresChangeEvent.all:
+              logD('Realtime event (ALL): ${payload.newRecord}');
+              break;
+          }
 
-              logD('Realtime update: $table - ${payload.eventType.name}');
-            },
-          );
+          logD('Realtime update: $table - ${payload.eventType.name}');
+        },
+      );
 
       final session = _client.auth.currentSession;
       if (session != null && isSessionExpiringSoon(session)) {
@@ -599,10 +612,7 @@ class SupabaseService {
 
     try {
       final response = await _client.functions
-          .invoke(
-            functionName,
-            body: params ?? {},
-          )
+          .invoke(functionName, body: params ?? {})
           .timeout(const Duration(seconds: 25));
       logD('✓ Function called: $functionName');
       return response.data;
@@ -721,39 +731,33 @@ class ManagedRealtimeSubscription {
     final client = _safeClient();
     if (client == null) return;
     try {
-      _authSub = client.auth.onAuthStateChange.listen(
-        (authState) {
-          if (!_isActive) return;
-          final event = authState.event;
-          final session = authState.session;
-          if (event == AuthChangeEvent.tokenRefreshed ||
-              event == AuthChangeEvent.signedIn) {
-            if (session == null || session.isExpired) return;
-            _retryCount = 0;
-            _retryTimer?.cancel();
-            _retryTimer = null;
-            unawaited(
-              SupabaseService.syncRealtimeAuthToken(
-                client,
-                session.accessToken,
-              ),
+      _authSub = client.auth.onAuthStateChange.listen((authState) {
+        if (!_isActive) return;
+        final event = authState.event;
+        final session = authState.session;
+        if (event == AuthChangeEvent.tokenRefreshed ||
+            event == AuthChangeEvent.signedIn) {
+          if (session == null || session.isExpired) return;
+          _retryCount = 0;
+          _retryTimer?.cancel();
+          _retryTimer = null;
+          unawaited(
+            SupabaseService.syncRealtimeAuthToken(client, session.accessToken),
+          );
+          if (!_isSubscribed && !_disabledByConfig) {
+            logI(
+              '🔄 [$tag] Auth session refreshed — resubscribing Realtime channel',
             );
-            if (!_isSubscribed && !_disabledByConfig) {
-              logI(
-                '🔄 [$tag] Auth session refreshed — resubscribing Realtime channel',
-              );
-              final nextGen = ++_generation;
-              _openChannel(client, nextGen);
-            }
-          } else if (event == AuthChangeEvent.signedOut) {
-            _isSubscribed = false;
-            _retryTimer?.cancel();
-            _retryTimer = null;
-            _teardownChannel(client);
+            final nextGen = ++_generation;
+            _openChannel(client, nextGen);
           }
-        },
-        onError: (_) {},
-      );
+        } else if (event == AuthChangeEvent.signedOut) {
+          _isSubscribed = false;
+          _retryTimer?.cancel();
+          _retryTimer = null;
+          _teardownChannel(client);
+        }
+      }, onError: (_) {});
     } catch (_) {}
   }
 
@@ -791,9 +795,7 @@ class ManagedRealtimeSubscription {
       final channel = _buildChannel(client);
       _channel = channel;
       channel.subscribe((status, [error]) {
-        if (!_isActive ||
-            gen != _generation ||
-            !identical(_channel, channel)) {
+        if (!_isActive || gen != _generation || !identical(_channel, channel)) {
           return;
         }
         onStatusChanged?.call(status, error);

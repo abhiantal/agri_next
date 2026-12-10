@@ -559,9 +559,10 @@ class DayTaskRepository {
 
       // 1. Prevent resurrection from stale cloud records
       try {
-        await _powerSync.execute(
-          'INSERT OR REPLACE INTO local_sync_exclusions (excluded_id, table_name, created_at) VALUES (?, ?, ?)',
-          [taskId, _tableName, DateTime.now().toIso8601String()],
+        await PowerSyncService.recordLocalSyncExclusion(
+          _powerSync,
+          _tableName,
+          taskId,
         );
       } catch (e) {
         logW('Could not write to local_sync_exclusions: $e');

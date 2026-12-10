@@ -518,7 +518,7 @@ BEGIN
     WHERE status = 'connecting'
       AND updated_at < NOW() - INTERVAL '60 seconds';
 
-    -- Terminate connected calls with no heartbeat for > 30s as 'ended' (null-safe duration)
+    -- Terminate connected calls with no heartbeat for > 90s as 'ended' (null-safe duration)
     UPDATE public.call_sessions
     SET status = 'ended',
         ended_at = NOW(),
@@ -528,7 +528,7 @@ BEGIN
         ),
         updated_at = NOW()
     WHERE status = 'connected'
-      AND COALESCE(last_heartbeat_at, connected_at, started_at) < NOW() - INTERVAL '30 seconds';
+      AND COALESCE(last_heartbeat_at, connected_at, started_at) < NOW() - INTERVAL '90 seconds';
 
     -- Purge signals older than 10 minutes
     DELETE FROM public.call_signals

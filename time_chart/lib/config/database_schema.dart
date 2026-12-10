@@ -251,7 +251,10 @@ const schema = Schema([
     indexes: [
       Index('idx_study_notes_user_id', [IndexedColumn('user_id')]),
       Index('idx_study_notes_updated', [IndexedColumn('updated_at')]),
-      Index('idx_study_notes_subject', [IndexedColumn('user_id'), IndexedColumn('subject_id')]),
+      Index('idx_study_notes_subject', [
+        IndexedColumn('user_id'),
+        IndexedColumn('subject_id'),
+      ]),
     ],
   ),
 
@@ -280,7 +283,6 @@ const schema = Schema([
       Index('idx_study_subjects_updated', [IndexedColumn('updated_at')]),
     ],
   ),
-
 
   // --- SOCIAL & FEED TABLES ---
   Table(
@@ -647,11 +649,8 @@ const schema = Schema([
       Column.text('connected_at'),
       Column.text('ended_at'),
       Column.integer('duration_seconds'),
+      Column.text('last_heartbeat_at'),
       Column.text('metadata'), // JSONB
-      Column.text('offer_sdp'),
-      Column.text('answer_sdp'),
-      Column.text('caller_candidates'),
-      Column.text('receiver_candidates'),
       Column.text('created_at'),
       Column.text('updated_at'),
     ],
@@ -677,6 +676,8 @@ const schema = Schema([
       Column.text('mood'), // JSONB
       Column.text('streaks'), // JSONB
       Column.text('recent_activity'), // JSONB
+      Column.text('last_notified'), // JSONB
+      Column.text('metadata'), // JSONB
       Column.text('snapshot_at'),
       Column.text('updated_at'),
       Column.text('created_at'),
@@ -707,6 +708,7 @@ const schema = Schema([
       Column.text('member3_stats'), // JSONB
       Column.text('member4_stats'), // JSONB
       Column.text('member5_stats'), // JSONB
+      Column.text('metadata'), // JSONB
       Column.text('created_at'),
       Column.text('updated_at'),
     ],

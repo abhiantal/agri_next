@@ -448,8 +448,7 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
     if (_isInitiatingCall) return;
     _isInitiatingCall = true;
     try {
-      final currentUserId =
-          Supabase.instance.client.auth.currentUser?.id ?? '';
+      final currentUserId = Supabase.instance.client.auth.currentUser?.id ?? '';
       if (currentUserId.isEmpty) {
         AppSnackbar.warning('Please sign in to place a call.');
         return;

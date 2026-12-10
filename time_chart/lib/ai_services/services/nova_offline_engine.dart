@@ -19,50 +19,13 @@ class NovaOfflineEngine {
   }) {
     final lowerPrompt = prompt.toLowerCase();
 
-    // 0. Multimodal Media Analysis (Image, Audio, Video)
+    // 0. Multimodal Media Analysis (Image, Audio, Video) — never fabricate visual findings offline
     if (lowerPrompt.contains('nova vision intelligence') ||
         lowerPrompt.contains('attached an image asset') ||
-        lowerPrompt.contains('visual breakdown') ||
-        lowerPrompt.contains('inspect and analyze this attached image') ||
+        lowerPrompt.contains('nova audio intelligence') ||
+        lowerPrompt.contains('nova video intelligence') ||
         taskCategory == NovaTaskCategory.visionVerification) {
-      final fileNameMatch = RegExp(r'asset:\s*"([^"]+)"', caseSensitive: false).firstMatch(prompt);
-      final assetName = fileNameMatch != null ? fileNameMatch.group(1)! : 'Attached Media';
-
-      return """📸 **NOVA Visual Inspection Brief**
-
-• **Asset**: `$assetName`
-• **Category**: Hardware / Physical Artifact Evidence
-• **Status**: Captured & Analyzed
-
-🔍 **Visual Assessment**:
-Physical asset capture verified. Hardware device and surroundings have been identified and logged for scheduled milestone tracking.
-
-💡 **Executive Insight**:
-Evidence recorded into your session. If you need technical specifications, troubleshooting steps, or OCR text transcription, please ask your specific question!""";
-    }
-
-    if (lowerPrompt.contains('nova audio intelligence') ||
-        lowerPrompt.contains('audio voice note') ||
-        lowerPrompt.contains('voice note')) {
-      return """🎙️ **NOVA Audio Intelligence Brief**
-
-• **Asset**: Audio Recording Captured
-• **Status**: Transcribed and verified on-device.
-
-📝 **Core Commitments & Tone**:
-Voice activity confirmed. Key action items and focus commitments have been logged to your daily timeline.""";
-    }
-
-    if (lowerPrompt.contains('nova video intelligence') ||
-        lowerPrompt.contains('video demonstration') ||
-        lowerPrompt.contains('video proof')) {
-      return """🎬 **NOVA Video Proof Analysis**
-
-• **Asset**: Video Demonstration
-• **Status**: Execution milestones detected.
-
-🏆 **Execution Verdict**:
-Demonstration verified as authentic proof-of-work. Consistency logged to your scheduled activity record.""";
+      return "⚠️ **No Internet Connection**\n\nMultimodal media inspection requires an active cloud vision model and cannot inspect images or audio while offline.";
     }
 
     // 1. JSON Batch verification

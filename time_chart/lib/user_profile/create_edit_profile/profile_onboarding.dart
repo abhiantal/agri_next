@@ -300,14 +300,15 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
     _usernameController.text = profile.username;
     _displayNameController.text = profile.displayName;
     _addressController.text = profile.address ?? '';
-    _affiliationType = profile.affiliationType ??
+    _affiliationType =
+        profile.affiliationType ??
         ((profile.organizationName != null &&
                 profile.organizationName!.isNotEmpty)
             ? 'organization'
             : (profile.organizationRole != null &&
-                    profile.organizationRole!.isNotEmpty
-                ? 'freelance'
-                : 'individual'));
+                      profile.organizationRole!.isNotEmpty
+                  ? 'freelance'
+                  : 'individual'));
     _orgNameController.text = profile.organizationName ?? '';
     _orgLocationController.text = profile.organizationLocation ?? '';
     _orgRoleController.text = profile.organizationRole ?? '';
@@ -420,7 +421,9 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
     HapticFeedback.selectionClick();
     final result = await LocationPickerSheet.show(
       context,
-      title: forOrganization ? 'Pin Organization Location' : 'Pin Your Location',
+      title: forOrganization
+          ? 'Pin Organization Location'
+          : 'Pin Your Location',
     );
 
     if (result != null && mounted) {
@@ -509,7 +512,8 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
       setState(() {
         _isCheckingUsername = false;
         _isUsernameAvailable = false;
-        _usernameFeedbackText = 'At least ${ProfileConstants.minUsernameLength} characters';
+        _usernameFeedbackText =
+            'At least ${ProfileConstants.minUsernameLength} characters';
       });
       return;
     }
@@ -524,7 +528,9 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
     }
 
     final myProfile = context.read<ProfileProvider>().currentProfile;
-    if (!_isCreateMode && myProfile != null && myProfile.username.toLowerCase() == text.toLowerCase()) {
+    if (!_isCreateMode &&
+        myProfile != null &&
+        myProfile.username.toLowerCase() == text.toLowerCase()) {
       setState(() {
         _isCheckingUsername = false;
         _isUsernameAvailable = true;
@@ -540,10 +546,9 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
 
     _usernameDebounceTimer = Timer(const Duration(milliseconds: 350), () async {
       if (!mounted) return;
-      final available = await context.read<ProfileProvider>().checkUsernameAvailable(
-        text,
-        excludeUserId: myProfile?.userId,
-      );
+      final available = await context
+          .read<ProfileProvider>()
+          .checkUsernameAvailable(text, excludeUserId: myProfile?.userId);
       if (!mounted) return;
       setState(() {
         _isCheckingUsername = false;
@@ -591,11 +596,16 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
         ),
       );
     }
-    if (_usernameController.text.trim().isNotEmpty && _isUsernameAvailable != null) {
+    if (_usernameController.text.trim().isNotEmpty &&
+        _isUsernameAvailable != null) {
       if (_isUsernameAvailable == true) {
         return const Padding(
           padding: EdgeInsets.only(right: 12),
-          child: Icon(Icons.check_circle_rounded, color: Color(0xFF10B981), size: 20),
+          child: Icon(
+            Icons.check_circle_rounded,
+            color: Color(0xFF10B981),
+            size: 20,
+          ),
         );
       } else {
         return const Padding(
@@ -627,7 +637,11 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
         children: [
           Row(
             children: [
-              Icon(Icons.auto_awesome_rounded, size: 15, color: theme.colorScheme.primary),
+              Icon(
+                Icons.auto_awesome_rounded,
+                size: 15,
+                color: theme.colorScheme.primary,
+              ),
               const SizedBox(width: 7),
               Text(
                 'Suggestions',
@@ -649,17 +663,26 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
                 },
                 borderRadius: BorderRadius.circular(8),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
                   child: Row(
                     children: [
-                      Icon(Icons.refresh_rounded, size: 13, color: theme.colorScheme.primary.withValues(alpha: 0.8)),
+                      Icon(
+                        Icons.refresh_rounded,
+                        size: 13,
+                        color: theme.colorScheme.primary.withValues(alpha: 0.8),
+                      ),
                       const SizedBox(width: 4),
                       Text(
                         'Refresh',
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.primary.withValues(alpha: 0.8),
+                          color: theme.colorScheme.primary.withValues(
+                            alpha: 0.8,
+                          ),
                         ),
                       ),
                     ],
@@ -686,17 +709,24 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
                     });
                   },
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 13,
+                      vertical: 7,
+                    ),
                     decoration: BoxDecoration(
                       color: isDark ? const Color(0xFF2A2D3A) : Colors.white,
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
-                        color: theme.colorScheme.primary.withValues(alpha: isDark ? 0.3 : 0.25),
+                        color: theme.colorScheme.primary.withValues(
+                          alpha: isDark ? 0.3 : 0.25,
+                        ),
                         width: 1,
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
+                          color: Colors.black.withValues(
+                            alpha: isDark ? 0.2 : 0.04,
+                          ),
                           blurRadius: 6,
                           offset: const Offset(0, 2),
                         ),
@@ -718,7 +748,9 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
-                            color: isDark ? Colors.white : const Color(0xFF1E293B),
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF1E293B),
                           ),
                         ),
                       ],
@@ -804,7 +836,8 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
     if (_isUsernameAvailable == false) {
       AppSnackbar.error(
         'Username is already taken',
-        description: 'Please choose an available username or pick from the suggestions below',
+        description:
+            'Please choose an available username or pick from the suggestions below',
       );
       return false;
     }
@@ -861,10 +894,12 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
             ? _addressController.text.trim()
             : null,
         'affiliation_type': _affiliationType,
-        'organization_name': (!isInd && _orgNameController.text.trim().isNotEmpty)
+        'organization_name':
+            (!isInd && _orgNameController.text.trim().isNotEmpty)
             ? _orgNameController.text.trim()
             : null,
-        'organization_location': (!isInd && _orgLocationController.text.trim().isNotEmpty)
+        'organization_location':
+            (!isInd && _orgLocationController.text.trim().isNotEmpty)
             ? _orgLocationController.text.trim()
             : null,
         'organization_role': _orgRoleController.text.trim().isNotEmpty
@@ -934,9 +969,14 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
       AppSnackbar.hideLoading();
 
       if (success && mounted) {
-        final currentUid = SupabaseService().currentUserId ?? AuthNavigationHelper.activeUserIdOrCached;
+        final currentUid =
+            SupabaseService().currentUserId ??
+            AuthNavigationHelper.activeUserIdOrCached;
         if (currentUid != null && currentUid.isNotEmpty) {
-          AuthNavigationHelper.saveLoginSession(currentUid, onboardingCompleted: true).ignore();
+          AuthNavigationHelper.saveLoginSession(
+            currentUid,
+            onboardingCompleted: true,
+          ).ignore();
           SharedPreferences.getInstance().then((prefs) {
             prefs.setBool('onboarding_completed_$currentUid', true);
           }).ignore();
@@ -949,7 +989,9 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
 
         if (widget.onComplete != null) {
           final settingsProvider = context.read<SettingsProvider>();
-          await settingsProvider.setNavigationBarType(NavigationBarType.personal);
+          await settingsProvider.setNavigationBarType(
+            NavigationBarType.personal,
+          );
           if (!mounted) return;
           widget.onComplete!();
         } else if (_isEditMode) {
@@ -961,7 +1003,9 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
         } else {
           // First time signup / onboarding completion: Always set and navigate to Personal Nav
           final settingsProvider = context.read<SettingsProvider>();
-          await settingsProvider.setNavigationBarType(NavigationBarType.personal);
+          await settingsProvider.setNavigationBarType(
+            NavigationBarType.personal,
+          );
           if (!mounted) return;
           context.goNamed('personalNav');
         }
@@ -1001,7 +1045,7 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
 
       if (image != null) {
         final file = File(image.path);
-        if (await file.exists()) {
+        if (await file.exists() && mounted) {
           setState(() => _selectedImage = image);
           HapticFeedback.lightImpact();
           AppSnackbar.success('Photo selected!');
@@ -1323,7 +1367,9 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
               prefixIcon: Icons.alternate_email_rounded,
               required: true,
               maxLength: ProfileConstants.maxUsernameLength,
-              helperText: _usernameFeedbackText == null ? 'Letters, numbers, and underscores only' : null,
+              helperText: _usernameFeedbackText == null
+                  ? 'Letters, numbers, and underscores only'
+                  : null,
               inputFormatters: [
                 FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9_]')),
               ],
@@ -1336,9 +1382,13 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
                 child: Row(
                   children: [
                     Icon(
-                      _isUsernameAvailable == true ? Icons.check_circle_rounded : Icons.cancel_rounded,
+                      _isUsernameAvailable == true
+                          ? Icons.check_circle_rounded
+                          : Icons.cancel_rounded,
                       size: 14,
-                      color: _isUsernameAvailable == true ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+                      color: _isUsernameAvailable == true
+                          ? const Color(0xFF10B981)
+                          : const Color(0xFFEF4444),
                     ),
                     const SizedBox(width: 6),
                     Text(
@@ -1346,7 +1396,9 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: _isUsernameAvailable == true ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+                        color: _isUsernameAvailable == true
+                            ? const Color(0xFF10B981)
+                            : const Color(0xFFEF4444),
                       ),
                     ),
                   ],
@@ -1426,11 +1478,27 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
   /// Builds the modern affiliation type selector chips
   Widget _buildAffiliationSelector(ThemeData theme) {
     final types = [
-      (code: 'organization', label: 'Company / School', icon: Icons.business_rounded),
-      (code: 'freelance', label: 'Freelancer', icon: Icons.work_outline_rounded),
-      (code: 'creator', label: 'Solo Creator', icon: Icons.rocket_launch_rounded),
+      (
+        code: 'organization',
+        label: 'Company / School',
+        icon: Icons.business_rounded,
+      ),
+      (
+        code: 'freelance',
+        label: 'Freelancer',
+        icon: Icons.work_outline_rounded,
+      ),
+      (
+        code: 'creator',
+        label: 'Solo Creator',
+        icon: Icons.rocket_launch_rounded,
+      ),
       (code: 'student', label: 'Student', icon: Icons.school_rounded),
-      (code: 'individual', label: 'Independent / Personal', icon: Icons.person_outline_rounded),
+      (
+        code: 'individual',
+        label: 'Independent / Personal',
+        icon: Icons.person_outline_rounded,
+      ),
     ];
 
     return Wrap(
@@ -1453,7 +1521,9 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
               decoration: BoxDecoration(
                 color: isSelected
                     ? theme.colorScheme.primary.withValues(alpha: 0.12)
-                    : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+                    : theme.colorScheme.surfaceContainerHighest.withValues(
+                        alpha: 0.35,
+                      ),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: isSelected
@@ -1477,7 +1547,9 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
                     item.label,
                     style: TextStyle(
                       fontSize: 13,
-                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                      fontWeight: isSelected
+                          ? FontWeight.w600
+                          : FontWeight.w500,
                       color: isSelected
                           ? theme.colorScheme.primary
                           : theme.colorScheme.onSurface,
@@ -1531,10 +1603,7 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
             ),
             style: TextButton.styleFrom(
               visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 4,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             ),
           ),
         ),
@@ -1596,7 +1665,8 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
           CustomTextField.singleline(
             controller: _orgRoleController,
             label: 'Headline or Primary Focus (Optional)',
-            hint: 'e.g. Tech Enthusiast, Lifelong Learner, Productivity Hacker...',
+            hint:
+                'e.g. Tech Enthusiast, Lifelong Learner, Productivity Hacker...',
             prefixIcon: Icons.tag_rounded,
             maxLength: ProfileConstants.maxOrgRoleLength,
           ),
@@ -1945,16 +2015,22 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
                 gradient: LinearGradient(
                   colors: [
                     Theme.of(context).colorScheme.primary.withValues(
-                      alpha: Theme.of(context).brightness == Brightness.dark ? 0.15 : 0.07,
+                      alpha: Theme.of(context).brightness == Brightness.dark
+                          ? 0.15
+                          : 0.07,
                     ),
                     Theme.of(context).colorScheme.secondary.withValues(
-                      alpha: Theme.of(context).brightness == Brightness.dark ? 0.08 : 0.03,
+                      alpha: Theme.of(context).brightness == Brightness.dark
+                          ? 0.08
+                          : 0.03,
                     ),
                   ],
                 ),
                 border: Border.all(
                   color: Theme.of(context).colorScheme.primary.withValues(
-                    alpha: Theme.of(context).brightness == Brightness.dark ? 0.4 : 0.22,
+                    alpha: Theme.of(context).brightness == Brightness.dark
+                        ? 0.4
+                        : 0.22,
                   ),
                   width: 1.2,
                 ),
@@ -1969,10 +2045,14 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
                       Container(
                         padding: const EdgeInsets.all(9),
                         decoration: BoxDecoration(
-                          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.primary.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.primary.withValues(alpha: 0.3),
                           ),
                         ),
                         child: Icon(
@@ -1998,7 +2078,9 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
                             Text(
                               'Your friend gets rewarded when you join!',
                               style: TextStyle(
-                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
                                 fontSize: 12.5,
                               ),
                             ),
@@ -2016,11 +2098,10 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
                     hint: 'e.g. K7M2X9 (6-character code)',
                     prefixIcon: Icons.tag_rounded,
                     maxLength: 12,
-                    helperText: 'Optional — enter your friend\'s 6-character referral code',
+                    helperText:
+                        'Optional — enter your friend\'s 6-character referral code',
                     inputFormatters: [
-                      FilteringTextInputFormatter.allow(
-                        RegExp(r'[a-zA-Z0-9]'),
-                      ),
+                      FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')),
                     ],
                   ),
                 ],
@@ -2051,25 +2132,27 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
             end: Alignment.bottomRight,
           )
         : (isFreePlan
-            ? LinearGradient(
-                colors: [
-                  theme.colorScheme.primary.withValues(alpha: 0.08),
-                  theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.85),
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              )
-            : LinearGradient(
-                colors: currentPlan.gradientColors,
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ));
+              ? LinearGradient(
+                  colors: [
+                    theme.colorScheme.primary.withValues(alpha: 0.08),
+                    theme.colorScheme.surfaceContainerHighest.withValues(
+                      alpha: 0.85,
+                    ),
+                  ],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                )
+              : LinearGradient(
+                  colors: currentPlan.gradientColors,
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ));
 
     final cardBorder = isDark
         ? currentPlan.accentColor.withValues(alpha: 0.6)
         : (isFreePlan
-            ? theme.colorScheme.primary.withValues(alpha: 0.25)
-            : currentPlan.accentColor.withValues(alpha: 0.5));
+              ? theme.colorScheme.primary.withValues(alpha: 0.25)
+              : currentPlan.accentColor.withValues(alpha: 0.5));
 
     final titleColor = isDark
         ? Colors.white
@@ -2077,19 +2160,21 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
 
     final descColor = isDark
         ? Colors.white.withValues(alpha: 0.9)
-        : (isFreePlan ? theme.colorScheme.onSurfaceVariant : Colors.white.withValues(alpha: 0.9));
+        : (isFreePlan
+              ? theme.colorScheme.onSurfaceVariant
+              : Colors.white.withValues(alpha: 0.9));
 
     final badgeBg = isDark
         ? currentPlan.accentColor.withValues(alpha: 0.2)
         : (isFreePlan
-            ? theme.colorScheme.primary.withValues(alpha: 0.12)
-            : currentPlan.accentColor.withValues(alpha: 0.2));
+              ? theme.colorScheme.primary.withValues(alpha: 0.12)
+              : currentPlan.accentColor.withValues(alpha: 0.2));
 
     final badgeBorder = isDark
         ? currentPlan.accentColor.withValues(alpha: 0.5)
         : (isFreePlan
-            ? theme.colorScheme.primary.withValues(alpha: 0.3)
-            : currentPlan.accentColor.withValues(alpha: 0.5));
+              ? theme.colorScheme.primary.withValues(alpha: 0.3)
+              : currentPlan.accentColor.withValues(alpha: 0.5));
 
     final badgeTextColor = isDark
         ? currentPlan.accentColor
@@ -2107,10 +2192,7 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
             gradient: cardGradient,
-            border: Border.all(
-              color: cardBorder,
-              width: 1.5,
-            ),
+            border: Border.all(color: cardBorder, width: 1.5),
             boxShadow: [
               BoxShadow(
                 color: isDark
@@ -2135,9 +2217,7 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
                     decoration: BoxDecoration(
                       color: badgeBg,
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: badgeBorder,
-                      ),
+                      border: Border.all(color: badgeBorder),
                     ),
                     child: Text(
                       currentPlan.badgeText,
@@ -2149,11 +2229,7 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
                       ),
                     ),
                   ),
-                  Icon(
-                    currentPlan.icon,
-                    color: badgeTextColor,
-                    size: 26,
-                  ),
+                  Icon(currentPlan.icon, color: badgeTextColor, size: 26),
                 ],
               ),
               const SizedBox(height: 12),
@@ -2214,10 +2290,13 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
               );
               if (mounted) {
                 // Refresh authoritative profile to pick up any verified subscription
-                await context.read<ProfileProvider>().loadMyProfile(forceRefresh: true);
+                await context.read<ProfileProvider>().loadMyProfile(
+                  forceRefresh: true,
+                );
                 if (mounted) {
-                  final activeTier =
-                      context.read<ProfileProvider>().subscriptionTier;
+                  final activeTier = context
+                      .read<ProfileProvider>()
+                      .subscriptionTier;
                   setState(() => _subscriptionTier = activeTier);
                 }
               }
@@ -2231,7 +2310,11 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen>
                 alpha: 0.08,
               ),
             ),
-            icon: Icon(Icons.auto_awesome, size: 20, color: theme.colorScheme.primary),
+            icon: Icon(
+              Icons.auto_awesome,
+              size: 20,
+              color: theme.colorScheme.primary,
+            ),
             label: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(

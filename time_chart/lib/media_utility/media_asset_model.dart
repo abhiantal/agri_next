@@ -59,14 +59,14 @@ class MediaAssetModel {
     String? filterName,
   }) {
     return MediaAssetModel(
-      id: id,
-      file: file ?? this.file,
-      type: type ?? this.type,
-      editedFile: editedFile ?? this.editedFile,
-      videoDuration: videoDuration,
-      appliedFilter: appliedFilter ?? this.appliedFilter,
-      filterName: filterName ?? this.filterName,
-    )
+        id: id,
+        file: file ?? this.file,
+        type: type ?? this.type,
+        editedFile: editedFile ?? this.editedFile,
+        videoDuration: videoDuration,
+        appliedFilter: appliedFilter ?? this.appliedFilter,
+        filterName: filterName ?? this.filterName,
+      )
       ..drawingPaths = drawingPaths ?? List.from(this.drawingPaths)
       ..brightness = brightness ?? this.brightness
       ..contrast = contrast ?? this.contrast
@@ -77,7 +77,8 @@ class MediaAssetModel {
 
   bool get hasEdits {
     final normalizedFilter = filterName?.trim().toLowerCase();
-    final hasRealFilterName = normalizedFilter != null &&
+    final hasRealFilterName =
+        normalizedFilter != null &&
         normalizedFilter.isNotEmpty &&
         normalizedFilter != 'original' &&
         normalizedFilter != 'normal' &&
@@ -141,7 +142,9 @@ class EnhancedMediaFile {
     MediaFileType? type,
   }) {
     final effectiveType = type ?? detectMediaType(url);
-    final isThumbVideo = thumbnailUrl != null && detectMediaType(thumbnailUrl) == MediaFileType.video;
+    final isThumbVideo =
+        thumbnailUrl != null &&
+        detectMediaType(thumbnailUrl) == MediaFileType.video;
     return EnhancedMediaFile(
       id: id,
       url: url,
@@ -174,7 +177,9 @@ class EnhancedMediaFile {
   static MediaFileType detectMediaType(String url) {
     try {
       String cleanPath;
-      if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('file://')) {
+      if (url.startsWith('http://') ||
+          url.startsWith('https://') ||
+          url.startsWith('file://')) {
         cleanPath = Uri.parse(url).path.toLowerCase();
       } else {
         cleanPath = url.split('?').first.split('#').first.toLowerCase();
@@ -229,8 +234,9 @@ class EnhancedMediaFile {
 
   static String _extractFileName(String url) {
     try {
-      final segments =
-          Uri.parse(url).pathSegments.where((s) => s.isNotEmpty).toList();
+      final segments = Uri.parse(
+        url,
+      ).pathSegments.where((s) => s.isNotEmpty).toList();
       return segments.isNotEmpty ? segments.last : 'media_file';
     } catch (e) {
       return 'media_file';

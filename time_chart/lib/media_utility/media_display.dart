@@ -45,7 +45,6 @@ class FullScreenViewer extends FullScreenMediaViewer {
 typedef MediaDisplayBottomSheet = FullScreenMediaViewer;
 typedef MediaViewerBottomSheet = FullScreenMediaViewer;
 
-
 // ============================================================
 // DISPLAY CONFIGURATION
 // ============================================================
@@ -410,7 +409,11 @@ class _EnhancedMediaDisplayState extends State<EnhancedMediaDisplay>
             crossAxisCount: 2,
             crossAxisSpacing: 8,
             mainAxisSpacing: 8,
-            childAspectRatio: context.responsive(standard: 0.7, compact: 0.65, tablet: 0.85),
+            childAspectRatio: context.responsive(
+              standard: 0.7,
+              compact: 0.65,
+              tablet: 0.85,
+            ),
           ),
           itemCount: widget.mediaFiles.length,
           itemBuilder: (context, index) => _MediaTile(
@@ -577,7 +580,9 @@ class _MediaTileState extends State<_MediaTile>
                 ? null
                 : [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: _isPressed ? 0.05 : 0.08),
+                      color: Colors.black.withValues(
+                        alpha: _isPressed ? 0.05 : 0.08,
+                      ),
                       blurRadius: _isPressed ? 4 : 8,
                       offset: Offset(0, _isPressed ? 2 : 4),
                     ),
@@ -598,7 +603,9 @@ class _MediaTileState extends State<_MediaTile>
                   ],
                 )
               : ClipRRect(
-                  borderRadius: BorderRadius.circular(widget.config.borderRadius),
+                  borderRadius: BorderRadius.circular(
+                    widget.config.borderRadius,
+                  ),
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
@@ -777,10 +784,7 @@ class _MediaTileState extends State<_MediaTile>
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            colorScheme.surface,
-            colorScheme.surfaceContainerHighest,
-          ],
+          colors: [colorScheme.surface, colorScheme.surfaceContainerHighest],
         ),
       ),
       padding: const EdgeInsets.all(10),
@@ -1227,8 +1231,14 @@ class _SmartVideoThumbnail extends StatelessWidget {
                 builder: (thumbUrl, thumbIsLocal) {
                   if (thumbIsLocal) {
                     final lowerPath = thumbUrl.toLowerCase();
-                    if (lowerPath.endsWith('.mp4') || lowerPath.endsWith('.mov') || lowerPath.endsWith('.avi') || lowerPath.endsWith('.webm') || lowerPath.endsWith('.mkv')) {
-                      return Container(color: Colors.black26); // Invalid thumbnail
+                    if (lowerPath.endsWith('.mp4') ||
+                        lowerPath.endsWith('.mov') ||
+                        lowerPath.endsWith('.avi') ||
+                        lowerPath.endsWith('.webm') ||
+                        lowerPath.endsWith('.mkv')) {
+                      return Container(
+                        color: Colors.black26,
+                      ); // Invalid thumbnail
                     }
                     return Image.file(File(thumbUrl), fit: BoxFit.cover);
                   }
@@ -1773,7 +1783,8 @@ class _MediaCarouselState extends State<_MediaCarousel> {
                   itemBuilder: (context, index) {
                     return Padding(
                       padding: EdgeInsets.symmetric(
-                        horizontal: (widget.config.borderRadius == 0 ||
+                        horizontal:
+                            (widget.config.borderRadius == 0 ||
                                 widget.mediaFiles.length <= 1)
                             ? 0.0
                             : 4.0,
@@ -1784,7 +1795,8 @@ class _MediaCarouselState extends State<_MediaCarousel> {
                         index: index,
                         onTap: () => widget.onTap(index),
                         onDelete: widget.onDelete != null
-                            ? () => widget.onDelete!(widget.mediaFiles[index].id)
+                            ? () =>
+                                  widget.onDelete!(widget.mediaFiles[index].id)
                             : null,
                       ),
                     );
@@ -1987,9 +1999,10 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer> {
     final isDark = theme.brightness == Brightness.dark;
     final currentMedia =
         widget.mediaFiles.isNotEmpty && _currentIndex < widget.mediaFiles.length
-            ? widget.mediaFiles[_currentIndex]
-            : null;
-    final canDownload = currentMedia != null &&
+        ? widget.mediaFiles[_currentIndex]
+        : null;
+    final canDownload =
+        currentMedia != null &&
         (currentMedia.type == MediaFileType.image ||
             currentMedia.type == MediaFileType.video);
 
@@ -2019,16 +2032,15 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer> {
                           heroAttributes: PhotoViewHeroAttributes(
                             tag: 'fs_${media.id}_$index',
                           ),
-                          disableGestures: media.type == MediaFileType.video ||
+                          disableGestures:
+                              media.type == MediaFileType.video ||
                               media.type == MediaFileType.document ||
                               StudyNoteMediaHelper.isStudyNotePdf(media.url),
                         );
                       },
                       itemCount: widget.mediaFiles.length,
                       loadingBuilder: (_, _) => const Center(
-                        child: FuturisticLoadingIndicator(
-                          color: Colors.white,
-                        ),
+                        child: FuturisticLoadingIndicator(color: Colors.white),
                       ),
                       backgroundDecoration: const BoxDecoration(
                         color: Colors.black,
@@ -2245,10 +2257,7 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer> {
             const SizedBox(height: 16),
             const Text(
               'No Media Available',
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
             Text(
@@ -2300,7 +2309,7 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer> {
             : media.url;
         return Image.file(
           File(filePath),
-                          fit: BoxFit.cover,
+          fit: BoxFit.cover,
           errorBuilder: (_, _, _) =>
               const Icon(Icons.broken_image_rounded, size: 20),
         );
@@ -2330,7 +2339,7 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer> {
                 : resolvedUrl;
             return Image.file(
               File(filePath),
-                          fit: BoxFit.cover,
+              fit: BoxFit.cover,
               errorBuilder: (_, _, _) =>
                   const Icon(Icons.broken_image_rounded, size: 20),
             );
@@ -2356,9 +2365,8 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer> {
             child: FuturisticLoadingIndicator(strokeWidth: 1.5),
           ),
         ),
-        errorBuilder: () => const Center(
-          child: Icon(Icons.broken_image_rounded, size: 20),
-        ),
+        errorBuilder: () =>
+            const Center(child: Icon(Icons.broken_image_rounded, size: 20)),
       );
     } else if (media.type == MediaFileType.video) {
       return Stack(
@@ -2402,8 +2410,6 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer> {
     }
   }
 
-
-
   String _buildMediaSubtitle(EnhancedMediaFile media) {
     final List<String> parts = [];
     parts.add(_getMediaTypeLabel(media.type));
@@ -2428,8 +2434,6 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer> {
         return 'Document';
     }
   }
-
-
 
   String _formatBytes(int bytes) {
     if (bytes < 1024) return '$bytes B';
@@ -2522,7 +2526,8 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer> {
       logE('Download error', error: e, stackTrace: s);
       AppSnackbar.error(
         'Download Error',
-        description: 'Failed to save media to gallery. Please check storage permissions and try again.',
+        description:
+            'Failed to save media to gallery. Please check storage permissions and try again.',
       );
     } finally {
       if (mounted) {
@@ -2568,8 +2573,7 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer> {
           final filePath = media.url.startsWith('file://')
               ? Uri.parse(media.url).toFilePath()
               : media.url;
-          return Center(child: Image.file(File(filePath),
-                          fit: BoxFit.contain));
+          return Center(child: Image.file(File(filePath), fit: BoxFit.contain));
         }
         if (media.url.startsWith('http')) {
           return Center(
@@ -2599,8 +2603,7 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer> {
                   ? Uri.parse(resolvedUrl).toFilePath()
                   : resolvedUrl;
               return Center(
-                child: Image.file(File(filePath),
-                          fit: BoxFit.contain),
+                child: Image.file(File(filePath), fit: BoxFit.contain),
               );
             }
             return Center(
@@ -2707,9 +2710,7 @@ class _FullScreenDocumentViewState extends State<_FullScreenDocumentView> {
           decoration: BoxDecoration(
             color: colorScheme.surface,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: colorScheme.outlineVariant,
-            ),
+            border: Border.all(color: colorScheme.outlineVariant),
             boxShadow: [
               BoxShadow(
                 color: colorScheme.shadow.withValues(alpha: 0.35),
@@ -2797,8 +2798,7 @@ class _FullScreenDocumentViewState extends State<_FullScreenDocumentView> {
                     padding: const EdgeInsets.only(bottom: 10),
                     child: Text(
                       [
-                        if (_note!.chapterTitle.isNotEmpty)
-                          _note!.chapterTitle,
+                        if (_note!.chapterTitle.isNotEmpty) _note!.chapterTitle,
                         if (_note!.topicTitle.isNotEmpty) _note!.topicTitle,
                       ].join(' • '),
                       style: theme.textTheme.bodySmall?.copyWith(
@@ -2814,9 +2814,7 @@ class _FullScreenDocumentViewState extends State<_FullScreenDocumentView> {
                     decoration: BoxDecoration(
                       color: colorScheme.surfaceContainerHighest,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: colorScheme.outlineVariant,
-                      ),
+                      border: Border.all(color: colorScheme.outlineVariant),
                     ),
                     child: Text(
                       _note!.content.trim(),
@@ -2917,7 +2915,8 @@ class _FullScreenVideoPlayerState extends State<_FullScreenVideoPlayer> {
       }
 
       VideoPlayerController controller;
-      final isLocalFile = widget.isLocal ||
+      final isLocalFile =
+          widget.isLocal ||
           (!effectiveUrl.startsWith('http://') &&
               !effectiveUrl.startsWith('https://'));
 
@@ -3123,4 +3122,3 @@ class _FullScreenVideoPlayerState extends State<_FullScreenVideoPlayer> {
     );
   }
 }
-

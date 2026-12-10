@@ -433,12 +433,15 @@ class FirebaseNotificationCore {
 
     // Fast path: incoming call in foreground — CallKit + CallProvider handle incoming UI and ringing exclusively
     final msgType = message.data['type']?.toString();
+    final activeContext = _resolveActiveContext();
     if (msgType == 'incoming_call') {
       try {
         final call = CallModel.fromJson(message.data);
-        if (_context != null) {
-          final cp = _context!.read<CallProvider>();
+        if (activeContext != null && activeContext.mounted) {
+          final cp = activeContext.read<CallProvider>();
           cp.handleIncomingCall(call);
+        } else {
+          await _showBackgroundCallKit(message);
         }
       } catch (e) {
         logW('⚠️ Failed to parse incoming call in foreground: $e');
@@ -446,15 +449,18 @@ class FirebaseNotificationCore {
       return;
     } else if (msgType == 'call_cancelled' || msgType == 'call_ended') {
       final callId = (message.data['callId'] ?? message.data['id'])?.toString();
-      if (_context != null) {
+      if (activeContext != null && activeContext.mounted) {
         try {
-          final cp = _context!.read<CallProvider>();
+          final cp = activeContext.read<CallProvider>();
           if (callId == null ||
               cp.activeCall?.callId == callId ||
               cp.incomingCall?.callId == callId) {
             cp.endCall(reason: 'cancelled');
           }
         } catch (_) {}
+      }
+      if (callId != null && callId.isNotEmpty) {
+        unawaited(FlutterCallkitIncoming.endCall(callId));
       }
       return;
     }
@@ -592,7 +598,7 @@ class FirebaseNotificationCore {
         Future.microtask(() async {
           await cp.handleIncomingCallFromNotification(call);
           if (activeContext.mounted &&
-              cp.activeCall != null &&
+              (cp.activeCall != null || cp.incomingCall != null) &&
               !cp.isCallScreenVisible) {
             activeContext.pushNamed('callScreen');
           }
@@ -724,9 +730,7 @@ class FirebaseNotificationCore {
               customDisplay?['icon'] == null)
           ? '@drawable/ic_notification'
           : customDisplay!['icon'] as String,
-      largeIcon:
-          largeIcon ??
-          const DrawableResourceAndroidBitmap('@drawable/brand_logo'),
+      largeIcon: largeIcon,
       when:
           message.sentTime?.millisecondsSinceEpoch ??
           DateTime.now().millisecondsSinceEpoch,
@@ -1285,7 +1289,7 @@ Future<void> _showBackgroundCallKit(RemoteMessage message) async {
         isCustomNotification: false,
         isShowLogo: false,
         isShowCallID: false,
-        ringtonePath: 'system_ringtone_default',
+        ringtonePath: 'ringtone_default',
         backgroundColor: '#060912',
         backgroundUrl: '',
         actionColor: '#00E5FF',

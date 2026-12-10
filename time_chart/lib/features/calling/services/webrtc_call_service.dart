@@ -4,6 +4,7 @@
 // ==============================================================================
 
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:time_chart/widgets/logger.dart';
@@ -101,6 +102,7 @@ class WebRTCCallService {
     await endCall(); // Ensure any previous session is fully cleaned up
     _currentCallId = call.callId;
 
+    await _configureAndroidAudioForCall();
     await initializeRenderers();
     if (_currentCallId != call.callId) return false;
 
@@ -289,6 +291,7 @@ class WebRTCCallService {
     await endCall();
     _currentCallId = call.callId;
 
+    await _configureAndroidAudioForCall();
     await initializeRenderers();
     if (_currentCallId != call.callId) return false;
 
@@ -483,7 +486,9 @@ class WebRTCCallService {
 
     if (_currentCallId != call.callId) return false;
 
-    await setSpeakerphoneOn(call.isVideo);
+    if (call.isVideo) {
+      await setSpeakerphoneOn(true);
+    }
     return true;
   }
 
@@ -518,9 +523,35 @@ class WebRTCCallService {
     await _activeSession?.switchCamera();
   }
 
+  Future<void> _configureAndroidAudioForCall() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await AndroidNativeAudioManagement.setAndroidAudioConfiguration(
+        AndroidAudioConfiguration(
+          manageAudioFocus: true,
+          androidAudioMode: AndroidAudioMode.inCommunication,
+          androidAudioFocusMode: AndroidAudioFocusMode.gain,
+          androidAudioStreamType: AndroidAudioStreamType.voiceCall,
+          androidAudioAttributesUsageType:
+              AndroidAudioAttributesUsageType.voiceCommunication,
+          androidAudioAttributesContentType:
+              AndroidAudioAttributesContentType.speech,
+          forceHandleAudioRouting: false,
+        ),
+      );
+    } catch (e) {
+      logW('⚠️ [WebRTCCallService] Android audio configuration note: $e');
+    }
+  }
+
   /// Switch between speakerphone and earpiece
   Future<void> setSpeakerphoneOn(bool enable) async {
     try {
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        try {
+          await Helper.ensureAudioSession();
+        } catch (_) {}
+      }
       await Helper.setSpeakerphoneOn(enable);
     } catch (e) {
       logW('⚠️ [WebRTCCallService] Helper.setSpeakerphoneOn note: $e');
@@ -555,10 +586,15 @@ class WebRTCCallService {
       await session.dispose();
     }
 
-    // Reset speakerphone back to normal
+    // Reset speakerphone & Android communication routing back to normal
     try {
       await Helper.setSpeakerphoneOn(false);
     } catch (_) {}
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        await Helper.clearAndroidCommunicationDevice();
+      } catch (_) {}
+    }
 
     logI('🧹 [WebRTCCallService] Call $callId teardown complete');
   }

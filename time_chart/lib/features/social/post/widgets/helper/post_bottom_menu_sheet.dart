@@ -709,6 +709,9 @@ class PostBottomSheet {
         ].contains(post.post.postType)) {
       dynamic item;
       try {
+        if (!PowerSyncService().isReady) {
+          await PowerSyncService().waitForReady();
+        }
         final db = PowerSyncService().db;
         final id = post.post.sourceId;
         if (id != null) {

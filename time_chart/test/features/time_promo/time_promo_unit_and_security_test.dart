@@ -3,11 +3,21 @@
 // PURPOSE: Unit, Model, Security (40 Accounts) & Injection Hardening Tests for Pomodoro & Timekeeper
 // ============================================================
 
+import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:time_chart/features/time_promo/pomodoro/models/pomodoro_session_model.dart';
+import 'package:time_chart/features/time_promo/pomodoro/providers/pomodoro_provider.dart';
+import 'package:time_chart/features/time_promo/pomodoro/services/pomodoro_soundscape_audio.dart';
 import 'package:time_chart/features/time_promo/Timekeeper/models/timekeeper_alarm_model.dart';
 import 'package:time_chart/features/time_promo/Timekeeper/models/alarm_challenge_model.dart';
+import 'package:time_chart/features/time_promo/Timekeeper/services/custom_audio_storage.dart';
+import 'package:time_chart/features/time_promo/Timekeeper/services/timekeeper_alarm_service.dart';
+import 'package:time_chart/notifications/core/notification_text_registry.dart';
+import 'package:time_chart/notifications/core/notification_types.dart';
+import 'package:time_chart/notifiations_alarm/tts_service.dart';
 
 void main() {
   group('Pomodoro Session & Soundscape Model Unit Tests', () {
@@ -345,6 +355,190 @@ void main() {
         expect(reconstructed.soundPath, payload);
         expect(reconstructed.formattedTime, '07:30 AM');
       }
+    });
+  });
+
+  group('Pomodoro Audio, Timer Engine & Alarm Regression Tests', () {
+    test('12. PomodoroSoundscapeAudio synthesizes valid non-silent WAV loops', () {
+      expect(PomodoroSoundscapeAudio.buildWavBytes(AmbientSoundscape.none), isEmpty);
+
+      final expectedSize =
+          44 +
+          PomodoroSoundscapeAudio.sampleRate *
+              PomodoroSoundscapeAudio.loopSeconds *
+              2;
+
+      for (final mode in [
+        AmbientSoundscape.binaural40Hz,
+        AmbientSoundscape.cyberRain,
+        AmbientSoundscape.deepSpace,
+        AmbientSoundscape.lofiBeats,
+      ]) {
+        final wav = PomodoroSoundscapeAudio.buildWavBytes(mode);
+        expect(wav.length, expectedSize);
+        expect(String.fromCharCodes(wav.sublist(0, 4)), 'RIFF');
+        expect(String.fromCharCodes(wav.sublist(8, 12)), 'WAVE');
+        expect(String.fromCharCodes(wav.sublist(12, 16)), 'fmt ');
+        expect(String.fromCharCodes(wav.sublist(36, 40)), 'data');
+
+        // Confirm synthesized audio buffer contains non-zero waveform samples
+        final bd = ByteData.sublistView(wav);
+        var peakAbs = 0;
+        for (int offset = 44; offset < wav.length - 1; offset += 2) {
+          final sample = bd.getInt16(offset, Endian.little).abs();
+          if (sample > peakAbs) peakAbs = sample;
+        }
+        expect(peakAbs > 500, isTrue, reason: '${mode.name} WAV peak was $peakAbs');
+      }
+    });
+
+    test('13. PomodoroProvider mute, clamping, pause/resume & reset guards', () {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({});
+      final provider = PomodoroProvider();
+      addTearDown(provider.resetTimer);
+
+      provider.resetTimer();
+      expect(provider.isMuted, false);
+      provider.toggleMute();
+      expect(provider.isMuted, true);
+      provider.toggleMute();
+      expect(provider.isMuted, false);
+
+      // Bounds clamping 1..240 minutes
+      provider.setPresetMinutes(0);
+      expect(provider.targetMinutes, 1);
+      expect(provider.remainingSeconds, 60);
+      provider.setPresetMinutes(999);
+      expect(provider.targetMinutes, 240);
+      expect(provider.remainingSeconds, 240 * 60);
+
+      provider.setMode(PomodoroMode.deepFocus);
+      expect(provider.remainingSeconds, 25 * 60);
+
+      provider.startTimer();
+      expect(provider.isRunning, true);
+      expect(provider.isPaused, false);
+      expect(provider.targetEndDateTime, isNotNull);
+
+      provider.pauseTimer();
+      expect(provider.isRunning, false);
+      expect(provider.isPaused, true);
+      expect(provider.targetEndDateTime, isNull);
+
+      provider.resetTimer();
+      expect(provider.isRunning, false);
+      expect(provider.isPaused, false);
+      expect(provider.remainingSeconds, 25 * 60);
+    });
+
+    test('14. NotificationType.pomodoro & TimekeeperAlarmService baseline state', () {
+      expect(NotificationType.fromString('pomodoro'), NotificationType.pomodoro);
+      expect(NotificationType.pomodoro.categoryLabel, 'Pomodoro Focus');
+
+      final focusAnnouncement = NotificationTextRegistry.buildAnnouncement(
+        typeValue: 'pomodoro',
+        title: 'Focus Sprint',
+        extra: const {'mode': 'deepFocus', 'taskTitle': 'Audit Module'},
+      );
+      expect(focusAnnouncement.contains('Audit Module'), true);
+
+      final breakAnnouncement = NotificationTextRegistry.buildAnnouncement(
+        typeValue: 'pomodoro',
+        title: 'Short Break',
+        extra: const {'mode': 'shortBreak'},
+      );
+      expect(breakAnnouncement.toLowerCase().contains('break'), true);
+
+      expect(TimekeeperAlarmService.instance.isAlarmActiveNotifier.value, false);
+    });
+
+    test('15. CustomAudioStorage safely falls back for missing local audio paths', () {
+      expect(
+        CustomAudioStorage.resolvePlayablePath('assets/sounds/morning_breeze.mp3'),
+        'assets/sounds/morning_breeze.mp3',
+      );
+      expect(
+        CustomAudioStorage.resolvePlayablePath(''),
+        CustomAudioStorage.defaultAlarmFallback,
+      );
+      expect(
+        CustomAudioStorage.resolvePlayablePath(
+          '/nonexistent/cache/deleted_tone.mp3',
+        ),
+        CustomAudioStorage.defaultAlarmFallback,
+      );
+    });
+
+    test('16. CustomAudioStorage & PomodoroProvider preserve all added custom tracks', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({});
+      final tempDir = Directory.systemTemp.createTempSync('custom_audio_lib_test_');
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+
+      final songA = File('${tempDir.path}${Platform.pathSeparator}focus_rock.mp3')
+        ..writeAsBytesSync(const <int>[1, 2, 3, 4]);
+      final songB = File('${tempDir.path}${Platform.pathSeparator}morning_jazz.mp3')
+        ..writeAsBytesSync(const <int>[5, 6, 7, 8]);
+
+      final provider = PomodoroProvider();
+      addTearDown(provider.resetTimer);
+
+      await provider.addAndSelectCustomTrack(
+        path: songA.path,
+        title: 'Focus Rock',
+      );
+      await provider.addAndSelectCustomTrack(
+        path: songB.path,
+        title: 'Morning Jazz',
+      );
+
+      expect(provider.alarmTonePath, songB.path);
+      expect(provider.customAudioName, 'Morning Jazz');
+      expect(provider.customTracks.length, 2);
+
+      // Switching to a built-in preset must not delete saved custom songs
+      await provider.setAlarmTone('assets/sounds/digital_bell.mp3');
+      expect(provider.alarmTonePath, 'assets/sounds/digital_bell.mp3');
+      expect(provider.customTracks.length, 2);
+
+      final persisted = await CustomAudioStorage.loadCustomTracks();
+      expect(persisted.map((t) => t['title']), containsAll(['Focus Rock', 'Morning Jazz']));
+
+      await provider.removeCustomTrack(songA.path);
+      expect(provider.customTracks.length, 1);
+      expect(provider.alarmTonePath, 'assets/sounds/digital_bell.mp3');
+
+      await provider.setAlarmTone(songB.path, displayName: 'Morning Jazz');
+      await provider.removeCustomTrack(songB.path);
+      expect(provider.customTracks, isEmpty);
+      expect(provider.alarmTonePath, 'assets/sounds/gentle_chime.mp3');
+    });
+
+    test('17. TtsService.normalizeSpeechText strips emojis while preserving spoken words', () {
+      expect(
+        TtsService.normalizeSpeechText('🏆 Stellar discipline! Take a well-earned break.'),
+        'Stellar discipline! Take a well-earned break.',
+      );
+      expect(
+        TtsService.normalizeSpeechText('⚡ Focus sprint completed! Great execution.'),
+        'Focus sprint completed! Great execution.',
+      );
+      expect(TtsService.normalizeSpeechText('   '), '');
+    });
+
+    test('18. PomodoroProvider clears legacy persisted soundscapes cleanly', () async {
+      PomodoroProvider().dispose();
+      SharedPreferences.setMockInitialValues({
+        'pomodoro_soundscape': 'lofiBeats',
+      });
+      final provider = PomodoroProvider();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(provider.soundscape, AmbientSoundscape.none);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.containsKey('pomodoro_soundscape'), isFalse);
+      provider.dispose();
     });
   });
 }

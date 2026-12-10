@@ -25,8 +25,7 @@ import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:flutter/foundation.dart' as foundation;
 
 import '../../../../media_utility/camera_capture_screen.dart';
-import '../../../../media_utility/gallery_picker_screen.dart';
-import '../../../../media_utility/media_asset_model.dart';
+import '../../../../media_utility/media_picker.dart';
 import '../../../../media_utility/universal_media_service.dart';
 import 'package:camera/camera.dart';
 import 'package:file_picker/file_picker.dart';
@@ -354,22 +353,19 @@ class _ChatInputContainerState extends State<ChatInputContainer>
 
   Future<void> _openGallery() async {
     final attachmentProvider = context.read<ChatAttachmentProvider>();
-    final result = await Navigator.push<List<MediaAssetModel>>(
-      context,
-      MaterialPageRoute(
-        builder: (context) => const GalleryPickerScreen(
-          allowMultiple: true,
-          maxSelection: 10,
-          maxFileSizeMB: 20, // MediaBucket.chatMedia.maxSizeMB
-        ),
-      ),
+    final result = await EnhancedMediaPicker.pickSystemGalleryFiles(
+      allowMultiple: true,
+      maxSelection: 10,
+      allowImage: true,
+      allowVideo: true,
+      maxFileSizeMB: 20, // MediaBucket.chatMedia.maxSizeMB
     );
 
     if (!mounted) return;
-    if (result != null && result.isNotEmpty) {
+    if (result.isNotEmpty) {
       attachmentProvider.setActiveChatId(widget.chatId);
-      for (var asset in result) {
-        final file = asset.file;
+      for (final xFile in result) {
+        final file = File(xFile.path);
         if (!UniversalMediaService.validateFileSize(
           file,
           MediaBucket.chatMedia,
@@ -377,11 +373,10 @@ class _ChatInputContainerState extends State<ChatInputContainer>
         )) {
           continue;
         }
+        final lower = file.path.toLowerCase();
         await attachmentProvider.sendFile(
           file: file,
-          type:
-              file.path.toLowerCase().endsWith('.mp4') ||
-                  file.path.toLowerCase().endsWith('.mov')
+          type: lower.endsWith('.mp4') || lower.endsWith('.mov')
               ? AttachmentType.video
               : AttachmentType.image,
         );

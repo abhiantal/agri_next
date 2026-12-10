@@ -387,10 +387,7 @@ class BattleChallengeProvider extends ChangeNotifier {
 
     try {
       // Step 1: load from local cache immediately (or remote when forced)
-      final cached = await _repo.getBattlesForUser(
-        userId,
-        forceRemote: force,
-      );
+      final cached = await _repo.getBattlesForUser(userId, forceRemote: force);
       if (cached.isNotEmpty || force) {
         _battles = cached;
         _notify();
