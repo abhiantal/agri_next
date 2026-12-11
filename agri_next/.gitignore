@@ -1,3 +1,15 @@
+# Security & Secrets (NEVER COMMIT)
+.env
+.env.*
+!.env.example
+*.key
+*.keystore
+*.jks
+*service_account*.json
+key.properties
+*.apk
+*.aab
+
 # Miscellaneous
 *.class
 *.log
