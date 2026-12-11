@@ -131,9 +131,7 @@ class CallRingtoneService {
         _isPlaying = false;
         _currentTone = null;
       }
-      logW(
-        '⚠️ [CallRingtoneService] Failed to play $toneKey tone: $e',
-      );
+      logW('⚠️ [CallRingtoneService] Failed to play $toneKey tone: $e');
     }
   }
 

@@ -274,10 +274,9 @@ class IncomingCallOverlay extends StatelessWidget {
                   color: const Color(0xFF0A1424).withValues(alpha: 0.94),
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                    color: (isConnected
-                            ? Colors.greenAccent
-                            : Colors.cyanAccent)
-                        .withValues(alpha: 0.55),
+                    color:
+                        (isConnected ? Colors.greenAccent : Colors.cyanAccent)
+                            .withValues(alpha: 0.55),
                     width: 1.2,
                   ),
                   boxShadow: [

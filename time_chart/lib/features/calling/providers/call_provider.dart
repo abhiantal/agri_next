@@ -16,6 +16,7 @@ import '../services/webrtc_call_service.dart';
 import '../services/call_api_service.dart';
 import '../services/call_permission_service.dart';
 import '../services/call_ringtone_service.dart';
+import '../services/ice_server_service.dart';
 import '../services/incoming_call_coordinator.dart';
 
 class CallProvider extends ChangeNotifier with WidgetsBindingObserver {
@@ -142,6 +143,7 @@ class CallProvider extends ChangeNotifier with WidgetsBindingObserver {
 
     _setupIncomingCallSubscription(userId);
     if (_injectedSupabaseClient == null) {
+      unawaited(IceServerService().getIceServers());
       unawaited(_pollPendingIncomingCall(userId));
     }
 
@@ -176,6 +178,9 @@ class CallProvider extends ChangeNotifier with WidgetsBindingObserver {
     _webrtcService.onSessionStatusChanged = (status) {
       if (_activeCall == null || _activeCall!.isTerminated) return;
       if (_activeCall!.isConnected) return;
+      if (status == CallStatus.connecting) {
+        unawaited(_ringtoneService.stop());
+      }
       if (status == CallStatus.ringing || status == CallStatus.connecting) {
         if (_activeCall!.status != status) {
           _activeCall = _activeCall!.copyWith(status: status);
@@ -207,8 +212,7 @@ class CallProvider extends ChangeNotifier with WidgetsBindingObserver {
 
     _incomingRealtimeSub = ManagedRealtimeSubscription(
       tag: 'CallProvider',
-      clientResolver: () =>
-          _injectedSupabaseClient ?? Supabase.instance.client,
+      clientResolver: () => _injectedSupabaseClient ?? Supabase.instance.client,
       ensureFreshSession: _ensureFreshSessionOverride,
       buildChannel: (client) => client
           .channel('user_incoming_calls_$userId')
@@ -239,6 +243,9 @@ class CallProvider extends ChangeNotifier with WidgetsBindingObserver {
                     !_activeCall!.isTerminated &&
                     !_activeCall!.isConnected &&
                     (status == 'ringing' || status == 'connecting')) {
+                  if (status == 'connecting') {
+                    unawaited(_ringtoneService.stop());
+                  }
                   final nextStatus = status == 'ringing'
                       ? CallStatus.ringing
                       : CallStatus.connecting;
@@ -259,7 +266,9 @@ class CallProvider extends ChangeNotifier with WidgetsBindingObserver {
                     );
                     _incomingCall = null;
                     _ringtoneService.stop();
-                    unawaited(IncomingCallCoordinator().endIncomingCall(callId));
+                    unawaited(
+                      IncomingCallCoordinator().endIncomingCall(callId),
+                    );
                     notifyListeners();
                   } else if (_activeCall?.callId == callId &&
                       !_activeCall!.isTerminated) {
@@ -376,10 +385,7 @@ class CallProvider extends ChangeNotifier with WidgetsBindingObserver {
               final call = CallModel.fromJson(row);
               // Ignore stale offline PowerSync rows older than 55s to prevent ghost ringing
               if (call.startedAt != null &&
-                  DateTime.now()
-                          .toUtc()
-                          .difference(call.startedAt!)
-                          .inSeconds >
+                  DateTime.now().toUtc().difference(call.startedAt!).inSeconds >
                       55) {
                 return;
               }
@@ -517,11 +523,11 @@ class CallProvider extends ChangeNotifier with WidgetsBindingObserver {
     _isEnding = false;
     notifyListeners();
 
-    // Pre-warm renderers immediately while RPC completes
-    unawaited(_webrtcService.initializeRenderers());
+    // Pre-warm WebRTC WARP engine, video renderers, & ICE cache concurrently with RPC
+    final prewarmFuture = _webrtcService.prewarm();
 
     // Play outgoing dialing ringback tone
-    _ringtoneService.playOutgoingRingtone(callId: callId);
+    unawaited(_ringtoneService.playOutgoingRingtone(callId: callId));
 
     // Create session in Supabase DB via authoritative RPC
     final callMeta = {
@@ -538,6 +544,7 @@ class CallProvider extends ChangeNotifier with WidgetsBindingObserver {
         isVideo: type == CallType.video,
         metadata: callMeta,
       );
+      await prewarmFuture;
     } catch (e) {
       final errStr = e.toString();
       var recovered = false;
@@ -675,7 +682,7 @@ class CallProvider extends ChangeNotifier with WidgetsBindingObserver {
     _isEnding = false;
     notifyListeners();
 
-    await _ringtoneService.stop();
+    unawaited(_ringtoneService.stop());
     await IncomingCallCoordinator().markIncomingCallAccepted(call);
 
     if (_isDisposed ||
@@ -686,7 +693,8 @@ class CallProvider extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
 
-    unawaited(_webrtcService.initializeRenderers());
+    // Start WebRTC WARP + renderer + ICE prewarm concurrently with permissions & RPC
+    final prewarmFuture = _webrtcService.prewarm();
 
     // Request permissions headlessly if arriving from CallKit / notification tap
     final hasMic = await CallPermissionService().requestHeadlessPermissions(
@@ -717,8 +725,8 @@ class CallProvider extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
 
-    // Notify backend that user answered (connecting)
-    await _callApi.answerCall(call.callId);
+    // Notify backend that user answered (connecting) while finishing prewarm
+    await Future.wait([_callApi.answerCall(call.callId), prewarmFuture]);
 
     if (_isDisposed ||
         _isEnding ||
@@ -788,20 +796,28 @@ class CallProvider extends ChangeNotifier with WidgetsBindingObserver {
 
     unawaited(IncomingCallCoordinator().markCallConnected(_activeCall!.callId));
 
-    // Re-apply audio route only when speakerphone was explicitly requested
-    // (avoid overriding Bluetooth / wired headsets with setSpeakerphoneOn(false))
-    if (_isSpeakerOn) {
-      unawaited(_webrtcService.setSpeakerphoneOn(true));
-      Future.delayed(const Duration(milliseconds: 350), () {
-        if (!_isDisposed &&
-            _activeCall != null &&
-            !_activeCall!.isTerminated &&
-            _activeCall!.isConnected &&
-            _isSpeakerOn) {
-          unawaited(_webrtcService.setSpeakerphoneOn(true));
-        }
-      });
-    }
+    // Explicitly enforce audio route for BOTH video (speaker/BT) & voice (earpiece/BT)
+    // and re-sync briefly after CallKit Telecom state transition finishes.
+    final wantSpeaker = _isSpeakerOn;
+    unawaited(
+      _webrtcService.setSpeakerphoneOn(
+        wantSpeaker,
+        preferBluetooth: wantSpeaker,
+      ),
+    );
+    Future.delayed(const Duration(milliseconds: 250), () {
+      if (!_isDisposed &&
+          _activeCall != null &&
+          !_activeCall!.isTerminated &&
+          _activeCall!.isConnected) {
+        unawaited(
+          _webrtcService.setSpeakerphoneOn(
+            _isSpeakerOn,
+            preferBluetooth: _isSpeakerOn,
+          ),
+        );
+      }
+    });
 
     _activeCall = _activeCall!.copyWith(
       status: CallStatus.connected,
@@ -889,7 +905,8 @@ class CallProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// End active call idempotently
   Future<void> endCall({String reason = 'ended'}) async {
     if (_activeCall != null && _activeCall!.isTerminated) {
-      dismissTerminatedCall();
+      // Do not wipe terminal status early on duplicate/trailing callbacks;
+      // explicit user Close button calls dismissTerminatedCall().
       return;
     }
     if (_isEnding) return;
@@ -983,7 +1000,9 @@ class CallProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   void toggleSpeaker() {
     _isSpeakerOn = !_isSpeakerOn;
-    _webrtcService.setSpeakerphoneOn(_isSpeakerOn);
+    unawaited(
+      _webrtcService.setSpeakerphoneOn(_isSpeakerOn, preferBluetooth: false),
+    );
     _activeCall = _activeCall?.copyWith(isSpeakerOn: _isSpeakerOn);
     notifyListeners();
   }

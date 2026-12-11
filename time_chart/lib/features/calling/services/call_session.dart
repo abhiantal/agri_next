@@ -38,12 +38,20 @@ class CallSession {
   bool _isReconnecting = false;
   final bool _isScreenSharing = false;
   bool get isScreenSharing => _isScreenSharing;
-  bool get hasLocalVideo => (_localStream?.getVideoTracks().isNotEmpty ?? false);
+  bool get hasLocalVideo =>
+      (_localStream?.getVideoTracks().isNotEmpty ?? false);
 
   final List<RTCIceCandidate> _queuedRemoteCandidates = [];
   Timer? _statsMonitorTimer;
   Timer? _disconnectGraceTimer;
   int _iceRestartAttempts = 0;
+  DateTime? _lastIceRestartAt;
+  int _prevInboundAudioPackets = 0;
+  int _prevInboundVideoPackets = 0;
+  int _prevInboundPacketsLost = 0;
+  int _currentVideoMaxBitrate = 1100000;
+  double _currentVideoScale = 1.0;
+  int _healthyQualityTicks = 0;
 
   CallSession({
     required this.callId,
@@ -83,7 +91,9 @@ class CallSession {
       }
 
       _peerConnection!.onIceCandidate = (candidate) {
-        if (_isDisposed || candidate.candidate == null || candidate.candidate!.isEmpty) {
+        if (_isDisposed ||
+            candidate.candidate == null ||
+            candidate.candidate!.isEmpty) {
           return;
         }
         onLocalCandidate({
@@ -102,9 +112,11 @@ class CallSession {
         } else if (state ==
             RTCPeerConnectionState.RTCPeerConnectionStateDisconnected) {
           _handleDisconnectedState();
-        } else if (state == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
+        } else if (state ==
+            RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
           _handleFailedState();
-        } else if (state == RTCPeerConnectionState.RTCPeerConnectionStateClosed) {
+        } else if (state ==
+            RTCPeerConnectionState.RTCPeerConnectionStateClosed) {
           _disconnectGraceTimer?.cancel();
           onEnded();
         }
@@ -151,9 +163,11 @@ class CallSession {
 
         if (_isDisposed) return;
 
-        if ((event.track.kind == 'video' ||
-                (_remoteStream?.getVideoTracks().isNotEmpty ?? false)) &&
-            remoteRenderer.textureId != null) {
+        if (event.track.kind == 'video' && remoteRenderer.textureId != null) {
+          await remoteRenderer.setSrcObject(stream: _remoteStream);
+        } else if ((_remoteStream?.getVideoTracks().isNotEmpty ?? false) &&
+            remoteRenderer.textureId != null &&
+            remoteRenderer.srcObject?.id != _remoteStream?.id) {
           await remoteRenderer.setSrcObject(stream: _remoteStream);
         }
         onRemoteStreamReceived?.call(_remoteStream!);
@@ -204,18 +218,19 @@ class CallSession {
       onReconnectingChanged?.call(true);
     }
     _disconnectGraceTimer?.cancel();
-    if (_iceRestartAttempts < 1 && isCaller) {
-      Future.delayed(const Duration(seconds: 3), () {
+    if (_canTriggerIceRestart() && isCaller) {
+      Future.delayed(const Duration(seconds: 2), () {
         if (_isDisposed) return;
         final pcState = _peerConnection?.connectionState;
         final iceState = _peerConnection?.iceConnectionState;
         final stillDisconnected =
-            pcState == RTCPeerConnectionState.RTCPeerConnectionStateDisconnected ||
+            pcState ==
+                RTCPeerConnectionState.RTCPeerConnectionStateDisconnected ||
             iceState == RTCIceConnectionState.RTCIceConnectionStateDisconnected;
-        if (stillDisconnected && _iceRestartAttempts < 1) {
-          _iceRestartAttempts++;
+        if (stillDisconnected && _canTriggerIceRestart()) {
+          _recordIceRestartAttempt();
           logW(
-            '⚠️ [CallSession $callId] Still disconnected after 3s — triggering proactive ICE restart...',
+            '⚠️ [CallSession $callId] Still disconnected after 2s — triggering proactive ICE restart...',
           );
           restartIce();
         }
@@ -226,7 +241,8 @@ class CallSession {
       final pcState = _peerConnection?.connectionState;
       final iceState = _peerConnection?.iceConnectionState;
       final stillDisconnected =
-          pcState == RTCPeerConnectionState.RTCPeerConnectionStateDisconnected ||
+          pcState ==
+              RTCPeerConnectionState.RTCPeerConnectionStateDisconnected ||
           iceState == RTCIceConnectionState.RTCIceConnectionStateDisconnected;
       if (stillDisconnected) {
         logE('❌ [CallSession $callId] Reconnect grace period timed out');
@@ -237,24 +253,24 @@ class CallSession {
 
   void _handleFailedState() {
     _disconnectGraceTimer?.cancel();
-    if (_iceRestartAttempts < 1 && isCaller) {
-      _iceRestartAttempts++;
+    if (_canTriggerIceRestart() && isCaller) {
+      _recordIceRestartAttempt();
       if (!_isReconnecting) {
         _isReconnecting = true;
         onReconnectingChanged?.call(true);
       }
       logW(
-        '⚠️ [CallSession $callId] Connection failed, attempting 1x ICE restart...',
+        '⚠️ [CallSession $callId] Connection failed, attempting ICE restart ($_iceRestartAttempts/2)...',
       );
       restartIce();
-    } else if (_iceRestartAttempts < 1 && !isCaller) {
-      _iceRestartAttempts++;
+    } else if (_canTriggerIceRestart() && !isCaller) {
+      _recordIceRestartAttempt();
       if (!_isReconnecting) {
         _isReconnecting = true;
         onReconnectingChanged?.call(true);
       }
-      // Give caller's ICE restart offer 6s before failing permanently
-      _disconnectGraceTimer = Timer(const Duration(seconds: 6), () {
+      // Give caller's ICE restart offer 7s before failing permanently
+      _disconnectGraceTimer = Timer(const Duration(seconds: 7), () {
         if (_isDisposed) return;
         final pcState = _peerConnection?.connectionState;
         if (pcState == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
@@ -268,49 +284,76 @@ class CallSession {
     }
   }
 
-  /// Start microphone and camera with robust hardware echo-cancellation constraints
+  bool _canTriggerIceRestart() {
+    if (_iceRestartAttempts >= 2) return false;
+    if (_lastIceRestartAt == null) return true;
+    return DateTime.now().difference(_lastIceRestartAt!) >=
+        const Duration(seconds: 4);
+  }
+
+  void _recordIceRestartAttempt() {
+    _iceRestartAttempts++;
+    _lastIceRestartAt = DateTime.now();
+  }
+
+  /// Start microphone and camera with robust hardware + delay-agnostic AEC
   Future<bool> _startLocalStream() async {
     final audioConstraints = <String, dynamic>{
       'echoCancellation': true,
       'noiseSuppression': true,
       'autoGainControl': true,
       'highpassFilter': true,
+      'channelCount': 1,
       'optional': [
         {'googEchoCancellation': true},
         {'googEchoCancellation2': true},
+        {'googDAEchoCancellation': true},
         {'googNoiseSuppression': true},
         {'googNoiseSuppression2': true},
         {'googAutoGainControl': true},
+        {'googAutoGainControl2': true},
         {'googHighpassFilter': true},
         {'googTypingNoiseDetection': true},
+        {'echoCancellation': true},
       ],
     };
 
     MediaStream? stream;
 
     if (isVideo) {
-      // Ladder: 720p -> 480p -> 360p -> audio fallback
+      // Mobile-tuned P2P ladder (avoids flutter_webrtc 1.7 GetUserMediaImpl
+      // {'ideal': ...} bug on native by passing concrete numeric constraints).
       final resolutions = [
-        {'w': 1280, 'h': 720},
-        {'w': 640, 'h': 480},
-        {'w': 480, 'h': 360},
+        {'w': 960, 'h': 540, 'fps': 24},
+        {'w': 640, 'h': 480, 'fps': 24},
+        {'w': 480, 'h': 360, 'fps': 20},
       ];
 
       for (final res in resolutions) {
         if (_isDisposed) return false;
         try {
+          final videoConstraints = kIsWeb
+              ? <String, dynamic>{
+                  'facingMode': 'user',
+                  'width': {'ideal': res['w']},
+                  'height': {'ideal': res['h']},
+                  'frameRate': {'ideal': res['fps']},
+                }
+              : <String, dynamic>{
+                  'facingMode': 'user',
+                  'width': res['w'],
+                  'height': res['h'],
+                  'frameRate': res['fps'],
+                };
           stream = await navigator.mediaDevices.getUserMedia({
             'audio': audioConstraints,
-            'video': {
-              'facingMode': 'user',
-              'width': {'ideal': res['w']},
-              'height': {'ideal': res['h']},
-              'frameRate': {'ideal': 30},
-            },
+            'video': videoConstraints,
           });
           break;
         } catch (e) {
-          logW('⚠️ [CallSession $callId] Video capture ${res['w']}x${res['h']} failed: $e');
+          logW(
+            '⚠️ [CallSession $callId] Video capture ${res['w']}x${res['h']}@${res['fps']} failed: $e',
+          );
         }
       }
 
@@ -388,7 +431,10 @@ class CallSession {
 
   /// Attach local tracks to PeerConnection using Unified Plan addTrack with stream association
   Future<void> _attachLocalTracks() async {
-    if (_localTracksAttached || _peerConnection == null || _localStream == null || _isDisposed) {
+    if (_localTracksAttached ||
+        _peerConnection == null ||
+        _localStream == null ||
+        _isDisposed) {
       return;
     }
     _localTracksAttached = true;
@@ -413,9 +459,10 @@ class CallSession {
           ? <String, dynamic>{'iceRestart': true}
           : <String, dynamic>{};
       final offer = await _peerConnection!.createOffer(constraints);
-      final tunedSdp = _tuneOpusSdp(offer.sdp);
+      final tunedSdp = tuneCallSdp(offer.sdp, isVideo: isVideo);
       final desc = RTCSessionDescription(tunedSdp, offer.type);
       await _peerConnection!.setLocalDescription(desc);
+      unawaited(_configureSenderParameters());
       return tunedSdp;
     } catch (e) {
       logE('❌ [CallSession $callId] createOffer error', error: e);
@@ -436,9 +483,10 @@ class CallSession {
       await _drainQueuedCandidates();
 
       final answer = await _peerConnection!.createAnswer({});
-      final tunedSdp = _tuneOpusSdp(answer.sdp);
+      final tunedSdp = tuneCallSdp(answer.sdp, isVideo: isVideo);
       final desc = RTCSessionDescription(tunedSdp, answer.type);
       await _peerConnection!.setLocalDescription(desc);
+      unawaited(_configureSenderParameters());
       return tunedSdp;
     } catch (e) {
       logE('❌ [CallSession $callId] createAnswer error', error: e);
@@ -459,15 +507,17 @@ class CallSession {
       await _peerConnection!.setRemoteDescription(desc);
       _isRemoteDescriptionSet = true;
       await _drainQueuedCandidates();
-      logI('✅ [CallSession $callId] Remote answer configured (renegotiation=$isRenegotiation)');
+      logI(
+        '✅ [CallSession $callId] Remote answer configured (renegotiation=$isRenegotiation)',
+      );
     } catch (e) {
       logE('❌ [CallSession $callId] handleRemoteAnswer error', error: e);
     }
   }
 
-  /// Add remote ICE candidate (or queue if remote description is pending)
+  /// Add remote ICE candidate (or queue if peer connection / remote description is pending)
   Future<void> addRemoteCandidate(Map<String, dynamic> candidateMap) async {
-    if (_peerConnection == null || _isDisposed) return;
+    if (_isDisposed) return;
     try {
       final sdp = candidateMap['candidate'] as String?;
       if (sdp == null || sdp.isEmpty) return;
@@ -478,7 +528,7 @@ class CallSession {
         (candidateMap['sdpMLineIndex'] as num?)?.toInt(),
       );
 
-      if (_isRemoteDescriptionSet) {
+      if (_peerConnection != null && _isRemoteDescriptionSet) {
         await _peerConnection!.addCandidate(cand);
       } else {
         _queuedRemoteCandidates.add(cand);
@@ -518,9 +568,14 @@ class CallSession {
     }
   }
 
-  /// Verify bi-directional audio packet reception via getStats
+  /// Monitor bi-directional audio/video health and adapt video bitrate smoothly
   void _startMediaQualityMonitor() {
     _statsMonitorTimer?.cancel();
+    _prevInboundAudioPackets = 0;
+    _prevInboundVideoPackets = 0;
+    _prevInboundPacketsLost = 0;
+    _healthyQualityTicks = 0;
+
     _statsMonitorTimer = Timer.periodic(const Duration(seconds: 3), (
       timer,
     ) async {
@@ -530,30 +585,65 @@ class CallSession {
       }
       try {
         final reports = await _peerConnection!.getStats();
-        int inboundPackets = 0;
-        int outboundPackets = 0;
+        int inboundAudioPackets = 0;
+        int outboundAudioPackets = 0;
+        int inboundVideoPackets = 0;
+        int inboundPacketsLost = 0;
+        double currentRttSeconds = 0.0;
 
         for (final report in reports) {
           final kind = report.values['kind'] ?? report.values['mediaType'];
           if (report.type == 'inbound-rtp' && kind == 'audio') {
-            inboundPackets +=
+            inboundAudioPackets +=
                 (report.values['packetsReceived'] as num?)?.toInt() ?? 0;
+            inboundPacketsLost +=
+                (report.values['packetsLost'] as num?)?.toInt() ?? 0;
+          } else if (report.type == 'inbound-rtp' && kind == 'video') {
+            inboundVideoPackets +=
+                (report.values['packetsReceived'] as num?)?.toInt() ?? 0;
+            inboundPacketsLost +=
+                (report.values['packetsLost'] as num?)?.toInt() ?? 0;
           } else if (report.type == 'outbound-rtp' && kind == 'audio') {
-            outboundPackets +=
+            outboundAudioPackets +=
                 (report.values['packetsSent'] as num?)?.toInt() ?? 0;
+          } else if (report.type == 'candidate-pair' &&
+              report.values['nominated'] == true) {
+            currentRttSeconds =
+                (report.values['currentRoundTripTime'] as num?)?.toDouble() ??
+                currentRttSeconds;
           }
         }
 
+        final audioDelta = inboundAudioPackets - _prevInboundAudioPackets;
+        final videoDelta = inboundVideoPackets - _prevInboundVideoPackets;
+        final totalPacketDelta = audioDelta + videoDelta;
+        final lossDelta = (inboundPacketsLost - _prevInboundPacketsLost).clamp(
+          0,
+          1000000,
+        );
+        _prevInboundAudioPackets = inboundAudioPackets;
+        _prevInboundVideoPackets = inboundVideoPackets;
+        _prevInboundPacketsLost = inboundPacketsLost;
+
         logI(
-          '📊 [CallSession $callId] Audio packets: Sent=$outboundPackets, Received=$inboundPackets',
+          '📊 [CallSession $callId] Audio(tx=$outboundAudioPackets, rx=$inboundAudioPackets) Video(rx=$inboundVideoPackets) LossDelta=$lossDelta RTT=${(currentRttSeconds * 1000).round()}ms',
         );
 
-        // Self-heal: If call has been connected for >6s and inbound packets remain 0, trigger one ICE restart
+        // Adaptive video congestion control: avoid macroblock collapse on 4G
+        if (isVideo && totalPacketDelta > 0) {
+          final lossRatio = lossDelta / (totalPacketDelta + lossDelta);
+          await _adaptVideoBitrate(
+            lossRatio: lossRatio,
+            rttSec: currentRttSeconds,
+          );
+        }
+
+        // Self-heal: If call stays connected >6s with 0 inbound audio packets, trigger ICE restart
         if (timer.tick >= 2 &&
-            inboundPackets == 0 &&
-            _iceRestartAttempts < 1 &&
+            inboundAudioPackets == 0 &&
+            _canTriggerIceRestart() &&
             isCaller) {
-          _iceRestartAttempts++;
+          _recordIceRestartAttempt();
           logW(
             '⚠️ [CallSession $callId] Zero audio packets received! Triggering ICE restart...',
           );
@@ -561,6 +651,73 @@ class CallSession {
         }
       } catch (_) {}
     });
+  }
+
+  /// Configure RTP sender priorities & bitrate caps (Audio high-priority, Video balanced)
+  Future<void> _configureSenderParameters() async {
+    if (_peerConnection == null || _isDisposed) return;
+    try {
+      final senders = await _peerConnection!.getSenders();
+      for (final sender in senders) {
+        final kind = sender.track?.kind;
+        if (kind != 'audio' && kind != 'video') continue;
+        final params = sender.parameters;
+        final encodings = params.encodings;
+        if (encodings == null || encodings.isEmpty) continue;
+
+        if (kind == 'audio') {
+          for (final enc in encodings) {
+            enc.maxBitrate = 40000;
+            enc.networkPriority = RTCPriorityType.high;
+            enc.priority = RTCPriorityType.high;
+          }
+        } else if (kind == 'video') {
+          params.degradationPreference = RTCDegradationPreference.BALANCED;
+          for (final enc in encodings) {
+            enc.minBitrate = 220000;
+            enc.maxBitrate = _currentVideoMaxBitrate;
+            enc.maxFramerate = 24;
+            enc.scaleResolutionDownBy = _currentVideoScale;
+            enc.networkPriority = RTCPriorityType.medium;
+            enc.priority = RTCPriorityType.medium;
+          }
+        }
+        await sender.setParameters(params);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _adaptVideoBitrate({
+    required double lossRatio,
+    required double rttSec,
+  }) async {
+    int targetBitrate = _currentVideoMaxBitrate;
+    double targetScale = _currentVideoScale;
+
+    if (lossRatio > 0.05 || rttSec > 0.35) {
+      _healthyQualityTicks = 0;
+      if (_currentVideoMaxBitrate > 650000) {
+        targetBitrate = 650000;
+        targetScale = 1.25;
+      } else {
+        targetBitrate = 380000;
+        targetScale = 1.5;
+      }
+    } else if (lossRatio < 0.015 && rttSec < 0.18) {
+      _healthyQualityTicks++;
+      if (_healthyQualityTicks >= 2 && _currentVideoMaxBitrate < 1100000) {
+        targetBitrate = _currentVideoMaxBitrate < 650000 ? 650000 : 1100000;
+        targetScale = targetBitrate >= 1100000 ? 1.0 : 1.25;
+        _healthyQualityTicks = 0;
+      }
+    }
+
+    if (targetBitrate != _currentVideoMaxBitrate ||
+        targetScale != _currentVideoScale) {
+      _currentVideoMaxBitrate = targetBitrate;
+      _currentVideoScale = targetScale;
+      await _configureSenderParameters();
+    }
   }
 
   /// Opus SDP tuning: Crystal clear VoIP, no clipping, no duplicate fmtp params
@@ -598,7 +755,55 @@ class CallSession {
     return tunedLines.join(separator);
   }
 
-  String _tuneOpusSdp(String? sdp) => tuneOpusSdp(sdp);
+  /// Full call SDP optimization: tunes Opus audio + sets clean video bitrate floor/cap
+  @visibleForTesting
+  static String tuneCallSdp(String? sdp, {bool isVideo = false}) {
+    final audioTuned = tuneOpusSdp(sdp);
+    if (!isVideo || audioTuned.isEmpty) return audioTuned;
+
+    final usesCrLf = audioTuned.contains('\r\n');
+    final separator = usesCrLf ? '\r\n' : '\n';
+    final lines = audioTuned.split(RegExp(r'\r?\n'));
+    final output = <String>[];
+    bool inVideoSection = false;
+    bool insertedVideoBitrate = false;
+
+    for (final line in lines) {
+      if (line.startsWith('m=')) {
+        inVideoSection = line.startsWith('m=video');
+        insertedVideoBitrate = false;
+      }
+
+      // Skip existing b=AS in video section so we set an explicit ceiling
+      if (inVideoSection && line.startsWith('b=AS:')) {
+        continue;
+      }
+
+      var updated = line;
+      if (inVideoSection &&
+          updated.startsWith('a=fmtp:') &&
+          !updated.contains('apt=')) {
+        if (!updated.contains('x-google-start-bitrate=')) {
+          updated = '$updated;x-google-start-bitrate=650';
+        }
+        if (!updated.contains('x-google-min-bitrate=')) {
+          updated = '$updated;x-google-min-bitrate=220';
+        }
+        if (!updated.contains('x-google-max-bitrate=')) {
+          updated = '$updated;x-google-max-bitrate=1200';
+        }
+      }
+
+      output.add(updated);
+
+      if (inVideoSection && !insertedVideoBitrate && line.startsWith('c=IN ')) {
+        output.add('b=AS:1200');
+        insertedVideoBitrate = true;
+      }
+    }
+
+    return output.join(separator);
+  }
 
   void toggleMute(bool isMuted) {
     final tracks = _localStream?.getAudioTracks();

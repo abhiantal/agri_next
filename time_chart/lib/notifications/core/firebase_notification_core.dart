@@ -691,12 +691,16 @@ class FirebaseNotificationCore {
     final finalBody = customDisplay?['body'] ?? copy.body;
 
     Color accentColor = const Color(0xFF2196F3);
-    final hexColor = customDisplay?['color']?.toString() ??
+    final hexColor =
+        customDisplay?['color']?.toString() ??
         NotificationTextRegistry.getDisplayData(
           notificationData.notificationType,
         )?.colorHex;
     if (hexColor != null && hexColor.isNotEmpty) {
-      final parsed = int.tryParse('FF${hexColor.replaceAll('#', '')}', radix: 16);
+      final parsed = int.tryParse(
+        'FF${hexColor.replaceAll('#', '')}',
+        radix: 16,
+      );
       if (parsed != null) accentColor = Color(parsed);
     }
 
@@ -1028,6 +1032,57 @@ class FirebaseNotificationCore {
 
 @pragma('vm:entry-point')
 Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
+  final msgType = message.data['type']?.toString();
+  final msgUserId = (message.data['user_id'] ?? message.data['userId'])
+      ?.toString();
+
+  // Ultra-fast VoIP background wake path: avoid blocking incoming call rings
+  // on EnvConfig / AlarmController / Supabase full initialization when cached uid exists.
+  if (msgType == 'incoming_call' ||
+      msgType == 'call_cancelled' ||
+      msgType == 'call_ended') {
+    String? fastUserId;
+    try {
+      final cached = await AuthNavigationHelper.getCachedLoginState();
+      fastUserId = cached?['uid'];
+    } catch (_) {}
+
+    if (fastUserId == null || fastUserId.isEmpty) {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+      await EnvConfig.load();
+      await SupabaseService().initialize();
+      fastUserId = SupabaseService.instance.currentUserId;
+    }
+
+    if (fastUserId == null || fastUserId.isEmpty) {
+      logI(
+        '📵 Background VoIP notification dropped: device has no active logged-in user',
+      );
+      return;
+    }
+    if (msgUserId != null && msgUserId.isNotEmpty && msgUserId != fastUserId) {
+      logI(
+        '📵 Background VoIP notification dropped: message is for user $msgUserId, active user is $fastUserId',
+      );
+      return;
+    }
+
+    if (msgType == 'incoming_call') {
+      logI(
+        '📞 Background incoming call: dispatching CallKit native UI immediately',
+      );
+      await _showBackgroundCallKit(message);
+    } else {
+      final callId = (message.data['callId'] ?? message.data['id'])?.toString();
+      if (callId != null && callId.isNotEmpty) {
+        await FlutterCallkitIncoming.endCall(callId);
+      }
+    }
+    return;
+  }
+
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   await EnvConfig.load();
 
@@ -1052,8 +1107,6 @@ Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
       currentUserId = cached?['uid'];
     } catch (_) {}
   }
-  final msgUserId = (message.data['user_id'] ?? message.data['userId'])
-      ?.toString();
 
   // Multi-account guard: if device has no logged-in user, or notification belongs to another account, drop it!
   if (currentUserId == null || currentUserId.isEmpty) {
@@ -1070,19 +1123,6 @@ Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
   }
 
   logI('📨 Background message received: ${message.messageId}');
-
-  final msgType = message.data['type']?.toString();
-  if (msgType == 'incoming_call') {
-    logI('📞 Background incoming call: dispatching CallKit native UI');
-    await _showBackgroundCallKit(message);
-    return;
-  } else if (msgType == 'call_cancelled' || msgType == 'call_ended') {
-    final callId = (message.data['callId'] ?? message.data['id'])?.toString();
-    if (callId != null && callId.isNotEmpty) {
-      await FlutterCallkitIncoming.endCall(callId);
-    }
-    return;
-  }
 
   // Ensure background isolate has notification handlers registered
   if (NotificationRouter().handlers.isEmpty) {
@@ -1104,8 +1144,8 @@ Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
       final rawTitle =
           (message.notification?.title ?? message.data['title'] ?? '')
               .toString();
-      final rawBody =
-          (message.notification?.body ?? message.data['body'] ?? '').toString();
+      final rawBody = (message.notification?.body ?? message.data['body'] ?? '')
+          .toString();
       final copy = NotificationContentBuilder.buildFromRemoteData(
         typeValue: typeValue,
         rawTitle: rawTitle,
@@ -1247,13 +1287,32 @@ Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
 Future<void> _showBackgroundCallKit(RemoteMessage message) async {
   try {
     final data = message.data;
-    final callId = (data['callId'] ?? data['id'] ?? '').toString();
+    final callId = (data['callId'] ?? data['call_id'] ?? data['id'] ?? '')
+        .toString();
     if (callId.isEmpty) return;
+
+    // Do not duplicate/re-ring CallKit UI if this call is already active or accepted
+    try {
+      final rawActive = await FlutterCallkitIncoming.activeCalls();
+      if (rawActive is List) {
+        for (final entry in rawActive) {
+          if (entry is Map && entry['id']?.toString() == callId) {
+            logI(
+              '🛡️ Background CallKit notification already present for $callId',
+            );
+            return;
+          }
+        }
+      }
+    } catch (_) {}
+
     final callerName =
         (data['caller_name'] ?? data['callerName'] ?? 'Incoming Call')
             .toString();
     final callerAvatar = (data['caller_avatar'] ?? data['callerAvatar'])
         ?.toString();
+    final receiverId = (data['receiver_id'] ?? data['receiverId'] ?? '')
+        .toString();
     final isVideo =
         data['is_video'] == true ||
         data['is_video'] == 'true' ||
@@ -1277,7 +1336,9 @@ Future<void> _showBackgroundCallKit(RemoteMessage message) async {
         'chatId': data['chat_id'] ?? data['chatId'] ?? '',
         'callerId': data['caller_id'] ?? data['callerId'] ?? '',
         'callerName': callerName,
+        if (receiverId.isNotEmpty) 'receiverId': receiverId,
         'callerAvatar': ?callerAvatar,
+        'startedAt': DateTime.now().toUtc().toIso8601String(),
         'is_video': isVideo,
         'isVideo': isVideo,
       },

@@ -163,6 +163,16 @@ Deno.serve(async (req: Request) => {
     }
     const authenticatedUserId = userData.user.id;
 
+    if (type === "incoming_call" && authenticatedUserId !== caller_id) {
+      return new Response(
+        JSON.stringify({ error: "Forbidden: caller identity mismatch" }),
+        {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        }
+      );
+    }
+
     // Verify call session exists and links caller + receiver cleanly
     const { data: callSession, error: callErr } = await supabase
       .from("call_sessions")
@@ -255,65 +265,63 @@ Deno.serve(async (req: Request) => {
       screen: "callScreen",
     };
 
-    const sendResults: Array<{ token: string; success: boolean; error?: string }> = [];
-
-    for (const item of tokenRows) {
-      if (!item.token) continue;
-
-      // DATA-ONLY FCM Payload (Mandatory: NO notification block)
-      const fcmMessage = {
-        message: {
-          token: item.token,
-          data: pushPayloadData,
-          android: {
-            priority: "high",
-            ttl: "45s",
-            collapse_key: call_id,
-          },
-          apns: {
-            headers: {
-              "apns-priority": "10",
-              "apns-push-type": "background",
-              "apns-expiration": String(Math.floor(Date.now() / 1000) + 45),
-              "apns-collapse-id": call_id,
+    const validTokens = tokenRows.map((item) => item.token).filter(Boolean) as string[];
+    const sendResults = await Promise.all(
+      validTokens.map(async (token) => {
+        // DATA-ONLY FCM Payload (Mandatory: NO notification block)
+        const fcmMessage = {
+          message: {
+            token,
+            data: pushPayloadData,
+            android: {
+              priority: "high",
+              ttl: "45s",
+              collapse_key: call_id,
             },
-            payload: {
-              aps: {
-                "content-available": 1,
+            apns: {
+              headers: {
+                "apns-priority": "10",
+                "apns-push-type": "background",
+                "apns-expiration": String(Math.floor(Date.now() / 1000) + 45),
+                "apns-collapse-id": call_id,
+              },
+              payload: {
+                aps: {
+                  "content-available": 1,
+                },
               },
             },
           },
-        },
-      };
+        };
 
-      try {
-        const res = await fetch(
-          `https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${accessToken}`,
-            },
-            body: JSON.stringify(fcmMessage),
+        try {
+          const res = await fetch(
+            `https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${accessToken}`,
+              },
+              body: JSON.stringify(fcmMessage),
+            }
+          );
+
+          if (res.ok) {
+            return { token, success: true };
           }
-        );
-
-        if (res.ok) {
-          sendResults.push({ token: item.token, success: true });
-        } else {
           const errBody = await res.text();
           console.error(`[CALL PUSH] Send failed for token: ${errBody}`);
-          sendResults.push({ token: item.token, success: false, error: errBody });
+          return { token, success: false, error: errBody };
+        } catch (sendErr) {
+          return {
+            token,
+            success: false,
+            error: (sendErr as Error).message,
+          };
         }
-      } catch (sendErr) {
-        sendResults.push({
-          token: item.token,
-          success: false,
-          error: (sendErr as Error).message,
-        });
-      }
-    }
+      })
+    );
 
     return new Response(
       JSON.stringify({

@@ -26,6 +26,7 @@ class SignalingService {
 
   String? _activeCallId;
   int _generation = 0;
+  bool _isSyncingCatchUp = false;
   CallStatus? _lastObservedSessionStatus;
 
   /// Send an individual signaling message (offer, answer, reoffer, reanswer, ready, media_state, bye)
@@ -60,7 +61,8 @@ class SignalingService {
     }
   }
 
-  /// Batch ICE candidates and debounce inserts (80ms) to prevent database row flooding
+  /// Batch ICE candidates using a fixed 50ms window so the first fast host/STUN
+  /// candidates always flush promptly instead of being delayed by gathering bursts.
   void sendCandidate({
     required String callId,
     required String toUser,
@@ -68,25 +70,23 @@ class SignalingService {
   }) {
     if (_activeCallId != null && _activeCallId != callId) return;
     _candidateBuffer.add(candidate);
-    _candidateDebounceTimer?.cancel();
+    if (_candidateDebounceTimer != null) return;
     final gen = _generation;
-    _candidateDebounceTimer = Timer(
-      const Duration(milliseconds: 80),
-      () async {
-        if (gen != _generation || _candidateBuffer.isEmpty) return;
-        final candidatesToSend = List<Map<String, dynamic>>.from(
-          _candidateBuffer,
-        );
-        _candidateBuffer.clear();
+    _candidateDebounceTimer = Timer(const Duration(milliseconds: 50), () async {
+      _candidateDebounceTimer = null;
+      if (gen != _generation || _candidateBuffer.isEmpty) return;
+      final candidatesToSend = List<Map<String, dynamic>>.from(
+        _candidateBuffer,
+      );
+      _candidateBuffer.clear();
 
-        await sendSignal(
-          callId: callId,
-          toUser: toUser,
-          type: 'candidate',
-          payload: {'candidates': candidatesToSend},
-        );
-      },
-    );
+      await sendSignal(
+        callId: callId,
+        toUser: toUser,
+        type: 'candidate',
+        payload: {'candidates': candidatesToSend},
+      );
+    });
   }
 
   /// Stop periodic catch-up sync once WebRTC peer connection is established
@@ -121,56 +121,61 @@ class SignalingService {
 
     // Helper to fetch & replay any missed signals + check authoritative call status
     Future<void> syncMissedSignalsAndStatus() async {
-      if (gen != _generation) return;
+      if (gen != _generation || _isSyncingCatchUp) return;
+      _isSyncingCatchUp = true;
       try {
-        final historical = await _client
-            .from('call_signals')
-            .select('id, type, payload, from_user, created_at')
-            .eq('call_id', callId)
-            .order('created_at', ascending: true);
+        try {
+          final historical = await _client
+              .from('call_signals')
+              .select('id, type, payload, from_user, created_at')
+              .eq('call_id', callId)
+              .order('created_at', ascending: true);
+
+          if (gen != _generation) return;
+          for (final row in historical) {
+            final id = row['id']?.toString() ?? '';
+            final fromUser = row['from_user']?.toString() ?? '';
+            final type = row['type']?.toString() ?? '';
+            final rawPayload = row['payload'];
+            final payload = rawPayload is Map
+                ? Map<String, dynamic>.from(rawPayload)
+                : <String, dynamic>{};
+
+            if (id.isEmpty || _processedSignalIds.contains(id)) continue;
+            _processedSignalIds.add(id);
+            if (fromUser != currentUserId) {
+              onSignalReceived(type, payload, fromUser);
+            }
+          }
+        } catch (e) {
+          logW(
+            '⚠️ [SignalingService] Catch-up signal sync note for $callId: $e',
+          );
+        }
 
         if (gen != _generation) return;
-        for (final row in historical) {
-          final id = row['id']?.toString() ?? '';
-          final fromUser = row['from_user']?.toString() ?? '';
-          final type = row['type']?.toString() ?? '';
-          final rawPayload = row['payload'];
-          final payload = rawPayload is Map
-              ? Map<String, dynamic>.from(rawPayload)
-              : <String, dynamic>{};
-
-          if (id.isEmpty || _processedSignalIds.contains(id)) continue;
-          _processedSignalIds.add(id);
-          if (fromUser != currentUserId) {
-            onSignalReceived(type, payload, fromUser);
+        try {
+          final sessionRow = await _client
+              .from('call_sessions')
+              .select('status')
+              .eq('id', callId)
+              .maybeSingle();
+          if (gen != _generation || sessionRow == null) return;
+          final statusStr = sessionRow['status']?.toString();
+          if (statusStr != null) {
+            final status = CallStatus.values.firstWhere(
+              (s) => s.name == statusStr,
+              orElse: () => CallStatus.calling,
+            );
+            if (_lastObservedSessionStatus != status) {
+              _lastObservedSessionStatus = status;
+              onStatusChanged(status);
+            }
           }
-        }
-      } catch (e) {
-        logW(
-          '⚠️ [SignalingService] Catch-up signal sync note for $callId: $e',
-        );
+        } catch (_) {}
+      } finally {
+        _isSyncingCatchUp = false;
       }
-
-      if (gen != _generation) return;
-      try {
-        final sessionRow = await _client
-            .from('call_sessions')
-            .select('status')
-            .eq('id', callId)
-            .maybeSingle();
-        if (gen != _generation || sessionRow == null) return;
-        final statusStr = sessionRow['status']?.toString();
-        if (statusStr != null) {
-          final status = CallStatus.values.firstWhere(
-            (s) => s.name == statusStr,
-            orElse: () => CallStatus.calling,
-          );
-          if (_lastObservedSessionStatus != status) {
-            _lastObservedSessionStatus = status;
-            onStatusChanged(status);
-          }
-        }
-      } catch (_) {}
     }
 
     // 1. Subscribe to realtime postgres_changes on call_signals BEFORE fetching backlog
@@ -220,7 +225,9 @@ class SignalingService {
             unawaited(syncMissedSignalsAndStatus());
           } else if (error != null) {
             if (SupabaseService.isJwtExpiredError(error)) {
-              logI('🔄 [SignalingService] Refreshing expired JWT on call_signals channel');
+              logI(
+                '🔄 [SignalingService] Refreshing expired JWT on call_signals channel',
+              );
               unawaited(
                 SupabaseService.ensureFreshRealtimeSession(
                   _client,
@@ -228,7 +235,9 @@ class SignalingService {
                 ),
               );
             } else {
-              logW('⚠️ [SignalingService] call_signals channel status $status: $error');
+              logW(
+                '⚠️ [SignalingService] call_signals channel status $status: $error',
+              );
             }
           }
         });
@@ -275,7 +284,9 @@ class SignalingService {
           if (gen != _generation) return;
           if (error != null) {
             if (SupabaseService.isJwtExpiredError(error)) {
-              logI('🔄 [SignalingService] Refreshing expired JWT on session_status channel');
+              logI(
+                '🔄 [SignalingService] Refreshing expired JWT on session_status channel',
+              );
               unawaited(
                 SupabaseService.ensureFreshRealtimeSession(
                   _client,
@@ -283,7 +294,9 @@ class SignalingService {
                 ),
               );
             } else {
-              logW('⚠️ [SignalingService] session_status channel status $status: $error');
+              logW(
+                '⚠️ [SignalingService] session_status channel status $status: $error',
+              );
             }
           }
         });
@@ -293,7 +306,7 @@ class SignalingService {
     if (gen != _generation) return;
 
     _catchUpTimer?.cancel();
-    _catchUpTimer = Timer.periodic(const Duration(milliseconds: 1200), (_) {
+    _catchUpTimer = Timer.periodic(const Duration(milliseconds: 650), (_) {
       if (gen != _generation) {
         _catchUpTimer?.cancel();
         return;
@@ -306,6 +319,7 @@ class SignalingService {
   Future<void> unsubscribe() async {
     ++_generation;
     _activeCallId = null;
+    _isSyncingCatchUp = false;
     _lastObservedSessionStatus = null;
     _candidateDebounceTimer?.cancel();
     _candidateDebounceTimer = null;

@@ -82,31 +82,43 @@ class CallPermissionService {
     }
   }
 
-  /// Headless permission request for CallKit / lock-screen / notification accept paths
+  /// Headless permission request for CallKit / lock-screen / notification accept paths.
+  /// Checks & requests needed permissions in a single batched pass to minimize answer latency.
   Future<bool> requestHeadlessPermissions({required bool isVideo}) async {
     try {
-      var mic = await Permission.microphone.status;
-      if (!mic.isGranted) {
-        mic = await Permission.microphone.request();
-      }
-      if (!mic.isGranted) return false;
+      final isAndroid =
+          !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+      final statuses = await Future.wait<PermissionStatus>([
+        Permission.microphone.status,
+        if (isVideo)
+          Permission.camera.status
+        else
+          Future.value(PermissionStatus.granted),
+        if (isAndroid)
+          Permission.bluetoothConnect.status
+        else
+          Future.value(PermissionStatus.granted),
+      ]);
 
-      if (isVideo) {
-        var cam = await Permission.camera.status;
-        if (!cam.isGranted) {
-          cam = await Permission.camera.request();
-        }
-        // Even if camera is denied on headless accept, allow audio-only fallback rather than dropping the call
+      final micStatus = statuses[0];
+      final camStatus = statuses[1];
+      final btStatus = statuses[2];
+
+      final toRequest = <Permission>[
+        if (!micStatus.isGranted) Permission.microphone,
+        if (isVideo && !camStatus.isGranted) Permission.camera,
+        if (isAndroid && !btStatus.isGranted && !btStatus.isPermanentlyDenied)
+          Permission.bluetoothConnect,
+      ];
+
+      if (toRequest.isNotEmpty) {
+        final results = await toRequest.request();
+        final resolvedMic = results[Permission.microphone] ?? micStatus;
+        if (!resolvedMic.isGranted) return false;
+      } else if (!micStatus.isGranted) {
+        return false;
       }
 
-      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-        try {
-          final btStatus = await Permission.bluetoothConnect.status;
-          if (!btStatus.isGranted && !btStatus.isPermanentlyDenied) {
-            await Permission.bluetoothConnect.request();
-          }
-        } catch (_) {}
-      }
       return true;
     } on MissingPluginException {
       return true;

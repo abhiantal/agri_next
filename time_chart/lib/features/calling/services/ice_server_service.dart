@@ -3,6 +3,7 @@
 // PURPOSE: Fetch & Cache Ephemeral STUN/TURN Configurations
 // ==============================================================================
 
+import 'dart:async';
 import 'dart:convert';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:time_chart/widgets/logger.dart';
@@ -14,6 +15,7 @@ class IceServerService {
 
   List<Map<String, dynamic>>? _cachedServers;
   DateTime? _cacheExpiry;
+  Future<List<Map<String, dynamic>>>? _inflightFetch;
 
   static const List<Map<String, dynamic>> _fallbackStunServers = [
     {
@@ -21,20 +23,35 @@ class IceServerService {
     },
   ];
 
-  Future<List<Map<String, dynamic>>> getIceServers() async {
-    // Return valid in-memory cached servers if not expired
+  Future<List<Map<String, dynamic>>> getIceServers() {
+    // Return valid in-memory cached servers immediately (0ms)
     if (_cachedServers != null &&
         _cacheExpiry != null &&
         DateTime.now().isBefore(_cacheExpiry!)) {
-      return _cachedServers!;
+      return Future.value(_cachedServers!);
     }
 
+    if (_inflightFetch != null) {
+      return _inflightFetch!;
+    }
+
+    final future = _fetchIceServers();
+    _inflightFetch = future;
+    future.whenComplete(() {
+      if (identical(_inflightFetch, future)) {
+        _inflightFetch = null;
+      }
+    });
+    return future;
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchIceServers() async {
     try {
       final session = Supabase.instance.client.auth.currentSession;
       if (session != null) {
-        final response = await Supabase.instance.client.functions.invoke(
-          'get-ice-servers',
-        );
+        final response = await Supabase.instance.client.functions
+            .invoke('get-ice-servers')
+            .timeout(const Duration(milliseconds: 2200));
 
         if (response.status == 200 && response.data != null) {
           final data = response.data is String
@@ -47,7 +64,7 @@ class IceServerService {
                 .map((e) => Map<String, dynamic>.from(e))
                 .toList();
             _cachedServers = parsed;
-            _cacheExpiry = DateTime.now().add(const Duration(minutes: 10));
+            _cacheExpiry = DateTime.now().add(const Duration(minutes: 15));
             logI(
               '🧊 [IceServerService] Successfully retrieved ${parsed.length} ICE server configs',
             );
@@ -57,18 +74,19 @@ class IceServerService {
       }
     } catch (e) {
       logW(
-        '⚠️ [IceServerService] Dynamic ICE fetch failed, using STUN fallback: $e',
+        '⚠️ [IceServerService] Dynamic ICE fetch failed/timed out, using STUN fallback: $e',
       );
     }
 
     // Default fallback
     _cachedServers = _fallbackStunServers;
-    _cacheExpiry = DateTime.now().add(const Duration(minutes: 5));
+    _cacheExpiry = DateTime.now().add(const Duration(minutes: 2));
     return _fallbackStunServers;
   }
 
   void invalidateCache() {
     _cachedServers = null;
     _cacheExpiry = null;
+    _inflightFetch = null;
   }
 }

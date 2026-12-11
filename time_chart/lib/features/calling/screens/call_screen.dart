@@ -161,7 +161,8 @@ class _CallScreenState extends State<CallScreen>
     final otherPartyName = isCaller ? call.receiverName : call.callerName;
     final otherPartyAvatar = isCaller ? call.receiverAvatar : call.callerAvatar;
 
-    final showControls = !isVideo || !isConnected || isTerminated || _controlsVisible;
+    final showControls =
+        !isVideo || !isConnected || isTerminated || _controlsVisible;
     final screenSize = MediaQuery.sizeOf(context);
     final mediaPadding = MediaQuery.paddingOf(context);
     final pipLayout = _pipLayout(screenSize, mediaPadding);
@@ -378,6 +379,7 @@ class _CallScreenState extends State<CallScreen>
           renderer,
           key: ValueKey('rtc_view_${renderer.textureId}_$mirror'),
           mirror: mirror,
+          filterQuality: FilterQuality.medium,
           objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
         );
       },
@@ -1387,9 +1389,7 @@ class _CallScreenState extends State<CallScreen>
                     ? tint.withValues(alpha: 0.24)
                     : Colors.white.withValues(alpha: 0.1),
                 border: Border.all(
-                  color: isActive
-                      ? tint
-                      : Colors.white.withValues(alpha: 0.16),
+                  color: isActive ? tint : Colors.white.withValues(alpha: 0.16),
                   width: 1.5,
                 ),
               ),

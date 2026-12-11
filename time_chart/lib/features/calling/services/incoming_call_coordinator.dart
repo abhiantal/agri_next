@@ -22,10 +22,14 @@ class IncomingCallCoordinator {
   CallProvider? _callProvider;
   final Set<String> _activeCallKitIds = {};
   final Set<String> _programmaticEndIds = {};
+  final Set<String> _acceptingCallIds = {};
   bool _isListenerAttached = false;
   StreamSubscription<CallEvent?>? _eventSubscription;
 
   void initialize(CallProvider provider) {
+    if (_isListenerAttached && identical(_callProvider, provider)) {
+      return;
+    }
     _callProvider = provider;
     unawaited(_recoverColdStartAcceptedCalls());
     if (_isListenerAttached) return;
@@ -58,7 +62,8 @@ class IncomingCallCoordinator {
           if (_callProvider != null &&
               !_callProvider!.isDisposed &&
               _callProvider!.incomingCall != null &&
-              (callId.isEmpty || _callProvider!.incomingCall!.callId == callId)) {
+              (callId.isEmpty ||
+                  _callProvider!.incomingCall!.callId == callId)) {
             await _callProvider!.rejectIncomingCall();
           } else if (callId.isNotEmpty &&
               _callProvider?.activeCall?.callId != callId) {
@@ -138,43 +143,54 @@ class IncomingCallCoordinator {
     if (provider.activeCall?.callId == callId &&
         !provider.activeCall!.isTerminated) {
       if (!provider.isCallScreenVisible) {
-        try {
-          AppRoutes.router.pushNamed('callScreen');
-        } catch (e) {
-          logW('⚠️ [IncomingCallCoordinator] Route push note: $e');
-        }
+        _pushCallScreenSafely();
       }
       return;
     }
 
-    if (provider.incomingCall == null && provider.activeCall == null) {
-      final extraRaw = body['extra'];
-      final extra = extraRaw is Map
-          ? Map<String, dynamic>.from(extraRaw)
-          : <String, dynamic>{};
-      final reconstructed = CallModel.fromJson({
-        ...extra,
-        'id': callId,
-        'callId': callId,
-        if (body['nameCaller'] != null)
-          'callerName': body['nameCaller'].toString(),
-        if (body['avatar'] != null) 'callerAvatar': body['avatar'].toString(),
-      });
-      await provider.handleIncomingCallFromNotification(
-        reconstructed,
-        showSystemUi: false,
-      );
-    }
-
-    if (provider.incomingCall?.callId == callId) {
-      unawaited(provider.acceptIncomingCall());
-    }
-    if (provider.activeCall != null && !provider.isCallScreenVisible) {
-      try {
-        AppRoutes.router.pushNamed('callScreen');
-      } catch (e) {
-        logW('⚠️ [IncomingCallCoordinator] Route push note: $e');
+    if (!_acceptingCallIds.add(callId)) return;
+    try {
+      if (provider.incomingCall == null &&
+          (provider.activeCall == null || provider.activeCall!.isTerminated)) {
+        if (provider.activeCall?.isTerminated == true) {
+          provider.dismissTerminatedCall();
+        }
+        final extraRaw = body['extra'];
+        final extra = extraRaw is Map
+            ? Map<String, dynamic>.from(extraRaw)
+            : <String, dynamic>{};
+        final reconstructed = CallModel.fromJson({
+          ...extra,
+          'id': callId,
+          'callId': callId,
+          if (body['nameCaller'] != null)
+            'callerName': body['nameCaller'].toString(),
+          if (body['avatar'] != null) 'callerAvatar': body['avatar'].toString(),
+        });
+        await provider.handleIncomingCallFromNotification(
+          reconstructed,
+          showSystemUi: false,
+        );
       }
+
+      if (provider.incomingCall?.callId == callId) {
+        unawaited(provider.acceptIncomingCall());
+      }
+      if (provider.activeCall != null &&
+          !provider.activeCall!.isTerminated &&
+          !provider.isCallScreenVisible) {
+        _pushCallScreenSafely();
+      }
+    } finally {
+      _acceptingCallIds.remove(callId);
+    }
+  }
+
+  void _pushCallScreenSafely() {
+    try {
+      AppRoutes.router.pushNamed('callScreen');
+    } catch (e) {
+      logW('⚠️ [IncomingCallCoordinator] Route push note: $e');
     }
   }
 
@@ -195,6 +211,9 @@ class IncomingCallCoordinator {
         'chatId': call.chatId,
         'callerId': call.callerId,
         'callerName': call.callerName,
+        'receiverId': call.receiverId,
+        'startedAt': (call.startedAt ?? DateTime.now().toUtc())
+            .toIso8601String(),
         if (call.callerAvatar != null) 'callerAvatar': call.callerAvatar,
         'is_video': call.isVideo,
         'isVideo': call.isVideo,
@@ -247,6 +266,31 @@ class IncomingCallCoordinator {
       );
       return true;
     }
+
+    // Check if the background FCM isolate already displayed (or user accepted) CallKit for this callId
+    try {
+      final rawActive = await FlutterCallkitIncoming.activeCalls();
+      if (rawActive is List) {
+        for (final raw in rawActive) {
+          if (raw is Map && raw['id']?.toString() == callId) {
+            final accepted =
+                raw['accepted'] == true ||
+                raw['isAccepted'] == true ||
+                raw['accepted'] == 1;
+            _activeCallKitIds.add(callId);
+            if (accepted) {
+              unawaited(_acceptCallFromCallKitBody(raw));
+            } else {
+              logI(
+                '🛡️ [IncomingCallCoordinator] CallKit notification already active from background isolate for $callId',
+              );
+            }
+            return true;
+          }
+        }
+      }
+    } catch (_) {}
+
     _activeCallKitIds.add(callId);
 
     final params = _buildCallKitParams(call);

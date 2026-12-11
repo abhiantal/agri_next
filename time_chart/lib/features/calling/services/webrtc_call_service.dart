@@ -47,6 +47,33 @@ class WebRTCCallService {
   final bool _isScreenSharing = false;
   bool get isScreenSharing => _isScreenSharing;
 
+  /// Pre-warm WebRTC runtime (WARP 2-RTT handshake + Android communication ADM),
+  /// video renderers, and ICE servers before or alongside call RPCs.
+  Future<void> prewarm() async {
+    try {
+      await _ensureWebRTCInitialized();
+      await Future.wait([initializeRenderers(), _iceService.getIceServers()]);
+    } catch (_) {}
+  }
+
+  Future<void> _ensureWebRTCInitialized() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (WebRTC.initialized) return;
+    try {
+      await WebRTC.initialize(
+        options: <String, dynamic>{
+          'enableWARP': true,
+          'androidUseHardwareAudioProcessing': true,
+          'androidAudioConfiguration': AndroidAudioConfiguration.communication
+              .toMap(),
+          'audioSampleRate': 48000,
+        },
+      );
+    } catch (e) {
+      logW('⚠️ [WebRTCCallService] WebRTC.initialize note: $e');
+    }
+  }
+
   /// Initialize video renderers safely (coalesces concurrent attempts and resets
   /// failed renderers so RTCVideoRenderer's internal Completer never deadlocks).
   Future<void> initializeRenderers() {
@@ -102,12 +129,15 @@ class WebRTCCallService {
     await endCall(); // Ensure any previous session is fully cleaned up
     _currentCallId = call.callId;
 
-    await _configureAndroidAudioForCall();
-    await initializeRenderers();
+    await _ensureWebRTCInitialized();
+    final prepResults = await Future.wait<dynamic>([
+      _configureAndroidAudioForCall(),
+      initializeRenderers(),
+      _iceService.getIceServers(),
+    ]);
     if (_currentCallId != call.callId) return false;
 
-    final iceServers = await _iceService.getIceServers();
-    if (_currentCallId != call.callId) return false;
+    final iceServers = prepResults[2] as List<Map<String, dynamic>>;
 
     final session = CallSession(
       callId: call.callId,
@@ -276,8 +306,8 @@ class WebRTCCallService {
 
     if (_currentCallId != call.callId) return false;
 
-    // Initial audio route: Speakerphone for video, Earpiece for voice
-    await setSpeakerphoneOn(call.isVideo);
+    // Route speakerphone cleanly on video vs earpiece/headset on voice
+    await setSpeakerphoneOn(call.isVideo, preferBluetooth: true);
     return true;
   }
 
@@ -291,12 +321,15 @@ class WebRTCCallService {
     await endCall();
     _currentCallId = call.callId;
 
-    await _configureAndroidAudioForCall();
-    await initializeRenderers();
+    await _ensureWebRTCInitialized();
+    final prepResults = await Future.wait<dynamic>([
+      _configureAndroidAudioForCall(),
+      initializeRenderers(),
+      _iceService.getIceServers(),
+    ]);
     if (_currentCallId != call.callId) return false;
 
-    final iceServers = await _iceService.getIceServers();
-    if (_currentCallId != call.callId) return false;
+    final iceServers = prepResults[2] as List<Map<String, dynamic>>;
 
     final session = CallSession(
       callId: call.callId,
@@ -353,25 +386,14 @@ class WebRTCCallService {
     );
 
     _activeSession = session;
-    final ready = await session.initialize(iceServers);
-    if (_currentCallId != call.callId) {
-      await session.dispose();
-      if (identical(_activeSession, session)) _activeSession = null;
-      return false;
-    }
-    if (!ready) {
-      await session.dispose();
-      if (identical(_activeSession, session)) _activeSession = null;
-      onFailed('Microphone or camera access unavailable');
-      return false;
-    }
 
     final completerOffer = Completer<String?>();
     _pendingOfferCompleter = completerOffer;
 
-    // Subscribe to signals
+    // Subscribe to signaling CONCURRENTLY with hardware media init so caller's
+    // offer & ICE candidates begin arriving before getUserMedia even finishes.
     final currentUserId = Supabase.instance.client.auth.currentUser?.id ?? '';
-    await _signalingService.subscribe(
+    final signalingFuture = _signalingService.subscribe(
       callId: call.callId,
       currentUserId: currentUserId,
       onSignalReceived: (type, payload, fromUser) async {
@@ -430,12 +452,27 @@ class WebRTCCallService {
       },
     );
 
+    final initResults = await Future.wait<dynamic>([
+      session.initialize(iceServers),
+      signalingFuture,
+    ]);
+    final ready = initResults[0] as bool;
+
     if (_currentCallId != call.callId) {
       if (!completerOffer.isCompleted) completerOffer.complete(null);
       _pendingOfferCompleter = null;
       await _signalingService.unsubscribe();
       await session.dispose();
       if (identical(_activeSession, session)) _activeSession = null;
+      return false;
+    }
+    if (!ready) {
+      if (!completerOffer.isCompleted) completerOffer.complete(null);
+      _pendingOfferCompleter = null;
+      await _signalingService.unsubscribe();
+      await session.dispose();
+      if (identical(_activeSession, session)) _activeSession = null;
+      onFailed('Microphone or camera access unavailable');
       return false;
     }
 
@@ -486,9 +523,9 @@ class WebRTCCallService {
 
     if (_currentCallId != call.callId) return false;
 
-    if (call.isVideo) {
-      await setSpeakerphoneOn(true);
-    }
+    // Enforce explicit route for BOTH video (speaker/BT) and voice (earpiece/BT)
+    // so Android never keeps speakerphone stuck on from a prior call or ringtone.
+    await setSpeakerphoneOn(call.isVideo, preferBluetooth: true);
     return true;
   }
 
@@ -544,15 +581,26 @@ class WebRTCCallService {
     }
   }
 
-  /// Switch between speakerphone and earpiece
-  Future<void> setSpeakerphoneOn(bool enable) async {
+  /// Switch between speakerphone, earpiece, and Bluetooth cleanly
+  Future<void> setSpeakerphoneOn(
+    bool enable, {
+    bool preferBluetooth = false,
+  }) async {
     try {
-      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
         try {
           await Helper.ensureAudioSession();
         } catch (_) {}
       }
-      await Helper.setSpeakerphoneOn(enable);
+      if (enable &&
+          preferBluetooth &&
+          !kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.android ||
+              defaultTargetPlatform == TargetPlatform.iOS)) {
+        await Helper.setSpeakerphoneOnButPreferBluetooth();
+      } else {
+        await Helper.setSpeakerphoneOn(enable);
+      }
     } catch (e) {
       logW('⚠️ [WebRTCCallService] Helper.setSpeakerphoneOn note: $e');
     }
@@ -563,7 +611,8 @@ class WebRTCCallService {
     final callId = _currentCallId;
     _currentCallId = null;
 
-    if (_pendingOfferCompleter != null && !_pendingOfferCompleter!.isCompleted) {
+    if (_pendingOfferCompleter != null &&
+        !_pendingOfferCompleter!.isCompleted) {
       _pendingOfferCompleter!.complete(null);
     }
     _pendingOfferCompleter = null;
