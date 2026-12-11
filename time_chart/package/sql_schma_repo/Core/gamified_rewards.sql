@@ -9,7 +9,7 @@
 -- ============================================================
 
 -- ============================================================
--- 0. CLEAN CASCADE TEARDOWN (Fresh Deployment)
+-- 0. SAFE IN-PLACE FUNCTION REFRESH (Zero Data Loss — never drop tables)
 -- ============================================================
 DROP FUNCTION IF EXISTS public.fn_get_referral_info() CASCADE;
 DROP FUNCTION IF EXISTS public.fn_apply_referral_code(TEXT) CASCADE;
@@ -19,9 +19,7 @@ DROP FUNCTION IF EXISTS public.fn_claim_streak_reward() CASCADE;
 DROP FUNCTION IF EXISTS internal.fn_claim_streak_reward() CASCADE;
 DROP FUNCTION IF EXISTS public.fn_get_gamified_rewards_info() CASCADE;
 
--- Drop obsolete invites table if it ever existed
-DROP TABLE IF EXISTS public.user_referral_invites CASCADE;
-DROP TABLE IF EXISTS public.user_gamified_rewards CASCADE;
+-- Note: Preserve existing public.user_gamified_rewards table and rows on re-deploy.
 
 -- Note: update_updated_at_column() trigger function is centrally defined in Data/global_shared_functions.sql
 
@@ -47,6 +45,7 @@ CREATE INDEX IF NOT EXISTS idx_user_gamified_rewards_metadata ON public.user_gam
 CREATE INDEX IF NOT EXISTS idx_user_gamified_rewards_created_at ON public.user_gamified_rewards(created_at DESC);
 
 -- Updated_at Trigger
+DROP TRIGGER IF EXISTS trg_user_gamified_rewards_updated_at ON public.user_gamified_rewards;
 CREATE TRIGGER trg_user_gamified_rewards_updated_at
     BEFORE UPDATE ON public.user_gamified_rewards
     FOR EACH ROW

@@ -6,9 +6,8 @@
 -- ============================================================
 
 -- ============================================================
--- 0. CLEAN CASCADE TEARDOWN (Fresh Deployment)
+-- 0. NON-DESTRUCTIVE IN-PLACE DEPLOYMENT (Zero Data Loss — preserves existing rows)
 -- ============================================================
-DROP TABLE IF EXISTS public.payment_transactions CASCADE;
 
 -- Note: update_updated_at_column() trigger function is centrally defined in Data/global_shared_functions.sql
 
@@ -94,6 +93,7 @@ CREATE INDEX IF NOT EXISTS idx_payment_transactions_metadata
 -- ============================================================
 -- 3. TIMESTAMP UPDATE TRIGGER
 -- ============================================================
+DROP TRIGGER IF EXISTS trg_payment_transactions_updated_at ON public.payment_transactions;
 CREATE TRIGGER trg_payment_transactions_updated_at
     BEFORE UPDATE ON public.payment_transactions
     FOR EACH ROW

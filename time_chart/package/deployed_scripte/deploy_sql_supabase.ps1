@@ -420,7 +420,13 @@ try {
                     $null = $masterContent.AppendLine("`n-- ------------------------------------------------------------")
                     $null = $masterContent.AppendLine("-- MODULE: $ModuleName | FILE: $leafName")
                     $null = $masterContent.AppendLine("-- ------------------------------------------------------------")
-                    $fileContent = [System.IO.File]::ReadAllText($File)
+                    $fileContent = [System.IO.File]::ReadAllText($File, $utf8NoBom)
+                    # Safety gate: never allow destructive table/column/truncate DDL during safe in-place sync
+                    $uncommentedSql = [regex]::Replace($fileContent, '(?m)--.*$', '')
+                    $uncommentedSql = [regex]::Replace($uncommentedSql, '(?s)/\*.*?\*/', '')
+                    if ($uncommentedSql -match '(?i)\b(DROP\s+TABLE|TRUNCATE\s+(?:TABLE\s+)?|ALTER\s+TABLE\s+[^;]*\bDROP\s+COLUMN)\b') {
+                        throw "Zero-Data-Loss Safety Guard: Refusing safe in-place sync because '$File' contains forbidden destructive DDL ('$($Matches[0].Trim())'). Remove destructive DDL or use -ForceReset intentionally."
+                    }
                     $null = $masterContent.AppendLine($fileContent)
                     $null = $masterContent.AppendLine("")
                     $stagedCount++
