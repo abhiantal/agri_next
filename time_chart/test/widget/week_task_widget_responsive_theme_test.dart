@@ -463,7 +463,8 @@ void main() {
         );
 
         final baseTask = _sampleRichWeekTask();
-        final richDay = baseTask.feedback!.dailyProgressList!.dailyFeedbacks!.first;
+        final richDay =
+            baseTask.feedback!.dailyProgressList!.dailyFeedbacks!.first;
         final enrichedTask = baseTask.copyWith(
           id: 'w-wt-enriched',
           feedback: Feedback(

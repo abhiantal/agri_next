@@ -588,8 +588,7 @@ class ChatMessageRepository {
       );
     } catch (e) {
       final errStr = e.toString().toLowerCase();
-      if (errStr.contains('not an active member') ||
-          errStr.contains('p0001')) {
+      if (errStr.contains('not an active member') || errStr.contains('p0001')) {
         logW(
           'Remote mark_chat_as_read unauthorized for $chatId ($e) — checking 1:1 membership recovery',
         );

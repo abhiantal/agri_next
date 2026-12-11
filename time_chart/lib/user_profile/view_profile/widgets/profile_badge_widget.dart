@@ -21,12 +21,7 @@ enum ProfileBadgeType {
 }
 
 /// Presentation mode for the badge icon.
-enum BadgeDisplayVariant {
-  avatarOverlay,
-  inline,
-  pill,
-  card,
-}
+enum BadgeDisplayVariant { avatarOverlay, inline, pill, card }
 
 /// Metadata and visual properties for a profile badge icon.
 class ProfileBadgeInfo {
@@ -103,7 +98,9 @@ class ProfileBadgeInfo {
           gradientColors: isDark
               ? const [Color(0xFF475569), Color(0xFF334155), Color(0xFF1E293B)]
               : const [Color(0xFF94A3B8), Color(0xFF64748B), Color(0xFF475569)],
-          accentColor: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+          accentColor: isDark
+              ? const Color(0xFF94A3B8)
+              : const Color(0xFF64748B),
           borderColor: isDark
               ? const Color(0xFF64748B).withValues(alpha: 0.7)
               : const Color(0xFF94A3B8).withValues(alpha: 0.6),
@@ -116,7 +113,8 @@ class ProfileBadgeInfo {
   static ProfileBadgeType resolve(UserProfile profile) {
     // 1. Expiration check
     final isLifetime = profile.subscriptionStatus?.toLowerCase() == 'lifetime';
-    final isExpired = !isLifetime &&
+    final isExpired =
+        !isLifetime &&
         profile.subscriptionExpiresAt != null &&
         profile.subscriptionExpiresAt!.isBefore(DateTime.now());
 
@@ -126,7 +124,10 @@ class ProfileBadgeInfo {
 
     // 2. Direct badgeType check from database
     final rawBadge = profile.badgeType?.trim().toLowerCase();
-    if (rawBadge != null && rawBadge.isNotEmpty && rawBadge != 'none' && rawBadge != 'null') {
+    if (rawBadge != null &&
+        rawBadge.isNotEmpty &&
+        rawBadge != 'none' &&
+        rawBadge != 'null') {
       if (rawBadge.contains('crown') ||
           rawBadge.contains('gold') ||
           rawBadge.contains('elite')) {
@@ -316,11 +317,7 @@ class ProfileBadgeWidget extends StatelessWidget {
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           boxShadow: [
-            BoxShadow(
-              color: info.glowColor,
-              blurRadius: 4,
-              spreadRadius: 0.5,
-            ),
+            BoxShadow(color: info.glowColor, blurRadius: 4, spreadRadius: 0.5),
           ],
         ),
         child: Stack(
@@ -334,11 +331,7 @@ class ProfileBadgeWidget extends StatelessWidget {
                 color: Colors.white,
               ),
             ),
-            Icon(
-              Icons.verified_rounded,
-              size: size,
-              color: info.accentColor,
-            ),
+            Icon(Icons.verified_rounded, size: size, color: info.accentColor),
           ],
         ),
       );
@@ -354,24 +347,13 @@ class ProfileBadgeWidget extends StatelessWidget {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
-          border: Border.all(
-            color: info.borderColor,
-            width: 0.8,
-          ),
+          border: Border.all(color: info.borderColor, width: 0.8),
           boxShadow: [
-            BoxShadow(
-              color: info.glowColor,
-              blurRadius: 5,
-              spreadRadius: 0.5,
-            ),
+            BoxShadow(color: info.glowColor, blurRadius: 5, spreadRadius: 0.5),
           ],
         ),
         child: Center(
-          child: Icon(
-            info.icon,
-            size: size * 0.60,
-            color: Colors.white,
-          ),
+          child: Icon(info.icon, size: size * 0.60, color: Colors.white),
         ),
       );
     }
@@ -390,10 +372,7 @@ class ProfileBadgeWidget extends StatelessWidget {
           ),
         ],
       ),
-      child: Tooltip(
-        message: info.title,
-        child: badgeContent,
-      ),
+      child: Tooltip(message: info.title, child: badgeContent),
     );
   }
 
@@ -417,11 +396,7 @@ class ProfileBadgeWidget extends StatelessWidget {
                 color: Colors.white,
               ),
             ),
-            Icon(
-              Icons.verified_rounded,
-              size: size,
-              color: info.accentColor,
-            ),
+            Icon(Icons.verified_rounded, size: size, color: info.accentColor),
           ],
         ),
       );
@@ -436,34 +411,20 @@ class ProfileBadgeWidget extends StatelessWidget {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
-          border: Border.all(
-            color: info.borderColor,
-            width: 0.8,
-          ),
+          border: Border.all(color: info.borderColor, width: 0.8),
           boxShadow: [
-            BoxShadow(
-              color: info.glowColor,
-              blurRadius: 4,
-              spreadRadius: 0.5,
-            ),
+            BoxShadow(color: info.glowColor, blurRadius: 4, spreadRadius: 0.5),
           ],
         ),
         child: Center(
-          child: Icon(
-            info.icon,
-            size: size * 0.60,
-            color: Colors.white,
-          ),
+          child: Icon(info.icon, size: size * 0.60, color: Colors.white),
         ),
       );
     }
 
     return Padding(
       padding: const EdgeInsets.only(left: 5),
-      child: Tooltip(
-        message: info.title,
-        child: emblem,
-      ),
+      child: Tooltip(message: info.title, child: emblem),
     );
   }
 }
@@ -493,4 +454,3 @@ Widget buildProfileBadgeIcon(
     showNone: showNone,
   );
 }
-

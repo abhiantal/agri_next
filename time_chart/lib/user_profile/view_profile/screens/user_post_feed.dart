@@ -163,14 +163,17 @@ class _UserPostFeedScreenState extends State<UserPostFeedScreen> {
                     final profDisplay = profile?.displayName.trim();
                     final String displayName =
                         (profDisplay != null && profDisplay.isNotEmpty)
-                            ? profDisplay
-                            : ((widget.title != null && widget.title!.trim().isNotEmpty)
-                                ? widget.title!.trim()
-                                : 'Posts');
+                        ? profDisplay
+                        : ((widget.title != null &&
+                                  widget.title!.trim().isNotEmpty)
+                              ? widget.title!.trim()
+                              : 'Posts');
                     final String? rawUsername = profile?.username.trim();
-                    final bool isUsernameDistinct = rawUsername != null &&
+                    final bool isUsernameDistinct =
+                        rawUsername != null &&
                         rawUsername.isNotEmpty &&
-                        rawUsername.toLowerCase() != displayName.toLowerCase() &&
+                        rawUsername.toLowerCase() !=
+                            displayName.toLowerCase() &&
                         rawUsername != 'Unknown User';
 
                     return Row(
@@ -374,13 +377,19 @@ class _UserPostFeedScreenState extends State<UserPostFeedScreen> {
                   final feedPost = FeedPost(
                     post: postModel,
                     username: postModel.isRepost
-                        ? (postModel.repostedByUsername ?? _userProfile?.username ?? postModel.username)
+                        ? (postModel.repostedByUsername ??
+                              _userProfile?.username ??
+                              postModel.username)
                         : (postModel.username ?? _userProfile?.username),
                     displayName: postModel.isRepost
-                        ? (postModel.repostedByDisplayName ?? _userProfile?.displayName ?? postModel.displayName)
+                        ? (postModel.repostedByDisplayName ??
+                              _userProfile?.displayName ??
+                              postModel.displayName)
                         : (postModel.displayName ?? _userProfile?.displayName),
                     profileUrl: postModel.isRepost
-                        ? (postModel.repostedByProfileUrl ?? _userProfile?.profileUrl ?? postModel.profileUrl)
+                        ? (postModel.repostedByProfileUrl ??
+                              _userProfile?.profileUrl ??
+                              postModel.profileUrl)
                         : (postModel.profileUrl ?? _userProfile?.profileUrl),
                   );
 

@@ -95,106 +95,123 @@ void main() {
       expect(parsed.toJson(), 'call');
     });
 
-    test('ChatMessageModel previewText generates correct descriptions for call types', () {
-      final now = DateTime.now();
+    test(
+      'ChatMessageModel previewText generates correct descriptions for call types',
+      () {
+        final now = DateTime.now();
 
-      // Connected Voice Call
-      final voiceCallMsg = ChatMessageModel(
-        id: 'msg-1',
-        chatId: 'chat-1',
-        senderId: 'alice',
-        type: ChatMessageType.call,
-        metadata: {
-          'is_video': false,
-          'call_status': 'ended',
-          'duration_seconds': 95,
-        },
-        sentAt: now,
-        createdAt: now,
-        updatedAt: now,
-      );
-      expect(voiceCallMsg.previewText, '📞 Voice call');
+        // Connected Voice Call
+        final voiceCallMsg = ChatMessageModel(
+          id: 'msg-1',
+          chatId: 'chat-1',
+          senderId: 'alice',
+          type: ChatMessageType.call,
+          metadata: {
+            'is_video': false,
+            'call_status': 'ended',
+            'duration_seconds': 95,
+          },
+          sentAt: now,
+          createdAt: now,
+          updatedAt: now,
+        );
+        expect(voiceCallMsg.previewText, '📞 Voice call');
 
-      // Missed Voice Call
-      final missedVoiceCallMsg = ChatMessageModel(
-        id: 'msg-2',
-        chatId: 'chat-1',
-        senderId: 'alice',
-        type: ChatMessageType.call,
-        metadata: {
-          'is_video': false,
-          'call_status': 'missed',
-          'duration_seconds': 0,
-        },
-        sentAt: now,
-        createdAt: now,
-        updatedAt: now,
-      );
-      expect(missedVoiceCallMsg.previewText, '📞 Missed voice call');
+        // Missed Voice Call
+        final missedVoiceCallMsg = ChatMessageModel(
+          id: 'msg-2',
+          chatId: 'chat-1',
+          senderId: 'alice',
+          type: ChatMessageType.call,
+          metadata: {
+            'is_video': false,
+            'call_status': 'missed',
+            'duration_seconds': 0,
+          },
+          sentAt: now,
+          createdAt: now,
+          updatedAt: now,
+        );
+        expect(missedVoiceCallMsg.previewText, '📞 Missed voice call');
 
-      // Missed Video Call
-      final missedVideoCallMsg = ChatMessageModel(
-        id: 'msg-3',
-        chatId: 'chat-1',
-        senderId: 'alice',
-        type: ChatMessageType.call,
-        metadata: {
-          'is_video': true,
-          'call_status': 'missed',
-          'duration_seconds': 0,
-        },
-        sentAt: now,
-        createdAt: now,
-        updatedAt: now,
-      );
-      expect(missedVideoCallMsg.previewText, '📹 Missed video call');
+        // Missed Video Call
+        final missedVideoCallMsg = ChatMessageModel(
+          id: 'msg-3',
+          chatId: 'chat-1',
+          senderId: 'alice',
+          type: ChatMessageType.call,
+          metadata: {
+            'is_video': true,
+            'call_status': 'missed',
+            'duration_seconds': 0,
+          },
+          sentAt: now,
+          createdAt: now,
+          updatedAt: now,
+        );
+        expect(missedVideoCallMsg.previewText, '📹 Missed video call');
 
-      // Declined Video Call
-      final declinedVideoCallMsg = ChatMessageModel(
-        id: 'msg-4',
-        chatId: 'chat-1',
-        senderId: 'alice',
-        type: ChatMessageType.call,
-        metadata: {
-          'is_video': true,
-          'call_status': 'rejected',
-          'duration_seconds': 0,
-        },
-        sentAt: now,
-        createdAt: now,
-        updatedAt: now,
-      );
-      expect(declinedVideoCallMsg.previewText, '📹 Declined video call');
-    });
+        // Declined Video Call
+        final declinedVideoCallMsg = ChatMessageModel(
+          id: 'msg-4',
+          chatId: 'chat-1',
+          senderId: 'alice',
+          type: ChatMessageType.call,
+          metadata: {
+            'is_video': true,
+            'call_status': 'rejected',
+            'duration_seconds': 0,
+          },
+          sentAt: now,
+          createdAt: now,
+          updatedAt: now,
+        );
+        expect(declinedVideoCallMsg.previewText, '📹 Declined video call');
+      },
+    );
   });
 
   group('3. Synchronized Dual-Device Duration Tests', () {
-    test('Both devices compute identical duration from authoritative connectedAtMs', () {
-      final sharedConnectedAtMs = DateTime.now().millisecondsSinceEpoch - 125000; // 2m 5s ago
-      final authoritativeConnectedAt = DateTime.fromMillisecondsSinceEpoch(sharedConnectedAtMs);
+    test(
+      'Both devices compute identical duration from authoritative connectedAtMs',
+      () {
+        final sharedConnectedAtMs =
+            DateTime.now().millisecondsSinceEpoch - 125000; // 2m 5s ago
+        final authoritativeConnectedAt = DateTime.fromMillisecondsSinceEpoch(
+          sharedConnectedAtMs,
+        );
 
-      // Caller evaluates at T
-      final callerNow = DateTime.fromMillisecondsSinceEpoch(sharedConnectedAtMs + 125000);
-      final callerDuration = callerNow.difference(authoritativeConnectedAt).inSeconds;
+        // Caller evaluates at T
+        final callerNow = DateTime.fromMillisecondsSinceEpoch(
+          sharedConnectedAtMs + 125000,
+        );
+        final callerDuration = callerNow
+            .difference(authoritativeConnectedAt)
+            .inSeconds;
 
-      // Receiver evaluates at T + 400ms (within same second tick)
-      final receiverNow = DateTime.fromMillisecondsSinceEpoch(sharedConnectedAtMs + 125400);
-      final receiverDuration = receiverNow.difference(authoritativeConnectedAt).inSeconds;
+        // Receiver evaluates at T + 400ms (within same second tick)
+        final receiverNow = DateTime.fromMillisecondsSinceEpoch(
+          sharedConnectedAtMs + 125400,
+        );
+        final receiverDuration = receiverNow
+            .difference(authoritativeConnectedAt)
+            .inSeconds;
 
-      expect(callerDuration, 125);
-      expect(receiverDuration, 125);
-      expect(callerDuration, receiverDuration);
+        expect(callerDuration, 125);
+        expect(receiverDuration, 125);
+        expect(callerDuration, receiverDuration);
 
-      // Formatted durations match perfectly
-      String format(int secs) {
-        final m = (secs ~/ 60).toString().padLeft(2, '0');
-        final s = (secs % 60).toString().padLeft(2, '0');
-        return '$m:$s';
-      }
+        // Formatted durations match perfectly
+        String format(int secs) {
+          final m = (secs ~/ 60).toString().padLeft(2, '0');
+          final s = (secs % 60).toString().padLeft(2, '0');
+          return '$m:$s';
+        }
 
-      expect(format(callerDuration), '02:05');
-      expect(format(receiverDuration), '02:05');
-    });
+        expect(format(callerDuration), '02:05');
+        expect(format(receiverDuration), '02:05');
+      },
+    );
 
     test('Drift-free clamp handles negative edge cases safely', () {
       final futureTime = DateTime.now().add(const Duration(seconds: 2));
@@ -223,7 +240,9 @@ void main() {
       final m = duration ~/ 60;
       final s = duration % 60;
       final durStr = '${m}m ${s}s';
-      final textDescription = isVideo ? 'Video call • $durStr' : 'Voice call • $durStr';
+      final textDescription = isVideo
+          ? 'Video call • $durStr'
+          : 'Voice call • $durStr';
 
       expect(textDescription, 'Video call • 5m 12s');
 
@@ -248,4 +267,3 @@ void main() {
     });
   });
 }
-

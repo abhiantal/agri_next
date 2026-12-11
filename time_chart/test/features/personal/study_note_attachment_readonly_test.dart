@@ -45,12 +45,11 @@ void main() {
 
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       .setMockMethodCallHandler(
-    const MethodChannel('dev.fluttercommunity.plus/connectivity'),
-    (MethodCall _) async => ['wifi'],
-  );
+        const MethodChannel('dev.fluttercommunity.plus/connectivity'),
+        (MethodCall _) async => ['wifi'],
+      );
 
-  const canonicalNotePath =
-      'usr-123/note-abc-1/notes-media/note-abc-1.pdf';
+  const canonicalNotePath = 'usr-123/note-abc-1/notes-media/note-abc-1.pdf';
   const signedNoteHttpsUrl =
       'https://example.supabase.co/storage/v1/object/sign/notes-media/usr-123/note-abc-1/notes-media/note-abc-1.pdf?token=signed_tok_1';
   const windowsCachePath =
@@ -62,7 +61,10 @@ void main() {
       expect(StudyNoteMediaHelper.isStudyNotePdf(canonicalNotePath), isTrue);
       expect(StudyNoteMediaHelper.isStudyNotePdf(signedNoteHttpsUrl), isTrue);
       expect(StudyNoteMediaHelper.isStudyNotePdf(windowsCachePath), isTrue);
-      expect(FeedbackNoteDocumentCard.isStudyNotePdf(signedNoteHttpsUrl), isTrue);
+      expect(
+        FeedbackNoteDocumentCard.isStudyNotePdf(signedNoteHttpsUrl),
+        isTrue,
+      );
 
       expect(StudyNoteMediaHelper.isStudyNotePdf(photoPath), isFalse);
       expect(
@@ -75,207 +77,264 @@ void main() {
       );
     });
 
-    test('Extracts noteId and ownerUserId accurately across all URL shapes', () {
-      expect(StudyNoteMediaHelper.extractNoteId(canonicalNotePath), 'note-abc-1');
-      expect(
-        StudyNoteMediaHelper.extractNoteId(signedNoteHttpsUrl),
-        'note-abc-1',
-      );
-      expect(StudyNoteMediaHelper.extractNoteId(windowsCachePath), 'note-abc-1');
-
-      expect(
-        StudyNoteMediaHelper.extractOwnerUserId(canonicalNotePath),
-        'usr-123',
-      );
-      expect(
-        StudyNoteMediaHelper.extractOwnerUserId(signedNoteHttpsUrl),
-        'usr-123',
-      );
-      expect(StudyNoteMediaHelper.extractOwnerUserId(windowsCachePath), isNull);
-    });
-
-    test('Forces MediaBucket.notesMedia even when fallback bucket belongs to other modules', () {
-      for (final fallback in [
-        MediaBucket.dailyTaskMedia,
-        MediaBucket.weeklyTaskMedia,
-        MediaBucket.longGoalsMedia,
-        MediaBucket.bucketMedia,
-        MediaBucket.diaryMedia,
-      ]) {
+    test(
+      'Extracts noteId and ownerUserId accurately across all URL shapes',
+      () {
         expect(
-          StudyNoteMediaHelper.resolveEffectiveBucket(canonicalNotePath, fallback),
-          MediaBucket.notesMedia,
+          StudyNoteMediaHelper.extractNoteId(canonicalNotePath),
+          'note-abc-1',
         );
         expect(
-          StudyNoteMediaHelper.resolveEffectiveBucket(signedNoteHttpsUrl, fallback),
-          MediaBucket.notesMedia,
+          StudyNoteMediaHelper.extractNoteId(signedNoteHttpsUrl),
+          'note-abc-1',
         );
         expect(
-          StudyNoteMediaHelper.resolveEffectiveBucket(photoPath, fallback),
-          fallback,
+          StudyNoteMediaHelper.extractNoteId(windowsCachePath),
+          'note-abc-1',
         );
-      }
-    });
 
-    test('EnhancedMediaFile detects document type and enables full screen preview', () {
-      final doc = EnhancedMediaFile.fromUrl(
-        id: 'n1',
-        url: signedNoteHttpsUrl,
-      );
-      expect(doc.type, MediaFileType.document);
-      expect(doc.supportsFullScreen, isTrue);
-    });
+        expect(
+          StudyNoteMediaHelper.extractOwnerUserId(canonicalNotePath),
+          'usr-123',
+        );
+        expect(
+          StudyNoteMediaHelper.extractOwnerUserId(signedNoteHttpsUrl),
+          'usr-123',
+        );
+        expect(
+          StudyNoteMediaHelper.extractOwnerUserId(windowsCachePath),
+          isNull,
+        );
+      },
+    );
 
-    test('StudyNotePdfService generates valid themed PDF bytes in both Dark and Light AppTheme without throwing', () async {
-      final sample = NoteModel(
-        id: 'note-theme-1',
-        userId: 'usr-123',
-        title: 'Dark & Light Theme PDF Verification',
-        content: 'Core summary line • Bullet point one',
-        chapterTitle: 'Module 1',
-        topicTitle: 'Theming',
-        noteType: 'academic',
-        checklist: const [
-          NoteChecklistItem(id: '1', text: 'Completed check', isCompleted: true),
-          NoteChecklistItem(id: '2', text: 'Pending check', isCompleted: false),
-        ],
-        academicMeta: const {
-          'paper_tone': 'dark',
-          'cornell_cues_text': 'Cue line',
-          'cornell_summary': 'Summary line',
-        },
-        createdAt: DateTime(2026, 11, 24),
-        updatedAt: DateTime(2026, 11, 24),
-      );
+    test(
+      'Forces MediaBucket.notesMedia even when fallback bucket belongs to other modules',
+      () {
+        for (final fallback in [
+          MediaBucket.dailyTaskMedia,
+          MediaBucket.weeklyTaskMedia,
+          MediaBucket.longGoalsMedia,
+          MediaBucket.bucketMedia,
+          MediaBucket.diaryMedia,
+        ]) {
+          expect(
+            StudyNoteMediaHelper.resolveEffectiveBucket(
+              canonicalNotePath,
+              fallback,
+            ),
+            MediaBucket.notesMedia,
+          );
+          expect(
+            StudyNoteMediaHelper.resolveEffectiveBucket(
+              signedNoteHttpsUrl,
+              fallback,
+            ),
+            MediaBucket.notesMedia,
+          );
+          expect(
+            StudyNoteMediaHelper.resolveEffectiveBucket(photoPath, fallback),
+            fallback,
+          );
+        }
+      },
+    );
 
-      final darkPdf = await StudyNotePdfService.generateNotePdf(
-        note: sample,
-        isDarkTheme: true,
-      );
-      final lightPdf = await StudyNotePdfService.generateNotePdf(
-        note: sample,
-        isDarkTheme: false,
-      );
+    test(
+      'EnhancedMediaFile detects document type and enables full screen preview',
+      () {
+        final doc = EnhancedMediaFile.fromUrl(
+          id: 'n1',
+          url: signedNoteHttpsUrl,
+        );
+        expect(doc.type, MediaFileType.document);
+        expect(doc.supportsFullScreen, isTrue);
+      },
+    );
 
-      expect(darkPdf.length, greaterThan(400));
-      expect(lightPdf.length, greaterThan(400));
-      expect(utf8.decode(darkPdf.take(5).toList(), allowMalformed: true), '%PDF-');
-      expect(utf8.decode(lightPdf.take(5).toList(), allowMalformed: true), '%PDF-');
-      expect(darkPdf, isNot(equals(lightPdf)));
-    });
+    test(
+      'StudyNotePdfService generates valid themed PDF bytes in both Dark and Light AppTheme without throwing',
+      () async {
+        final sample = NoteModel(
+          id: 'note-theme-1',
+          userId: 'usr-123',
+          title: 'Dark & Light Theme PDF Verification',
+          content: 'Core summary line • Bullet point one',
+          chapterTitle: 'Module 1',
+          topicTitle: 'Theming',
+          noteType: 'academic',
+          checklist: const [
+            NoteChecklistItem(
+              id: '1',
+              text: 'Completed check',
+              isCompleted: true,
+            ),
+            NoteChecklistItem(
+              id: '2',
+              text: 'Pending check',
+              isCompleted: false,
+            ),
+          ],
+          academicMeta: const {
+            'paper_tone': 'dark',
+            'cornell_cues_text': 'Cue line',
+            'cornell_summary': 'Summary line',
+          },
+          createdAt: DateTime(2026, 11, 24),
+          updatedAt: DateTime(2026, 11, 24),
+        );
+
+        final darkPdf = await StudyNotePdfService.generateNotePdf(
+          note: sample,
+          isDarkTheme: true,
+        );
+        final lightPdf = await StudyNotePdfService.generateNotePdf(
+          note: sample,
+          isDarkTheme: false,
+        );
+
+        expect(darkPdf.length, greaterThan(400));
+        expect(lightPdf.length, greaterThan(400));
+        expect(
+          utf8.decode(darkPdf.take(5).toList(), allowMalformed: true),
+          '%PDF-',
+        );
+        expect(
+          utf8.decode(lightPdf.take(5).toList(), allowMalformed: true),
+          '%PDF-',
+        );
+        expect(darkPdf, isNot(equals(lightPdf)));
+      },
+    );
   });
 
   group('FeedbackMediaExtractor across ALL 5 Modules', () {
-    test('1. DayTaskModel classifies attached Study Note PDF as document (not image)', () {
-      final now = DateTime(2026, 11, 24, 18, 0);
-      final task = dt.DayTaskModel.fromJson({
-        'task_id': 'dt-1',
-        'user_id': 'usr-123',
-        'category_id': 'cat-1',
-        'about_task': {
-          'task_name': 'Study Python Basics',
-          'day_task_url': canonicalNotePath,
-        },
-        'indicators': {'status': 'completed', 'priority': 'high'},
-        'timeline': {
-          'task_date': '2026-11-24',
-          'starting_time': now.subtract(const Duration(hours: 2)).toIso8601String(),
-          'ending_time': now.toIso8601String(),
-          'overdue': false,
-        },
-        'feedback': {
-          'comments': {
-            'items': [
-              {
-                'feedback_number': '1',
-                'text': 'Attached class notes and workbench photo',
-                'media_urls': [canonicalNotePath, photoPath],
-                'timestamp': now.toIso8601String(),
-              },
-            ],
+    test(
+      '1. DayTaskModel classifies attached Study Note PDF as document (not image)',
+      () {
+        final now = DateTime(2026, 11, 24, 18, 0);
+        final task = dt.DayTaskModel.fromJson({
+          'task_id': 'dt-1',
+          'user_id': 'usr-123',
+          'category_id': 'cat-1',
+          'about_task': {
+            'task_name': 'Study Python Basics',
+            'day_task_url': canonicalNotePath,
           },
-        },
-        'created_at': now.toIso8601String(),
-        'updated_at': now.toIso8601String(),
-      });
+          'indicators': {'status': 'completed', 'priority': 'high'},
+          'timeline': {
+            'task_date': '2026-11-24',
+            'starting_time': now
+                .subtract(const Duration(hours: 2))
+                .toIso8601String(),
+            'ending_time': now.toIso8601String(),
+            'overdue': false,
+          },
+          'feedback': {
+            'comments': {
+              'items': [
+                {
+                  'feedback_number': '1',
+                  'text': 'Attached class notes and workbench photo',
+                  'media_urls': [canonicalNotePath, photoPath],
+                  'timestamp': now.toIso8601String(),
+                },
+              ],
+            },
+          },
+          'created_at': now.toIso8601String(),
+          'updated_at': now.toIso8601String(),
+        });
 
-      final extracted = FeedbackMediaExtractor.extractFromDayTask(task);
-      expect(extracted.length, 2);
-      final noteItem = extracted.firstWhere((e) => e.url == canonicalNotePath);
-      final imgItem = extracted.firstWhere((e) => e.url == photoPath);
-      expect(noteItem.isDocument, isTrue);
-      expect(noteItem.isVideo, isFalse);
-      expect(noteItem.isImage, isFalse);
-      expect(noteItem.sourceType, 'daily_task');
-      expect(imgItem.isImage, isTrue);
-    });
+        final extracted = FeedbackMediaExtractor.extractFromDayTask(task);
+        expect(extracted.length, 2);
+        final noteItem = extracted.firstWhere(
+          (e) => e.url == canonicalNotePath,
+        );
+        final imgItem = extracted.firstWhere((e) => e.url == photoPath);
+        expect(noteItem.isDocument, isTrue);
+        expect(noteItem.isVideo, isFalse);
+        expect(noteItem.isImage, isFalse);
+        expect(noteItem.sourceType, 'daily_task');
+        expect(imgItem.isImage, isTrue);
+      },
+    );
 
-    test('2. WeekTaskModel classifies Study Note PDF cleanly alongside photos', () {
-      final task = wt.WeekTaskModel(
-        id: 'wt-1',
-        userId: 'usr-123',
-        aboutTask: const wt.AboutTask(taskName: 'Weekly Sprint'),
-        feedback: wt.Feedback(
-          dailyProgressList: wt.DailyProgressList(
-            dailyFeedbacks: [
-              wt.DailyFeedback(
-                dayId: 'day_2026_11_24',
-                dayOfWeek: 'Tuesday',
-                scheduledDate: '2026-11-24',
-                content: const wt.FeedbackContent(
-                  feedbackText: 'Done',
-                  mediaUrls: [
-                    wt.MediaUrl(type: 'document', url: canonicalNotePath),
-                    wt.MediaUrl(type: 'image', url: photoPath),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-
-      final extracted = FeedbackMediaExtractor.extractFromWeekTask(task);
-      expect(extracted.length, 2);
-      expect(extracted.where((e) => e.isDocument).length, 1);
-      expect(extracted.where((e) => e.isImage).length, 1);
-      expect(extracted.where((e) => e.isVideo).length, 0);
-    });
-
-    test('3. LongGoalModel classifies Study Note PDF cleanly even when m.type is unknown or pdf', () {
-      final goal = lg.LongGoalModel(
-        id: 'lg-1',
-        userId: 'usr-123',
-        title: 'data science',
-        feedback: lg.Feedback(
-          weeklyLogs: [
-            lg.WeeklyLog(
-              weekId: 'week_1',
-              weekNumber: 1,
+    test(
+      '2. WeekTaskModel classifies Study Note PDF cleanly alongside photos',
+      () {
+        final task = wt.WeekTaskModel(
+          id: 'wt-1',
+          userId: 'usr-123',
+          aboutTask: const wt.AboutTask(taskName: 'Weekly Sprint'),
+          feedback: wt.Feedback(
+            dailyProgressList: wt.DailyProgressList(
               dailyFeedbacks: [
-                lg.DailyFeedbackEntry(
+                wt.DailyFeedback(
                   dayId: 'day_2026_11_24',
                   dayOfWeek: 'Tuesday',
                   scheduledDate: '2026-11-24',
-                  content: const lg.FeedbackContent(
-                    feedbackText: '24nov feedback',
+                  content: const wt.FeedbackContent(
+                    feedbackText: 'Done',
                     mediaUrls: [
-                      lg.MediaUrl(type: 'document', url: canonicalNotePath),
-                      lg.MediaUrl(type: 'image', url: photoPath),
+                      wt.MediaUrl(type: 'document', url: canonicalNotePath),
+                      wt.MediaUrl(type: 'image', url: photoPath),
                     ],
                   ),
                 ),
               ],
             ),
-          ],
-        ),
-      );
+          ),
+        );
 
-      final extracted = FeedbackMediaExtractor.extractFromLongGoal(goal);
-      expect(extracted.length, 2);
-      expect(extracted.where((e) => e.isDocument).single.url, canonicalNotePath);
-      expect(extracted.where((e) => e.isImage).single.url, photoPath);
-    });
+        final extracted = FeedbackMediaExtractor.extractFromWeekTask(task);
+        expect(extracted.length, 2);
+        expect(extracted.where((e) => e.isDocument).length, 1);
+        expect(extracted.where((e) => e.isImage).length, 1);
+        expect(extracted.where((e) => e.isVideo).length, 0);
+      },
+    );
+
+    test(
+      '3. LongGoalModel classifies Study Note PDF cleanly even when m.type is unknown or pdf',
+      () {
+        final goal = lg.LongGoalModel(
+          id: 'lg-1',
+          userId: 'usr-123',
+          title: 'data science',
+          feedback: lg.Feedback(
+            weeklyLogs: [
+              lg.WeeklyLog(
+                weekId: 'week_1',
+                weekNumber: 1,
+                dailyFeedbacks: [
+                  lg.DailyFeedbackEntry(
+                    dayId: 'day_2026_11_24',
+                    dayOfWeek: 'Tuesday',
+                    scheduledDate: '2026-11-24',
+                    content: const lg.FeedbackContent(
+                      feedbackText: '24nov feedback',
+                      mediaUrls: [
+                        lg.MediaUrl(type: 'document', url: canonicalNotePath),
+                        lg.MediaUrl(type: 'image', url: photoPath),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+
+        final extracted = FeedbackMediaExtractor.extractFromLongGoal(goal);
+        expect(extracted.length, 2);
+        expect(
+          extracted.where((e) => e.isDocument).single.url,
+          canonicalNotePath,
+        );
+        expect(extracted.where((e) => e.isImage).single.url, photoPath);
+      },
+    );
 
     test('4. BucketModel classifies Study Note PDF as document', () {
       final now = DateTime(2026, 11, 24);
@@ -289,7 +348,10 @@ void main() {
           outCome: 'Completed Spark notes',
         ),
         timeline: bm.BucketTimeline(addedDate: now),
-        metadata: const bm.BucketMetadata(priority: 'high', status: 'in_progress'),
+        metadata: const bm.BucketMetadata(
+          priority: 'high',
+          status: 'in_progress',
+        ),
         checklist: [
           bm.ChecklistItem(
             id: 'chk-1',
@@ -322,35 +384,38 @@ void main() {
       expect(extracted.first.sourceType, 'bucket');
     });
 
-    test('5. DiaryEntryModel classifies Study Note PDF as document across model & extractor', () {
-      final now = DateTime(2026, 11, 24);
-      final entry = dm.DiaryEntryModel(
-        id: 'diary-1',
-        userId: 'usr-123',
-        entryDate: now,
-        title: 'Data Science Notes Reflection',
-        attachments: [
-          dm.DiaryAttachment(type: 'document', url: canonicalNotePath),
-          dm.DiaryAttachment(type: 'image', url: 'usr-123/diary-1/pic.jpg'),
-        ],
-        createdAt: now,
-        updatedAt: now,
-      );
+    test(
+      '5. DiaryEntryModel classifies Study Note PDF as document across model & extractor',
+      () {
+        final now = DateTime(2026, 11, 24);
+        final entry = dm.DiaryEntryModel(
+          id: 'diary-1',
+          userId: 'usr-123',
+          entryDate: now,
+          title: 'Data Science Notes Reflection',
+          attachments: [
+            dm.DiaryAttachment(type: 'document', url: canonicalNotePath),
+            dm.DiaryAttachment(type: 'image', url: 'usr-123/diary-1/pic.jpg'),
+          ],
+          createdAt: now,
+          updatedAt: now,
+        );
 
-      final mediaFiles = entry.attachments!
-          .asMap()
-          .entries
-          .map((e) => e.value.toMediaFile(e.key, entry.id))
-          .toList();
-      expect(mediaFiles[0].type, MediaFileType.document);
-      expect(mediaFiles[1].type, MediaFileType.image);
+        final mediaFiles = entry.attachments!
+            .asMap()
+            .entries
+            .map((e) => e.value.toMediaFile(e.key, entry.id))
+            .toList();
+        expect(mediaFiles[0].type, MediaFileType.document);
+        expect(mediaFiles[1].type, MediaFileType.image);
 
-      final extracted = FeedbackMediaExtractor.extractFromDiaryEntry(entry);
-      expect(extracted.length, 2);
-      expect(extracted[0].isDocument, isTrue);
-      expect(extracted[0].sourceType, 'diary');
-      expect(extracted[1].isImage, isTrue);
-    });
+        final extracted = FeedbackMediaExtractor.extractFromDiaryEntry(entry);
+        expect(extracted.length, 2);
+        expect(extracted[0].isDocument, isTrue);
+        expect(extracted[0].sourceType, 'diary');
+        expect(extracted[1].isImage, isTrue);
+      },
+    );
   });
 
   group('Widget & Read-Only Viewer Rendering Tests', () {
@@ -531,7 +596,8 @@ void main() {
             MaterialApp(
               theme: darkTheme,
               home: StudyNoteReadOnlyViewerScreen(
-                documentUrl: 'usr-123/note-dark-theme-check/notes-media/nonexistent.pdf',
+                documentUrl:
+                    'usr-123/note-dark-theme-check/notes-media/nonexistent.pdf',
                 initialNote: note,
                 attachedDate: DateTime(2026, 11, 24),
               ),
@@ -586,10 +652,7 @@ void main() {
                     content: lg.FeedbackContent(
                       feedbackText: '24nov feedback',
                       mediaUrls: [
-                        lg.MediaUrl(
-                          type: 'document',
-                          url: localPdfFile.path,
-                        ),
+                        lg.MediaUrl(type: 'document', url: localPdfFile.path),
                         lg.MediaUrl(type: 'image', url: localImgFile.path),
                       ],
                     ),
@@ -621,7 +684,10 @@ void main() {
           await tester.tap(find.text('Open Gallery'));
           await tester.pumpAndSettle();
 
-          expect(find.text('1 Photo, 1 Study Note • Sorted by date'), findsOneWidget);
+          expect(
+            find.text('1 Photo, 1 Study Note • Sorted by date'),
+            findsOneWidget,
+          );
           expect(find.text('STUDY NOTE'), findsOneWidget);
 
           // Tapping the Study Note tile opens StudyNoteReadOnlyViewerScreen directly (no Invalid image data)
@@ -750,7 +816,10 @@ void main() {
           await tester.pump(const Duration(milliseconds: 200));
 
           expect(find.text('STUDY NOTE • READ ONLY'), findsOneWidget);
-          expect(find.text('Open Full A4 Note & PDF (Read-Only)'), findsOneWidget);
+          expect(
+            find.text('Open Full A4 Note & PDF (Read-Only)'),
+            findsOneWidget,
+          );
         } finally {
           FlutterError.onError = prevOnError;
         }
@@ -903,149 +972,106 @@ void main() {
       return f;
     }
 
-    test('Omits self-referential documentUrl banner while keeping external textbook banner and strict A4 MediaBox', () async {
-      const noteId = 'f95a9afc-397e-4447-80fc-5fa72ba9bc3d';
-      final selfDocNote = NoteModel(
-        id: noteId,
-        userId: 'usr-123',
-        title: 'Self Document Omission Check',
-        content: 'Short study summary.',
-        noteType: 'academic',
-        documentUrl: 'usr-123/$noteId/notes-media/$noteId.pdf',
-        createdAt: DateTime(2026, 11, 27),
-        updatedAt: DateTime(2026, 11, 27),
-      );
-      final extDocNote = selfDocNote.copyWith(
-        documentUrl: 'usr-123/ext-1/notes-media/Algorithms_Ch4_Slides.pdf',
-      );
-
-      final selfPdf = await StudyNotePdfService.generateNotePdf(
-        note: selfDocNote,
-        isDarkTheme: true,
-      );
-      final extPdf = await StudyNotePdfService.generateNotePdf(
-        note: extDocNote,
-        isDarkTheme: false,
-      );
-
-      expect(latin1.decode(selfPdf), contains('/MediaBox[0 0 595.27559 841.88976]'));
-      expect(countPdfPages(selfPdf), 1);
-      final selfStreams = extractPdfStreamText(selfPdf);
-      expect(selfStreams, isNot(contains('Attached Textbook')));
-
-      final extStreams = extractPdfStreamText(extPdf);
-      expect(extStreams, contains('Algorithms_Ch4_Slides.pdf'));
-    });
-
-    test('Renders 2 portrait placed images cleanly side-by-side on 1 A4 page even with stale canvas raster present', () async {
-      final shot1 = writeSolidPng('shot_pomo.png', 450, 1000, r: 42, g: 58, b: 92);
-      final shot2 = writeSolidPng('shot_zen.png', 450, 1000, r: 22, g: 82, b: 96);
-      final staleCanvas = writeSolidPng(
-        'canvas_1795800000.png',
-        900,
-        3500,
-        r: 15,
-        g: 23,
-        b: 42,
-      );
-
-      final note = NoteModel(
-        id: 'note-dual-portrait',
-        userId: 'usr-123',
-        title: 'Pomodoro & Zen Study Reference',
-        content: '',
-        chapterTitle: 'Introduction',
-        topicTitle: 'Hello World',
-        noteType: 'canvas',
-        documentUrl: 'usr-123/note-dual-portrait/notes-media/note-dual-portrait.pdf',
-        mediaUrls: [staleCanvas.path],
-        academicMeta: {
-          'paper_template': 'ruled',
-          'paper_tone': 'dark',
-          'canvas_width': 400.0,
-          'canvas_height': 1400.0,
-          'placed_images': [
-            {
-              'id': 'p1',
-              'path': shot1.path,
-              'x': 40.0,
-              'y': 300.0,
-              'width': 240.0,
-              'height': 520.0,
-            },
-            {
-              'id': 'p2',
-              'path': shot2.path,
-              'x': 40.0,
-              'y': 850.0,
-              'width': 240.0,
-              'height': 520.0,
-            },
-          ],
-        },
-        createdAt: DateTime(2026, 11, 27),
-        updatedAt: DateTime(2026, 11, 27),
-      );
-
-      final pdfBytes = await StudyNotePdfService.generateNotePdf(
-        note: note,
-        subjectName: 'Data Science',
-        isDarkTheme: true,
-      );
-
-      expect(latin1.decode(pdfBytes), contains('/MediaBox[0 0 595.27559 841.88976]'));
-      expect(countPdfPages(pdfBytes), 1);
-      final text = extractPdfStreamText(pdfBytes);
-      expect(text, contains('FIGURE 1'));
-      expect(text, contains('FIGURE 2'));
-      expect(text, isNot(contains('NOTE SHEET')));
-      expect(text, isNot(contains('Attached Textbook')));
-    });
-
-    test('Renders vector strokes + placed images accurately across ruled, grid, dots, and cornell templates', () async {
-      final diagram = writeSolidPng('arch_diag.png', 480, 320, r: 90, g: 130, b: 190);
-      for (final tpl in ['ruled', 'grid', 'dots', 'cornell']) {
-        final note = NoteModel(
-          id: 'note-vector-$tpl',
+    test(
+      'Omits self-referential documentUrl banner while keeping external textbook banner and strict A4 MediaBox',
+      () async {
+        const noteId = 'f95a9afc-397e-4447-80fc-5fa72ba9bc3d';
+        final selfDocNote = NoteModel(
+          id: noteId,
           userId: 'usr-123',
-          title: 'Vector Composite ($tpl)',
+          title: 'Self Document Omission Check',
+          content: 'Short study summary.',
+          noteType: 'academic',
+          documentUrl: 'usr-123/$noteId/notes-media/$noteId.pdf',
+          createdAt: DateTime(2026, 11, 27),
+          updatedAt: DateTime(2026, 11, 27),
+        );
+        final extDocNote = selfDocNote.copyWith(
+          documentUrl: 'usr-123/ext-1/notes-media/Algorithms_Ch4_Slides.pdf',
+        );
+
+        final selfPdf = await StudyNotePdfService.generateNotePdf(
+          note: selfDocNote,
+          isDarkTheme: true,
+        );
+        final extPdf = await StudyNotePdfService.generateNotePdf(
+          note: extDocNote,
+          isDarkTheme: false,
+        );
+
+        expect(
+          latin1.decode(selfPdf),
+          contains('/MediaBox[0 0 595.27559 841.88976]'),
+        );
+        expect(countPdfPages(selfPdf), 1);
+        final selfStreams = extractPdfStreamText(selfPdf);
+        expect(selfStreams, isNot(contains('Attached Textbook')));
+
+        final extStreams = extractPdfStreamText(extPdf);
+        expect(extStreams, contains('Algorithms_Ch4_Slides.pdf'));
+      },
+    );
+
+    test(
+      'Renders 2 portrait placed images cleanly side-by-side on 1 A4 page even with stale canvas raster present',
+      () async {
+        final shot1 = writeSolidPng(
+          'shot_pomo.png',
+          450,
+          1000,
+          r: 42,
+          g: 58,
+          b: 92,
+        );
+        final shot2 = writeSolidPng(
+          'shot_zen.png',
+          450,
+          1000,
+          r: 22,
+          g: 82,
+          b: 96,
+        );
+        final staleCanvas = writeSolidPng(
+          'canvas_1795800000.png',
+          900,
+          3500,
+          r: 15,
+          g: 23,
+          b: 42,
+        );
+
+        final note = NoteModel(
+          id: 'note-dual-portrait',
+          userId: 'usr-123',
+          title: 'Pomodoro & Zen Study Reference',
           content: '',
+          chapterTitle: 'Introduction',
+          topicTitle: 'Hello World',
           noteType: 'canvas',
+          documentUrl:
+              'usr-123/note-dual-portrait/notes-media/note-dual-portrait.pdf',
+          mediaUrls: [staleCanvas.path],
           academicMeta: {
-            'paper_template': tpl,
-            'paper_tone': tpl == 'ruled' ? 'dark' : 'ivory',
-            'canvas_width': 412.0,
+            'paper_template': 'ruled',
+            'paper_tone': 'dark',
+            'canvas_width': 400.0,
             'canvas_height': 1400.0,
             'placed_images': [
               {
-                'id': 'img1',
-                'path': diagram.path,
-                'x': 36.0,
-                'y': 380.0,
-                'width': 280.0,
-                'height': 186.0,
-              },
-            ],
-            'canvas_strokes': [
-              {
-                'points': [
-                  [48.0, 395.0],
-                  [140.0, 430.0],
-                  [250.0, 470.0],
-                ],
-                'color': 0xFFF59E0B,
-                'width': 4.5,
-                'highlighter': true,
+                'id': 'p1',
+                'path': shot1.path,
+                'x': 40.0,
+                'y': 300.0,
+                'width': 240.0,
+                'height': 520.0,
               },
               {
-                'points': [
-                  [60.0, 620.0],
-                  [180.0, 650.0],
-                  [300.0, 625.0],
-                ],
-                'color': 0xFF38BDF8,
-                'width': 3.5,
-                'highlighter': false,
+                'id': 'p2',
+                'path': shot2.path,
+                'x': 40.0,
+                'y': 850.0,
+                'width': 240.0,
+                'height': 520.0,
               },
             ],
           },
@@ -1053,73 +1079,165 @@ void main() {
           updatedAt: DateTime(2026, 11, 27),
         );
 
-        final bytes = await StudyNotePdfService.generateNotePdf(
+        final pdfBytes = await StudyNotePdfService.generateNotePdf(
           note: note,
-          isDarkTheme: tpl == 'ruled',
+          subjectName: 'Data Science',
+          isDarkTheme: true,
         );
-        expect(utf8.decode(bytes.take(5).toList(), allowMalformed: true), '%PDF-');
-        expect(latin1.decode(bytes), contains('/MediaBox[0 0 595.27559 841.88976]'));
-        expect(countPdfPages(bytes), 1);
-      }
-    });
 
-    test('Legacy raster canvas trims leading/trailing empty lined paper to fit 1 clean A4 page', () async {
-      // Simulate 800x2000 dark ruled PNG with empty rows on y=0..650 and real content on y=680..1120
-      final raster = img.Image(width: 800, height: 2000);
-      img.fill(raster, color: img.ColorRgb8(15, 23, 42));
-      // Draw horizontal 1px rulings every 64px across entire height
-      for (int y = 64; y < 2000; y += 64) {
+        expect(
+          latin1.decode(pdfBytes),
+          contains('/MediaBox[0 0 595.27559 841.88976]'),
+        );
+        expect(countPdfPages(pdfBytes), 1);
+        final text = extractPdfStreamText(pdfBytes);
+        expect(text, contains('FIGURE 1'));
+        expect(text, contains('FIGURE 2'));
+        expect(text, isNot(contains('NOTE SHEET')));
+        expect(text, isNot(contains('Attached Textbook')));
+      },
+    );
+
+    test(
+      'Renders vector strokes + placed images accurately across ruled, grid, dots, and cornell templates',
+      () async {
+        final diagram = writeSolidPng(
+          'arch_diag.png',
+          480,
+          320,
+          r: 90,
+          g: 130,
+          b: 190,
+        );
+        for (final tpl in ['ruled', 'grid', 'dots', 'cornell']) {
+          final note = NoteModel(
+            id: 'note-vector-$tpl',
+            userId: 'usr-123',
+            title: 'Vector Composite ($tpl)',
+            content: '',
+            noteType: 'canvas',
+            academicMeta: {
+              'paper_template': tpl,
+              'paper_tone': tpl == 'ruled' ? 'dark' : 'ivory',
+              'canvas_width': 412.0,
+              'canvas_height': 1400.0,
+              'placed_images': [
+                {
+                  'id': 'img1',
+                  'path': diagram.path,
+                  'x': 36.0,
+                  'y': 380.0,
+                  'width': 280.0,
+                  'height': 186.0,
+                },
+              ],
+              'canvas_strokes': [
+                {
+                  'points': [
+                    [48.0, 395.0],
+                    [140.0, 430.0],
+                    [250.0, 470.0],
+                  ],
+                  'color': 0xFFF59E0B,
+                  'width': 4.5,
+                  'highlighter': true,
+                },
+                {
+                  'points': [
+                    [60.0, 620.0],
+                    [180.0, 650.0],
+                    [300.0, 625.0],
+                  ],
+                  'color': 0xFF38BDF8,
+                  'width': 3.5,
+                  'highlighter': false,
+                },
+              ],
+            },
+            createdAt: DateTime(2026, 11, 27),
+            updatedAt: DateTime(2026, 11, 27),
+          );
+
+          final bytes = await StudyNotePdfService.generateNotePdf(
+            note: note,
+            isDarkTheme: tpl == 'ruled',
+          );
+          expect(
+            utf8.decode(bytes.take(5).toList(), allowMalformed: true),
+            '%PDF-',
+          );
+          expect(
+            latin1.decode(bytes),
+            contains('/MediaBox[0 0 595.27559 841.88976]'),
+          );
+          expect(countPdfPages(bytes), 1);
+        }
+      },
+    );
+
+    test(
+      'Legacy raster canvas trims leading/trailing empty lined paper to fit 1 clean A4 page',
+      () async {
+        // Simulate 800x2000 dark ruled PNG with empty rows on y=0..650 and real content on y=680..1120
+        final raster = img.Image(width: 800, height: 2000);
+        img.fill(raster, color: img.ColorRgb8(15, 23, 42));
+        // Draw horizontal 1px rulings every 64px across entire height
+        for (int y = 64; y < 2000; y += 64) {
+          img.drawLine(
+            raster,
+            x1: 0,
+            y1: y,
+            x2: 799,
+            y2: y,
+            color: img.ColorRgb8(40, 51, 72),
+          );
+        }
+        // Vertical 1px red margin line
         img.drawLine(
           raster,
-          x1: 0,
-          y1: y,
-          x2: 799,
-          y2: y,
-          color: img.ColorRgb8(40, 51, 72),
+          x1: 96,
+          y1: 0,
+          x2: 96,
+          y2: 1999,
+          color: img.ColorRgb8(102, 36, 44),
         );
-      }
-      // Vertical 1px red margin line
-      img.drawLine(
-        raster,
-        x1: 96,
-        y1: 0,
-        x2: 96,
-        y2: 1999,
-        color: img.ColorRgb8(102, 36, 44),
-      );
-      // Actual dense diagram region lower down (y = 680..1120)
-      img.fillRect(
-        raster,
-        x1: 140,
-        y1: 680,
-        x2: 640,
-        y2: 1120,
-        color: img.ColorRgb8(96, 165, 250),
-      );
+        // Actual dense diagram region lower down (y = 680..1120)
+        img.fillRect(
+          raster,
+          x1: 140,
+          y1: 680,
+          x2: 640,
+          y2: 1120,
+          color: img.ColorRgb8(96, 165, 250),
+        );
 
-      final rasterFile = File('${tempDir.path}/canvas_legacy_trimmed.png');
-      rasterFile.writeAsBytesSync(img.encodePng(raster));
+        final rasterFile = File('${tempDir.path}/canvas_legacy_trimmed.png');
+        rasterFile.writeAsBytesSync(img.encodePng(raster));
 
-      final note = NoteModel(
-        id: 'note-legacy-trim',
-        userId: 'usr-123',
-        title: 'Legacy Top Blank Trim',
-        content: '',
-        noteType: 'canvas',
-        mediaUrls: [rasterFile.path],
-        academicMeta: const {'paper_template': 'ruled', 'paper_tone': 'dark'},
-        createdAt: DateTime(2026, 11, 27),
-        updatedAt: DateTime(2026, 11, 27),
-      );
+        final note = NoteModel(
+          id: 'note-legacy-trim',
+          userId: 'usr-123',
+          title: 'Legacy Top Blank Trim',
+          content: '',
+          noteType: 'canvas',
+          mediaUrls: [rasterFile.path],
+          academicMeta: const {'paper_template': 'ruled', 'paper_tone': 'dark'},
+          createdAt: DateTime(2026, 11, 27),
+          updatedAt: DateTime(2026, 11, 27),
+        );
 
-      final bytes = await StudyNotePdfService.generateNotePdf(
-        note: note,
-        isDarkTheme: true,
-      );
+        final bytes = await StudyNotePdfService.generateNotePdf(
+          note: note,
+          isDarkTheme: true,
+        );
 
-      expect(latin1.decode(bytes), contains('/MediaBox[0 0 595.27559 841.88976]'));
-      expect(countPdfPages(bytes), 1);
-      expect(extractPdfStreamText(bytes), isNot(contains('NOTE SHEET 1')));
-    });
+        expect(
+          latin1.decode(bytes),
+          contains('/MediaBox[0 0 595.27559 841.88976]'),
+        );
+        expect(countPdfPages(bytes), 1);
+        expect(extractPdfStreamText(bytes), isNot(contains('NOTE SHEET 1')));
+      },
+    );
   });
 }

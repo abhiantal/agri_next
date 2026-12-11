@@ -12,27 +12,30 @@ import 'package:time_chart/ai_services/features/studybook/study_ai_assistant_ser
 
 void main() {
   group('NoteModel & NoteChecklistItem Unit Tests', () {
-    test('1. NoteChecklistItem - copyWith, toJson, and fromJson round-trip', () {
-      const item = NoteChecklistItem(
-        id: 'chk-1',
-        text: 'Review Chapter 3',
-        isCompleted: false,
-      );
+    test(
+      '1. NoteChecklistItem - copyWith, toJson, and fromJson round-trip',
+      () {
+        const item = NoteChecklistItem(
+          id: 'chk-1',
+          text: 'Review Chapter 3',
+          isCompleted: false,
+        );
 
-      final json = item.toJson();
-      expect(json['id'], 'chk-1');
-      expect(json['text'], 'Review Chapter 3');
-      expect(json['is_completed'], false);
+        final json = item.toJson();
+        expect(json['id'], 'chk-1');
+        expect(json['text'], 'Review Chapter 3');
+        expect(json['is_completed'], false);
 
-      final from = NoteChecklistItem.fromJson(json);
-      expect(from.id, 'chk-1');
-      expect(from.text, 'Review Chapter 3');
-      expect(from.isCompleted, false);
+        final from = NoteChecklistItem.fromJson(json);
+        expect(from.id, 'chk-1');
+        expect(from.text, 'Review Chapter 3');
+        expect(from.isCompleted, false);
 
-      final updated = from.copyWith(isCompleted: true);
-      expect(updated.isCompleted, true);
-      expect(updated.text, 'Review Chapter 3');
-    });
+        final updated = from.copyWith(isCompleted: true);
+        expect(updated.isCompleted, true);
+        expect(updated.text, 'Review Chapter 3');
+      },
+    );
 
     test('2. NoteModel - full serialization toRow and fromJson round-trip', () {
       final now = DateTime(2026, 11, 4, 12, 0, 0);
@@ -40,13 +43,22 @@ void main() {
         id: 'note-uuid-001',
         userId: 'usr-123',
         title: 'Cardiac Pathology Notes',
-        content: 'Pathophysiology of myocardial infarction and ischemic heart disease.',
+        content:
+            'Pathophysiology of myocardial infarction and ischemic heart disease.',
         colorHex: '#1E293B',
         isPinned: true,
         tags: ['#Pathology', '#Cardio'],
         checklist: const [
-          NoteChecklistItem(id: 'c1', text: 'Transmural necrosis', isCompleted: true),
-          NoteChecklistItem(id: 'c2', text: 'Troponin markers', isCompleted: false),
+          NoteChecklistItem(
+            id: 'c1',
+            text: 'Transmural necrosis',
+            isCompleted: true,
+          ),
+          NoteChecklistItem(
+            id: 'c2',
+            text: 'Troponin markers',
+            isCompleted: false,
+          ),
         ],
         mediaUrls: const [
           'usr-123/note-uuid-001/notes-media/diagram.png',
@@ -60,7 +72,7 @@ void main() {
         noteType: 'clinical',
         documentUrl: 'usr-123/note-uuid-001/notes-media/textbook.pdf',
         annotations: const [
-          {'page_number': 42, 'text_snippet': 'ST-segment elevation'}
+          {'page_number': 42, 'text_snippet': 'ST-segment elevation'},
         ],
         linkedTaskId: 'task-789',
         academicMeta: const {
@@ -83,7 +95,10 @@ void main() {
       expect(row['media_urls'], isA<String>());
       expect(row['subject_id'], 'sub-456');
       expect(row['note_type'], 'clinical');
-      expect(row['document_url'], 'usr-123/note-uuid-001/notes-media/textbook.pdf');
+      expect(
+        row['document_url'],
+        'usr-123/note-uuid-001/notes-media/textbook.pdf',
+      );
       expect(row['linked_task_id'], 'task-789');
 
       // Deserialization from SQLite row
@@ -102,31 +117,37 @@ void main() {
       expect(restored.chapterTitle, 'Unit 2: Cardiovascular System');
       expect(restored.topicTitle, 'Myocardial Infarction');
       expect(restored.noteType, 'clinical');
-      expect(restored.documentUrl, 'usr-123/note-uuid-001/notes-media/textbook.pdf');
+      expect(
+        restored.documentUrl,
+        'usr-123/note-uuid-001/notes-media/textbook.pdf',
+      );
       expect(restored.academicMeta['diagnosis'], 'Acute Coronary Syndrome');
       expect(restored.academicMeta['mnemonic'], contains('MONA'));
     });
 
-    test('3. NoteModel - gracefully handles corrupt or malformed JSON fields', () {
-      final corruptRow = <String, dynamic>{
-        'id': 'corrupt-note',
-        'checklist': 'NOT_VALID_JSON{{{',
-        'tags': 'BAD_TAGS',
-        'media_urls': 12345, // invalid type
-        'annotations': 'CORRUPT_ANNOTATIONS',
-        'academic_meta': null,
-        'is_pinned': 'true', // string boolean
-      };
+    test(
+      '3. NoteModel - gracefully handles corrupt or malformed JSON fields',
+      () {
+        final corruptRow = <String, dynamic>{
+          'id': 'corrupt-note',
+          'checklist': 'NOT_VALID_JSON{{{',
+          'tags': 'BAD_TAGS',
+          'media_urls': 12345, // invalid type
+          'annotations': 'CORRUPT_ANNOTATIONS',
+          'academic_meta': null,
+          'is_pinned': 'true', // string boolean
+        };
 
-      final note = NoteModel.fromJson(corruptRow);
-      expect(note.id, 'corrupt-note');
-      expect(note.checklist, isEmpty);
-      expect(note.tags, isEmpty);
-      expect(note.mediaUrls, isEmpty);
-      expect(note.annotations, isEmpty);
-      expect(note.academicMeta, isEmpty);
-      expect(note.isPinned, true);
-    });
+        final note = NoteModel.fromJson(corruptRow);
+        expect(note.id, 'corrupt-note');
+        expect(note.checklist, isEmpty);
+        expect(note.tags, isEmpty);
+        expect(note.mediaUrls, isEmpty);
+        expect(note.annotations, isEmpty);
+        expect(note.academicMeta, isEmpty);
+        expect(note.isPinned, true);
+      },
+    );
 
     test('4. NoteModel - encodeList and decodeList batch round-trip', () {
       final notes = [
@@ -171,7 +192,10 @@ void main() {
       expect(TopicStatus.fromDbValue('in_progress'), TopicStatus.inProgress);
       expect(TopicStatus.fromDbValue('revised'), TopicStatus.revised);
       expect(TopicStatus.fromDbValue('mastered'), TopicStatus.mastered);
-      expect(TopicStatus.fromDbValue('unknown_fallback'), TopicStatus.notStarted);
+      expect(
+        TopicStatus.fromDbValue('unknown_fallback'),
+        TopicStatus.notStarted,
+      );
       expect(TopicStatus.fromDbValue(null), TopicStatus.notStarted);
     });
 
@@ -295,7 +319,7 @@ void main() {
             'note': 'Crucial exam topic',
             'color_hex': '#FFD54F',
             'created_at': '2026-11-04T10:00:00Z',
-          }
+          },
         ],
         createdAt: DateTime.now(),
         updatedAt: DateTime.now(),
@@ -311,7 +335,10 @@ void main() {
       expect(note.clinicalPearls, contains('potassium'));
       expect(note.formulaLatex, contains('Delta'));
       expect(note.caseCitation, contains('State v. Smith'));
-      expect(note.mnemonic, anyOf(contains('Vaughan'), contains('Classes I-IV')));
+      expect(
+        note.mnemonic,
+        anyOf(contains('Vaughan'), contains('Classes I-IV')),
+      );
 
       expect(note.parsedAnnotations.length, 1);
       expect(note.parsedAnnotations.first.pageNumber, 12);
@@ -328,8 +355,16 @@ void main() {
         topicTitle: 'Renal Cell Carcinoma',
         tags: ['Pathology', '#Exam'],
         checklist: [
-          NoteChecklistItem(id: 'c1', text: 'Clear cell histology', isCompleted: true),
-          NoteChecklistItem(id: 'c2', text: 'VHL gene mutation', isCompleted: false),
+          NoteChecklistItem(
+            id: 'c1',
+            text: 'Clear cell histology',
+            isCompleted: true,
+          ),
+          NoteChecklistItem(
+            id: 'c2',
+            text: 'VHL gene mutation',
+            isCompleted: false,
+          ),
         ],
         createdAt: DateTime.now(),
         updatedAt: DateTime.now(),
@@ -343,7 +378,12 @@ void main() {
       final desc = NoteDayTaskConverter.formatDescription(fullNote);
 
       expect(desc, contains('Review renal cell carcinoma histopathology.'));
-      expect(desc, contains('Chapter: Chapter 14: Renal System | Topic: Renal Cell Carcinoma'));
+      expect(
+        desc,
+        contains(
+          'Chapter: Chapter 14: Renal System | Topic: Renal Cell Carcinoma',
+        ),
+      );
       expect(desc, contains('Checklist:'));
       expect(desc, contains('[✓] Clear cell histology'));
       expect(desc, contains('[ ] VHL gene mutation'));
@@ -372,7 +412,8 @@ void main() {
         'options': ['Sodium', 'Potassium', 'Calcium', 'Magnesium'],
         'correct_index': 1,
         'answer': 'Potassium',
-        'explanation': 'Potassium concentration is ~140-150 mEq/L inside cells.',
+        'explanation':
+            'Potassium concentration is ~140-150 mEq/L inside cells.',
       };
 
       final mcq = ExamQuestionModel.fromJson(mcqJson, 'mcq');

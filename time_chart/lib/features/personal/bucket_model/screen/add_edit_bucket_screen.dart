@@ -936,6 +936,7 @@ class _AddEditBucketScreenState extends State<AddEditBucketScreen> {
           autoCompress: true,
         ),
       );
+      if (!mounted) return;
       if (file != null) setState(() => _mediaUrl = file.path);
     } catch (e) {
       AppSnackbar.error('Failed to pick media');

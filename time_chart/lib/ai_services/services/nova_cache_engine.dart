@@ -38,7 +38,8 @@ class NovaCacheEngine {
     String contextType = 'general',
     String? userId,
   }) {
-    final combined = '${userId ?? 'anon'}:$contextType:${systemPrompt ?? ''}:$prompt';
+    final combined =
+        '${userId ?? 'anon'}:$contextType:${systemPrompt ?? ''}:$prompt';
     return sha256.convert(utf8.encode(combined)).toString();
   }
 
@@ -62,7 +63,8 @@ class NovaCacheEngine {
     required int tokens,
     Duration? ttl,
   }) {
-    if (_memoryCache.length >= _maxCacheSize && !_memoryCache.containsKey(key)) {
+    if (_memoryCache.length >= _maxCacheSize &&
+        !_memoryCache.containsKey(key)) {
       _memoryCache.removeWhere((_, v) => v.isExpired);
       if (_memoryCache.length >= _maxCacheSize) {
         final oldestKey = _memoryCache.keys.first;

@@ -546,10 +546,7 @@ void main() {
             find.text('Read Chandy-Lamport snapshot paper'),
             findsOneWidget,
           );
-          expect(
-            find.text('Completed notes and edge cases.'),
-            findsNothing,
-          );
+          expect(find.text('Completed notes and edge cases.'), findsNothing);
 
           // Expand completed card to verify full metadata sections & feedback text render cleanly at 320px @ 1.6x
           await tester.ensureVisible(
@@ -558,10 +555,7 @@ void main() {
           await tester.tap(find.text('Read Chandy-Lamport snapshot paper'));
           await tester.pump(const Duration(milliseconds: 350));
           expect(tester.takeException(), isNull);
-          expect(
-            find.text('Completed notes and edge cases.'),
-            findsOneWidget,
-          );
+          expect(find.text('Completed notes and edge cases.'), findsOneWidget);
           expect(find.text('Points Breakdown'), findsOneWidget);
           expect(find.text('Daily Insight Signals'), findsOneWidget);
           expect(find.text('Energy: High'), findsOneWidget);

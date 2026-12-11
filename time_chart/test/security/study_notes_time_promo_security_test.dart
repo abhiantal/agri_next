@@ -1,7 +1,7 @@
 // ============================================================
 // FILE: test/security/study_notes_time_promo_security_test.dart
 // PURPOSE: SQL & Migration RLS/Grants/Trigger hardening verification,
-//   Dart code hygiene audit across all 63 module files (no ScaffoldMessenger,
+//   Dart code hygiene audit across all 64 module files (no ScaffoldMessenger,
 //   no ErrorHandler, no print, no secrets, no raw exception snackbars),
 //   and injection payload safety.
 // ============================================================
@@ -160,7 +160,7 @@ void main() {
     );
   });
 
-  group('Dart Hygiene & Secret Leak Audit Across All 63 Module Files', () {
+  group('Dart Hygiene & Secret Leak Audit Across All 64 Module Files', () {
     test(
       'Zero ScaffoldMessenger, banned SnackBar, print, secret, or raw exception snackbars in study_notes & time_promo',
       () {
@@ -174,7 +174,7 @@ void main() {
           ...promoDir.listSync(recursive: true),
         ].whereType<File>().where((f) => f.path.endsWith('.dart')).toList();
 
-        expect(files.length, equals(63));
+        expect(files.length, equals(64));
 
         final secretRegex = RegExp(
           r'(service_role|BEGIN PRIVATE KEY|sk-[A-Za-z0-9]{20,}|rzp_live_[A-Za-z0-9]+)',

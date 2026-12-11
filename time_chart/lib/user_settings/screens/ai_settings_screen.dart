@@ -331,10 +331,10 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
                       subtitle: _geminiKey.isNotEmpty
                           ? 'Google Gemini Flash: Active'
                           : (_groqKey.isNotEmpty
-                              ? 'Groq Cloud Llama 3.3 70B: Active'
-                              : (_openAiKey.isNotEmpty
-                                  ? 'OpenAI / OpenRouter: Active'
-                                  : 'Default Zero-Key Cloud Active (Optional Keys Available)')),
+                                ? 'Groq Cloud Llama 3.3 70B: Active'
+                                : (_openAiKey.isNotEmpty
+                                      ? 'OpenAI / OpenRouter: Active'
+                                      : 'Default Zero-Key Cloud Active (Optional Keys Available)')),
                       trailing: const Icon(Icons.chevron_right, size: 20),
                       onTap: () => _showApiKeySheet(context),
                     ),
@@ -422,7 +422,9 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
             child: Container(
               decoration: BoxDecoration(
                 color: colorScheme.surfaceContainerLow,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(24),
+                ),
               ),
               child: SafeArea(
                 top: false,
@@ -438,14 +440,20 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
                           height: 4,
                           margin: const EdgeInsets.only(bottom: 16),
                           decoration: BoxDecoration(
-                            color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+                            color: colorScheme.outlineVariant.withValues(
+                              alpha: 0.5,
+                            ),
                             borderRadius: BorderRadius.circular(2),
                           ),
                         ),
                       ),
                       Row(
                         children: [
-                          Icon(Icons.vpn_key_rounded, color: colorScheme.primary, size: 22),
+                          Icon(
+                            Icons.vpn_key_rounded,
+                            color: colorScheme.primary,
+                            size: 22,
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
@@ -473,11 +481,17 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
                         autocorrect: false,
                         enableSuggestions: false,
                         decoration: InputDecoration(
-                          labelText: 'Google Gemini API Key (Recommended - Free)',
+                          labelText:
+                              'Google Gemini API Key (Recommended - Free)',
                           hintText: 'AIzaSy...',
                           prefixIcon: const Icon(Icons.auto_awesome, size: 18),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -490,8 +504,13 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
                           labelText: 'Groq Cloud API Key (Ultra-Fast - Free)',
                           hintText: 'gsk_...',
                           prefixIcon: const Icon(Icons.bolt_rounded, size: 18),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -503,9 +522,17 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
                         decoration: InputDecoration(
                           labelText: 'OpenAI / OpenRouter Key',
                           hintText: 'sk-...',
-                          prefixIcon: const Icon(Icons.smart_toy_outlined, size: 18),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          prefixIcon: const Icon(
+                            Icons.smart_toy_outlined,
+                            size: 18,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 20),
@@ -515,10 +542,20 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
                         child: FilledButton.icon(
                           onPressed: () async {
                             final p = await SharedPreferences.getInstance();
-                            await p.setString('custom_gemini_api_key', geminiController.text.trim());
-                            await p.setString('custom_groq_api_key', groqController.text.trim());
-                            await p.setString('custom_openai_api_key', openAiController.text.trim());
-                            if (modalCtx.mounted && Navigator.canPop(modalCtx)) {
+                            await p.setString(
+                              'custom_gemini_api_key',
+                              geminiController.text.trim(),
+                            );
+                            await p.setString(
+                              'custom_groq_api_key',
+                              groqController.text.trim(),
+                            );
+                            await p.setString(
+                              'custom_openai_api_key',
+                              openAiController.text.trim(),
+                            );
+                            if (modalCtx.mounted &&
+                                Navigator.canPop(modalCtx)) {
                               Navigator.pop(modalCtx);
                             }
                             if (mounted) {
@@ -526,11 +563,18 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
                             }
                             AppSnackbar.success(
                               'AI Keys Saved',
-                              description: 'NOVA will now utilize your custom frontier AI engine.',
+                              description:
+                                  'NOVA will now utilize your custom frontier AI engine.',
                             );
                           },
-                          icon: const Icon(Icons.check_circle_outline, size: 18),
-                          label: const Text('Save & Apply Keys', style: TextStyle(fontWeight: FontWeight.bold)),
+                          icon: const Icon(
+                            Icons.check_circle_outline,
+                            size: 18,
+                          ),
+                          label: const Text(
+                            'Save & Apply Keys',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
                         ),
                       ),
                     ],

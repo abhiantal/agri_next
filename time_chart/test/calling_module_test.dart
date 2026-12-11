@@ -34,7 +34,10 @@ void main() {
         offerSdp: 'v=0\r\no=- 12345 2 IN IP4 127.0.0.1...',
         answerSdp: 'v=0\r\no=- 67890 2 IN IP4 127.0.0.1...',
         callerCandidates: [
-          {'candidate': 'candidate:1 1 UDP 2130706431 192.168.1.1 5000 typ host'},
+          {
+            'candidate':
+                'candidate:1 1 UDP 2130706431 192.168.1.1 5000 typ host',
+          },
         ],
       );
 
@@ -48,7 +51,10 @@ void main() {
       expect(row['receiver_id'], equals('user_receiver_02'));
       expect(row['is_video'], equals(1));
       expect(row['status'], equals('calling'));
-      expect(row['offer_sdp'], equals('v=0\r\no=- 12345 2 IN IP4 127.0.0.1...'));
+      expect(
+        row['offer_sdp'],
+        equals('v=0\r\no=- 12345 2 IN IP4 127.0.0.1...'),
+      );
 
       final json = call.toJson();
       expect(json['callId'], equals('call_test_101'));
@@ -147,7 +153,9 @@ void main() {
   // 3. UI WIDGET TESTS (IncomingCallOverlay)
   // ============================================================
   group('IncomingCallOverlay Widget Tests', () {
-    testWidgets('renders caller name and accept/decline action buttons', (tester) async {
+    testWidgets('renders caller name and accept/decline action buttons', (
+      tester,
+    ) async {
       const incomingCall = CallModel(
         callId: 'call_inc_001',
         callerId: 'user_sarah',
@@ -166,13 +174,7 @@ void main() {
         ChangeNotifierProvider<CallProvider>.value(
           value: provider,
           child: const MaterialApp(
-            home: Scaffold(
-              body: Stack(
-                children: [
-                  IncomingCallOverlay(),
-                ],
-              ),
-            ),
+            home: Scaffold(body: Stack(children: [IncomingCallOverlay()])),
           ),
         ),
       );

@@ -18,10 +18,7 @@ import '../../../features/chats/widgets/common/user_avatar_cached.dart';
 class PromotedCommunitiesBottomSheet extends StatefulWidget {
   final List<String> communityIds;
 
-  const PromotedCommunitiesBottomSheet({
-    super.key,
-    required this.communityIds,
-  });
+  const PromotedCommunitiesBottomSheet({super.key, required this.communityIds});
 
   /// Static helper to display the Promoted Communities bottom sheet.
   static Future<void> show(
@@ -33,9 +30,8 @@ class PromotedCommunitiesBottomSheet extends StatefulWidget {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       useSafeArea: true,
-      builder: (context) => PromotedCommunitiesBottomSheet(
-        communityIds: communityIds,
-      ),
+      builder: (context) =>
+          PromotedCommunitiesBottomSheet(communityIds: communityIds),
     );
   }
 
@@ -116,10 +112,11 @@ class _PromotedCommunitiesBottomSheetState
                         itemBuilder: (context, index) {
                           final communityId = communityIds[index];
                           return FutureBuilder<ChatModel?>(
-                            future: _communityFutures[communityId] ??
-                                context
-                                    .read<ChatProvider>()
-                                    .getChatById(communityId),
+                            future:
+                                _communityFutures[communityId] ??
+                                context.read<ChatProvider>().getChatById(
+                                  communityId,
+                                ),
                             builder: (context, snapshot) {
                               if (snapshot.hasError) {
                                 return const SizedBox.shrink();
@@ -128,8 +125,9 @@ class _PromotedCommunitiesBottomSheetState
                                   ConnectionState.waiting) {
                                 return Container(
                                   width: 160,
-                                  margin:
-                                      const EdgeInsets.symmetric(horizontal: 8),
+                                  margin: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: colorScheme.surfaceContainerHighest,
                                     borderRadius: BorderRadius.circular(16),
@@ -145,7 +143,10 @@ class _PromotedCommunitiesBottomSheetState
                               }
 
                               return _buildCommunityCard(
-                                  context, theme, community);
+                                context,
+                                theme,
+                                community,
+                              );
                             },
                           );
                         },
@@ -229,9 +230,8 @@ class _PromotedCommunitiesBottomSheetState
                           fit: BoxFit.cover,
                         );
                       },
-                      loadingBuilder: () => const Center(
-                        child: FuturisticLoadingIndicator(),
-                      ),
+                      loadingBuilder: () =>
+                          const Center(child: FuturisticLoadingIndicator()),
                       errorBuilder: () => Container(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(

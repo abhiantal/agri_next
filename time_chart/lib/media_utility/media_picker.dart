@@ -454,8 +454,9 @@ class EnhancedMediaPicker {
     final picker = ImagePicker();
     final wantImage = allowImage || !allowVideo;
     final wantVideo = allowVideo;
-    final int? pickerLimit =
-        (maxSelection != null && maxSelection >= 2) ? maxSelection : null;
+    final int? pickerLimit = (maxSelection != null && maxSelection >= 2)
+        ? maxSelection
+        : null;
 
     SecurityService().ignoreNextLifecycle();
 
@@ -505,8 +506,9 @@ class EnhancedMediaPicker {
 
     if (picked.isEmpty) return [];
 
-    final int? maxBytes =
-        maxFileSizeMB != null ? maxFileSizeMB * 1024 * 1024 : null;
+    final int? maxBytes = maxFileSizeMB != null
+        ? maxFileSizeMB * 1024 * 1024
+        : null;
     final results = <XFile>[];
     final rejectedNames = <String>[];
 
@@ -515,8 +517,9 @@ class EnhancedMediaPicker {
       if (maxBytes != null &&
           fileObj.existsSync() &&
           fileObj.lengthSync() > maxBytes) {
-        final sizeMB =
-            (fileObj.lengthSync() / (1024 * 1024)).toStringAsFixed(1);
+        final sizeMB = (fileObj.lengthSync() / (1024 * 1024)).toStringAsFixed(
+          1,
+        );
         rejectedNames.add('${path.basename(xFile.path)} ($sizeMB MB)');
         continue;
       }

@@ -757,7 +757,8 @@ void main() {
             id: 'future-status',
             userId: 'u-test-1',
             title: '📊 Long Goal · Status Summary',
-            body: "Long goal session for 'data science' ended. Great focus today!",
+            body:
+                "Long goal session for 'data science' ended. Great focus today!",
             payload: const {'goal_id': 'g-1'},
             type: 'long_goal_status',
             isRead: false,
@@ -767,7 +768,8 @@ void main() {
             id: 'today-now',
             userId: 'u-test-1',
             title: '📅 Day Task · Reminder',
-            body: "'📅 Day Task • Reminder' starts in 10 minutes. Get ready to begin!",
+            body:
+                "'📅 Day Task • Reminder' starts in 10 minutes. Get ready to begin!",
             payload: const {'task_name': 'Morning Calculus Sprint'},
             type: 'day_task_reminder',
             isRead: false,
@@ -804,7 +806,9 @@ void main() {
         expect(find.text('data science'), findsOneWidget);
 
         // Today header and current notification appear strictly above Upcoming future item
-        final todayDy = tester.getTopLeft(find.text('Morning Calculus Sprint')).dy;
+        final todayDy = tester
+            .getTopLeft(find.text('Morning Calculus Sprint'))
+            .dy;
         final futureDy = tester.getTopLeft(find.text('data science')).dy;
         expect(todayDy, lessThan(futureDy));
       },
@@ -851,7 +855,8 @@ void main() {
           volumeSettings: native_alarm.VolumeSettings.fixed(volume: 0.0),
           notificationSettings: const native_alarm.NotificationSettings(
             title: '🗓️ Day Task · Reminder',
-            body: "'🗓️ Day Task · Reminder' starts in 10 minutes. Get ready to begin!",
+            body:
+                "'🗓️ Day Task · Reminder' starts in 10 minutes. Get ready to begin!",
             stopButton: 'Stop',
             icon: 'ic_notification',
           ),
@@ -895,8 +900,8 @@ void main() {
 
         final navKey = GlobalKey<NavigatorState>();
         final stoppedIds = <int>[];
-        AlarmManagerService.navigatorContextResolver =
-            () => navKey.currentContext;
+        AlarmManagerService.navigatorContextResolver = () =>
+            navKey.currentContext;
         AlarmManagerService.currentUserIdResolver = () async => null;
         AlarmManagerService.setAlarmHandler = (_) async => true;
         AlarmManagerService.alarmStopHandler = (id) async {

@@ -373,8 +373,9 @@ void main() {
           isNull,
         );
 
-        final fixedBytes =
-            await ImageRotationFixer.fixRotationFromBytes(rotatedJpg);
+        final fixedBytes = await ImageRotationFixer.fixRotationFromBytes(
+          rotatedJpg,
+        );
         expect(fixedBytes, isNotNull);
         expect(
           ImageRotationFixer.readJpegExifOrientationFromBytes(fixedBytes!),

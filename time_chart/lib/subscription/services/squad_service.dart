@@ -46,9 +46,13 @@ class SquadMember {
   factory SquadMember.fromJson(Map<String, dynamic> json) {
     return SquadMember(
       userId: json['user_id']?.toString() ?? '',
-      name: json['name']?.toString() ?? json['display_name']?.toString() ?? 'Squad Member',
+      name:
+          json['name']?.toString() ??
+          json['display_name']?.toString() ??
+          'Squad Member',
       username: json['username']?.toString() ?? 'user',
-      avatarUrl: json['avatar_url']?.toString() ?? json['profile_url']?.toString(),
+      avatarUrl:
+          json['avatar_url']?.toString() ?? json['profile_url']?.toString(),
       isOwner: json['is_owner'] == true || json['role']?.toString() == 'owner',
       joinedAt: json['joined_at'] != null
           ? DateTime.tryParse(json['joined_at'].toString()) ?? DateTime.now()
@@ -65,6 +69,7 @@ class Squad {
   final String inviteCode;
   final DateTime createdAt;
   final DateTime expiresAt;
+
   /// 'monthly' or 'annual'
   final String billingCycle;
   final List<SquadMember> members;
@@ -118,7 +123,7 @@ class Squad {
           : DateTime.now(),
       expiresAt: json['expires_at'] != null
           ? DateTime.tryParse(json['expires_at'].toString()) ??
-              DateTime.now().add(const Duration(days: 30))
+                DateTime.now().add(const Duration(days: 30))
           : DateTime.now().add(const Duration(days: 30)),
       members: rawMembers
           .map((m) => SquadMember.fromJson(m as Map<String, dynamic>))
@@ -161,7 +166,10 @@ class SquadService {
   /// Generates a human-friendly 6-character squad code (e.g. TC9842)
   String generateCode() {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    final code = List.generate(4, (_) => chars[_random.nextInt(chars.length)]).join();
+    final code = List.generate(
+      4,
+      (_) => chars[_random.nextInt(chars.length)],
+    ).join();
     final digits = List.generate(2, (_) => _random.nextInt(10)).join();
     return '$code$digits';
   }
@@ -170,7 +178,10 @@ class SquadService {
   Future<void> clearAllSquadCaches() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final keys = prefs.getKeys().where((k) => k.startsWith(_prefsKeyPrefix)).toList();
+      final keys = prefs
+          .getKeys()
+          .where((k) => k.startsWith(_prefsKeyPrefix))
+          .toList();
       for (final k in keys) {
         await prefs.remove(k);
       }
@@ -219,9 +230,18 @@ class SquadService {
       }
 
       if (ownerTxn != null) {
-        final meta = (ownerTxn['metadata'] as Map<dynamic, dynamic>? ?? {}).cast<String, dynamic>();
-        final createdAt = DateTime.tryParse(meta['started_at']?.toString() ?? ownerTxn['created_at']?.toString() ?? '') ?? DateTime.now();
-        final expiresAt = DateTime.tryParse(meta['expires_at']?.toString() ?? '') ?? createdAt.add(const Duration(days: 30));
+        final meta = (ownerTxn['metadata'] as Map<dynamic, dynamic>? ?? {})
+            .cast<String, dynamic>();
+        final createdAt =
+            DateTime.tryParse(
+              meta['started_at']?.toString() ??
+                  ownerTxn['created_at']?.toString() ??
+                  '',
+            ) ??
+            DateTime.now();
+        final expiresAt =
+            DateTime.tryParse(meta['expires_at']?.toString() ?? '') ??
+            createdAt.add(const Duration(days: 30));
 
         if (DateTime.now().isAfter(expiresAt)) {
           logW('Squad transaction ${ownerTxn['id']} is expired on $expiresAt');
@@ -250,9 +270,18 @@ class SquadService {
 
           if (rows.isNotEmpty) {
             final row = rows.first;
-            final meta = (row['metadata'] as Map<dynamic, dynamic>? ?? {}).cast<String, dynamic>();
-            final createdAt = DateTime.tryParse(meta['started_at']?.toString() ?? row['created_at']?.toString() ?? '') ?? DateTime.now();
-            final expiresAt = DateTime.tryParse(meta['expires_at']?.toString() ?? '') ?? createdAt.add(const Duration(days: 30));
+            final meta = (row['metadata'] as Map<dynamic, dynamic>? ?? {})
+                .cast<String, dynamic>();
+            final createdAt =
+                DateTime.tryParse(
+                  meta['started_at']?.toString() ??
+                      row['created_at']?.toString() ??
+                      '',
+                ) ??
+                DateTime.now();
+            final expiresAt =
+                DateTime.tryParse(meta['expires_at']?.toString() ?? '') ??
+                createdAt.add(const Duration(days: 30));
 
             if (DateTime.now().isBefore(expiresAt)) {
               final squad = _squadFromTxn(row);
@@ -295,7 +324,9 @@ class SquadService {
     try {
       final txnRes = await client
           .from('payment_transactions')
-          .select('id, user_id, own_name, billing_cycle, metadata, squad_members, created_at')
+          .select(
+            'id, user_id, own_name, billing_cycle, metadata, squad_members, created_at',
+          )
           .eq('user_id', ownerId)
           .or('plan_type.eq.study_squad,plan_id.eq.study_squad')
           .eq('status', 'success')
@@ -329,16 +360,25 @@ class SquadService {
     required String username,
     String? avatarUrl,
   }) async {
-    final cleanCode = inviteCode.trim().toUpperCase().replaceAll(' ', '').replaceAll('-', '');
+    final cleanCode = inviteCode
+        .trim()
+        .toUpperCase()
+        .replaceAll(' ', '')
+        .replaceAll('-', '');
     if (cleanCode.length < 6) {
-      return (success: false, message: 'Please enter a valid 6-character Squad Code', squad: null);
+      return (
+        success: false,
+        message: 'Please enter a valid 6-character Squad Code',
+        squad: null,
+      );
     }
 
     try {
       final client = Supabase.instance.client;
-      final rpcRes = await client.rpc('fn_join_squad_by_code', params: {
-        'p_invite_code': cleanCode,
-      });
+      final rpcRes = await client.rpc(
+        'fn_join_squad_by_code',
+        params: {'p_invite_code': cleanCode},
+      );
 
       if (rpcRes is Map) {
         final isSuccess = rpcRes['success'] == true;
@@ -350,10 +390,19 @@ class SquadService {
         return (success: false, message: msg, squad: null);
       }
 
-      return (success: false, message: 'Unable to verify Squad Code. Please try again.', squad: null);
+      return (
+        success: false,
+        message: 'Unable to verify Squad Code. Please try again.',
+        squad: null,
+      );
     } catch (e) {
       logE('Error joining squad with code: $e');
-      return (success: false, message: 'Could not join squad. Please check your connection and try again.', squad: null);
+      return (
+        success: false,
+        message:
+            'Could not join squad. Please check your connection and try again.',
+        squad: null,
+      );
     }
   }
 
@@ -371,15 +420,19 @@ class SquadService {
       return (success: false, message: 'Invalid target user.', squad: null);
     }
     if (squad.isFull) {
-      return (success: false, message: 'Your squad is full (All 4 slots occupied).', squad: null);
+      return (
+        success: false,
+        message: 'Your squad is full (All 4 slots occupied).',
+        squad: null,
+      );
     }
 
     try {
       final client = Supabase.instance.client;
-      final rpcRes = await client.rpc('fn_add_squad_member', params: {
-        'p_txn_id': squad.id,
-        'p_member_user_id': cleanMemberId,
-      });
+      final rpcRes = await client.rpc(
+        'fn_add_squad_member',
+        params: {'p_txn_id': squad.id, 'p_member_user_id': cleanMemberId},
+      );
 
       if (rpcRes is Map) {
         final isSuccess = rpcRes['success'] == true;
@@ -391,10 +444,18 @@ class SquadService {
         return (success: false, message: msg, squad: null);
       }
 
-      return (success: false, message: 'Unable to add member right now.', squad: null);
+      return (
+        success: false,
+        message: 'Unable to add member right now.',
+        squad: null,
+      );
     } catch (e) {
       logE('Error adding squad member: $e');
-      return (success: false, message: 'Could not add member. Please try again.', squad: null);
+      return (
+        success: false,
+        message: 'Could not add member. Please try again.',
+        squad: null,
+      );
     }
   }
 
@@ -418,14 +479,16 @@ class SquadService {
 
     try {
       final client = Supabase.instance.client;
-      final rpcRes = await client.rpc('fn_remove_squad_member', params: {
-        'p_txn_id': squad.id,
-        'p_member_user_id': memberUserId,
-      });
+      final rpcRes = await client.rpc(
+        'fn_remove_squad_member',
+        params: {'p_txn_id': squad.id, 'p_member_user_id': memberUserId},
+      );
       if (rpcRes is Map && rpcRes['success'] == true) {
         final prefs = await SharedPreferences.getInstance();
         await prefs.remove('$_prefsKeyPrefix$memberUserId');
-        final updatedMembers = squad.members.where((m) => m.userId != memberUserId).toList();
+        final updatedMembers = squad.members
+            .where((m) => m.userId != memberUserId)
+            .toList();
         await _cacheSquadLocally(squad.copyWith(members: updatedMembers));
         return true;
       }
@@ -440,14 +503,18 @@ class SquadService {
   // REGENERATE CODE
   // ──────────────────────────────────────────────────────────────
 
-  Future<String> regenerateCode({required Squad squad, required String hostUserId}) async {
+  Future<String> regenerateCode({
+    required Squad squad,
+    required String hostUserId,
+  }) async {
     if (squad.ownerId != hostUserId) return squad.inviteCode;
 
     try {
       final client = Supabase.instance.client;
-      final rpcRes = await client.rpc('fn_regenerate_squad_code', params: {
-        'p_txn_id': squad.id,
-      });
+      final rpcRes = await client.rpc(
+        'fn_regenerate_squad_code',
+        params: {'p_txn_id': squad.id},
+      );
 
       if (rpcRes is Map && rpcRes['success'] == true) {
         final newCode = rpcRes['invite_code']?.toString() ?? squad.inviteCode;
@@ -475,9 +542,10 @@ class SquadService {
     final client = Supabase.instance.client;
 
     try {
-      final rpcRes = await client.rpc('fn_is_user_in_any_squad', params: {
-        'p_user_id': userId,
-      });
+      final rpcRes = await client.rpc(
+        'fn_is_user_in_any_squad',
+        params: {'p_user_id': userId},
+      );
 
       if (rpcRes is Map) {
         return (
@@ -586,18 +654,26 @@ class SquadService {
 
   /// Build a [Squad] from a payment_transactions row.
   Squad _squadFromTxn(Map<String, dynamic> row) {
-    final meta = (row['metadata'] as Map<dynamic, dynamic>? ?? {}).cast<String, dynamic>();
+    final meta = (row['metadata'] as Map<dynamic, dynamic>? ?? {})
+        .cast<String, dynamic>();
     final rawMembers = row['squad_members'] as List<dynamic>? ?? [];
 
     final members = rawMembers.map<SquadMember>((m) {
       final map = (m as Map<dynamic, dynamic>).cast<String, dynamic>();
       return SquadMember(
         userId: map['user_id']?.toString() ?? '',
-        name: map['display_name']?.toString() ?? map['name']?.toString() ?? 'Member',
+        name:
+            map['display_name']?.toString() ??
+            map['name']?.toString() ??
+            'Member',
         username: map['username']?.toString() ?? 'user',
-        avatarUrl: map['profile_url']?.toString() ?? map['avatar_url']?.toString(),
-        isOwner: (map['role']?.toString() == 'owner') || (map['is_owner'] == true),
-        joinedAt: DateTime.tryParse(map['joined_at']?.toString() ?? '') ?? DateTime.now(),
+        avatarUrl:
+            map['profile_url']?.toString() ?? map['avatar_url']?.toString(),
+        isOwner:
+            (map['role']?.toString() == 'owner') || (map['is_owner'] == true),
+        joinedAt:
+            DateTime.tryParse(map['joined_at']?.toString() ?? '') ??
+            DateTime.now(),
         slotIndex: map['slot_index'] as int? ?? 0,
       );
     }).toList();
@@ -611,21 +687,35 @@ class SquadService {
           name: row['own_name']?.toString() ?? 'Squad Host',
           username: meta['owner_username']?.toString() ?? 'host',
           isOwner: true,
-          joinedAt: DateTime.tryParse(row['created_at']?.toString() ?? '') ?? DateTime.now(),
+          joinedAt:
+              DateTime.tryParse(row['created_at']?.toString() ?? '') ??
+              DateTime.now(),
           slotIndex: 0,
         ),
       );
     }
 
-    final createdAt = DateTime.tryParse(meta['started_at']?.toString() ?? row['created_at']?.toString() ?? '') ?? DateTime.now();
-    final expiresAt = DateTime.tryParse(meta['expires_at']?.toString() ?? '') ?? createdAt.add(const Duration(days: 30));
+    final createdAt =
+        DateTime.tryParse(
+          meta['started_at']?.toString() ?? row['created_at']?.toString() ?? '',
+        ) ??
+        DateTime.now();
+    final expiresAt =
+        DateTime.tryParse(meta['expires_at']?.toString() ?? '') ??
+        createdAt.add(const Duration(days: 30));
 
     return Squad(
-      id: row['id']?.toString() ?? meta['squad_id']?.toString() ?? const Uuid().v4(),
+      id:
+          row['id']?.toString() ??
+          meta['squad_id']?.toString() ??
+          const Uuid().v4(),
       ownerId: ownerId,
       ownerName: row['own_name']?.toString() ?? 'Squad Host',
       inviteCode: meta['invite_code']?.toString() ?? generateCode(),
-      billingCycle: row['billing_cycle']?.toString() ?? meta['billing_cycle']?.toString() ?? 'monthly',
+      billingCycle:
+          row['billing_cycle']?.toString() ??
+          meta['billing_cycle']?.toString() ??
+          'monthly',
       createdAt: createdAt,
       expiresAt: expiresAt,
       members: members,

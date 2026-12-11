@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:time_chart/ai_services/features/social/chat_ai_service.dart';
 import 'package:time_chart/config/database_schema.dart';
 import 'package:time_chart/features/analytics/competition/widgets/common/competition_animations.dart';
 import 'package:time_chart/features/analytics/dashboard/providers/user_dashboard_provider.dart';
@@ -316,50 +317,144 @@ void main() {
   });
 
   group('Full-Repo Deep Audit Sync, Cleanup, Lifecycle & Query Bounds', () {
-    test('PowerSync schema matches Postgres columns for call_sessions, battle_challenges, performance_analytics', () {
-      final byName = {for (final t in schema.tables) t.name: t};
+    test(
+      'PowerSync schema matches Postgres columns for call_sessions, battle_challenges, performance_analytics',
+      () {
+        final byName = {for (final t in schema.tables) t.name: t};
 
-      final callCols = byName['call_sessions']!.columns.map((c) => c.name).toSet();
-      expect(callCols, contains('last_heartbeat_at'));
-      expect(callCols, isNot(contains('offer_sdp')));
-      expect(callCols, isNot(contains('answer_sdp')));
-      expect(callCols, isNot(contains('caller_candidates')));
-      expect(callCols, isNot(contains('receiver_candidates')));
+        final callCols = byName['call_sessions']!.columns
+            .map((c) => c.name)
+            .toSet();
+        expect(callCols, contains('last_heartbeat_at'));
+        expect(callCols, isNot(contains('offer_sdp')));
+        expect(callCols, isNot(contains('answer_sdp')));
+        expect(callCols, isNot(contains('caller_candidates')));
+        expect(callCols, isNot(contains('receiver_candidates')));
 
-      final paCols = byName['performance_analytics']!.columns.map((c) => c.name).toSet();
-      expect(paCols, containsAll(['last_notified', 'metadata']));
+        final paCols = byName['performance_analytics']!.columns
+            .map((c) => c.name)
+            .toSet();
+        expect(paCols, containsAll(['last_notified', 'metadata']));
 
-      final battleCols = byName['battle_challenges']!.columns.map((c) => c.name).toSet();
-      expect(battleCols, contains('metadata'));
+        final battleCols = byName['battle_challenges']!.columns
+            .map((c) => c.name)
+            .toSet();
+        expect(battleCols, contains('metadata'));
 
-      final psSource = File('lib/services/powersync_service.dart').readAsStringSync();
-      expect(psSource, contains("'fcm_tokens': {'is_active'}"));
-      expect(psSource, isNot(contains('DEBUG bucket_models payload')));
-    });
+        final psSource = File(
+          'lib/services/powersync_service.dart',
+        ).readAsStringSync();
+        expect(psSource, contains("'fcm_tokens': {'is_active'}"));
+        expect(psSource, isNot(contains('DEBUG bucket_models payload')));
+      },
+    );
 
-    test('Verified unreferenced dead files stay removed and repositories bound queries', () {
-      const deadPaths = [
-        'lib/features/chats/widgets/input/chat_attachment_button.dart',
-        'lib/features/chats/widgets/input/chat_emoji_button.dart',
-        'lib/features/social/post/widgets/helper/post_repost_sheet.dart',
-        'lib/features/social/reels/widgets/reels_player.dart',
-      ];
-      for (final p in deadPaths) {
-        expect(File(p).existsSync(), isFalse, reason: '$p should stay deleted');
-      }
+    test(
+      'Verified unreferenced dead files stay removed and repositories bound queries',
+      () {
+        const deadPaths = [
+          'lib/features/chats/widgets/input/chat_attachment_button.dart',
+          'lib/features/chats/widgets/input/chat_emoji_button.dart',
+          'lib/features/social/post/widgets/helper/post_repost_sheet.dart',
+          'lib/features/social/reels/widgets/reels_player.dart',
+          'lib/features/social/post/bottom_sheets/quote_composer_bottom_sheet.dart',
+          'lib/features/time_promo/Timekeeper/timekeeper.dart',
+        ];
+        for (final p in deadPaths) {
+          expect(
+            File(p).existsSync(),
+            isFalse,
+            reason: '$p should stay deleted',
+          );
+        }
+
+        // Zero ScaffoldMessenger / default SnackBar across all lib/*.dart
+        final snackbarViolations = <String>[];
+        for (final entity in Directory('lib').listSync(recursive: true)) {
+          if (entity is File && entity.path.endsWith('.dart')) {
+            final lines = entity.readAsLinesSync();
+            for (var i = 0; i < lines.length; i++) {
+              final t = lines[i].trim();
+              if (t.startsWith('//')) continue;
+              if (t.contains('ScaffoldMessenger') ||
+                  t.contains('showSnackBar(')) {
+                snackbarViolations.add('${entity.path}:${i + 1}');
+              }
+            }
+          }
+        }
+        expect(snackbarViolations, isEmpty);
+
+        // performance_analytics SECURITY DEFINER must include pg_temp in search_path
+        final perfSql = File(
+          'package/sql_schma_repo/Analytics/performance_analytics.sql',
+        ).readAsStringSync();
+        expect(
+          perfSql,
+          isNot(contains('SET search_path = public, internal\r\n')),
+        );
+        expect(
+          perfSql,
+          isNot(contains('SET search_path = public, internal\n')),
+        );
+
+        // Bounded queries on comment_repository, chat_repository, chat_invite_repository
+        expect(
+          File(
+            'lib/features/chats/repositories/chat_invite_repository.dart',
+          ).readAsStringSync(),
+          contains('.limit(50)'),
+        );
+        expect(
+          File(
+            'lib/features/chats/repositories/chat_repository.dart',
+          ).readAsStringSync(),
+          contains('.limit(100)'),
+        );
+        expect(
+          File(
+            'lib/features/social/comments/repositories/comment_repository.dart',
+          ).readAsStringSync(),
+          contains('.count()'),
+        );
+        expect(
+          File(
+            'lib/features/personal/shared_widgets/location/location_service.dart',
+          ).readAsStringSync(),
+          isNot(contains('http://maps.apple.com')),
+        );
+        expect(
+          File('lib/core/routes/app_routes.dart').readAsStringSync(),
+          contains('state.extra is MentorshipConnection'),
+        );
+        expect(
+          File(
+            'lib/features/analytics/dashboard/screens/dashboard_home_screen.dart',
+          ).readAsStringSync(),
+          contains("router.push('/allPlansScreen')"),
+        );
+      },
+    );
+
+    test('ChatAIService handles empty messages safely without throwing', () async {
+      final res = await ChatAIService().summarizeThread(messageTexts: const []);
+      expect(res['summary'], equals('No messages to summarize.'));
+      expect(res['keyPoints'], isEmpty);
 
       expect(
         File('lib/services/supabase_service.dart').readAsStringSync(),
         contains('int? limit = 200'),
       );
       expect(
-        File('lib/features/social/stories/repositories/action_story_repository.dart')
-            .readAsStringSync(),
+        File(
+          'lib/features/social/stories/repositories/action_story_repository.dart',
+        ).readAsStringSync(),
         contains('.limit(200)'),
       );
       expect(
-        File('lib/features/analytics/leaderboard/repositories/user_stats_repository.dart')
-            .readAsStringSync(),
+        File(
+          'lib/features/analytics/leaderboard/repositories/user_stats_repository.dart',
+        ).readAsStringSync(),
         isNot(contains("SELECT * FROM")),
       );
       expect(

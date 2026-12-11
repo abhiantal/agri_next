@@ -637,11 +637,7 @@ class SettingsProvider extends ChangeNotifier {
       }
       return success;
     } catch (e, stackTrace) {
-      ErrorHandler.handleError(
-        e,
-        stackTrace,
-        'SettingsProvider.setQuietHours',
-      );
+      ErrorHandler.handleError(e, stackTrace, 'SettingsProvider.setQuietHours');
       return false;
     }
   }
@@ -697,11 +693,7 @@ class SettingsProvider extends ChangeNotifier {
       );
       return await updateNotifications(updated);
     } catch (e, stackTrace) {
-      ErrorHandler.handleError(
-        e,
-        stackTrace,
-        'SettingsProvider.toggleSound',
-      );
+      ErrorHandler.handleError(e, stackTrace, 'SettingsProvider.toggleSound');
       return false;
     }
   }
@@ -815,11 +807,7 @@ class SettingsProvider extends ChangeNotifier {
     try {
       return await _repository.unblockUser(userId);
     } catch (e, stackTrace) {
-      ErrorHandler.handleError(
-        e,
-        stackTrace,
-        'SettingsProvider.unblockUser',
-      );
+      ErrorHandler.handleError(e, stackTrace, 'SettingsProvider.unblockUser');
       return false;
     }
   }
@@ -1175,9 +1163,7 @@ class SettingsProvider extends ChangeNotifier {
     if (!await _ensureInitialized()) return false;
 
     try {
-      final updated = security.copyWith(
-        biometricLock: !security.biometricLock,
-      );
+      final updated = security.copyWith(biometricLock: !security.biometricLock);
       return await _repository.updateSecuritySettings(updated);
     } catch (e, stackTrace) {
       ErrorHandler.handleError(
@@ -1243,11 +1229,7 @@ class SettingsProvider extends ChangeNotifier {
       }
       return success;
     } catch (e, stackTrace) {
-      ErrorHandler.handleError(
-        e,
-        stackTrace,
-        'SettingsProvider.setLanguage',
-      );
+      ErrorHandler.handleError(e, stackTrace, 'SettingsProvider.setLanguage');
       return false;
     }
   }
@@ -1260,11 +1242,7 @@ class SettingsProvider extends ChangeNotifier {
       final updated = localization.copyWith(timeFormat: format);
       return await _repository.updateLocalizationSettings(updated);
     } catch (e, stackTrace) {
-      ErrorHandler.handleError(
-        e,
-        stackTrace,
-        'SettingsProvider.setTimeFormat',
-      );
+      ErrorHandler.handleError(e, stackTrace, 'SettingsProvider.setTimeFormat');
       return false;
     }
   }

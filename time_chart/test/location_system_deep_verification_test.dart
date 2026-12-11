@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart' hide Description;
 import 'package:time_chart/features/personal/shared_widgets/location/task_location_model.dart';
 import 'package:time_chart/features/personal/shared_widgets/location/task_location_selector_card.dart';
-import 'package:time_chart/features/personal/task_model/day_tasks/models/day_task_model.dart' as day;
-import 'package:time_chart/features/personal/task_model/week_task/models/week_task_model.dart' as week;
+import 'package:time_chart/features/personal/task_model/day_tasks/models/day_task_model.dart'
+    as day;
+import 'package:time_chart/features/personal/task_model/week_task/models/week_task_model.dart'
+    as week;
 import 'package:time_chart/features/personal/task_model/long_goal/models/long_goal_model.dart';
 import 'package:time_chart/features/personal/bucket_model/models/bucket_model.dart';
 import 'package:time_chart/user_profile/create_edit_profile/profile_models.dart';
@@ -143,7 +145,9 @@ void main() {
       // Verify toJson() preserves location
       final json = dayTask.toJson();
       final rawAbout = json['about_task'];
-      final aboutMap = rawAbout is String ? jsonDecode(rawAbout) : rawAbout as Map<String, dynamic>;
+      final aboutMap = rawAbout is String
+          ? jsonDecode(rawAbout)
+          : rawAbout as Map<String, dynamic>;
       expect(aboutMap['location'], isNotNull);
       expect(aboutMap['location']['name'], 'CrossFit Arena');
       expect(aboutMap['location']['radius_meters'], 25.0);
@@ -180,7 +184,9 @@ void main() {
       // Verify JSON serialization (handles JSONB string encoding)
       final json = weekTask.toJson();
       final rawAbout = json['about_task'];
-      final aboutMap = rawAbout is String ? jsonDecode(rawAbout) : rawAbout as Map<String, dynamic>;
+      final aboutMap = rawAbout is String
+          ? jsonDecode(rawAbout)
+          : rawAbout as Map<String, dynamic>;
       expect(aboutMap['location'], isNotNull);
       expect(aboutMap['location']['name'], 'University Innovation Lab');
       expect(aboutMap['location']['radius_meters'], 40.0);
@@ -223,7 +229,9 @@ void main() {
       // Verify JSON serialization (handles JSONB string encoding)
       final json = goal.toJson();
       final rawDesc = json['description'];
-      final descMap = rawDesc is String ? jsonDecode(rawDesc) : rawDesc as Map<String, dynamic>;
+      final descMap = rawDesc is String
+          ? jsonDecode(rawDesc)
+          : rawDesc as Map<String, dynamic>;
       expect(descMap['location'], isNotNull);
       expect(descMap['location']['name'], 'Silicon Valley AI Campus');
       expect(descMap['location']['radius_meters'], 50.0);
@@ -245,7 +253,8 @@ void main() {
         'user_id': 'user-123',
         'title': 'Climb Mount Fuji at Sunrise',
         'details': {
-          'description': 'Hike the Yoshida trail and witness the morning sunrise.',
+          'description':
+              'Hike the Yoshida trail and witness the morning sunrise.',
           'motivation': 'Lifetime physical and mental milestone',
           'out_come': 'Reach the summit before dawn',
           'location': {
@@ -277,7 +286,9 @@ void main() {
       // Verify JSON serialization (handles JSONB string encoding)
       final json = bucket.toJson();
       final rawDetails = json['details'];
-      final detailsMap = rawDetails is String ? jsonDecode(rawDetails) : rawDetails as Map<String, dynamic>;
+      final detailsMap = rawDetails is String
+          ? jsonDecode(rawDetails)
+          : rawDetails as Map<String, dynamic>;
       expect(detailsMap['location'], isNotNull);
       expect(detailsMap['location']['name'], 'Mount Fuji Base Camp');
       expect(detailsMap['location']['radius_meters'], 50.0);
@@ -293,27 +304,32 @@ void main() {
   });
 
   group('6. Profile Onboarding Location Integration', () {
-    test('6.1 ProfileUpdateDto encapsulates user address and organization location', () {
-      const dto = ProfileUpdateDto(
-        displayName: 'Jane Doe',
-        address: 'Zurich Central, Switzerland',
-        orgName: 'Quantum AI Labs',
-        orgLocation: 'Technoparkstrasse 1, Zurich',
-        orgRole: 'Lead Architect',
-      );
+    test(
+      '6.1 ProfileUpdateDto encapsulates user address and organization location',
+      () {
+        const dto = ProfileUpdateDto(
+          displayName: 'Jane Doe',
+          address: 'Zurich Central, Switzerland',
+          orgName: 'Quantum AI Labs',
+          orgLocation: 'Technoparkstrasse 1, Zurich',
+          orgRole: 'Lead Architect',
+        );
 
-      final json = dto.toRemoteJson();
-      expect(json['display_name'], 'Jane Doe');
-      expect(json['address'], 'Zurich Central, Switzerland');
-      expect(json['organization'], isNotNull);
-      expect(json['organization']['name'], 'Quantum AI Labs');
-      expect(json['organization']['location'], 'Technoparkstrasse 1, Zurich');
-      expect(json['organization']['your_role'], 'Lead Architect');
-    });
+        final json = dto.toRemoteJson();
+        expect(json['display_name'], 'Jane Doe');
+        expect(json['address'], 'Zurich Central, Switzerland');
+        expect(json['organization'], isNotNull);
+        expect(json['organization']['name'], 'Quantum AI Labs');
+        expect(json['organization']['location'], 'Technoparkstrasse 1, Zurich');
+        expect(json['organization']['your_role'], 'Lead Architect');
+      },
+    );
   });
 
   group('7. UI Component Tests (TaskLocationSelectorCard)', () {
-    testWidgets('7.1 Empty state renders Add Venue / Geofence button', (tester) async {
+    testWidgets('7.1 Empty state renders Add Venue / Geofence button', (
+      tester,
+    ) async {
       TaskLocationModel? selectedLocation;
 
       await tester.pumpWidget(
@@ -328,122 +344,129 @@ void main() {
       );
 
       expect(find.text('Venue & Geofence'), findsOneWidget);
-      expect(find.text('Add Venue / Location (5m–50m Geofence)'), findsOneWidget);
+      expect(
+        find.text('Add Venue / Location (5m–50m Geofence)'),
+        findsOneWidget,
+      );
       expect(find.byIcon(Icons.add_location_alt_rounded), findsOneWidget);
     });
 
-    testWidgets('7.2 Populated state renders venue name, address, geofence pill, and buttons', (tester) async {
-      const sampleLoc = TaskLocationModel(
-        name: 'Central Tech Park',
-        address: '100 Innovation Blvd',
-        latitude: 37.7749,
-        longitude: -122.4194,
-        radiusMeters: 25.0,
-      );
+    testWidgets(
+      '7.2 Populated state renders venue name, address, geofence pill, and buttons',
+      (tester) async {
+        const sampleLoc = TaskLocationModel(
+          name: 'Central Tech Park',
+          address: '100 Innovation Blvd',
+          latitude: 37.7749,
+          longitude: -122.4194,
+          radiusMeters: 25.0,
+        );
 
-      TaskLocationModel? currentLocation = sampleLoc;
+        TaskLocationModel? currentLocation = sampleLoc;
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: StatefulBuilder(
-              builder: (context, setState) {
-                return TaskLocationSelectorCard(
-                  location: currentLocation,
-                  onLocationChanged: (loc) {
-                    setState(() {
-                      currentLocation = loc;
-                    });
-                  },
-                );
-              },
-            ),
-          ),
-        ),
-      );
-
-      // Verify venue title and address
-      expect(find.text('Central Tech Park'), findsOneWidget);
-      expect(find.text('100 Innovation Blvd'), findsOneWidget);
-
-      // Verify geofence radius badge
-      expect(find.text('🎯 ±25m Geofence Radius'), findsOneWidget);
-
-      // Verify Change button and Delete button
-      expect(find.text('Change'), findsOneWidget);
-      expect(find.byIcon(Icons.close_rounded), findsOneWidget);
-
-      // Tap Delete button and verify location is removed
-      await tester.tap(find.byIcon(Icons.close_rounded));
-      await tester.pumpAndSettle();
-
-      expect(currentLocation, isNull);
-      expect(find.text('Add Venue / Location (5m–50m Geofence)'), findsOneWidget);
-    });
-
-    testWidgets('7.3 GridTaskCard renders location chip with pin icon and geofence radius', (tester) async {
-      const sampleLoc = TaskLocationModel(
-        name: 'Gym Arena',
-        latitude: 12.9716,
-        longitude: 77.5946,
-        radiusMeters: 30.0,
-      );
-
-      const weekTask = week.WeekTaskModel(
-        id: 'week-task-1',
-        aboutTask: week.AboutTask(
-          taskName: 'Workout Sprint',
-          location: sampleLoc,
-        ),
-      );
-
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: GridTaskCard(
-              task: weekTask,
-            ),
-          ),
-        ),
-      );
-
-      expect(find.text('Gym Arena (±30m)'), findsOneWidget);
-      expect(find.byIcon(Icons.location_on_rounded), findsWidgets);
-    });
-
-    testWidgets('7.4 LongGoalCard renders location chip with pin icon and geofence radius', (tester) async {
-      const sampleLoc = TaskLocationModel(
-        name: 'Silicon Valley Labs',
-        latitude: 37.7749,
-        longitude: -122.4194,
-        radiusMeters: 45.0,
-      );
-
-      const goal = LongGoalModel(
-        id: 'long-goal-1',
-        title: 'Launch SaaS Startup',
-        description: Description(
-          need: 'Mentorship',
-          motivation: 'Independence',
-          outcome: 'Global Launch',
-          location: sampleLoc,
-        ),
-      );
-
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: LongGoalCard(
-                goal: goal,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: StatefulBuilder(
+                builder: (context, setState) {
+                  return TaskLocationSelectorCard(
+                    location: currentLocation,
+                    onLocationChanged: (loc) {
+                      setState(() {
+                        currentLocation = loc;
+                      });
+                    },
+                  );
+                },
               ),
             ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Silicon Valley Labs (±45m)'), findsOneWidget);
-      expect(find.byIcon(Icons.location_on_rounded), findsWidgets);
-    });
+        // Verify venue title and address
+        expect(find.text('Central Tech Park'), findsOneWidget);
+        expect(find.text('100 Innovation Blvd'), findsOneWidget);
+
+        // Verify geofence radius badge
+        expect(find.text('🎯 ±25m Geofence Radius'), findsOneWidget);
+
+        // Verify Change button and Delete button
+        expect(find.text('Change'), findsOneWidget);
+        expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+
+        // Tap Delete button and verify location is removed
+        await tester.tap(find.byIcon(Icons.close_rounded));
+        await tester.pumpAndSettle();
+
+        expect(currentLocation, isNull);
+        expect(
+          find.text('Add Venue / Location (5m–50m Geofence)'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      '7.3 GridTaskCard renders location chip with pin icon and geofence radius',
+      (tester) async {
+        const sampleLoc = TaskLocationModel(
+          name: 'Gym Arena',
+          latitude: 12.9716,
+          longitude: 77.5946,
+          radiusMeters: 30.0,
+        );
+
+        const weekTask = week.WeekTaskModel(
+          id: 'week-task-1',
+          aboutTask: week.AboutTask(
+            taskName: 'Workout Sprint',
+            location: sampleLoc,
+          ),
+        );
+
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(body: GridTaskCard(task: weekTask)),
+          ),
+        );
+
+        expect(find.text('Gym Arena (±30m)'), findsOneWidget);
+        expect(find.byIcon(Icons.location_on_rounded), findsWidgets);
+      },
+    );
+
+    testWidgets(
+      '7.4 LongGoalCard renders location chip with pin icon and geofence radius',
+      (tester) async {
+        const sampleLoc = TaskLocationModel(
+          name: 'Silicon Valley Labs',
+          latitude: 37.7749,
+          longitude: -122.4194,
+          radiusMeters: 45.0,
+        );
+
+        const goal = LongGoalModel(
+          id: 'long-goal-1',
+          title: 'Launch SaaS Startup',
+          description: Description(
+            need: 'Mentorship',
+            motivation: 'Independence',
+            outcome: 'Global Launch',
+            location: sampleLoc,
+          ),
+        );
+
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(child: LongGoalCard(goal: goal)),
+            ),
+          ),
+        );
+
+        expect(find.text('Silicon Valley Labs (±45m)'), findsOneWidget);
+        expect(find.byIcon(Icons.location_on_rounded), findsWidgets);
+      },
+    );
   });
 }

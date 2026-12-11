@@ -21,23 +21,26 @@ import 'package:time_chart/notifiations_alarm/tts_service.dart';
 
 void main() {
   group('Pomodoro Session & Soundscape Model Unit Tests', () {
-    test('1. PomodoroMode extensions provide expected defaults and styling', () {
-      expect(PomodoroMode.deepFocus.label, 'Deep Focus');
-      expect(PomodoroMode.deepFocus.defaultMinutes, 25);
-      expect(PomodoroMode.deepFocus.primaryColor, const Color(0xFF00F2FE));
-      expect(PomodoroMode.deepFocus.gradient.length, 3);
-      expect(PomodoroMode.deepFocus.icon, Icons.bolt_rounded);
+    test(
+      '1. PomodoroMode extensions provide expected defaults and styling',
+      () {
+        expect(PomodoroMode.deepFocus.label, 'Deep Focus');
+        expect(PomodoroMode.deepFocus.defaultMinutes, 25);
+        expect(PomodoroMode.deepFocus.primaryColor, const Color(0xFF00F2FE));
+        expect(PomodoroMode.deepFocus.gradient.length, 3);
+        expect(PomodoroMode.deepFocus.icon, Icons.bolt_rounded);
 
-      expect(PomodoroMode.shortBreak.label, 'Short Break');
-      expect(PomodoroMode.shortBreak.defaultMinutes, 5);
-      expect(PomodoroMode.shortBreak.primaryColor, const Color(0xFF10B981));
-      expect(PomodoroMode.shortBreak.icon, Icons.coffee_rounded);
+        expect(PomodoroMode.shortBreak.label, 'Short Break');
+        expect(PomodoroMode.shortBreak.defaultMinutes, 5);
+        expect(PomodoroMode.shortBreak.primaryColor, const Color(0xFF10B981));
+        expect(PomodoroMode.shortBreak.icon, Icons.coffee_rounded);
 
-      expect(PomodoroMode.longBreak.label, 'Long Break');
-      expect(PomodoroMode.longBreak.defaultMinutes, 15);
-      expect(PomodoroMode.longBreak.primaryColor, const Color(0xFFF59E0B));
-      expect(PomodoroMode.longBreak.icon, Icons.self_improvement_rounded);
-    });
+        expect(PomodoroMode.longBreak.label, 'Long Break');
+        expect(PomodoroMode.longBreak.defaultMinutes, 15);
+        expect(PomodoroMode.longBreak.primaryColor, const Color(0xFFF59E0B));
+        expect(PomodoroMode.longBreak.icon, Icons.self_improvement_rounded);
+      },
+    );
 
     test('2. AmbientSoundscape extensions provide titles and descriptions', () {
       expect(AmbientSoundscape.none.title, 'Silent Void');
@@ -173,66 +176,84 @@ void main() {
       expect(customAlarm.repeatSummary, 'Mon, Wed, Fri');
     });
 
-    test('5. TimekeeperAlarmModel - getNextTriggerDateTime & getRemainingTimeText calculation', () {
-      // 2026-11-05 is a Thursday (weekday 4) at 10:00 AM
-      final referenceNow = DateTime(2026, 11, 5, 10, 0);
+    test(
+      '5. TimekeeperAlarmModel - getNextTriggerDateTime & getRemainingTimeText calculation',
+      () {
+        // 2026-11-05 is a Thursday (weekday 4) at 10:00 AM
+        final referenceNow = DateTime(2026, 11, 5, 10, 0);
 
-      // Future today at 11:30 AM
-      final futureToday = TimekeeperAlarmModel(
-        id: 1,
-        hour: 11,
-        minute: 30,
-        repeatDays: const {},
-        createdAt: DateTime(2026, 1, 1),
-      );
-      final triggerToday = futureToday.getNextTriggerDateTime(fromTime: referenceNow);
-      expect(triggerToday.day, 5);
-      expect(triggerToday.hour, 11);
-      expect(triggerToday.minute, 30);
-      expect(futureToday.getRemainingTimeText(fromTime: referenceNow), 'in 1 hr, 30 mins');
+        // Future today at 11:30 AM
+        final futureToday = TimekeeperAlarmModel(
+          id: 1,
+          hour: 11,
+          minute: 30,
+          repeatDays: const {},
+          createdAt: DateTime(2026, 1, 1),
+        );
+        final triggerToday = futureToday.getNextTriggerDateTime(
+          fromTime: referenceNow,
+        );
+        expect(triggerToday.day, 5);
+        expect(triggerToday.hour, 11);
+        expect(triggerToday.minute, 30);
+        expect(
+          futureToday.getRemainingTimeText(fromTime: referenceNow),
+          'in 1 hr, 30 mins',
+        );
 
-      // Past today at 08:00 AM -> triggers tomorrow at 08:00 AM
-      final pastToday = TimekeeperAlarmModel(
-        id: 2,
-        hour: 8,
-        minute: 0,
-        repeatDays: const {},
-        createdAt: DateTime(2026, 1, 1),
-      );
-      final triggerTomorrow = pastToday.getNextTriggerDateTime(fromTime: referenceNow);
-      expect(triggerTomorrow.day, 6);
-      expect(triggerTomorrow.hour, 8);
-      expect(triggerTomorrow.minute, 0);
-      expect(pastToday.getRemainingTimeText(fromTime: referenceNow), 'in 22 hrs');
+        // Past today at 08:00 AM -> triggers tomorrow at 08:00 AM
+        final pastToday = TimekeeperAlarmModel(
+          id: 2,
+          hour: 8,
+          minute: 0,
+          repeatDays: const {},
+          createdAt: DateTime(2026, 1, 1),
+        );
+        final triggerTomorrow = pastToday.getNextTriggerDateTime(
+          fromTime: referenceNow,
+        );
+        expect(triggerTomorrow.day, 6);
+        expect(triggerTomorrow.hour, 8);
+        expect(triggerTomorrow.minute, 0);
+        expect(
+          pastToday.getRemainingTimeText(fromTime: referenceNow),
+          'in 22 hrs',
+        );
 
-      // Repeating on Weekends (Saturday=6, Sunday=7)
-      final weekendOnly = TimekeeperAlarmModel(
-        id: 3,
-        hour: 9,
-        minute: 0,
-        repeatDays: const {6, 7},
-        createdAt: DateTime(2026, 1, 1),
-      );
-      final nextWeekend = weekendOnly.getNextTriggerDateTime(fromTime: referenceNow);
-      expect(nextWeekend.weekday, 6); // Saturday
-      expect(nextWeekend.day, 7);
-      expect(nextWeekend.hour, 9);
-      expect(nextWeekend.minute, 0);
-    });
+        // Repeating on Weekends (Saturday=6, Sunday=7)
+        final weekendOnly = TimekeeperAlarmModel(
+          id: 3,
+          hour: 9,
+          minute: 0,
+          repeatDays: const {6, 7},
+          createdAt: DateTime(2026, 1, 1),
+        );
+        final nextWeekend = weekendOnly.getNextTriggerDateTime(
+          fromTime: referenceNow,
+        );
+        expect(nextWeekend.weekday, 6); // Saturday
+        expect(nextWeekend.day, 7);
+        expect(nextWeekend.hour, 9);
+        expect(nextWeekend.minute, 0);
+      },
+    );
 
-    test('6. MathChallengeProblem - easy, medium, and hard problem generation', () {
-      final easy = MathChallengeProblem.generate('easy');
-      expect(easy.question.contains('+'), true);
-      expect(easy.correctAnswer > 0, true);
+    test(
+      '6. MathChallengeProblem - easy, medium, and hard problem generation',
+      () {
+        final easy = MathChallengeProblem.generate('easy');
+        expect(easy.question.contains('+'), true);
+        expect(easy.correctAnswer > 0, true);
 
-      final medium = MathChallengeProblem.generate('medium');
-      expect(medium.question.isNotEmpty, true);
-      expect(medium.correctAnswer >= 0, true);
+        final medium = MathChallengeProblem.generate('medium');
+        expect(medium.question.isNotEmpty, true);
+        expect(medium.correctAnswer >= 0, true);
 
-      final hard = MathChallengeProblem.generate('hard');
-      expect(hard.question.isNotEmpty, true);
-      expect(hard.correctAnswer >= 0, true);
-    });
+        final hard = MathChallengeProblem.generate('hard');
+        expect(hard.question.isNotEmpty, true);
+        expect(hard.correctAnswer >= 0, true);
+      },
+    );
 
     test('7. ShakeChallengeConfig - difficulty thresholds', () {
       expect(ShakeChallengeConfig.fromDifficulty('easy').targetShakes, 12);
@@ -263,282 +284,351 @@ void main() {
       };
     });
 
-    test('9. Generate 40 Simulated User Accounts with Partitioned Namespaces', () {
-      expect(testAccounts.length, 40);
-      expect(testAccounts.first['user_id'], 'test_user_01');
-      expect(testAccounts.last['user_id'], 'test_user_40');
-    });
+    test(
+      '9. Generate 40 Simulated User Accounts with Partitioned Namespaces',
+      () {
+        expect(testAccounts.length, 40);
+        expect(testAccounts.first['user_id'], 'test_user_01');
+        expect(testAccounts.last['user_id'], 'test_user_40');
+      },
+    );
 
-    test('10. Multi-Account Concurrent Storage & Isolation Benchmark (p95 < 50ms)', () {
-      final Map<String, List<TimekeeperAlarmModel>> userAlarmStore = {};
-      final List<int> latencyTimesMs = [];
+    test(
+      '10. Multi-Account Concurrent Storage & Isolation Benchmark (p95 < 50ms)',
+      () {
+        final Map<String, List<TimekeeperAlarmModel>> userAlarmStore = {};
+        final List<int> latencyTimesMs = [];
 
-      final totalWatch = Stopwatch()..start();
+        final totalWatch = Stopwatch()..start();
 
-      for (final account in testAccounts) {
-        final userId = account['user_id'] as String;
-        final opWatch = Stopwatch()..start();
+        for (final account in testAccounts) {
+          final userId = account['user_id'] as String;
+          final opWatch = Stopwatch()..start();
 
-        // Populate mock user alarms in partitioned key
-        final alarms = List.generate(5, (index) {
-          return TimekeeperAlarmModel(
-            id: index + 1,
-            hour: 6 + index,
-            minute: 15 * (index % 4),
-            label: 'Alarm $index for $userId',
-            isEnabled: index % 2 == 0,
-            repeatDays: index % 2 == 0 ? {1, 2, 3, 4, 5} : {},
-            createdAt: DateTime(2026, 11, 5),
+          // Populate mock user alarms in partitioned key
+          final alarms = List.generate(5, (index) {
+            return TimekeeperAlarmModel(
+              id: index + 1,
+              hour: 6 + index,
+              minute: 15 * (index % 4),
+              label: 'Alarm $index for $userId',
+              isEnabled: index % 2 == 0,
+              repeatDays: index % 2 == 0 ? {1, 2, 3, 4, 5} : {},
+              createdAt: DateTime(2026, 11, 5),
+            );
+          });
+
+          userAlarmStore[userId] = alarms;
+          opWatch.stop();
+          latencyTimesMs.add(opWatch.elapsedMilliseconds);
+        }
+
+        totalWatch.stop();
+
+        // Verify all 40 accounts are populated with 5 alarms each
+        expect(userAlarmStore.length, 40);
+        for (final account in testAccounts) {
+          final userId = account['user_id'] as String;
+          expect(userAlarmStore[userId]?.length, 5);
+          expect(
+            userAlarmStore[userId]!.every((a) => a.label.contains(userId)),
+            true,
           );
-        });
+        }
 
-        userAlarmStore[userId] = alarms;
-        opWatch.stop();
-        latencyTimesMs.add(opWatch.elapsedMilliseconds);
-      }
-
-      totalWatch.stop();
-
-      // Verify all 40 accounts are populated with 5 alarms each
-      expect(userAlarmStore.length, 40);
-      for (final account in testAccounts) {
-        final userId = account['user_id'] as String;
-        expect(userAlarmStore[userId]?.length, 5);
-        expect(userAlarmStore[userId]!.every((a) => a.label.contains(userId)), true);
-      }
-
-      // Verify cross-user isolation: User 01 cannot see User 02 alarms
-      final user01Alarms = userAlarmStore['test_user_01']!;
-      final user02Alarms = userAlarmStore['test_user_02']!;
-      expect(user01Alarms.every((a) => !a.label.contains('test_user_02')), true);
-      expect(user02Alarms.every((a) => !a.label.contains('test_user_01')), true);
-
-      // Verify latency
-      latencyTimesMs.sort();
-      final p95 = latencyTimesMs[(latencyTimesMs.length * 0.95).floor()];
-      expect(p95 < 50, true, reason: 'p95 latency was $p95 ms, expected < 50ms');
-    });
-
-    test('11. Security: SQL Injection, Script Injection & Extreme Payload Resilience', () {
-      final attackVectors = [
-        "'; DROP TABLE alarms; --",
-        "'; DELETE FROM users WHERE '1'='1",
-        "<script>alert('XSS_ALARM_INJECTION')</script>",
-        "javascript:/*--></title></style></textarea></script><svg/onload=alert`1`>",
-        "' UNION SELECT * FROM auth.users --",
-        "../../etc/passwd",
-        "\x00\x01\x02\x03\x04\x05",
-        "🔥🚀⏰💻🎉💯",
-        'A' * 10000, // 10k character buffer overflow attempt
-      ];
-
-      for (int i = 0; i < attackVectors.length; i++) {
-        final payload = attackVectors[i];
-        final alarm = TimekeeperAlarmModel(
-          id: 500 + i,
-          hour: 7,
-          minute: 30,
-          label: payload,
-          soundPath: payload,
-          createdAt: DateTime(2026, 11, 5),
+        // Verify cross-user isolation: User 01 cannot see User 02 alarms
+        final user01Alarms = userAlarmStore['test_user_01']!;
+        final user02Alarms = userAlarmStore['test_user_02']!;
+        expect(
+          user01Alarms.every((a) => !a.label.contains('test_user_02')),
+          true,
+        );
+        expect(
+          user02Alarms.every((a) => !a.label.contains('test_user_01')),
+          true,
         );
 
-        // Serialize to JSON
-        final json = alarm.toJson();
-        expect(json['label'], payload);
-        expect(json['soundPath'], payload);
+        // Verify latency
+        latencyTimesMs.sort();
+        final p95 = latencyTimesMs[(latencyTimesMs.length * 0.95).floor()];
+        expect(
+          p95 < 50,
+          true,
+          reason: 'p95 latency was $p95 ms, expected < 50ms',
+        );
+      },
+    );
 
-        // Deserialize back from JSON
-        final reconstructed = TimekeeperAlarmModel.fromJson(json);
-        expect(reconstructed.id, 500 + i);
-        expect(reconstructed.label, payload);
-        expect(reconstructed.soundPath, payload);
-        expect(reconstructed.formattedTime, '07:30 AM');
-      }
-    });
+    test(
+      '11. Security: SQL Injection, Script Injection & Extreme Payload Resilience',
+      () {
+        final attackVectors = [
+          "'; DROP TABLE alarms; --",
+          "'; DELETE FROM users WHERE '1'='1",
+          "<script>alert('XSS_ALARM_INJECTION')</script>",
+          "javascript:/*--></title></style></textarea></script><svg/onload=alert`1`>",
+          "' UNION SELECT * FROM auth.users --",
+          "../../etc/passwd",
+          "\x00\x01\x02\x03\x04\x05",
+          "🔥🚀⏰💻🎉💯",
+          'A' * 10000, // 10k character buffer overflow attempt
+        ];
+
+        for (int i = 0; i < attackVectors.length; i++) {
+          final payload = attackVectors[i];
+          final alarm = TimekeeperAlarmModel(
+            id: 500 + i,
+            hour: 7,
+            minute: 30,
+            label: payload,
+            soundPath: payload,
+            createdAt: DateTime(2026, 11, 5),
+          );
+
+          // Serialize to JSON
+          final json = alarm.toJson();
+          expect(json['label'], payload);
+          expect(json['soundPath'], payload);
+
+          // Deserialize back from JSON
+          final reconstructed = TimekeeperAlarmModel.fromJson(json);
+          expect(reconstructed.id, 500 + i);
+          expect(reconstructed.label, payload);
+          expect(reconstructed.soundPath, payload);
+          expect(reconstructed.formattedTime, '07:30 AM');
+        }
+      },
+    );
   });
 
   group('Pomodoro Audio, Timer Engine & Alarm Regression Tests', () {
-    test('12. PomodoroSoundscapeAudio synthesizes valid non-silent WAV loops', () {
-      expect(PomodoroSoundscapeAudio.buildWavBytes(AmbientSoundscape.none), isEmpty);
+    test(
+      '12. PomodoroSoundscapeAudio synthesizes valid non-silent WAV loops',
+      () {
+        expect(
+          PomodoroSoundscapeAudio.buildWavBytes(AmbientSoundscape.none),
+          isEmpty,
+        );
 
-      final expectedSize =
-          44 +
-          PomodoroSoundscapeAudio.sampleRate *
-              PomodoroSoundscapeAudio.loopSeconds *
-              2;
+        final expectedSize =
+            44 +
+            PomodoroSoundscapeAudio.sampleRate *
+                PomodoroSoundscapeAudio.loopSeconds *
+                2;
 
-      for (final mode in [
-        AmbientSoundscape.binaural40Hz,
-        AmbientSoundscape.cyberRain,
-        AmbientSoundscape.deepSpace,
-        AmbientSoundscape.lofiBeats,
-      ]) {
-        final wav = PomodoroSoundscapeAudio.buildWavBytes(mode);
-        expect(wav.length, expectedSize);
-        expect(String.fromCharCodes(wav.sublist(0, 4)), 'RIFF');
-        expect(String.fromCharCodes(wav.sublist(8, 12)), 'WAVE');
-        expect(String.fromCharCodes(wav.sublist(12, 16)), 'fmt ');
-        expect(String.fromCharCodes(wav.sublist(36, 40)), 'data');
+        for (final mode in [
+          AmbientSoundscape.binaural40Hz,
+          AmbientSoundscape.cyberRain,
+          AmbientSoundscape.deepSpace,
+          AmbientSoundscape.lofiBeats,
+        ]) {
+          final wav = PomodoroSoundscapeAudio.buildWavBytes(mode);
+          expect(wav.length, expectedSize);
+          expect(String.fromCharCodes(wav.sublist(0, 4)), 'RIFF');
+          expect(String.fromCharCodes(wav.sublist(8, 12)), 'WAVE');
+          expect(String.fromCharCodes(wav.sublist(12, 16)), 'fmt ');
+          expect(String.fromCharCodes(wav.sublist(36, 40)), 'data');
 
-        // Confirm synthesized audio buffer contains non-zero waveform samples
-        final bd = ByteData.sublistView(wav);
-        var peakAbs = 0;
-        for (int offset = 44; offset < wav.length - 1; offset += 2) {
-          final sample = bd.getInt16(offset, Endian.little).abs();
-          if (sample > peakAbs) peakAbs = sample;
+          // Confirm synthesized audio buffer contains non-zero waveform samples
+          final bd = ByteData.sublistView(wav);
+          var peakAbs = 0;
+          for (int offset = 44; offset < wav.length - 1; offset += 2) {
+            final sample = bd.getInt16(offset, Endian.little).abs();
+            if (sample > peakAbs) peakAbs = sample;
+          }
+          expect(
+            peakAbs > 500,
+            isTrue,
+            reason: '${mode.name} WAV peak was $peakAbs',
+          );
         }
-        expect(peakAbs > 500, isTrue, reason: '${mode.name} WAV peak was $peakAbs');
-      }
-    });
+      },
+    );
 
-    test('13. PomodoroProvider mute, clamping, pause/resume & reset guards', () {
-      TestWidgetsFlutterBinding.ensureInitialized();
-      SharedPreferences.setMockInitialValues({});
-      final provider = PomodoroProvider();
-      addTearDown(provider.resetTimer);
+    test(
+      '13. PomodoroProvider mute, clamping, pause/resume & reset guards',
+      () {
+        TestWidgetsFlutterBinding.ensureInitialized();
+        SharedPreferences.setMockInitialValues({});
+        final provider = PomodoroProvider();
+        addTearDown(provider.resetTimer);
 
-      provider.resetTimer();
-      expect(provider.isMuted, false);
-      provider.toggleMute();
-      expect(provider.isMuted, true);
-      provider.toggleMute();
-      expect(provider.isMuted, false);
+        provider.resetTimer();
+        expect(provider.isMuted, false);
+        provider.toggleMute();
+        expect(provider.isMuted, true);
+        provider.toggleMute();
+        expect(provider.isMuted, false);
 
-      // Bounds clamping 1..240 minutes
-      provider.setPresetMinutes(0);
-      expect(provider.targetMinutes, 1);
-      expect(provider.remainingSeconds, 60);
-      provider.setPresetMinutes(999);
-      expect(provider.targetMinutes, 240);
-      expect(provider.remainingSeconds, 240 * 60);
+        // Bounds clamping 1..240 minutes
+        provider.setPresetMinutes(0);
+        expect(provider.targetMinutes, 1);
+        expect(provider.remainingSeconds, 60);
+        provider.setPresetMinutes(999);
+        expect(provider.targetMinutes, 240);
+        expect(provider.remainingSeconds, 240 * 60);
 
-      provider.setMode(PomodoroMode.deepFocus);
-      expect(provider.remainingSeconds, 25 * 60);
+        provider.setMode(PomodoroMode.deepFocus);
+        expect(provider.remainingSeconds, 25 * 60);
 
-      provider.startTimer();
-      expect(provider.isRunning, true);
-      expect(provider.isPaused, false);
-      expect(provider.targetEndDateTime, isNotNull);
+        provider.startTimer();
+        expect(provider.isRunning, true);
+        expect(provider.isPaused, false);
+        expect(provider.targetEndDateTime, isNotNull);
 
-      provider.pauseTimer();
-      expect(provider.isRunning, false);
-      expect(provider.isPaused, true);
-      expect(provider.targetEndDateTime, isNull);
+        provider.pauseTimer();
+        expect(provider.isRunning, false);
+        expect(provider.isPaused, true);
+        expect(provider.targetEndDateTime, isNull);
 
-      provider.resetTimer();
-      expect(provider.isRunning, false);
-      expect(provider.isPaused, false);
-      expect(provider.remainingSeconds, 25 * 60);
-    });
+        provider.resetTimer();
+        expect(provider.isRunning, false);
+        expect(provider.isPaused, false);
+        expect(provider.remainingSeconds, 25 * 60);
+      },
+    );
 
-    test('14. NotificationType.pomodoro & TimekeeperAlarmService baseline state', () {
-      expect(NotificationType.fromString('pomodoro'), NotificationType.pomodoro);
-      expect(NotificationType.pomodoro.categoryLabel, 'Pomodoro Focus');
+    test(
+      '14. NotificationType.pomodoro & TimekeeperAlarmService baseline state',
+      () {
+        expect(
+          NotificationType.fromString('pomodoro'),
+          NotificationType.pomodoro,
+        );
+        expect(NotificationType.pomodoro.categoryLabel, 'Pomodoro Focus');
 
-      final focusAnnouncement = NotificationTextRegistry.buildAnnouncement(
-        typeValue: 'pomodoro',
-        title: 'Focus Sprint',
-        extra: const {'mode': 'deepFocus', 'taskTitle': 'Audit Module'},
-      );
-      expect(focusAnnouncement.contains('Audit Module'), true);
+        final focusAnnouncement = NotificationTextRegistry.buildAnnouncement(
+          typeValue: 'pomodoro',
+          title: 'Focus Sprint',
+          extra: const {'mode': 'deepFocus', 'taskTitle': 'Audit Module'},
+        );
+        expect(focusAnnouncement.contains('Audit Module'), true);
 
-      final breakAnnouncement = NotificationTextRegistry.buildAnnouncement(
-        typeValue: 'pomodoro',
-        title: 'Short Break',
-        extra: const {'mode': 'shortBreak'},
-      );
-      expect(breakAnnouncement.toLowerCase().contains('break'), true);
+        final breakAnnouncement = NotificationTextRegistry.buildAnnouncement(
+          typeValue: 'pomodoro',
+          title: 'Short Break',
+          extra: const {'mode': 'shortBreak'},
+        );
+        expect(breakAnnouncement.toLowerCase().contains('break'), true);
 
-      expect(TimekeeperAlarmService.instance.isAlarmActiveNotifier.value, false);
-    });
+        expect(
+          TimekeeperAlarmService.instance.isAlarmActiveNotifier.value,
+          false,
+        );
+      },
+    );
 
-    test('15. CustomAudioStorage safely falls back for missing local audio paths', () {
-      expect(
-        CustomAudioStorage.resolvePlayablePath('assets/sounds/morning_breeze.mp3'),
-        'assets/sounds/morning_breeze.mp3',
-      );
-      expect(
-        CustomAudioStorage.resolvePlayablePath(''),
-        CustomAudioStorage.defaultAlarmFallback,
-      );
-      expect(
-        CustomAudioStorage.resolvePlayablePath(
-          '/nonexistent/cache/deleted_tone.mp3',
-        ),
-        CustomAudioStorage.defaultAlarmFallback,
-      );
-    });
+    test(
+      '15. CustomAudioStorage safely falls back for missing local audio paths',
+      () {
+        expect(
+          CustomAudioStorage.resolvePlayablePath(
+            'assets/sounds/morning_breeze.mp3',
+          ),
+          'assets/sounds/morning_breeze.mp3',
+        );
+        expect(
+          CustomAudioStorage.resolvePlayablePath(''),
+          CustomAudioStorage.defaultAlarmFallback,
+        );
+        expect(
+          CustomAudioStorage.resolvePlayablePath(
+            '/nonexistent/cache/deleted_tone.mp3',
+          ),
+          CustomAudioStorage.defaultAlarmFallback,
+        );
+      },
+    );
 
-    test('16. CustomAudioStorage & PomodoroProvider preserve all added custom tracks', () async {
-      TestWidgetsFlutterBinding.ensureInitialized();
-      SharedPreferences.setMockInitialValues({});
-      final tempDir = Directory.systemTemp.createTempSync('custom_audio_lib_test_');
-      addTearDown(() => tempDir.deleteSync(recursive: true));
+    test(
+      '16. CustomAudioStorage & PomodoroProvider preserve all added custom tracks',
+      () async {
+        TestWidgetsFlutterBinding.ensureInitialized();
+        SharedPreferences.setMockInitialValues({});
+        final tempDir = Directory.systemTemp.createTempSync(
+          'custom_audio_lib_test_',
+        );
+        addTearDown(() => tempDir.deleteSync(recursive: true));
 
-      final songA = File('${tempDir.path}${Platform.pathSeparator}focus_rock.mp3')
-        ..writeAsBytesSync(const <int>[1, 2, 3, 4]);
-      final songB = File('${tempDir.path}${Platform.pathSeparator}morning_jazz.mp3')
-        ..writeAsBytesSync(const <int>[5, 6, 7, 8]);
+        final songA = File(
+          '${tempDir.path}${Platform.pathSeparator}focus_rock.mp3',
+        )..writeAsBytesSync(const <int>[1, 2, 3, 4]);
+        final songB = File(
+          '${tempDir.path}${Platform.pathSeparator}morning_jazz.mp3',
+        )..writeAsBytesSync(const <int>[5, 6, 7, 8]);
 
-      final provider = PomodoroProvider();
-      addTearDown(provider.resetTimer);
+        final provider = PomodoroProvider();
+        addTearDown(provider.resetTimer);
 
-      await provider.addAndSelectCustomTrack(
-        path: songA.path,
-        title: 'Focus Rock',
-      );
-      await provider.addAndSelectCustomTrack(
-        path: songB.path,
-        title: 'Morning Jazz',
-      );
+        await provider.addAndSelectCustomTrack(
+          path: songA.path,
+          title: 'Focus Rock',
+        );
+        await provider.addAndSelectCustomTrack(
+          path: songB.path,
+          title: 'Morning Jazz',
+        );
 
-      expect(provider.alarmTonePath, songB.path);
-      expect(provider.customAudioName, 'Morning Jazz');
-      expect(provider.customTracks.length, 2);
+        expect(provider.alarmTonePath, songB.path);
+        expect(provider.customAudioName, 'Morning Jazz');
+        expect(provider.customTracks.length, 2);
 
-      // Switching to a built-in preset must not delete saved custom songs
-      await provider.setAlarmTone('assets/sounds/digital_bell.mp3');
-      expect(provider.alarmTonePath, 'assets/sounds/digital_bell.mp3');
-      expect(provider.customTracks.length, 2);
+        // Switching to a built-in preset must not delete saved custom songs
+        await provider.setAlarmTone('assets/sounds/digital_bell.mp3');
+        expect(provider.alarmTonePath, 'assets/sounds/digital_bell.mp3');
+        expect(provider.customTracks.length, 2);
 
-      final persisted = await CustomAudioStorage.loadCustomTracks();
-      expect(persisted.map((t) => t['title']), containsAll(['Focus Rock', 'Morning Jazz']));
+        final persisted = await CustomAudioStorage.loadCustomTracks();
+        expect(
+          persisted.map((t) => t['title']),
+          containsAll(['Focus Rock', 'Morning Jazz']),
+        );
 
-      await provider.removeCustomTrack(songA.path);
-      expect(provider.customTracks.length, 1);
-      expect(provider.alarmTonePath, 'assets/sounds/digital_bell.mp3');
+        await provider.removeCustomTrack(songA.path);
+        expect(provider.customTracks.length, 1);
+        expect(provider.alarmTonePath, 'assets/sounds/digital_bell.mp3');
 
-      await provider.setAlarmTone(songB.path, displayName: 'Morning Jazz');
-      await provider.removeCustomTrack(songB.path);
-      expect(provider.customTracks, isEmpty);
-      expect(provider.alarmTonePath, 'assets/sounds/gentle_chime.mp3');
-    });
+        await provider.setAlarmTone(songB.path, displayName: 'Morning Jazz');
+        await provider.removeCustomTrack(songB.path);
+        expect(provider.customTracks, isEmpty);
+        expect(provider.alarmTonePath, 'assets/sounds/gentle_chime.mp3');
+      },
+    );
 
-    test('17. TtsService.normalizeSpeechText strips emojis while preserving spoken words', () {
-      expect(
-        TtsService.normalizeSpeechText('🏆 Stellar discipline! Take a well-earned break.'),
-        'Stellar discipline! Take a well-earned break.',
-      );
-      expect(
-        TtsService.normalizeSpeechText('⚡ Focus sprint completed! Great execution.'),
-        'Focus sprint completed! Great execution.',
-      );
-      expect(TtsService.normalizeSpeechText('   '), '');
-    });
+    test(
+      '17. TtsService.normalizeSpeechText strips emojis while preserving spoken words',
+      () {
+        expect(
+          TtsService.normalizeSpeechText(
+            '🏆 Stellar discipline! Take a well-earned break.',
+          ),
+          'Stellar discipline! Take a well-earned break.',
+        );
+        expect(
+          TtsService.normalizeSpeechText(
+            '⚡ Focus sprint completed! Great execution.',
+          ),
+          'Focus sprint completed! Great execution.',
+        );
+        expect(TtsService.normalizeSpeechText('   '), '');
+      },
+    );
 
-    test('18. PomodoroProvider clears legacy persisted soundscapes cleanly', () async {
-      PomodoroProvider().dispose();
-      SharedPreferences.setMockInitialValues({
-        'pomodoro_soundscape': 'lofiBeats',
-      });
-      final provider = PomodoroProvider();
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+    test(
+      '18. PomodoroProvider clears legacy persisted soundscapes cleanly',
+      () async {
+        PomodoroProvider().dispose();
+        SharedPreferences.setMockInitialValues({
+          'pomodoro_soundscape': 'lofiBeats',
+        });
+        final provider = PomodoroProvider();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
 
-      expect(provider.soundscape, AmbientSoundscape.none);
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.containsKey('pomodoro_soundscape'), isFalse);
-      provider.dispose();
-    });
+        expect(provider.soundscape, AmbientSoundscape.none);
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.containsKey('pomodoro_soundscape'), isFalse);
+        provider.dispose();
+      },
+    );
   });
 }

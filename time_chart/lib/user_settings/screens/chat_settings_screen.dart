@@ -403,9 +403,7 @@ class ChatSettingsScreen extends StatelessWidget {
 
     AppSnackbar.hideLoading();
     if (failed == 0) {
-      AppSnackbar.success(
-        'All conversations deleted ($deleted removed)',
-      );
+      AppSnackbar.success('All conversations deleted ($deleted removed)');
     } else {
       AppSnackbar.warning(
         'Deleted $deleted conversation(s)',

@@ -191,7 +191,9 @@ class LocationTimezoneService {
           lat > 90 ||
           lon < -180 ||
           lon > 180) {
-        logW('Invalid coordinates from geocoder. Falling back to local timezone.');
+        logW(
+          'Invalid coordinates from geocoder. Falling back to local timezone.',
+        );
         return await getDeviceTimezone();
       }
 

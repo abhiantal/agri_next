@@ -44,7 +44,10 @@ void main() {
       expect(map['id'], equals('msg_test_001'));
       expect(map['chat_id'], equals('chat_test_abc'));
       expect(map['sender_id'], equals('user_sender_123'));
-      expect(map['text_content'], equals('Hello, this is a secure chat test message.'));
+      expect(
+        map['text_content'],
+        equals('Hello, this is a secure chat test message.'),
+      );
       expect(map['type'], equals('text'));
 
       final restored = ChatMessageModel.fromJson(map);
@@ -70,7 +73,10 @@ void main() {
         '❤️': ['user_1', 'user_4'],
       };
 
-      final reactions = MessageReactions.fromJson(reactionsMap, userId: 'user_1');
+      final reactions = MessageReactions.fromJson(
+        reactionsMap,
+        userId: 'user_1',
+      );
       expect(reactions.isEmpty, isFalse);
       expect(reactions.counts['👍'], equals(3));
       expect(reactions.counts['❤️'], equals(2));
@@ -97,7 +103,10 @@ void main() {
     test('ChatType parses standard and variant strings correctly', () {
       expect(ChatType.fromString('one_on_one'), equals(ChatType.oneOnOne));
       expect(ChatType.fromString('group'), equals(ChatType.group));
-      expect(ChatType.fromString('community_channel'), equals(ChatType.community));
+      expect(
+        ChatType.fromString('community_channel'),
+        equals(ChatType.community),
+      );
       expect(ChatType.fromString('community'), equals(ChatType.community));
       expect(ChatType.fromString('broadcast'), equals(ChatType.broadcast));
       expect(ChatType.fromString('unknown_val'), equals(ChatType.oneOnOne));
@@ -223,13 +232,20 @@ void main() {
   // ============================================================
   group('ChatTextUtils Tests', () {
     test('hasUrl identifies web links accurately', () {
-      expect(ChatTextUtils.hasUrl('Check this out: https://google.com'), isTrue);
-      expect(ChatTextUtils.hasUrl('Visit http://sub.example.org/path?q=1'), isTrue);
+      expect(
+        ChatTextUtils.hasUrl('Check this out: https://google.com'),
+        isTrue,
+      );
+      expect(
+        ChatTextUtils.hasUrl('Visit http://sub.example.org/path?q=1'),
+        isTrue,
+      );
       expect(ChatTextUtils.hasUrl('Just plain text without urls'), isFalse);
     });
 
     test('extractMentions extracts user mention tags', () {
-      const text = 'Hey @[alex](u_alex) and @[sarah](u_sarah), please check the roadmap!';
+      const text =
+          'Hey @[alex](u_alex) and @[sarah](u_sarah), please check the roadmap!';
       final mentions = ChatTextUtils.extractMentions(text);
       expect(mentions.length, equals(2));
       expect(mentions.contains('u_alex'), isTrue);
@@ -241,15 +257,12 @@ void main() {
   // 6. UI WIDGET TESTS (UserAvatar)
   // ============================================================
   group('UserAvatar Widget Tests', () {
-    testWidgets('renders fallback initials when imageUrl is null', (tester) async {
+    testWidgets('renders fallback initials when imageUrl is null', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         const MaterialApp(
-          home: Scaffold(
-            body: UserAvatar(
-              name: 'John Doe',
-              size: 48,
-            ),
-          ),
+          home: Scaffold(body: UserAvatar(name: 'John Doe', size: 48)),
         ),
       );
       await tester.pumpAndSettle();
@@ -257,15 +270,12 @@ void main() {
       expect(find.text('JD'), findsOneWidget);
     });
 
-    testWidgets('handles group icon fallback when isGroup is true', (tester) async {
+    testWidgets('handles group icon fallback when isGroup is true', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         const MaterialApp(
-          home: Scaffold(
-            body: UserAvatar(
-              isGroup: true,
-              size: 48,
-            ),
-          ),
+          home: Scaffold(body: UserAvatar(isGroup: true, size: 48)),
         ),
       );
       await tester.pumpAndSettle();

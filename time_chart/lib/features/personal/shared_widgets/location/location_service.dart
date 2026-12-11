@@ -236,7 +236,7 @@ class LocationService {
 
     if (Platform.isIOS) {
       url = Uri.parse(
-        'http://maps.apple.com/?daddr=$latitude,$longitude&q=$encodedName',
+        'https://maps.apple.com/?daddr=$latitude,$longitude&q=$encodedName',
       );
     } else {
       url = Uri.parse(

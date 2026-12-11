@@ -60,7 +60,10 @@ class FeedbackSection extends StatelessWidget {
       final st = e.status.toLowerCase();
       final isDone =
           st == 'completed' ||
-          (st != 'overdue' && st != 'missed' && st != 'pending' && e.feedbackCount > 0);
+          (st != 'overdue' &&
+              st != 'missed' &&
+              st != 'pending' &&
+              e.feedbackCount > 0);
       if (isDone && e.date != null) {
         final dStr =
             '${e.date!.year}-${e.date!.month.toString().padLeft(2, '0')}-${e.date!.day.toString().padLeft(2, '0')}';
@@ -73,7 +76,9 @@ class FeedbackSection extends StatelessWidget {
     for (final e in visibleEntries) {
       final st = e.status.toLowerCase();
       final isPlaceholder =
-          st == 'overdue' || st == 'missed' || (st == 'pending' && e.feedbackCount == 0);
+          st == 'overdue' ||
+          st == 'missed' ||
+          (st == 'pending' && e.feedbackCount == 0);
       if (isPlaceholder && e.date != null) {
         final dStr =
             '${e.date!.year}-${e.date!.month.toString().padLeft(2, '0')}-${e.date!.day.toString().padLeft(2, '0')}';
@@ -111,27 +116,18 @@ class FeedbackSection extends StatelessWidget {
       0,
       (s, e) => s + e.feedbackCount,
     );
-    final totalEarned = cleanEntries.fold<int>(
-      0,
-      (s, e) => s + e.pointsEarned,
-    );
+    final totalEarned = cleanEntries.fold<int>(0, (s, e) => s + e.pointsEarned);
     final totalPenalty = cleanEntries.fold<int>(
       0,
       (s, e) => s + e.penaltyPoints,
     );
-    final totalNet = cleanEntries.fold<int>(
-      0,
-      (s, e) => s + e.netPoints,
-    );
-    final totalMedia = cleanEntries.fold<int>(
-      0,
-      (s, e) => s + e.media.length,
-    );
+    final totalNet = cleanEntries.fold<int>(0, (s, e) => s + e.netPoints);
+    final totalMedia = cleanEntries.fold<int>(0, (s, e) => s + e.media.length);
     final ratedEntries = cleanEntries.where((e) => e.rating > 0).toList();
     final avgRating = ratedEntries.isEmpty
         ? 0.0
         : ratedEntries.fold<double>(0, (s, e) => s + e.rating) /
-            ratedEntries.length;
+              ratedEntries.length;
     final totalHours = cleanEntries.fold<double>(
       0,
       (s, e) => s + e.timeSpentHours,
@@ -443,8 +439,7 @@ class _FeedbackCardState extends State<_FeedbackCard> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final statusLower = widget.entry.status.toLowerCase();
-    final statusColor =
-        _statusColors[statusLower] ?? const Color(0xFFFF9800);
+    final statusColor = _statusColors[statusLower] ?? const Color(0xFFFF9800);
     final pColor = _progressColor(widget.entry.progress);
 
     return Container(

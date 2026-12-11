@@ -23,11 +23,15 @@ void main() {
   // Mock connectivity channel so widget tests run smoothly
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       .setMockMethodCallHandler(
-    const MethodChannel('dev.fluttercommunity.plus/connectivity'),
-    (MethodCall methodCall) async => ['wifi'],
-  );
+        const MethodChannel('dev.fluttercommunity.plus/connectivity'),
+        (MethodCall methodCall) async => ['wifi'],
+      );
 
-  Widget createTestWidget(Widget child, {Size? mediaQuerySize, double textScale = 1.0}) {
+  Widget createTestWidget(
+    Widget child, {
+    Size? mediaQuerySize,
+    double textScale = 1.0,
+  }) {
     return ChangeNotifierProvider<NoteProvider>.value(
       value: NoteProvider(),
       child: MaterialApp(
@@ -37,9 +41,7 @@ void main() {
             size: mediaQuerySize ?? const Size(390, 844),
             textScaler: TextScaler.linear(textScale),
           ),
-          child: Scaffold(
-            body: SingleChildScrollView(child: child),
-          ),
+          child: Scaffold(body: SingleChildScrollView(child: child)),
         ),
       ),
     );
@@ -49,214 +51,246 @@ void main() {
     // ============================================================
     // 1. NoteCard Widget Verification
     // ============================================================
-    testWidgets('1. NoteCard displays title, content, checklist, tags, and pin badge', (tester) async {
-      final note = NoteModel(
-        id: 'test-n-1',
-        title: 'Differential Equations',
-        content: 'Separable variables and integrating factors',
-        isPinned: true,
-        colorHex: '#1E293B',
-        tags: const ['#Math', '#Calculus'],
-        checklist: const [
-          NoteChecklistItem(id: 'c1', text: 'Derive factor', isCompleted: true),
-          NoteChecklistItem(id: 'c2', text: 'Solve initial value', isCompleted: false),
-        ],
-        createdAt: DateTime.now(),
-        updatedAt: DateTime.now(),
-      );
+    testWidgets(
+      '1. NoteCard displays title, content, checklist, tags, and pin badge',
+      (tester) async {
+        final note = NoteModel(
+          id: 'test-n-1',
+          title: 'Differential Equations',
+          content: 'Separable variables and integrating factors',
+          isPinned: true,
+          colorHex: '#1E293B',
+          tags: const ['#Math', '#Calculus'],
+          checklist: const [
+            NoteChecklistItem(
+              id: 'c1',
+              text: 'Derive factor',
+              isCompleted: true,
+            ),
+            NoteChecklistItem(
+              id: 'c2',
+              text: 'Solve initial value',
+              isCompleted: false,
+            ),
+          ],
+          createdAt: DateTime.now(),
+          updatedAt: DateTime.now(),
+        );
 
-      bool tapped = false;
-      bool longPressed = false;
+        bool tapped = false;
+        bool longPressed = false;
 
-      await tester.pumpWidget(
-        createTestWidget(
-          NoteCard(
-            note: note,
-            onTap: () => tapped = true,
-            onLongPress: () => longPressed = true,
+        await tester.pumpWidget(
+          createTestWidget(
+            NoteCard(
+              note: note,
+              onTap: () => tapped = true,
+              onLongPress: () => longPressed = true,
+            ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Differential Equations'), findsOneWidget);
-      expect(find.text('Separable variables and integrating factors'), findsOneWidget);
-      expect(find.text('#Math'), findsOneWidget);
-      expect(find.text('#Calculus'), findsOneWidget);
-      expect(find.text('Derive factor'), findsOneWidget);
-      expect(find.text('Solve initial value'), findsOneWidget);
-      expect(find.text('PINNED'), findsOneWidget);
+        expect(find.text('Differential Equations'), findsOneWidget);
+        expect(
+          find.text('Separable variables and integrating factors'),
+          findsOneWidget,
+        );
+        expect(find.text('#Math'), findsOneWidget);
+        expect(find.text('#Calculus'), findsOneWidget);
+        expect(find.text('Derive factor'), findsOneWidget);
+        expect(find.text('Solve initial value'), findsOneWidget);
+        expect(find.text('PINNED'), findsOneWidget);
 
-      // Verify tap and long press interactions
-      await tester.tap(find.byType(NoteCard));
-      await tester.pump();
-      expect(tapped, isTrue);
+        // Verify tap and long press interactions
+        await tester.tap(find.byType(NoteCard));
+        await tester.pump();
+        expect(tapped, isTrue);
 
-      await tester.longPress(find.byType(NoteCard));
-      await tester.pump();
-      expect(longPressed, isTrue);
+        await tester.longPress(find.byType(NoteCard));
+        await tester.pump();
+        expect(longPressed, isTrue);
 
-      // Advance any background connectivity timers
-      await tester.pump(const Duration(seconds: 5));
+        // Advance any background connectivity timers
+        await tester.pump(const Duration(seconds: 5));
 
-      expect(tester.takeException(), isNull);
-    });
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     // ============================================================
     // 2. SubjectCard Widget Verification
     // ============================================================
-    testWidgets('2. SubjectCard displays subject name, code, progress, and topic metrics', (tester) async {
-      final subject = StudySubjectModel(
-        id: 'sub-test-1',
-        name: 'Neuroanatomy',
-        code: 'ANAT301',
-        courseName: 'MBBS 1st Prof',
-        colorHex: '#3B82F6',
-        icon: 'psychology',
-        totalStudyMinutes: 240,
-        completedTopicsCount: 6,
-        totalTopicsCount: 10,
-        createdAt: DateTime.now(),
-        updatedAt: DateTime.now(),
-      );
+    testWidgets(
+      '2. SubjectCard displays subject name, code, progress, and topic metrics',
+      (tester) async {
+        final subject = StudySubjectModel(
+          id: 'sub-test-1',
+          name: 'Neuroanatomy',
+          code: 'ANAT301',
+          courseName: 'MBBS 1st Prof',
+          colorHex: '#3B82F6',
+          icon: 'psychology',
+          totalStudyMinutes: 240,
+          completedTopicsCount: 6,
+          totalTopicsCount: 10,
+          createdAt: DateTime.now(),
+          updatedAt: DateTime.now(),
+        );
 
-      bool cardTapped = false;
+        bool cardTapped = false;
 
-      await tester.pumpWidget(
-        createTestWidget(
-          SizedBox(
-            width: 200,
-            height: 200,
-            child: SubjectCard(
-              subject: subject,
-              onTap: () => cardTapped = true,
+        await tester.pumpWidget(
+          createTestWidget(
+            SizedBox(
+              width: 200,
+              height: 200,
+              child: SubjectCard(
+                subject: subject,
+                onTap: () => cardTapped = true,
+              ),
             ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Neuroanatomy'), findsOneWidget);
-      expect(find.text('ANAT301'), findsOneWidget);
-      expect(find.text('6/10 Topics'), findsOneWidget);
-      expect(find.text('60%'), findsOneWidget);
+        expect(find.text('Neuroanatomy'), findsOneWidget);
+        expect(find.text('ANAT301'), findsOneWidget);
+        expect(find.text('6/10 Topics'), findsOneWidget);
+        expect(find.text('60%'), findsOneWidget);
 
-      await tester.tap(find.byType(SubjectCard));
-      await tester.pump();
-      expect(cardTapped, isTrue);
+        await tester.tap(find.byType(SubjectCard));
+        await tester.pump();
+        expect(cardTapped, isTrue);
 
-      expect(tester.takeException(), isNull);
-    });
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     // ============================================================
     // 3. SyllabusUnitTile Widget Verification
     // ============================================================
-    testWidgets('3. SyllabusUnitTile displays unit title and chapter information', (tester) async {
-      final unit = SyllabusUnit(
-        unitId: 'u-1',
-        unitTitle: 'Unit 1: Central Nervous System',
-        chapters: [
-          const SyllabusChapter(
-            chapterId: 'ch-1',
-            title: 'Cerebral Cortex & Basal Ganglia',
-            weightageMarks: 20,
-            topics: [
-              SyllabusTopic(
-                topicId: 'top-1',
-                name: 'Motor and Sensory Homunculus',
-                status: TopicStatus.mastered,
-                confidenceLevel: 5,
-              ),
-              SyllabusTopic(
-                topicId: 'top-2',
-                name: 'Parkinsonism Pathways',
-                status: TopicStatus.inProgress,
-                confidenceLevel: 2,
-              ),
-            ],
+    testWidgets(
+      '3. SyllabusUnitTile displays unit title and chapter information',
+      (tester) async {
+        final unit = SyllabusUnit(
+          unitId: 'u-1',
+          unitTitle: 'Unit 1: Central Nervous System',
+          chapters: [
+            const SyllabusChapter(
+              chapterId: 'ch-1',
+              title: 'Cerebral Cortex & Basal Ganglia',
+              weightageMarks: 20,
+              topics: [
+                SyllabusTopic(
+                  topicId: 'top-1',
+                  name: 'Motor and Sensory Homunculus',
+                  status: TopicStatus.mastered,
+                  confidenceLevel: 5,
+                ),
+                SyllabusTopic(
+                  topicId: 'top-2',
+                  name: 'Parkinsonism Pathways',
+                  status: TopicStatus.inProgress,
+                  confidenceLevel: 2,
+                ),
+              ],
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          createTestWidget(
+            SyllabusUnitTile(
+              unit: unit,
+              subjectId: 'sub-test-1',
+              subjectName: 'Neuroanatomy',
+              onTopicStatusChange: (tId, status) {},
+              onConvertTopicToTask: (topic, ch) {},
+            ),
           ),
-        ],
-      );
+        );
 
-      await tester.pumpWidget(
-        createTestWidget(
-          SyllabusUnitTile(
-            unit: unit,
-            subjectId: 'sub-test-1',
-            subjectName: 'Neuroanatomy',
-            onTopicStatusChange: (tId, status) {},
-            onConvertTopicToTask: (topic, ch) {},
-          ),
-        ),
-      );
+        expect(find.text('Unit 1: Central Nervous System'), findsOneWidget);
+        expect(find.textContaining('Topics'), findsOneWidget);
 
-      expect(find.text('Unit 1: Central Nervous System'), findsOneWidget);
-      expect(find.textContaining('Topics'), findsOneWidget);
-
-      expect(tester.takeException(), isNull);
-    });
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     // ============================================================
     // 4. AcademicCalloutBox Verification (5 Variants)
     // ============================================================
-    testWidgets('4. AcademicCalloutBox renders clinical, formula, legal, and mnemonic styles', (tester) async {
-      await tester.pumpWidget(
-        createTestWidget(
-          const Column(
-            children: [
-              AcademicCalloutBox(
-                type: CalloutType.clinical,
-                content: 'First-line therapy for acute anaphylaxis is Epinephrine IM.',
-              ),
-              AcademicCalloutBox(
-                type: CalloutType.formula,
-                content: r'E = mc^2',
-              ),
-              AcademicCalloutBox(
-                type: CalloutType.legal,
-                content: 'Mens rea and actus reus must concur.',
-              ),
-              AcademicCalloutBox(
-                type: CalloutType.mnemonic,
-                content: 'CRASH and Burn for Kawasaki disease symptoms.',
-              ),
-              AcademicCalloutBox(
-                type: CalloutType.keyFact,
-                content: 'Mitochondria contain their own circular DNA.',
-              ),
-            ],
+    testWidgets(
+      '4. AcademicCalloutBox renders clinical, formula, legal, and mnemonic styles',
+      (tester) async {
+        await tester.pumpWidget(
+          createTestWidget(
+            const Column(
+              children: [
+                AcademicCalloutBox(
+                  type: CalloutType.clinical,
+                  content:
+                      'First-line therapy for acute anaphylaxis is Epinephrine IM.',
+                ),
+                AcademicCalloutBox(
+                  type: CalloutType.formula,
+                  content: r'E = mc^2',
+                ),
+                AcademicCalloutBox(
+                  type: CalloutType.legal,
+                  content: 'Mens rea and actus reus must concur.',
+                ),
+                AcademicCalloutBox(
+                  type: CalloutType.mnemonic,
+                  content: 'CRASH and Burn for Kawasaki disease symptoms.',
+                ),
+                AcademicCalloutBox(
+                  type: CalloutType.keyFact,
+                  content: 'Mitochondria contain their own circular DNA.',
+                ),
+              ],
+            ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Clinical Findings & Drug of Choice'), findsOneWidget);
-      expect(find.text('First-line therapy for acute anaphylaxis is Epinephrine IM.'), findsOneWidget);
-      expect(find.text('Formula & Variable Definitions'), findsOneWidget);
-      expect(find.text('Statute Section & Legal Ratio'), findsOneWidget);
-      expect(find.text('High-Yield Memory Mnemonic'), findsOneWidget);
-      expect(find.text('Must-Know Key Fact'), findsOneWidget);
+        expect(find.text('Clinical Findings & Drug of Choice'), findsOneWidget);
+        expect(
+          find.text(
+            'First-line therapy for acute anaphylaxis is Epinephrine IM.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Formula & Variable Definitions'), findsOneWidget);
+        expect(find.text('Statute Section & Legal Ratio'), findsOneWidget);
+        expect(find.text('High-Yield Memory Mnemonic'), findsOneWidget);
+        expect(find.text('Must-Know Key Fact'), findsOneWidget);
 
-      expect(tester.takeException(), isNull);
-    });
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     // ============================================================
     // 5. StudyStatBanner Verification
     // ============================================================
-    testWidgets('5. StudyStatBanner renders total hours and progress percentage correctly', (tester) async {
-      await tester.pumpWidget(
-        createTestWidget(
-          const StudyStatBanner(
-            totalHours: 42.5,
-            syllabusProgress: 0.75,
-            activeSubjectsCount: 5,
+    testWidgets(
+      '5. StudyStatBanner renders total hours and progress percentage correctly',
+      (tester) async {
+        await tester.pumpWidget(
+          createTestWidget(
+            const StudyStatBanner(
+              totalHours: 42.5,
+              syllabusProgress: 0.75,
+              activeSubjectsCount: 5,
+            ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('42.5h'), findsOneWidget);
-      expect(find.text('75%'), findsWidgets);
-      expect(find.text('StudyBook Learning'), findsOneWidget);
+        expect(find.text('42.5h'), findsOneWidget);
+        expect(find.text('75%'), findsWidgets);
+        expect(find.text('StudyBook Learning'), findsOneWidget);
 
-      expect(tester.takeException(), isNull);
-    });
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     // ============================================================
     // 6. Multi-Viewport & Text Scaling Overflow Gate (Task 5 & 10)
@@ -273,47 +307,59 @@ void main() {
 
     for (final size in testScreenSizes) {
       for (final scale in testTextScales) {
-        testWidgets('6. Zero RenderFlex overflow at ${size.width.toInt()}x${size.height.toInt()} with textScale $scale', (tester) async {
-          final note = NoteModel(
-            id: 'overflow-test',
-            title: 'Very Long Title For Testing Extreme Responsiveness And Screen Boundary Handling In StudyBook',
-            content: 'Comprehensive description covering detailed scientific concepts, high-yield active recall points, and clinical summaries designed to verify zero layout overflow across extreme devices.',
-            isPinned: true,
-            tags: const ['#LongTag1', '#LongTag2', '#AcademicCurriculum'],
-            checklist: const [
-              NoteChecklistItem(id: 'c1', text: 'Exhaustive checklist item testing multiple line wrapping capability without clipping', isCompleted: true),
-            ],
-            createdAt: DateTime.now(),
-            updatedAt: DateTime.now(),
-          );
+        testWidgets(
+          '6. Zero RenderFlex overflow at ${size.width.toInt()}x${size.height.toInt()} with textScale $scale',
+          (tester) async {
+            final note = NoteModel(
+              id: 'overflow-test',
+              title:
+                  'Very Long Title For Testing Extreme Responsiveness And Screen Boundary Handling In StudyBook',
+              content:
+                  'Comprehensive description covering detailed scientific concepts, high-yield active recall points, and clinical summaries designed to verify zero layout overflow across extreme devices.',
+              isPinned: true,
+              tags: const ['#LongTag1', '#LongTag2', '#AcademicCurriculum'],
+              checklist: const [
+                NoteChecklistItem(
+                  id: 'c1',
+                  text:
+                      'Exhaustive checklist item testing multiple line wrapping capability without clipping',
+                  isCompleted: true,
+                ),
+              ],
+              createdAt: DateTime.now(),
+              updatedAt: DateTime.now(),
+            );
 
-          await tester.pumpWidget(
-            createTestWidget(
-              Column(
-                children: [
-                  const StudyStatBanner(
-                    totalHours: 120.0,
-                    syllabusProgress: 0.85,
-                    activeSubjectsCount: 8,
-                  ),
-                  NoteCard(
-                    note: note,
-                    onTap: () {},
-                  ),
-                  const AcademicCalloutBox(
-                    type: CalloutType.clinical,
-                    content: 'High-yield clinical pearl checking auto-wrap and padding constraints.',
-                  ),
-                ],
+            await tester.pumpWidget(
+              createTestWidget(
+                Column(
+                  children: [
+                    const StudyStatBanner(
+                      totalHours: 120.0,
+                      syllabusProgress: 0.85,
+                      activeSubjectsCount: 8,
+                    ),
+                    NoteCard(note: note, onTap: () {}),
+                    const AcademicCalloutBox(
+                      type: CalloutType.clinical,
+                      content:
+                          'High-yield clinical pearl checking auto-wrap and padding constraints.',
+                    ),
+                  ],
+                ),
+                mediaQuerySize: size,
+                textScale: scale,
               ),
-              mediaQuerySize: size,
-              textScale: scale,
-            ),
-          );
+            );
 
-          await tester.pump();
-          expect(tester.takeException(), isNull, reason: 'Failed overflow check at ${size.width} textScale $scale');
-        });
+            await tester.pump();
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'Failed overflow check at ${size.width} textScale $scale',
+            );
+          },
+        );
       }
     }
   });

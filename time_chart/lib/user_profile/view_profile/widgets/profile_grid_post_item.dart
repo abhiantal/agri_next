@@ -220,7 +220,9 @@ extension on ProfileGridPostItem {
                       customTaskIcon,
                       color: Colors.white,
                       size: 20,
-                      shadows: const [Shadow(color: Colors.black54, blurRadius: 4)],
+                      shadows: const [
+                        Shadow(color: Colors.black54, blurRadius: 4),
+                      ],
                     ),
                 ],
               ),
@@ -230,10 +232,7 @@ extension on ProfileGridPostItem {
     }
 
     if (isCustomTask) {
-      return _buildCustomTaskPreview(
-        context,
-        postType.name,
-      );
+      return _buildCustomTaskPreview(context, postType.name);
     }
 
     // Fallback: Show a stylized block for text posts, polls, links, etc.

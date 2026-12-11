@@ -349,8 +349,8 @@ class EntitlementGuard {
         description: ent.tier == SubscriptionTier.free
             ? 'Free Starter plan is limited to 2 active members + owner. Upgrade to Pro (₹49/mo) for up to 3 active members, or Ultimate (₹99/mo) for up to 5 members.'
             : (ent.tier == SubscriptionTier.pro
-                ? 'Pro Achiever plan is limited to 3 active members + owner. Upgrade to Ultimate Elite (₹99/mo) or Creator VIP for up to 5 active members.'
-                : 'Your ${ent.tier.displayName} plan allows competitions of up to ${ent.maxCompetitionMembers} active members + owner.'),
+                  ? 'Pro Achiever plan is limited to 3 active members + owner. Upgrade to Ultimate Elite (₹99/mo) or Creator VIP for up to 5 active members.'
+                  : 'Your ${ent.tier.displayName} plan allows competitions of up to ${ent.maxCompetitionMembers} active members + owner.'),
         currentTier: ent.tier.dbValue,
         onPlanSelected: onPlanSelected,
       );
@@ -691,16 +691,18 @@ class EntitlementGuard {
 
     final userId = context.read<ProfileProvider>().currentProfile?.id ?? '';
     if (userId.isNotEmpty) {
-      SubscriptionNotificationService().checkGroupLimitOffline(
-        userId: userId,
-        currentCount: count,
-        maxLimit: ent.maxGroupsCanCreate,
-        suggestedPlan: ent.tier == SubscriptionTier.free
-            ? 'pro'
-            : ent.tier == SubscriptionTier.pro
+      SubscriptionNotificationService()
+          .checkGroupLimitOffline(
+            userId: userId,
+            currentCount: count,
+            maxLimit: ent.maxGroupsCanCreate,
+            suggestedPlan: ent.tier == SubscriptionTier.free
+                ? 'pro'
+                : ent.tier == SubscriptionTier.pro
                 ? 'ultimate'
                 : 'creator_vip',
-      ).ignore();
+          )
+          .ignore();
     }
 
     PaywallBottomSheet.show(
@@ -736,16 +738,18 @@ class EntitlementGuard {
 
     final userId = context.read<ProfileProvider>().currentProfile?.id ?? '';
     if (userId.isNotEmpty) {
-      SubscriptionNotificationService().checkCommunityLimitOffline(
-        userId: userId,
-        currentCount: count,
-        maxLimit: ent.maxCommunitiesCanCreate,
-        suggestedPlan: ent.tier == SubscriptionTier.free
-            ? 'pro'
-            : ent.tier == SubscriptionTier.pro
+      SubscriptionNotificationService()
+          .checkCommunityLimitOffline(
+            userId: userId,
+            currentCount: count,
+            maxLimit: ent.maxCommunitiesCanCreate,
+            suggestedPlan: ent.tier == SubscriptionTier.free
+                ? 'pro'
+                : ent.tier == SubscriptionTier.pro
                 ? 'ultimate'
                 : 'creator_vip',
-      ).ignore();
+          )
+          .ignore();
     }
 
     PaywallBottomSheet.show(

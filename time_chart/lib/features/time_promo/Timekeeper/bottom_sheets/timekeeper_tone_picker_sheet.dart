@@ -93,8 +93,9 @@ class _TimekeeperTonePickerSheetState extends State<TimekeeperTonePickerSheet> {
 
   @override
   void dispose() {
-    TimekeeperAudioService.instance.currentlyPreviewingNotifier
-        .removeListener(_onPreviewStateChanged);
+    TimekeeperAudioService.instance.currentlyPreviewingNotifier.removeListener(
+      _onPreviewStateChanged,
+    );
     TimekeeperAudioService.instance.stopPreview();
     super.dispose();
   }
@@ -465,10 +466,8 @@ class _TimekeeperTonePickerSheetState extends State<TimekeeperTonePickerSheet> {
                                   : colorScheme.onSurfaceVariant,
                               size: 32,
                             ),
-                            onPressed: () => _preview(
-                              sound.assetPath,
-                              title: sound.title,
-                            ),
+                            onPressed: () =>
+                                _preview(sound.assetPath, title: sound.title),
                           ),
                           title: Text(
                             sound.title,

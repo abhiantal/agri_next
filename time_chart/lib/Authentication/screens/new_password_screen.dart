@@ -44,9 +44,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
       // User is already authenticated via the recovery session.
       // Call updateUser with the new password.
       final response = await Supabase.instance.client.auth
-          .updateUser(
-            UserAttributes(password: _passwordController.text.trim()),
-          )
+          .updateUser(UserAttributes(password: _passwordController.text.trim()))
           .timeout(
             const Duration(seconds: 15),
             onTimeout: () => throw const AuthException(

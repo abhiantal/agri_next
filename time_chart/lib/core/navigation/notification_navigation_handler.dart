@@ -531,12 +531,13 @@ class NotificationNavigationHandler {
           break;
 
         case NotificationType.pomodoro:
-          final linkedId = (targetId ??
-                  payload['targetId'] ??
-                  payload['taskId'] ??
-                  payload['task_id'] ??
-                  '')
-              .toString();
+          final linkedId =
+              (targetId ??
+                      payload['targetId'] ??
+                      payload['taskId'] ??
+                      payload['task_id'] ??
+                      '')
+                  .toString();
           final linkedType = (payload['taskType'] ?? payload['task_type'] ?? '')
               .toString();
           if (linkedId.isNotEmpty) {

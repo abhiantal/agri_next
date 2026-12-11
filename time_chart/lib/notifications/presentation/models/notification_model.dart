@@ -43,7 +43,8 @@ class NotificationModel {
     Map<String, dynamic> payloadMap = {};
     if (json['data'] is Map) {
       payloadMap = Map<String, dynamic>.from(json['data'] as Map);
-    } else if (json['data'] is String && (json['data'] as String).trim().isNotEmpty) {
+    } else if (json['data'] is String &&
+        (json['data'] as String).trim().isNotEmpty) {
       try {
         final decoded = jsonDecode(json['data'] as String);
         if (decoded is Map) payloadMap = Map<String, dynamic>.from(decoded);
@@ -53,7 +54,9 @@ class NotificationModel {
     var title = (json['title'] as String? ?? '').trim();
     var body = (json['body'] as String? ?? '').trim();
     final sanitizedBody = NotificationContentBuilder.sanitizeContent(body);
-    final needsTitleRepair = NotificationContentBuilder.isHeaderOrPlaceholder(title);
+    final needsTitleRepair = NotificationContentBuilder.isHeaderOrPlaceholder(
+      title,
+    );
     final needsBodyRepair = sanitizedBody.isEmpty;
 
     if (needsTitleRepair || needsBodyRepair) {
@@ -78,11 +81,24 @@ class NotificationModel {
       body: body,
       payload: payloadMap,
       type: type,
-      isRead: json['opened'] == 1 || json['opened'] == true || json['is_read'] == 1 || json['is_read'] == true,
-      createdAt: (DateTime.tryParse(json['sent_at'] as String? ?? json['created_at'] as String? ?? '') ?? DateTime.now()).toLocal(),
+      isRead:
+          json['opened'] == 1 ||
+          json['opened'] == true ||
+          json['is_read'] == 1 ||
+          json['is_read'] == true,
+      createdAt:
+          (DateTime.tryParse(
+                    json['sent_at'] as String? ??
+                        json['created_at'] as String? ??
+                        '',
+                  ) ??
+                  DateTime.now())
+              .toLocal(),
       readAt: json['opened_at'] != null
           ? DateTime.tryParse(json['opened_at'] as String)?.toLocal()
-          : (json['read_at'] != null ? DateTime.tryParse(json['read_at'] as String)?.toLocal() : null),
+          : (json['read_at'] != null
+                ? DateTime.tryParse(json['read_at'] as String)?.toLocal()
+                : null),
     );
   }
 
@@ -120,10 +136,14 @@ class NotificationModel {
       }
     } catch (_) {}
 
-    var title = (info['title'] as String? ?? json['title'] as String? ?? '').trim();
-    var body = (info['body'] as String? ?? json['body'] as String? ?? '').trim();
+    var title = (info['title'] as String? ?? json['title'] as String? ?? '')
+        .trim();
+    var body = (info['body'] as String? ?? json['body'] as String? ?? '')
+        .trim();
     final sanitizedBody = NotificationContentBuilder.sanitizeContent(body);
-    final needsTitleRepair = NotificationContentBuilder.isHeaderOrPlaceholder(title);
+    final needsTitleRepair = NotificationContentBuilder.isHeaderOrPlaceholder(
+      title,
+    );
     final needsBodyRepair = sanitizedBody.isEmpty;
 
     if (needsTitleRepair || needsBodyRepair) {

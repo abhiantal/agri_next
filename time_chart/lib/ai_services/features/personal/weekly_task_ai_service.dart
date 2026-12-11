@@ -62,9 +62,9 @@ $context
           allowOfflineFallback: true,
         );
         if (response.isSuccess) {
-          final cleanCaption = AiMarkdownCleaner.clean(response.response)
-              .replaceAll(RegExp(r'^["\s]+|["\s]+$'), '')
-              .trim();
+          final cleanCaption = AiMarkdownCleaner.clean(
+            response.response,
+          ).replaceAll(RegExp(r'^["\s]+|["\s]+$'), '').trim();
           if (cleanCaption.isNotEmpty) {
             return cleanCaption.substring(0, cleanCaption.length.clamp(0, 120));
           }
@@ -129,9 +129,9 @@ Constraints:
         );
 
         if (response.isSuccess && response.response.trim().isNotEmpty) {
-          final cleanSuggestion = AiMarkdownCleaner.clean(response.response)
-              .replaceAll(RegExp(r'^["•\s-]+|["\s]+$'), '')
-              .trim();
+          final cleanSuggestion = AiMarkdownCleaner.clean(
+            response.response,
+          ).replaceAll(RegExp(r'^["•\s-]+|["\s]+$'), '').trim();
           if (cleanSuggestion.isNotEmpty) {
             return cleanSuggestion;
           }
@@ -223,37 +223,56 @@ Return JSON only:
           try {
             var rawText = response.response.trim();
             rawText = rawText
-                .replaceAll(RegExp(r'<think>[\s\S]*?<\/think>', caseSensitive: false), '')
-                .replaceAll(RegExp(r'<thought>[\s\S]*?<\/thought>', caseSensitive: false), '')
-                .replaceAll(RegExp(r'<reasoning>[\s\S]*?<\/reasoning>', caseSensitive: false), '')
+                .replaceAll(
+                  RegExp(r'<think>[\s\S]*?<\/think>', caseSensitive: false),
+                  '',
+                )
+                .replaceAll(
+                  RegExp(r'<thought>[\s\S]*?<\/thought>', caseSensitive: false),
+                  '',
+                )
+                .replaceAll(
+                  RegExp(
+                    r'<reasoning>[\s\S]*?<\/reasoning>',
+                    caseSensitive: false,
+                  ),
+                  '',
+                )
                 .trim();
             if (rawText.toLowerCase().startsWith('<think>') ||
                 rawText.toLowerCase().startsWith('<thought>') ||
                 rawText.toLowerCase().startsWith('<reasoning>')) {
               final closeIdx = rawText.indexOf('>');
-              if (closeIdx != -1) rawText = rawText.substring(closeIdx + 1).trim();
+              if (closeIdx != -1) {
+                rawText = rawText.substring(closeIdx + 1).trim();
+              }
             }
             final startIndex = rawText.indexOf('{');
             final endIndex = rawText.lastIndexOf('}');
             if (startIndex != -1 && endIndex != -1) {
               final cleanJson = rawText.substring(startIndex, endIndex + 1);
               final data = jsonDecode(cleanJson);
-              if (data is Map<String, dynamic> && data.containsKey('verified')) {
-                final int qScore = (data['quality_score'] as num?)?.toInt() ??
+              if (data is Map<String, dynamic> &&
+                  data.containsKey('verified')) {
+                final int qScore =
+                    (data['quality_score'] as num?)?.toInt() ??
                     calculateFeedbackQualityScore(
                       wordCount: totalWords,
                       mediaCount: mediaUrls.length,
                       isOnTime: true,
                     );
-                final bool isPass = data['verified'] == true &&
+                final bool isPass =
+                    data['verified'] == true &&
                     qScore >= 35 &&
                     (totalWords >= 8 || mediaUrls.isNotEmpty);
-                final quality = data['submission_quality']?.toString() ??
+                final quality =
+                    data['submission_quality']?.toString() ??
                     mapQualityScoreToTier(qScore);
 
                 return DailyVerificationResult(
                   isPass: isPass,
-                  reason: data['reason'] ??
+                  reason:
+                      data['reason'] ??
                       (isPass
                           ? 'Verified: $quality quality submission.'
                           : 'Quality score ($qScore/100) below verification threshold (35).'),
@@ -295,7 +314,8 @@ Return JSON only:
     if (isPass) {
       reason = 'Verified: $qualityTier quality daily submission.';
     } else if (totalWords < 5 && totalMedia == 0) {
-      reason = 'Submission too brief (< 5 words). Add more details or media for verification.';
+      reason =
+          'Submission too brief (< 5 words). Add more details or media for verification.';
     } else {
       reason = 'Quality score ($qScore/100) below verification threshold (35).';
     }
@@ -316,9 +336,18 @@ Return JSON only:
   Map<String, dynamic>? _parseJsonSafely(String raw) {
     var cleaned = raw.trim();
     cleaned = cleaned
-        .replaceAll(RegExp(r'<think>[\s\S]*?<\/think>', caseSensitive: false), '')
-        .replaceAll(RegExp(r'<thought>[\s\S]*?<\/thought>', caseSensitive: false), '')
-        .replaceAll(RegExp(r'<reasoning>[\s\S]*?<\/reasoning>', caseSensitive: false), '')
+        .replaceAll(
+          RegExp(r'<think>[\s\S]*?<\/think>', caseSensitive: false),
+          '',
+        )
+        .replaceAll(
+          RegExp(r'<thought>[\s\S]*?<\/thought>', caseSensitive: false),
+          '',
+        )
+        .replaceAll(
+          RegExp(r'<reasoning>[\s\S]*?<\/reasoning>', caseSensitive: false),
+          '',
+        )
         .trim();
     if (cleaned.toLowerCase().startsWith('<think>') ||
         cleaned.toLowerCase().startsWith('<thought>') ||
@@ -343,24 +372,31 @@ Return JSON only:
         final decoded = jsonDecode(cleaned);
         if (decoded is Map<String, dynamic>) {
           if (decoded['recommendations'] is List) {
-            decoded['recommendations'] =
-                AiMarkdownCleaner.cleanList(decoded['recommendations'] as List);
+            decoded['recommendations'] = AiMarkdownCleaner.cleanList(
+              decoded['recommendations'] as List,
+            );
           }
           if (decoded['strengths'] is List) {
-            decoded['strengths'] =
-                AiMarkdownCleaner.cleanList(decoded['strengths'] as List);
+            decoded['strengths'] = AiMarkdownCleaner.cleanList(
+              decoded['strengths'] as List,
+            );
           }
           if (decoded['areas_for_improvement'] is List) {
-            decoded['areas_for_improvement'] =
-                AiMarkdownCleaner.cleanList(decoded['areas_for_improvement'] as List);
+            decoded['areas_for_improvement'] = AiMarkdownCleaner.cleanList(
+              decoded['areas_for_improvement'] as List,
+            );
           }
           return decoded;
         }
       } catch (e) {
-        logW('⚠️ AI JSON decode failed ($e). Applying deterministic heuristic fallback.');
+        logW(
+          '⚠️ AI JSON decode failed ($e). Applying deterministic heuristic fallback.',
+        );
       }
     } else {
-      logW('⚠️ No valid JSON object delimiters in AI response. Applying deterministic heuristic fallback.');
+      logW(
+        '⚠️ No valid JSON object delimiters in AI response. Applying deterministic heuristic fallback.',
+      );
     }
     return null;
   }
@@ -460,7 +496,9 @@ CRITICAL: Output ONLY valid JSON starting with { and ending with }.
 
       if (response.isSuccess && response.response.isNotEmpty) {
         final parsed = _parseJsonSafely(response.response);
-        if (parsed != null && parsed.isNotEmpty && parsed.containsKey('recommendations')) {
+        if (parsed != null &&
+            parsed.isNotEmpty &&
+            parsed.containsKey('recommendations')) {
           return parsed;
         }
       }
@@ -481,7 +519,8 @@ CRITICAL: Output ONLY valid JSON starting with { and ending with }.
     }
     final progress = task.metadata?.progress ?? task.summary.progress;
     final rating = task.metadata?.rating ?? task.summary.rating;
-    final completedDays = task.metadata?.completedDays ?? task.summary.completedDays;
+    final completedDays =
+        task.metadata?.completedDays ?? task.summary.completedDays;
     final missedDays = task.summary.missedTaskDays;
     final bestDay = task.metadata?.bestDay;
     final worstDay = task.metadata?.worstDay;
@@ -489,17 +528,25 @@ CRITICAL: Output ONLY valid JSON starting with { and ending with }.
     return {
       'strengths': [
         'High Cadence Execution: Maintained disciplined scheduling for "${task.aboutTask?.taskName ?? 'weekly task'}" with $completedDays completed sessions.',
-        if (progress >= 50) 'Momentum Stability: Surpassed the 50% milestone with sustained operational consistency.',
-        if (rating >= 3.8) 'Quality Execution: Delivered above-average performance rated ${rating.toStringAsFixed(1)}/5.0 across logged sessions.',
+        if (progress >= 50)
+          'Momentum Stability: Surpassed the 50% milestone with sustained operational consistency.',
+        if (rating >= 3.8)
+          'Quality Execution: Delivered above-average performance rated ${rating.toStringAsFixed(1)}/5.0 across logged sessions.',
       ],
       'areas_for_improvement': [
-        if (missedDays > 0) 'Mitigate Schedule Attrition: Prevent $missedDays missed session(s) by establishing calendar lockouts 24 hours prior.',
+        if (missedDays > 0)
+          'Mitigate Schedule Attrition: Prevent $missedDays missed session(s) by establishing calendar lockouts 24 hours prior.',
         'Refinement Protocol: Expand reflection entries with specific deliverables and challenges faced.',
       ],
       'patterns': {
-        'most_productive_day': (bestDay != null && bestDay.isNotEmpty) ? bestDay : 'Midweek',
-        'challenging_day': (worstDay != null && worstDay.isNotEmpty) ? worstDay : 'Monday',
-        'optimal_time_slot': task.timeline?.dailyTimeSlot?.startTime ?? 'Morning',
+        'most_productive_day': (bestDay != null && bestDay.isNotEmpty)
+            ? bestDay
+            : 'Midweek',
+        'challenging_day': (worstDay != null && worstDay.isNotEmpty)
+            ? worstDay
+            : 'Monday',
+        'optimal_time_slot':
+            task.timeline?.dailyTimeSlot?.startTime ?? 'Morning',
         'average_session_duration': '${task.timeline?.hoursPerDay ?? 1} hours',
         'consistency_trend': progress >= 70 ? 'Upward / High' : 'Steady',
         'vocabulary_retention_rate': '85%',
@@ -511,7 +558,8 @@ CRITICAL: Output ONLY valid JSON starting with { and ending with }.
             : 'Steady consistency expected with proactive time management',
         'estimated_completion_rate': progress,
         'readiness_for_difficulty_increase': rating >= 3.8,
-        'recommended_next_challenge': 'Incorporate 15 minutes of advanced application to current workload',
+        'recommended_next_challenge':
+            'Incorporate 15 minutes of advanced application to current workload',
       },
       'recommendations': [
         'Lock in scheduled daily focus slots on your device calendar with automated reminders.',
@@ -542,7 +590,8 @@ CRITICAL: Output ONLY valid JSON starting with { and ending with }.
       final rating = m?.rating ?? 0.0;
 
       // Extract reflection snippets from this week
-      final weekFeedbacks = task.feedback?.dailyProgressList?.dailyFeedbacks ?? [];
+      final weekFeedbacks =
+          task.feedback?.dailyProgressList?.dailyFeedbacks ?? [];
       final feedbackSnippets = weekFeedbacks
           .where((f) => (f.content?.feedbackText ?? '').isNotEmpty)
           .take(3)
@@ -622,7 +671,9 @@ CRITICAL: Return strictly valid JSON starting with { and ending with }.
 
       if (response.isSuccess && response.response.isNotEmpty) {
         final parsed = _parseJsonSafely(response.response);
-        if (parsed != null && parsed.isNotEmpty && parsed.containsKey('recommendations')) {
+        if (parsed != null &&
+            parsed.isNotEmpty &&
+            parsed.containsKey('recommendations')) {
           return parsed;
         }
       }
@@ -663,8 +714,11 @@ CRITICAL: Return strictly valid JSON starting with { and ending with }.
         'best_day': 'Scheduled Session Day',
         'challenging_day': missedDays > 0 ? 'Missed Day' : 'None',
         'average_session_duration': '${task.timeline?.hoursPerDay ?? 1} hours',
-        'peak_performance_time': task.timeline?.dailyTimeSlot?.startTime ?? 'Morning',
-        'average_daily_points': completedDays > 0 ? netPoints ~/ completedDays : 0,
+        'peak_performance_time':
+            task.timeline?.dailyTimeSlot?.startTime ?? 'Morning',
+        'average_daily_points': completedDays > 0
+            ? netPoints ~/ completedDays
+            : 0,
       },
       'recommendations': [
         'Pre-commit all session slots for the upcoming week before Monday morning.',
@@ -674,7 +728,8 @@ CRITICAL: Return strictly valid JSON starting with { and ending with }.
         {
           'type': 'weekly_milestone',
           'title': 'Week ${week.weekNumber ?? 1} Cycle Evaluated',
-          'description': 'Maintained $progress% execution progress with +$netPoints net points.',
+          'description':
+              'Maintained $progress% execution progress with +$netPoints net points.',
           'icon': 'trophy',
           'points_bonus': 10,
           'earned_at': DateTime.now().toIso8601String(),
@@ -759,7 +814,9 @@ CRITICAL: Return strictly valid JSON starting with { and ending with }.
 
       if (response.isSuccess && response.response.isNotEmpty) {
         final parsed = _parseJsonSafely(response.response);
-        if (parsed != null && parsed.isNotEmpty && parsed.containsKey('recommendations')) {
+        if (parsed != null &&
+            parsed.isNotEmpty &&
+            parsed.containsKey('recommendations')) {
           return parsed;
         }
       }
@@ -792,27 +849,36 @@ CRITICAL: Return strictly valid JSON starting with { and ending with }.
         hasText
             ? 'Reflective Clarity: Logged detailed session notes reinforcing daily habit mastery.'
             : 'Schedule Adherence: Successfully completed designated time window for "${task.aboutTask?.taskName ?? 'task'}".',
-        if (points > 0) 'Yield Consistency: Earned +$points points contributing to weekly completion totals.',
-        if (mediaCount > 0) 'Verification Fidelity: Provided authentic media evidence supporting execution.',
+        if (points > 0)
+          'Yield Consistency: Earned +$points points contributing to weekly completion totals.',
+        if (mediaCount > 0)
+          'Verification Fidelity: Provided authentic media evidence supporting execution.',
       ],
       'areas_for_improvement': [
-        if (!hasText) 'Documentation Depth: Add specific learnings and challenges to unlock higher verification tiers.',
+        if (!hasText)
+          'Documentation Depth: Add specific learnings and challenges to unlock higher verification tiers.',
         'Workflow Optimization: Protect designated session start times against calendar drift.',
       ],
       'patterns': {
         'energy_level': rating >= 4.0 ? 'High' : 'Consistent',
         'focus_quality': rating >= 4.0 ? 'Deep focus' : 'Steady focus',
-        'completion_time': task.timeline?.dailyTimeSlot?.startTime ?? 'Scheduled time',
+        'completion_time':
+            task.timeline?.dailyTimeSlot?.startTime ?? 'Scheduled time',
         'learning_style_effectiveness': 'Applied practice',
-        'learning_progress': points >= 25 ? 'Strong progress' : 'Steady progression',
-        'breakthrough_moment': hasText ? 'Engaged deeply with session deliverables' : 'Session completed on schedule',
+        'learning_progress': points >= 25
+            ? 'Strong progress'
+            : 'Steady progression',
+        'breakthrough_moment': hasText
+            ? 'Engaged deeply with session deliverables'
+            : 'Session completed on schedule',
         'weekly_growth': 'Reinforced habit loop toward weekly target',
       },
       'recommendations': [
         'Protect your scheduled daily focus slot by minimizing active notifications.',
         'Continue logging qualitative reflections to capture compound learning momentum.',
       ],
-      'tomorrow_focus': 'Start tomorrow\'s session promptly at the scheduled time slot',
+      'tomorrow_focus':
+          'Start tomorrow\'s session promptly at the scheduled time slot',
     };
   }
 
@@ -845,10 +911,22 @@ exceptional, excellent, good, fair, poor, insufficient
 
       if (response.isSuccess) {
         final val = response.response
-            .replaceAll(RegExp(r'<think>[\s\S]*?<\/think>', caseSensitive: false), '')
-            .replaceAll(RegExp(r'<thought>[\s\S]*?<\/thought>', caseSensitive: false), '')
-            .replaceAll(RegExp(r'<reasoning>[\s\S]*?<\/reasoning>', caseSensitive: false), '')
-            .replaceAll(RegExp(r'Thinking Process:[\s\S]*?\n\n', caseSensitive: false), '')
+            .replaceAll(
+              RegExp(r'<think>[\s\S]*?<\/think>', caseSensitive: false),
+              '',
+            )
+            .replaceAll(
+              RegExp(r'<thought>[\s\S]*?<\/thought>', caseSensitive: false),
+              '',
+            )
+            .replaceAll(
+              RegExp(r'<reasoning>[\s\S]*?<\/reasoning>', caseSensitive: false),
+              '',
+            )
+            .replaceAll(
+              RegExp(r'Thinking Process:[\s\S]*?\n\n', caseSensitive: false),
+              '',
+            )
             .trim()
             .toLowerCase();
         const valid = [

@@ -157,7 +157,9 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
                 ),
               ],
             ),
-            child: ClipOval(child: IgnorePointer(child: _buildAvatarContent(context))),
+            child: ClipOval(
+              child: IgnorePointer(child: _buildAvatarContent(context)),
+            ),
           ),
 
           // Loading Overlay

@@ -467,9 +467,14 @@ class ProfileProvider extends ChangeNotifier {
       _setStatus(ProfileStatus.loaded);
 
       if (profile.onboardingCompleted) {
-        final uid = profile.userId.isNotEmpty ? profile.userId : (currentUserId ?? '');
+        final uid = profile.userId.isNotEmpty
+            ? profile.userId
+            : (currentUserId ?? '');
         if (uid.isNotEmpty) {
-          AuthNavigationHelper.saveLoginSession(uid, onboardingCompleted: true).ignore();
+          AuthNavigationHelper.saveLoginSession(
+            uid,
+            onboardingCompleted: true,
+          ).ignore();
           SharedPreferences.getInstance().then((prefs) {
             prefs.setBool('onboarding_completed_$uid', true);
           }).ignore();
@@ -543,17 +548,15 @@ class ProfileProvider extends ChangeNotifier {
       if (updates.address != null &&
           updates.address != previousProfile?.address &&
           updates.address!.trim().isNotEmpty) {
-        resolvedTimezone =
-            await LocationTimezoneService.getTimezoneFromAddress(
-              updates.address!,
-            );
+        resolvedTimezone = await LocationTimezoneService.getTimezoneFromAddress(
+          updates.address!,
+        );
       } else if (updates.orgLocation != null &&
           updates.orgLocation != previousProfile?.organizationLocation &&
           updates.orgLocation!.trim().isNotEmpty) {
-        resolvedTimezone =
-            await LocationTimezoneService.getTimezoneFromAddress(
-              updates.orgLocation!,
-            );
+        resolvedTimezone = await LocationTimezoneService.getTimezoneFromAddress(
+          updates.orgLocation!,
+        );
       }
 
       if (resolvedTimezone != null) {

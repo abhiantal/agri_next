@@ -143,7 +143,11 @@ class _PostAdvertisementPlanScreenState
     } catch (e, s) {
       logE('Boost purchase error', error: e, stackTrace: s);
       if (mounted) {
-        AppSnackbar.error('Boost Purchase Error', description: 'Payment could not be completed. Your card was not charged.');
+        AppSnackbar.error(
+          'Boost Purchase Error',
+          description:
+              'Payment could not be completed. Your card was not charged.',
+        );
       }
     } finally {
       if (mounted) setState(() => _isProcessing = false);
@@ -165,77 +169,89 @@ class _PostAdvertisementPlanScreenState
                 ? const Color(0xFF070A13).withValues(alpha: 0.88)
                 : cs.surface,
             child: AnimatedBuilder(
-              animation: Listenable.merge([_shimmerController, _pulseController]),
+              animation: Listenable.merge([
+                _shimmerController,
+                _pulseController,
+              ]),
               builder: (context, _) {
                 final glowPulse =
-                    (0.22 + (0.18 * math.sin(_shimmerController.value * 2 * math.pi)))
+                    (0.22 +
+                            (0.18 *
+                                math.sin(
+                                  _shimmerController.value * 2 * math.pi,
+                                )))
                         .clamp(0.12, 0.45);
-          final shimmerOffset = _shimmerController.value * 5.0;
+                final shimmerOffset = _shimmerController.value * 5.0;
 
-          return Stack(
-            children: [
-              // ── Main content ────────────────────────────────────
-              SafeArea(
-                child: Column(
+                return Stack(
                   children: [
-                    // Top bar
-                    _buildTopBar(),
+                    // ── Main content ────────────────────────────────────
+                    SafeArea(
+                      child: Column(
+                        children: [
+                          // Top bar
+                          _buildTopBar(),
 
-                    // Hero header
-                    _buildHeroHeader(),
+                          // Hero header
+                          _buildHeroHeader(),
 
-                    const SizedBox(height: 16),
+                          const SizedBox(height: 16),
 
-                    // Scrollable content
-                    Expanded(
-                      child: SingleChildScrollView(
-                        physics: const BouncingScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // Section header
-                            _buildSectionHeader(
-                              icon: Icons.dashboard_customize_rounded,
-                              label: 'Select Boost Package',
-                              color: _amberLight,
-                            ),
-                            const SizedBox(height: 14),
+                          // Scrollable content
+                          Expanded(
+                            child: SingleChildScrollView(
+                              physics: const BouncingScrollPhysics(),
+                              padding: const EdgeInsets.fromLTRB(
+                                16,
+                                0,
+                                16,
+                                120,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  // Section header
+                                  _buildSectionHeader(
+                                    icon: Icons.dashboard_customize_rounded,
+                                    label: 'Select Boost Package',
+                                    color: _amberLight,
+                                  ),
+                                  const SizedBox(height: 14),
 
-                            // Package cards
-                            ..._packages.map(
-                              (pkg) => _buildPackageCard(
-                                pkg,
-                                glowPulse,
-                                shimmerOffset,
+                                  // Package cards
+                                  ..._packages.map(
+                                    (pkg) => _buildPackageCard(
+                                      pkg,
+                                      glowPulse,
+                                      shimmerOffset,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
+
+                    // ── Pinned bottom CTA ───────────────────────────────
+                    Positioned(
+                      bottom: 0,
+                      left: 0,
+                      right: 0,
+                      child: _buildBottomCTA(),
+                    ),
+
+                    // ── Processing overlay ──────────────────────────────
+                    if (_isProcessing) _buildProcessingOverlay(),
                   ],
-                ),
-              ),
-
-              // ── Pinned bottom CTA ───────────────────────────────
-              Positioned(
-                bottom: 0,
-                left: 0,
-                right: 0,
-                child: _buildBottomCTA(),
-              ),
-
-              // ── Processing overlay ──────────────────────────────
-              if (_isProcessing) _buildProcessingOverlay(),
-            ],
-          );
-        },
+                );
+              },
+            ),
+          ),
+        ),
       ),
-    ),
-  ),
-),
-);
+    );
   }
 
   // ── Top bar ────────────────────────────────────────────────────────
@@ -389,9 +405,7 @@ class _PostAdvertisementPlanScreenState
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: isDark
-                    ? const Color(0xFFCBD5E1)
-                    : cs.onSurfaceVariant,
+                color: isDark ? const Color(0xFFCBD5E1) : cs.onSurfaceVariant,
                 fontSize: 13.5,
                 height: 1.45,
               ),
@@ -456,7 +470,9 @@ class _PostAdvertisementPlanScreenState
         badge = 'MAX REACH';
     }
 
-    final displayAccent = isDark ? accentLight : (accent == _amber ? _amberDeep : accent);
+    final displayAccent = isDark
+        ? accentLight
+        : (accent == _amber ? _amberDeep : accent);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
@@ -472,30 +488,40 @@ class _PostAdvertisementPlanScreenState
             borderRadius: BorderRadius.circular(26),
             color: isSelected
                 ? (isDark ? _cardBg : Colors.white)
-                : (isDark ? _surfaceBg.withValues(alpha: 0.75) : const Color(0xFFF8FAFC)),
+                : (isDark
+                      ? _surfaceBg.withValues(alpha: 0.75)
+                      : const Color(0xFFF8FAFC)),
             border: Border.all(
               color: isSelected
                   ? (isDark ? accentLight : accent)
-                  : (isDark ? Colors.white.withValues(alpha: 0.1) : cs.outlineVariant.withValues(alpha: 0.5)),
+                  : (isDark
+                        ? Colors.white.withValues(alpha: 0.1)
+                        : cs.outlineVariant.withValues(alpha: 0.5)),
               width: isSelected ? 2.0 : 1.0,
             ),
             boxShadow: isSelected
                 ? [
                     BoxShadow(
-                      color: accent.withValues(alpha: isDark ? glowPulse : 0.14),
+                      color: accent.withValues(
+                        alpha: isDark ? glowPulse : 0.14,
+                      ),
                       blurRadius: 26,
                       spreadRadius: 1,
                       offset: const Offset(0, 5),
                     ),
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: isDark ? 0.5 : 0.05),
+                      color: Colors.black.withValues(
+                        alpha: isDark ? 0.5 : 0.05,
+                      ),
                       blurRadius: 16,
                       offset: const Offset(0, 4),
                     ),
                   ]
                 : [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.03),
+                      color: Colors.black.withValues(
+                        alpha: isDark ? 0.35 : 0.03,
+                      ),
                       blurRadius: 10,
                       offset: const Offset(0, 3),
                     ),
@@ -566,14 +592,18 @@ class _PostAdvertisementPlanScreenState
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
                                     color: isSelected
-                                        ? displayAccent.withValues(alpha: isDark ? 0.2 : 0.12)
+                                        ? displayAccent.withValues(
+                                            alpha: isDark ? 0.2 : 0.12,
+                                          )
                                         : Colors.transparent,
                                     border: Border.all(
                                       color: isSelected
                                           ? displayAccent
                                           : (isDark
-                                              ? Colors.white.withValues(alpha: 0.3)
-                                              : cs.outlineVariant),
+                                                ? Colors.white.withValues(
+                                                    alpha: 0.3,
+                                                  )
+                                                : cs.outlineVariant),
                                       width: isSelected ? 2.0 : 1.5,
                                     ),
                                   ),
@@ -603,8 +633,12 @@ class _PostAdvertisementPlanScreenState
                                     pkg.title,
                                     style: TextStyle(
                                       color: isSelected
-                                          ? (isDark ? Colors.white : cs.onSurface)
-                                          : (isDark ? const Color(0xFFCBD5E1) : cs.onSurfaceVariant),
+                                          ? (isDark
+                                                ? Colors.white
+                                                : cs.onSurface)
+                                          : (isDark
+                                                ? const Color(0xFFCBD5E1)
+                                                : cs.onSurfaceVariant),
                                       fontSize: 17,
                                       fontWeight: FontWeight.w800,
                                     ),
@@ -620,10 +654,14 @@ class _PostAdvertisementPlanScreenState
                                     vertical: 3,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: accent.withValues(alpha: isDark ? 0.22 : 0.12),
+                                    color: accent.withValues(
+                                      alpha: isDark ? 0.22 : 0.12,
+                                    ),
                                     borderRadius: BorderRadius.circular(8),
                                     border: Border.all(
-                                      color: accent.withValues(alpha: isDark ? 0.55 : 0.4),
+                                      color: accent.withValues(
+                                        alpha: isDark ? 0.55 : 0.4,
+                                      ),
                                       width: 0.8,
                                     ),
                                   ),
@@ -656,7 +694,9 @@ class _PostAdvertisementPlanScreenState
                               Text(
                                 '/ ${pkg.duration.inDays} days',
                                 style: TextStyle(
-                                  color: isDark ? const Color(0xFF94A3B8) : cs.outline,
+                                  color: isDark
+                                      ? const Color(0xFF94A3B8)
+                                      : cs.outline,
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -678,8 +718,10 @@ class _PostAdvertisementPlanScreenState
                               isSelected
                                   ? accent.withValues(alpha: 0.4)
                                   : (isDark
-                                      ? Colors.white.withValues(alpha: 0.08)
-                                      : cs.outlineVariant.withValues(alpha: 0.3)),
+                                        ? Colors.white.withValues(alpha: 0.08)
+                                        : cs.outlineVariant.withValues(
+                                            alpha: 0.3,
+                                          )),
                               Colors.transparent,
                             ],
                           ),
@@ -713,7 +755,9 @@ class _PostAdvertisementPlanScreenState
                                 child: Text(
                                   perk,
                                   style: TextStyle(
-                                    color: isDark ? const Color(0xFFCBD5E1) : cs.onSurface,
+                                    color: isDark
+                                        ? const Color(0xFFCBD5E1)
+                                        : cs.onSurface,
                                     fontSize: 13,
                                     height: 1.35,
                                   ),
@@ -736,13 +780,19 @@ class _PostAdvertisementPlanScreenState
                             decoration: BoxDecoration(
                               gradient: LinearGradient(
                                 colors: [
-                                  accent.withValues(alpha: isDark ? 0.22 : 0.12),
-                                  accent.withValues(alpha: isDark ? 0.08 : 0.04),
+                                  accent.withValues(
+                                    alpha: isDark ? 0.22 : 0.12,
+                                  ),
+                                  accent.withValues(
+                                    alpha: isDark ? 0.08 : 0.04,
+                                  ),
                                 ],
                               ),
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(
-                                color: accent.withValues(alpha: isDark ? 0.5 : 0.35),
+                                color: accent.withValues(
+                                  alpha: isDark ? 0.5 : 0.35,
+                                ),
                                 width: 0.8,
                               ),
                             ),
@@ -854,7 +904,9 @@ class _PostAdvertisementPlanScreenState
                       backgroundColor: Colors.transparent,
                       shadowColor: Colors.transparent,
                       foregroundColor: Colors.black87,
-                      disabledForegroundColor: isDark ? Colors.white38 : cs.onSurfaceVariant,
+                      disabledForegroundColor: isDark
+                          ? Colors.white38
+                          : cs.onSurfaceVariant,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(20),
                       ),
@@ -1059,9 +1111,7 @@ class _PostAdvertisementPlanScreenState
                             height: 4,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: isDark
-                                  ? Colors.white38
-                                  : cs.outline,
+                              color: isDark ? Colors.white38 : cs.outline,
                             ),
                           ),
                           Text(

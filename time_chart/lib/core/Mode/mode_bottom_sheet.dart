@@ -167,16 +167,17 @@ class _ModeBottomSheetState extends State<ModeBottomSheet> {
             color: isSelected
                 ? theme.colorScheme.primaryContainer.withValues(alpha: 0.35)
                 : (isDark
-                    ? Colors.white.withValues(alpha: 0.05)
-                    : theme.colorScheme.surface),
+                      ? Colors.white.withValues(alpha: 0.05)
+                      : theme.colorScheme.surface),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
               color: isSelected
                   ? theme.colorScheme.primary
                   : (isDark
-                      ? Colors.white10
-                      : theme.colorScheme.outlineVariant
-                          .withValues(alpha: 0.3)),
+                        ? Colors.white10
+                        : theme.colorScheme.outlineVariant.withValues(
+                            alpha: 0.3,
+                          )),
               width: isSelected ? 2 : 1,
             ),
             boxShadow: isSelected
@@ -199,8 +200,8 @@ class _ModeBottomSheetState extends State<ModeBottomSheet> {
                   color: isSelected
                       ? null
                       : (isDark
-                          ? Colors.white.withValues(alpha: 0.08)
-                          : theme.colorScheme.surfaceContainerHighest),
+                            ? Colors.white.withValues(alpha: 0.08)
+                            : theme.colorScheme.surfaceContainerHighest),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(

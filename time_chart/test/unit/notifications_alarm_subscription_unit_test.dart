@@ -398,26 +398,33 @@ void main() {
         addTearDown(AlarmManagerService.resetForTesting);
 
         final channelCalls = <String>[];
-        const channel = MethodChannel('dexterous.com/flutter/local_notifications');
+        const channel = MethodChannel(
+          'dexterous.com/flutter/local_notifications',
+        );
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
             .setMockMethodCallHandler(channel, (call) async {
-          channelCalls.add(call.method);
-          if (call.method == 'pendingNotificationRequests') {
-            return <Map<String, dynamic>>[
-              {'id': 42, 'title': 'Goal', 'body': 'Reminder', 'payload': '{}'},
-              {
-                'id': 999999,
-                'title': 'Payload Match',
-                'body': 'By targetId',
-                'payload': '{"goalId":"goal-1"}',
-              },
-            ];
-          }
-          if (call.method == 'getActiveNotifications') {
-            return <Map<String, dynamic>>[];
-          }
-          return null;
-        });
+              channelCalls.add(call.method);
+              if (call.method == 'pendingNotificationRequests') {
+                return <Map<String, dynamic>>[
+                  {
+                    'id': 42,
+                    'title': 'Goal',
+                    'body': 'Reminder',
+                    'payload': '{}',
+                  },
+                  {
+                    'id': 999999,
+                    'title': 'Payload Match',
+                    'body': 'By targetId',
+                    'payload': '{"goalId":"goal-1"}',
+                  },
+                ];
+              }
+              if (call.method == 'getActiveNotifications') {
+                return <Map<String, dynamic>>[];
+              }
+              return null;
+            });
         addTearDown(() {
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
               .setMockMethodCallHandler(channel, null);
@@ -444,11 +451,7 @@ void main() {
         ];
 
         final plugin = FlutterLocalNotificationsPlugin();
-        final candidateIds = <int>[
-          42,
-          42,
-          for (int i = 1000; i < 1900; i++) i,
-        ];
+        final candidateIds = <int>[42, 42, for (int i = 1000; i < 1900; i++) i];
 
         await AlarmController.cancelAlertsBatch(
           candidateIds,
@@ -561,29 +564,27 @@ void main() {
       'NotificationProvider.groupChronologically keeps Today newest-first and isolates future rows',
       () {
         final refNow = DateTime(2026, 12, 2, 13, 30);
-        NotificationModel item(String id, DateTime createdAt) => NotificationModel(
-          id: id,
-          userId: 'u1',
-          title: '🗓️ Task $id',
-          body: 'Day Task · Reminder\nStarts soon.',
-          payload: const {},
-          type: 'day_task_reminder',
-          isRead: false,
-          createdAt: createdAt,
-        );
+        NotificationModel item(String id, DateTime createdAt) =>
+            NotificationModel(
+              id: id,
+              userId: 'u1',
+              title: '🗓️ Task $id',
+              body: 'Day Task · Reminder\nStarts soon.',
+              payload: const {},
+              type: 'day_task_reminder',
+              isRead: false,
+              createdAt: createdAt,
+            );
 
-        final grouped = NotificationProvider.groupChronologically(
-          [
-            item('future_dec31', DateTime(2026, 12, 31, 19, 0)),
-            item('future_dec30', DateTime(2026, 12, 30, 19, 0)),
-            item('today_6h', DateTime(2026, 12, 2, 7, 30)),
-            item('today_now', DateTime(2026, 12, 2, 13, 30)),
-            item('today_5m', DateTime(2026, 12, 2, 13, 25)),
-            item('yesterday_1', DateTime(2026, 12, 1, 18, 0)),
-            item('earlier_1', DateTime(2026, 11, 25, 10, 0)),
-          ],
-          now: refNow,
-        );
+        final grouped = NotificationProvider.groupChronologically([
+          item('future_dec31', DateTime(2026, 12, 31, 19, 0)),
+          item('future_dec30', DateTime(2026, 12, 30, 19, 0)),
+          item('today_6h', DateTime(2026, 12, 2, 7, 30)),
+          item('today_now', DateTime(2026, 12, 2, 13, 30)),
+          item('today_5m', DateTime(2026, 12, 2, 13, 25)),
+          item('yesterday_1', DateTime(2026, 12, 1, 18, 0)),
+          item('earlier_1', DateTime(2026, 11, 25, 10, 0)),
+        ], now: refNow);
 
         expect(
           grouped.keys.toList(),
@@ -606,7 +607,8 @@ void main() {
         final corruptedNoName = NotificationContentBuilder.buildFromRemoteData(
           typeValue: 'day_task_reminder',
           rawTitle: '📅 Day Task · Reminder',
-          rawBody: "'📅 Day Task • Reminder' starts in 10 minutes. Get ready to begin!",
+          rawBody:
+              "'📅 Day Task • Reminder' starts in 10 minutes. Get ready to begin!",
           data: const {'type': 'day_task_reminder'},
         );
         expect(corruptedNoName.title, '🗓️ Day Task · Reminder');
@@ -617,7 +619,8 @@ void main() {
         final namedTask = NotificationContentBuilder.buildFromRemoteData(
           typeValue: 'day_task_reminder',
           rawTitle: '📅 Day Task · Reminder',
-          rawBody: "'📅 Day Task • Reminder' starts in 10 minutes. Get ready to begin!",
+          rawBody:
+              "'📅 Day Task • Reminder' starts in 10 minutes. Get ready to begin!",
           data: const {
             'type': 'day_task_reminder',
             'task_name': 'Data Science Mastery',
@@ -634,7 +637,8 @@ void main() {
           'notification_info': {
             'type': 'day_task_reminder',
             'title': '📅 Day Task · Reminder',
-            'body': "'📅 Day Task • Reminder' starts in 10 minutes. Get ready to begin!",
+            'body':
+                "'📅 Day Task • Reminder' starts in 10 minutes. Get ready to begin!",
             'data': {'task_name': 'Morning Calculus'},
           },
           'is_read': 0,
@@ -650,9 +654,7 @@ void main() {
           isEmpty,
         );
         expect(
-          NotificationContentBuilder.sanitizeContent(
-            "'Reminder' starts soon.",
-          ),
+          NotificationContentBuilder.sanitizeContent("'Reminder' starts soon."),
           isEmpty,
         );
       },
@@ -666,15 +668,17 @@ void main() {
         addTearDown(AlarmManagerService.resetForTesting);
         tz_data.initializeTimeZones();
 
-        const channel = MethodChannel('dexterous.com/flutter/local_notifications');
+        const channel = MethodChannel(
+          'dexterous.com/flutter/local_notifications',
+        );
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
             .setMockMethodCallHandler(channel, (call) async {
-          if (call.method == 'pendingNotificationRequests' ||
-              call.method == 'getActiveNotifications') {
-            return <Map<String, dynamic>>[];
-          }
-          return null;
-        });
+              if (call.method == 'pendingNotificationRequests' ||
+                  call.method == 'getActiveNotifications') {
+                return <Map<String, dynamic>>[];
+              }
+              return null;
+            });
         addTearDown(() {
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
               .setMockMethodCallHandler(channel, null);
@@ -719,17 +723,19 @@ void main() {
         );
 
         expect(capturedSet, isNotNull);
-        expect(
-          capturedSet!.assetAudioPath,
-          'assets/sounds/gentle_chime.mp3',
-        );
+        expect(capturedSet!.assetAudioPath, 'assets/sounds/gentle_chime.mp3');
 
         // Snooze preserves payload, adds is_snoozed=true, stops original, re-arms +10m
         final beforeSnooze = DateTime.now();
         final snoozeOk = await AlarmManagerService.snoozeAlarm(capturedSet!);
         expect(snoozeOk, isTrue);
         expect(stoppedIds, contains(314));
-        expect(capturedSet!.dateTime.isAfter(beforeSnooze.add(const Duration(minutes: 9))), isTrue);
+        expect(
+          capturedSet!.dateTime.isAfter(
+            beforeSnooze.add(const Duration(minutes: 9)),
+          ),
+          isTrue,
+        );
         final decodedPayload =
             jsonDecode(capturedSet!.payload!) as Map<String, dynamic>;
         expect(decodedPayload['is_snoozed'], isTrue);

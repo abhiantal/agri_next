@@ -26,13 +26,18 @@ import 'package:time_chart/features/social/views/repositories/post_view_reposito
 import 'package:time_chart/media_utility/universal_media_service.dart';
 
 class FakeCommentRepository extends Fake implements CommentRepository {}
+
 class FakePostRepository extends Fake implements PostRepository {}
+
 class FakeFollowRepository extends Fake implements FollowRepository {}
+
 class FakeReactionRepository extends Fake implements ReactionRepository {}
+
 class FakeSaveRepository extends Fake implements SaveRepository {
   @override
   void clearCache() {}
 }
+
 class FakePostViewRepository extends Fake implements PostViewRepository {}
 
 void main() {
@@ -47,14 +52,17 @@ void main() {
         displayName: 'Alice Wonderland',
         profileUrl: 'https://example.com/alice.jpg',
         postType: PostType.article,
-        caption: 'Building the next evolution of Antigravity AI! #flutter #nova',
-        media: PostMediaList(items: [
-          PostMedia(
-            id: 'med-1',
-            url: 'https://cdn.example.com/img1.jpg',
-            type: 'image',
-          ),
-        ]),
+        caption:
+            'Building the next evolution of Antigravity AI! #flutter #nova',
+        media: PostMediaList(
+          items: [
+            PostMedia(
+              id: 'med-1',
+              url: 'https://cdn.example.com/img1.jpg',
+              type: 'image',
+            ),
+          ],
+        ),
         likesCount: 42,
         commentsCount: 12,
         viewsCount: 350,
@@ -116,27 +124,30 @@ void main() {
       expect(goalPost.mediaBucket, MediaBucket.longGoalsMedia);
     });
 
-    test('Advertisement PostModel expiry logic converts to private visibility', () {
-      final expiredAd = PostModel(
-        id: 'ad-post-1',
-        userId: 'advertiser-1',
-        postType: PostType.advertisement,
-        media: const PostMediaList(items: []),
-        publishedAt: testDate,
-        visibility: PostVisibility.public,
-        adData: AdData(
-          id: 'ad-001',
-          title: 'Special Promotion',
-          advertiserName: 'Nova Enterprise',
-          ctaText: 'Learn More',
-          ctaUrl: 'https://example.com/learn',
-          expiresAt: DateTime.utc(2026, 1, 1), // in past
-        ),
-      );
+    test(
+      'Advertisement PostModel expiry logic converts to private visibility',
+      () {
+        final expiredAd = PostModel(
+          id: 'ad-post-1',
+          userId: 'advertiser-1',
+          postType: PostType.advertisement,
+          media: const PostMediaList(items: []),
+          publishedAt: testDate,
+          visibility: PostVisibility.public,
+          adData: AdData(
+            id: 'ad-001',
+            title: 'Special Promotion',
+            advertiserName: 'Nova Enterprise',
+            ctaText: 'Learn More',
+            ctaUrl: 'https://example.com/learn',
+            expiresAt: DateTime.utc(2026, 1, 1), // in past
+          ),
+        );
 
-      expect(expiredAd.isAdExpired, isTrue);
-      expect(expiredAd.effectiveVisibility, PostVisibility.private);
-    });
+        expect(expiredAd.isAdExpired, isTrue);
+        expect(expiredAd.effectiveVisibility, PostVisibility.private);
+      },
+    );
   });
 
   group('2. CommentModel & Threading Hierarchy Tests', () {
@@ -205,14 +216,16 @@ void main() {
       expect(list.isEmpty, isFalse);
       expect(list.hasMore, isTrue);
 
-      final added = list.addComment(CommentModel(
-        id: 'c-2',
-        userId: 'u-2',
-        postId: 'post-100',
-        content: 'World',
-        createdAt: now,
-        updatedAt: now,
-      ));
+      final added = list.addComment(
+        CommentModel(
+          id: 'c-2',
+          userId: 'u-2',
+          postId: 'post-100',
+          content: 'World',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
       expect(added.comments.length, 2);
       expect(added.totalCount, 6);
     });
@@ -244,11 +257,13 @@ void main() {
       expect(state.totalCount, 10);
 
       // Optimistically add like
-      final toggled = state.applyToggleResult(const ToggleReactionResult(
-        success: true,
-        action: ReactionAction.added,
-        reactionType: ReactionType.like,
-      ));
+      final toggled = state.applyToggleResult(
+        const ToggleReactionResult(
+          success: true,
+          action: ReactionAction.added,
+          reactionType: ReactionType.like,
+        ),
+      );
 
       expect(toggled.hasReacted, isTrue);
       expect(toggled.currentReaction, ReactionType.like);
@@ -256,12 +271,14 @@ void main() {
       expect(toggled.counts['like'], 7);
 
       // Change like to love
-      final changed = toggled.applyToggleResult(const ToggleReactionResult(
-        success: true,
-        action: ReactionAction.changed,
-        reactionType: ReactionType.love,
-        oldReaction: ReactionType.like,
-      ));
+      final changed = toggled.applyToggleResult(
+        const ToggleReactionResult(
+          success: true,
+          action: ReactionAction.changed,
+          reactionType: ReactionType.love,
+          oldReaction: ReactionType.like,
+        ),
+      );
 
       expect(changed.currentReaction, ReactionType.love);
       expect(changed.totalCount, 11);
@@ -303,7 +320,10 @@ void main() {
       expect(collections.hasCollection('Design Patterns'), isTrue);
       expect(collections.hasCollection('Non Existent'), isFalse);
 
-      final renamed = collections.renameCollection('Design Patterns', 'System Design');
+      final renamed = collections.renameCollection(
+        'Design Patterns',
+        'System Design',
+      );
       expect(renamed.hasCollection('System Design'), isTrue);
       expect(renamed.hasCollection('Design Patterns'), isFalse);
     });
@@ -362,7 +382,10 @@ void main() {
     test('PostProvider no-ops notifyListeners after dispose', () {
       final provider = PostProvider(repository: FakePostRepository());
       provider.dispose();
-      expect(() => provider.syncPostCommentCount(postId: 'p1', commentsCount: 5), returnsNormally);
+      expect(
+        () => provider.syncPostCommentCount(postId: 'p1', commentsCount: 5),
+        returnsNormally,
+      );
     });
 
     test('ReactionProvider no-ops notifyListeners after dispose', () {
@@ -389,22 +412,31 @@ void main() {
       expect(() => provider.clearAnalyticsCache('p1'), returnsNormally);
     });
 
-    test('PostUIProvider handles active media indexing and cleans up safely', () {
-      final uiProvider = PostUIProvider();
-      uiProvider.setActiveMediaIndex('post-1', 2);
-      expect(uiProvider.getActiveMediaIndex('post-1'), 2);
+    test(
+      'PostUIProvider handles active media indexing and cleans up safely',
+      () {
+        final uiProvider = PostUIProvider();
+        uiProvider.setActiveMediaIndex('post-1', 2);
+        expect(uiProvider.getActiveMediaIndex('post-1'), 2);
 
-      uiProvider.togglePostExpanded('post-1');
-      expect(uiProvider.isPostExpanded('post-1'), isTrue);
+        uiProvider.togglePostExpanded('post-1');
+        expect(uiProvider.isPostExpanded('post-1'), isTrue);
 
-      uiProvider.dispose();
-      expect(() => uiProvider.setActiveMediaIndex('post-1', 0), returnsNormally);
-    });
+        uiProvider.dispose();
+        expect(
+          () => uiProvider.setActiveMediaIndex('post-1', 0),
+          returnsNormally,
+        );
+      },
+    );
   });
 
   group('8. Multi-User Security Simulation (40 Accounts) & IDOR Isolation', () {
     test('40 Simulated distinct accounts post ownership and isolation', () {
-      final accounts = List.generate(40, (i) => 'usr_tenant_${i.toString().padLeft(2, '0')}');
+      final accounts = List.generate(
+        40,
+        (i) => 'usr_tenant_${i.toString().padLeft(2, '0')}',
+      );
 
       final Map<String, List<PostModel>> tenancyPosts = {};
 
@@ -436,54 +468,67 @@ void main() {
 
         // Security assertion: current user is not author of other post
         final canMutate = otherPost.userId == currentAccount;
-        expect(canMutate, isFalse, reason: 'IDOR leak detected between $currentAccount and $otherAccount');
+        expect(
+          canMutate,
+          isFalse,
+          reason:
+              'IDOR leak detected between $currentAccount and $otherAccount',
+        );
 
         // Verify private post visibility rule
-        final isVisibleToOther = otherPost.visibility == PostVisibility.public ||
+        final isVisibleToOther =
+            otherPost.visibility == PostVisibility.public ||
             otherPost.userId == currentAccount;
-        expect(isVisibleToOther, isFalse, reason: 'Private post visible across tenant boundary');
+        expect(
+          isVisibleToOther,
+          isFalse,
+          reason: 'Private post visible across tenant boundary',
+        );
       }
     });
 
-    test('SQL Injection & Script Payload Resilience in Post and Comment Models', () {
-      final maliciousPayloads = [
-        "'; DROP TABLE posts; --",
-        "' OR '1'='1",
-        "admin'--",
-        "<script>alert('xss')</script>",
-        "../../etc/passwd",
-        "{{7*7}}",
-        "SELECT * FROM user_profiles WHERE 'a'='a'",
-        "'; EXEC xp_cmdshell('dir'); --",
-      ];
+    test(
+      'SQL Injection & Script Payload Resilience in Post and Comment Models',
+      () {
+        final maliciousPayloads = [
+          "'; DROP TABLE posts; --",
+          "' OR '1'='1",
+          "admin'--",
+          "<script>alert('xss')</script>",
+          "../../etc/passwd",
+          "{{7*7}}",
+          "SELECT * FROM user_profiles WHERE 'a'='a'",
+          "'; EXEC xp_cmdshell('dir'); --",
+        ];
 
-      for (final payload in maliciousPayloads) {
-        final post = PostModel(
-          id: 'post-sanitized-1',
-          userId: 'user-sec',
-          postType: PostType.article,
-          caption: payload,
-          media: const PostMediaList(items: []),
-          publishedAt: DateTime.utc(2026, 11, 5),
-        );
+        for (final payload in maliciousPayloads) {
+          final post = PostModel(
+            id: 'post-sanitized-1',
+            userId: 'user-sec',
+            postType: PostType.article,
+            caption: payload,
+            media: const PostMediaList(items: []),
+            publishedAt: DateTime.utc(2026, 11, 5),
+          );
 
-        final json = post.toJson();
-        expect(json['caption'], payload); // Encoded safely
+          final json = post.toJson();
+          expect(json['caption'], payload); // Encoded safely
 
-        final comment = CommentModel(
-          id: 'com-sanitized-1',
-          userId: 'user-sec',
-          postId: 'post-sanitized-1',
-          content: payload,
-          createdAt: DateTime.utc(2026, 11, 5),
-          updatedAt: DateTime.utc(2026, 11, 5),
-        );
+          final comment = CommentModel(
+            id: 'com-sanitized-1',
+            userId: 'user-sec',
+            postId: 'post-sanitized-1',
+            content: payload,
+            createdAt: DateTime.utc(2026, 11, 5),
+            updatedAt: DateTime.utc(2026, 11, 5),
+          );
 
-        final cJson = comment.toJson();
-        expect(cJson['content'], payload);
-        final parsedComment = CommentModel.fromJson(cJson);
-        expect(parsedComment.content, payload);
-      }
-    });
+          final cJson = comment.toJson();
+          expect(cJson['content'], payload);
+          final parsedComment = CommentModel.fromJson(cJson);
+          expect(parsedComment.content, payload);
+        }
+      },
+    );
   });
 }

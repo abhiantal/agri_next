@@ -56,10 +56,7 @@ class ReportAiService {
       }
     } catch (e, st) {
       logE('❌ [ReportAiService] Error generating mindset analysis: $e\n$st');
-      return generateDynamicFallback(
-        dashboard: dashboard,
-        userName: userName,
-      );
+      return generateDynamicFallback(dashboard: dashboard, userName: userName);
     }
   }
 
@@ -202,10 +199,9 @@ Ensure all 6 markdown sections are present, formatted cleanly with bullet points
     UserDashboard dashboard,
     String userName,
   ) {
-    var cleaned = AiMarkdownCleaner.clean(response)
-        .replaceAll('\uFE0F', '')
-        .replaceAll('\uFE0E', '')
-        .trim();
+    var cleaned = AiMarkdownCleaner.clean(
+      response,
+    ).replaceAll('\uFE0F', '').replaceAll('\uFE0E', '').trim();
 
     final hasHero =
         cleaned.contains('Executive Overview') || cleaned.contains('Overview');
@@ -220,10 +216,7 @@ Ensure all 6 markdown sections are present, formatted cleanly with bullet points
       logW(
         '⚠️ [ReportAiService] AI response was missing critical sections. Blending with dynamic fallback.',
       );
-      return generateDynamicFallback(
-        dashboard: dashboard,
-        userName: userName,
-      );
+      return generateDynamicFallback(dashboard: dashboard, userName: userName);
     }
 
     return cleaned;
@@ -265,14 +258,14 @@ Ensure all 6 markdown sections are present, formatted cleanly with bullet points
     final streakComment = isNewUser
         ? 'You are at the beginning of your Time Chart journey. The habits you build today will compound into extraordinary long-term results.'
         : streakDays >= 7
-            ? 'Your sustained $streakDays-day streak signals an established neuromuscular habit groove, demonstrating formidable cognitive control.'
-            : 'You are currently initiating a fresh momentum wave, where consistency over the next 7 days will be vital to cement habit automaticity.';
+        ? 'Your sustained $streakDays-day streak signals an established neuromuscular habit groove, demonstrating formidable cognitive control.'
+        : 'You are currently initiating a fresh momentum wave, where consistency over the next 7 days will be vital to cement habit automaticity.';
 
     final goalAnalysis = hasLaggingGoals
         ? 'Analysis shows a noticeable divergence between high daily completion (${completionRate.toStringAsFixed(1)}%) and long-term milestones. This pattern highlights immediate gratification bias, where short feedback loops are favored over high-cognitive-load strategic execution.'
         : isNewUser
-            ? 'Your journey is in the initialization phase. Focus on completing your first tasks consistently to establish measurable baseline metrics.'
-            : 'Your productivity metrics show healthy equilibrium between granular daily execution and broader strategic commitments, indicating low friction in task initiation.';
+        ? 'Your journey is in the initialization phase. Focus on completing your first tasks consistently to establish measurable baseline metrics.'
+        : 'Your productivity metrics show healthy equilibrium between granular daily execution and broader strategic commitments, indicating low friction in task initiation.';
 
     final moodInsight = avgMood > 0
         ? 'your dominant mood of "$moodName" (averaging ${avgMood.toStringAsFixed(1)}/10) provides a strong psychological foundation for focus'

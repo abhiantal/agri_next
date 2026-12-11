@@ -30,7 +30,8 @@ class AuthProvider extends BaseProvider {
 
   User? get currentUser => _currentUser ?? SupabaseService().currentUser;
   bool get isAuthenticating => _isAuthenticating;
-  bool get isAuthenticated => currentUser != null || AuthNavigationHelper.cachedUserId != null;
+  bool get isAuthenticated =>
+      currentUser != null || AuthNavigationHelper.cachedUserId != null;
 
   AuthProvider() {
     try {
@@ -112,7 +113,9 @@ class AuthProvider extends BaseProvider {
           // If session is null but it's NOT a signedOut or userDeleted event (e.g. initialSession during startup/offline),
           // do NOT clear our cached user or trigger a logout.
           // Only explicit signedOut or userDeleted events should sign the user out.
-          logI('Received $event with null session. Preserving local user state.');
+          logI(
+            'Received $event with null session. Preserving local user state.',
+          );
         }
       },
       onError: (error) {

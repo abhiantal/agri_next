@@ -181,7 +181,9 @@ class ChatInviteRepository {
       builder = builder.eq('is_active', true);
     }
 
-    final response = await builder.order('created_at', ascending: false);
+    final response = await builder
+        .order('created_at', ascending: false)
+        .limit(50);
     return (response as List).map((e) => ChatInviteModel.fromJson(e)).toList();
   }
 

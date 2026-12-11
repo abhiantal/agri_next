@@ -15,10 +15,14 @@ class FeedbackScreen extends StatefulWidget {
 class _FeedbackScreenState extends State<FeedbackScreen> {
   final _feedbackService = FeedbackService();
   final _descriptionController = TextEditingController();
-  
+
   String _category = 'General Feedback';
-  final List<String> _categories = ['Bug Report', 'Feature Request', 'General Feedback'];
-  
+  final List<String> _categories = [
+    'Bug Report',
+    'Feature Request',
+    'General Feedback',
+  ];
+
   int _rating = 5;
   bool _isSubmitting = false;
 
@@ -30,7 +34,10 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
 
   Future<void> _submitFeedback() async {
     if (_descriptionController.text.trim().isEmpty) {
-      AppSnackbar.error('Error', description: 'Please provide some description.');
+      AppSnackbar.error(
+        'Error',
+        description: 'Please provide some description.',
+      );
       return;
     }
 
@@ -38,7 +45,10 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     final userId = provider.settings?.userId;
 
     if (userId == null || userId.isEmpty) {
-      AppSnackbar.error('Error', description: 'You must be logged in to send feedback.');
+      AppSnackbar.error(
+        'Error',
+        description: 'You must be logged in to send feedback.',
+      );
       return;
     }
 
@@ -59,12 +69,18 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     });
 
     if (success) {
-      AppSnackbar.success('Feedback Sent', description: 'Thank you for your feedback!');
+      AppSnackbar.success(
+        'Feedback Sent',
+        description: 'Thank you for your feedback!',
+      );
       if (Navigator.canPop(context)) {
         Navigator.of(context).pop();
       }
     } else {
-      AppSnackbar.error('Submission Failed', description: 'Could not send feedback. Please try again later.');
+      AppSnackbar.error(
+        'Submission Failed',
+        description: 'Could not send feedback. Please try again later.',
+      );
     }
   }
 
@@ -99,10 +115,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     return SafeArea(
       top: false,
       child: Scaffold(
-        appBar: AppBar(
-          title: const Text('App Feedback'),
-          centerTitle: true,
-        ),
+        appBar: AppBar(title: const Text('App Feedback'), centerTitle: true),
         body: SingleChildScrollView(
           padding: const EdgeInsets.all(24.0),
           child: Column(
@@ -116,7 +129,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 32),
-              
+
               Text(
                 'Rate your experience',
                 style: theme.textTheme.titleMedium?.copyWith(
@@ -188,7 +201,10 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                       )
                     : const Text(
                         'Submit Feedback',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
               ),
             ],

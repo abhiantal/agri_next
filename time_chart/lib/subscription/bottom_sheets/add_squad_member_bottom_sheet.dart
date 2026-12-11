@@ -233,28 +233,23 @@ class _AddSquadMemberBottomSheetState extends State<AddSquadMemberBottomSheet> {
                               ),
                             )
                           : _searchResults.isEmpty &&
-                                  _searchController.text.trim().isNotEmpty
-                              ? _buildEmptyResults(colorScheme)
-                              : ListView.builder(
-                                  controller: scrollController,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 20,
-                                    vertical: 8,
-                                  ),
-                                  itemCount: _searchResults.length,
-                                  itemBuilder: (context, index) {
-                                    final user = _searchResults[index];
-                                    return Padding(
-                                      padding:
-                                          const EdgeInsets.only(bottom: 8.0),
-                                      child: _buildUserTile(
-                                        context,
-                                        theme,
-                                        user,
-                                      ),
-                                    );
-                                  },
-                                ),
+                                _searchController.text.trim().isNotEmpty
+                          ? _buildEmptyResults(colorScheme)
+                          : ListView.builder(
+                              controller: scrollController,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 8,
+                              ),
+                              itemCount: _searchResults.length,
+                              itemBuilder: (context, index) {
+                                final user = _searchResults[index];
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 8.0),
+                                  child: _buildUserTile(context, theme, user),
+                                );
+                              },
+                            ),
                     ),
                   ],
                 ),
@@ -423,7 +418,9 @@ class _AddSquadMemberBottomSheetState extends State<AddSquadMemberBottomSheet> {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: colorScheme.primaryContainer.withAlpha((255 * 0.4).toInt()),
+                    color: colorScheme.primaryContainer.withAlpha(
+                      (255 * 0.4).toInt(),
+                    ),
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
                       color: colorScheme.primary.withAlpha((255 * 0.5).toInt()),
@@ -458,9 +455,7 @@ class _AddSquadMemberBottomSheetState extends State<AddSquadMemberBottomSheet> {
                   decoration: BoxDecoration(
                     color: colorScheme.surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: colorScheme.outlineVariant,
-                    ),
+                    border: Border.all(color: colorScheme.outlineVariant),
                   ),
                   child: Text(
                     'Host',

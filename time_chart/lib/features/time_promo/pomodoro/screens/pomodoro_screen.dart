@@ -323,7 +323,10 @@ class _PomodoroScreenState extends State<PomodoroScreen>
               children: [
                 if (Navigator.canPop(context))
                   IconButton(
-                    icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 19),
+                    icon: const Icon(
+                      Icons.arrow_back_ios_new_rounded,
+                      size: 19,
+                    ),
                     onPressed: () => Navigator.maybePop(context),
                   ),
                 Expanded(

@@ -725,11 +725,7 @@ class _StudyExamPracticeTabState extends State<StudyExamPracticeTab>
           Icon(icon, size: 16),
           const SizedBox(width: 5),
           Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+            child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
         ],
       ),

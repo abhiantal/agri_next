@@ -59,14 +59,20 @@ class NotificationProvider extends ChangeNotifier {
           ? rawTitle
           : NotificationContentBuilder.build(
               typeValue: notif.type,
-              itemName: rawTitle.isNotEmpty && rawTitle.toLowerCase() != 'notification' ? rawTitle : '',
+              itemName:
+                  rawTitle.isNotEmpty &&
+                      rawTitle.toLowerCase() != 'notification'
+                  ? rawTitle
+                  : '',
               extra: notif.payload,
             ).title;
 
       // Group near-simultaneous duplicate broadcasts within 30 minutes of each other
-      final timeBucket = notif.createdAt.millisecondsSinceEpoch ~/ (1000 * 60 * 30);
+      final timeBucket =
+          notif.createdAt.millisecondsSinceEpoch ~/ (1000 * 60 * 30);
       final target = notif.targetId ?? notif.payload['id'] ?? '';
-      final semanticKey = '${notif.type}_${resolvedTitle.toLowerCase()}_${target}_$timeBucket';
+      final semanticKey =
+          '${notif.type}_${resolvedTitle.toLowerCase()}_${target}_$timeBucket';
 
       if (!seenSemantics.contains(semanticKey)) {
         seenSemantics.add(semanticKey);
@@ -255,10 +261,15 @@ class NotificationProvider extends ChangeNotifier {
 
     try {
       await _repository.deleteNotification(notificationId);
-      final uid = _currentUserId ?? Supabase.instance.client.auth.currentUser?.id;
+      final uid =
+          _currentUserId ?? Supabase.instance.client.auth.currentUser?.id;
       if (uid != null) {
         _repository
-            .deleteDuplicateNotifications(uid, targetNotif.type, targetNotif.createdAt)
+            .deleteDuplicateNotifications(
+              uid,
+              targetNotif.type,
+              targetNotif.createdAt,
+            )
             .catchError((e) {
               logW('⚠️ Failed to clean duplicate notifications: $e');
             });

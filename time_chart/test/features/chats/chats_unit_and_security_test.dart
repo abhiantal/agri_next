@@ -146,23 +146,26 @@ void main() {
   });
 
   group('ChatAttachment & Invite Models Unit Tests', () {
-    test('6. ChatMessageAttachmentModel - file metadata and size formatting', () {
-      final attachment = ChatMessageAttachmentModel(
-        id: 'att-001',
-        messageId: 'msg-001',
-        chatId: 'chat-001',
-        type: AttachmentType.document,
-        url: 'https://storage.supabase.com/reports/report.pdf',
-        fileName: 'report.pdf',
-        fileSize: 1048576, // 1 MB
-        mimeType: 'application/pdf',
-        createdAt: DateTime.now(),
-      );
+    test(
+      '6. ChatMessageAttachmentModel - file metadata and size formatting',
+      () {
+        final attachment = ChatMessageAttachmentModel(
+          id: 'att-001',
+          messageId: 'msg-001',
+          chatId: 'chat-001',
+          type: AttachmentType.document,
+          url: 'https://storage.supabase.com/reports/report.pdf',
+          fileName: 'report.pdf',
+          fileSize: 1048576, // 1 MB
+          mimeType: 'application/pdf',
+          createdAt: DateTime.now(),
+        );
 
-      expect(attachment.fileName, 'report.pdf');
-      expect(attachment.fileSize, 1048576);
-      expect(attachment.mimeType, 'application/pdf');
-    });
+        expect(attachment.fileName, 'report.pdf');
+        expect(attachment.fileSize, 1048576);
+        expect(attachment.mimeType, 'application/pdf');
+      },
+    );
 
     test('7. ChatInviteModel - active check and expiration logic', () {
       final now = DateTime.now();
@@ -294,14 +297,30 @@ void main() {
       stopwatch.stop();
 
       expect(messages.length, 40);
-      expect(stopwatch.elapsedMilliseconds, lessThan(50),
-          reason: '40 message models in-memory instantiation must complete under 50ms');
+      expect(
+        stopwatch.elapsedMilliseconds,
+        lessThan(50),
+        reason:
+            '40 message models in-memory instantiation must complete under 50ms',
+      );
     });
 
-    test('13. PowerSync local chat & membership caches are preserved on upload error', () {
-      expect(PowerSyncService.shouldPreserveLocalRecordForTest('chats'), isTrue);
-      expect(PowerSyncService.shouldPreserveLocalRecordForTest('chat_members'), isTrue);
-      expect(PowerSyncService.shouldPreserveLocalRecordForTest('chat_messages'), isTrue);
-    });
+    test(
+      '13. PowerSync local chat & membership caches are preserved on upload error',
+      () {
+        expect(
+          PowerSyncService.shouldPreserveLocalRecordForTest('chats'),
+          isTrue,
+        );
+        expect(
+          PowerSyncService.shouldPreserveLocalRecordForTest('chat_members'),
+          isTrue,
+        );
+        expect(
+          PowerSyncService.shouldPreserveLocalRecordForTest('chat_messages'),
+          isTrue,
+        );
+      },
+    );
   });
 }

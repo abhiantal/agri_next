@@ -72,7 +72,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       if (mounted) {
         _snackbar.showError(
           'Failed to send reset email',
-          description: 'Unable to reach the authentication service. Please check your network and try again.',
+          description:
+              'Unable to reach the authentication service. Please check your network and try again.',
         );
       }
     }

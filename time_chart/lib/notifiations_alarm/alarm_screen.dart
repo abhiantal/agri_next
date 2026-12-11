@@ -351,8 +351,8 @@ class _AlarmScreenState extends State<AlarmScreen>
     await AlarmManagerService.setLockscreenVisibility(false, unlock: true);
 
     final typeValue = (_payloadMap['type'] ?? '').toString();
-    final targetId =
-        (_payloadMap['targetId'] ?? _payloadMap['target_id'])?.toString();
+    final targetId = (_payloadMap['targetId'] ?? _payloadMap['target_id'])
+        ?.toString();
 
     final notificationData = NotificationData(
       type: typeValue.isNotEmpty ? typeValue : _notificationType.value,
@@ -408,141 +408,145 @@ class _AlarmScreenState extends State<AlarmScreen>
         _disableAlarm(context);
       },
       child: Scaffold(
-      backgroundColor: const Color(0xFF0F172A), // Deep slate background
-      body: Stack(
-        children: [
-          // 1. Top-left ambient radial aura (0ms GPU shader overhead, zero raster lag)
-          Positioned(
-            top: -screenSize.height * 0.12,
-            left: -screenSize.width * 0.25,
-            child: IgnorePointer(
-              child: Container(
-                width: screenSize.width * 0.95,
-                height: screenSize.width * 0.95,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      _accentColor.withValues(alpha: 0.35),
-                      _accentColor.withValues(alpha: 0.12),
-                      Colors.transparent,
-                    ],
-                    stops: const [0.0, 0.45, 1.0],
-                  ),
-                ),
-              ),
-            ),
-          ),
-
-          // 2. Bottom-right ambient radial aura
-          Positioned(
-            bottom: -screenSize.height * 0.12,
-            right: -screenSize.width * 0.25,
-            child: IgnorePointer(
-              child: Container(
-                width: screenSize.width * 1.1,
-                height: screenSize.width * 1.1,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      _accentColor.withValues(alpha: 0.25),
-                      _accentColor.withValues(alpha: 0.08),
-                      Colors.transparent,
-                    ],
-                    stops: const [0.0, 0.5, 1.0],
-                  ),
-                ),
-              ),
-            ),
-          ),
-
-          // 3. Main Alarm Content - 100% visible on Frame 1, overflow-free
-          SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                return SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24.0,
-                    vertical: 16.0,
-                  ),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: (constraints.maxHeight - 32.0).clamp(
-                        0.0,
-                        double.infinity,
-                      ),
+        backgroundColor: const Color(0xFF0F172A), // Deep slate background
+        body: Stack(
+          children: [
+            // 1. Top-left ambient radial aura (0ms GPU shader overhead, zero raster lag)
+            Positioned(
+              top: -screenSize.height * 0.12,
+              left: -screenSize.width * 0.25,
+              child: IgnorePointer(
+                child: Container(
+                  width: screenSize.width * 0.95,
+                  height: screenSize.width * 0.95,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        _accentColor.withValues(alpha: 0.35),
+                        _accentColor.withValues(alpha: 0.12),
+                        Colors.transparent,
+                      ],
+                      stops: const [0.0, 0.45, 1.0],
                     ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Column(
-                          children: [
-                            const SizedBox(height: 8),
-                            _buildTopStatusPills(),
-                            const SizedBox(height: 16),
-                            _LiveClockDisplay(accentColor: _accentColor),
-                          ],
+                  ),
+                ),
+              ),
+            ),
+
+            // 2. Bottom-right ambient radial aura
+            Positioned(
+              bottom: -screenSize.height * 0.12,
+              right: -screenSize.width * 0.25,
+              child: IgnorePointer(
+                child: Container(
+                  width: screenSize.width * 1.1,
+                  height: screenSize.width * 1.1,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        _accentColor.withValues(alpha: 0.25),
+                        _accentColor.withValues(alpha: 0.08),
+                        Colors.transparent,
+                      ],
+                      stops: const [0.0, 0.5, 1.0],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+
+            // 3. Main Alarm Content - 100% visible on Frame 1, overflow-free
+            SafeArea(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  return SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24.0,
+                      vertical: 16.0,
+                    ),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: (constraints.maxHeight - 32.0).clamp(
+                          0.0,
+                          double.infinity,
                         ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 20),
-                          child: Column(
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Column(
                             children: [
-                              _buildAvatarOrIcon(screenSize),
-                              const SizedBox(height: 20),
-                              Text(
-                                _cleanTitle,
-                                style: const TextStyle(
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.w800,
-                                  color: Colors.white,
-                                  letterSpacing: 0.2,
-                                  height: 1.25,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                              const SizedBox(height: 12),
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 18,
-                                  vertical: 14,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.06),
-                                  borderRadius: BorderRadius.circular(18),
-                                  border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.12),
-                                    width: 1,
-                                  ),
-                                ),
-                                child: Text(
-                                  _cleanBody,
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w500,
-                                    color: Colors.white.withValues(alpha: 0.88),
-                                    height: 1.45,
+                              const SizedBox(height: 8),
+                              _buildTopStatusPills(),
+                              const SizedBox(height: 16),
+                              _LiveClockDisplay(accentColor: _accentColor),
+                            ],
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 20),
+                            child: Column(
+                              children: [
+                                _buildAvatarOrIcon(screenSize),
+                                const SizedBox(height: 20),
+                                Text(
+                                  _cleanTitle,
+                                  style: const TextStyle(
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white,
+                                    letterSpacing: 0.2,
+                                    height: 1.25,
                                   ),
                                   textAlign: TextAlign.center,
                                 ),
-                              ),
-                            ],
+                                const SizedBox(height: 12),
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 18,
+                                    vertical: 14,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.06),
+                                    borderRadius: BorderRadius.circular(18),
+                                    border: Border.all(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.12,
+                                      ),
+                                      width: 1,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    _cleanBody,
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w500,
+                                      color: Colors.white.withValues(
+                                        alpha: 0.88,
+                                      ),
+                                      height: 1.45,
+                                    ),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        _buildActionButtons(context),
-                      ],
+                          _buildActionButtons(context),
+                        ],
+                      ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
     );
   }
 

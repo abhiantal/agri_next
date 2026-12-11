@@ -95,11 +95,9 @@ class StudyNoteMediaHelper {
 
   /// Extracts normalized path segments across POSIX, Windows, and HTTPS URLs.
   static List<String> _segments(String url) {
-    return cleanMediaPath(url)
-        .replaceAll('\\', '/')
-        .split('/')
-        .where((s) => s.isNotEmpty)
-        .toList();
+    return cleanMediaPath(
+      url,
+    ).replaceAll('\\', '/').split('/').where((s) => s.isNotEmpty).toList();
   }
 
   /// Extracts the note UUID/ID from canonical `{userId}/{noteId}/notes-media/{noteId}.pdf`,
@@ -139,10 +137,7 @@ class StudyNoteMediaHelper {
 
     final last = segments.last;
     if (last.toLowerCase().endsWith('.pdf')) {
-      final stem = last.replaceAll(
-        RegExp(r'\.pdf$', caseSensitive: false),
-        '',
-      );
+      final stem = last.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '');
       if (stem.isNotEmpty) return stem;
     }
     return null;
@@ -198,7 +193,11 @@ class StudyNoteMediaHelper {
             const Duration(milliseconds: 400),
           );
           cacheDir = Directory(
-            p.join(appDir.path, 'media_cache', MediaBucket.notesMedia.bucketName),
+            p.join(
+              appDir.path,
+              'media_cache',
+              MediaBucket.notesMedia.bucketName,
+            ),
           );
         } catch (_) {
           cacheDir = null;
@@ -263,7 +262,8 @@ class StudyNoteMediaHelper {
       }
 
       String? resolvedUrl;
-      final canResolveRemoteOrCached = rawUrl.startsWith('http://') ||
+      final canResolveRemoteOrCached =
+          rawUrl.startsWith('http://') ||
           rawUrl.startsWith('https://') ||
           PowerSyncService().isInitialized;
       if (canResolveRemoteOrCached) {
@@ -321,9 +321,7 @@ class StudyNoteMediaHelper {
     try {
       final uri = Uri.tryParse(httpUrl);
       if (uri == null) return null;
-      final response = await http
-          .get(uri)
-          .timeout(const Duration(seconds: 20));
+      final response = await http.get(uri).timeout(const Duration(seconds: 20));
       if (response.statusCode < 200 || response.statusCode >= 300) {
         logW(
           'StudyNoteMediaHelper HTTP ${response.statusCode} downloading PDF: $httpUrl',
@@ -337,7 +335,11 @@ class StudyNoteMediaHelper {
         try {
           final appDir = await getApplicationDocumentsDirectory();
           final cacheDir = Directory(
-            p.join(appDir.path, 'media_cache', MediaBucket.notesMedia.bucketName),
+            p.join(
+              appDir.path,
+              'media_cache',
+              MediaBucket.notesMedia.bucketName,
+            ),
           );
           if (!await cacheDir.exists()) {
             await cacheDir.create(recursive: true);
@@ -722,7 +724,8 @@ class _StudyNoteReadOnlyViewerScreenState
   Widget _buildNoteReaderView(BuildContext context, ThemeData theme) {
     final colorScheme = theme.colorScheme;
     final note = _note!;
-    final cues = note.academicMeta['cornell_cues_text']?.toString().trim() ?? '';
+    final cues =
+        note.academicMeta['cornell_cues_text']?.toString().trim() ?? '';
     final summary =
         note.academicMeta['cornell_summary']?.toString().trim() ?? '';
     final partition = StudyNoteMediaHelper.partitionUrls(note.mediaUrls);
@@ -745,7 +748,9 @@ class _StudyNoteReadOnlyViewerScreenState
               children: [
                 Container(
                   height: 3.5,
-                  decoration: const BoxDecoration(gradient: AppTheme.heroGradient),
+                  decoration: const BoxDecoration(
+                    gradient: AppTheme.heroGradient,
+                  ),
                 ),
                 Padding(
                   padding: const EdgeInsets.all(16),

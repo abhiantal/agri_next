@@ -147,10 +147,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                   onPressed: () {
                     AlarmManagerService.openFullScreenIntentSettings();
                   },
-                  child: Text(
-                    'Enable',
-                    style: TextStyle(color: warningColor),
-                  ),
+                  child: Text('Enable', style: TextStyle(color: warningColor)),
                 ),
               ),
               Divider(color: colorScheme.outlineVariant),
@@ -179,10 +176,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                   onPressed: () {
                     AlarmManagerService.openOverlaySettings();
                   },
-                  child: Text(
-                    'Enable',
-                    style: TextStyle(color: warningColor),
-                  ),
+                  child: Text('Enable', style: TextStyle(color: warningColor)),
                 ),
               ),
             ],
@@ -519,7 +513,9 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                                             'Permission Needed to Pop Up Full-Screen',
                                             style: TextStyle(
                                               color:
-                                                  Theme.of(context).brightness ==
+                                                  Theme.of(
+                                                        context,
+                                                      ).brightness ==
                                                       Brightness.dark
                                                   ? Colors.amber[300]
                                                   : Colors.amber[900],

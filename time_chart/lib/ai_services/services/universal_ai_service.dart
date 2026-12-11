@@ -99,8 +99,7 @@ Return ONLY valid JSON:
         final prepared = await _loadPreparedImage(media);
         if (prepared != null) {
           final visionReply = await _callVisionAi(
-            prompt:
-                '${NovaBrandConstants.judgePersona}\n\n$prompt',
+            prompt: '${NovaBrandConstants.judgePersona}\n\n$prompt',
             image: prepared,
             maxTokens: 500,
             temperature: 0.2,
@@ -569,11 +568,7 @@ Return ONLY valid JSON:
       if (userId != null && userId.isNotEmpty) {
         try {
           final drawers = await _memPalace
-              .searchVerbatim(
-                userId: userId,
-                query: prompt,
-                limit: 3,
-              )
+              .searchVerbatim(userId: userId, query: prompt, limit: 3)
               .timeout(const Duration(seconds: 2), onTimeout: () => []);
           if (drawers.isNotEmpty) {
             final memoryBlock = _memPalace.formatDrawersForPrompt(drawers);
@@ -973,7 +968,9 @@ Return ONLY valid JSON:
       final endpoint = isOpenRouter
           ? 'https://openrouter.ai/api/v1/chat/completions'
           : 'https://api.openai.com/v1/chat/completions';
-      final model = isOpenRouter ? 'google/gemini-2.0-flash-001' : 'gpt-4o-mini';
+      final model = isOpenRouter
+          ? 'google/gemini-2.0-flash-001'
+          : 'gpt-4o-mini';
 
       final uri = Uri.parse(endpoint);
       final messages = _buildChatMessages(
@@ -1050,10 +1047,7 @@ Return ONLY valid JSON:
             body: jsonEncode({
               'model': model,
               'stream': false,
-              'options': {
-                'temperature': temperature,
-                'num_predict': maxTokens,
-              },
+              'options': {'temperature': temperature, 'num_predict': maxTokens},
               'messages': _buildChatMessages(
                 prompt: prompt,
                 systemPrompt: systemPrompt,
@@ -1256,10 +1250,22 @@ Return ONLY valid JSON:
   static String _cleanAiResponse(String raw) {
     if (_isJsonResponse(raw)) {
       return raw
-          .replaceAll(RegExp(r'<think>[\s\S]*?<\/think>', caseSensitive: false), '')
-          .replaceAll(RegExp(r'<thought>[\s\S]*?<\/thought>', caseSensitive: false), '')
-          .replaceAll(RegExp(r'<reasoning>[\s\S]*?<\/reasoning>', caseSensitive: false), '')
-          .replaceAll(RegExp(r'Thinking Process:[\s\S]*?\n\n', caseSensitive: false), '')
+          .replaceAll(
+            RegExp(r'<think>[\s\S]*?<\/think>', caseSensitive: false),
+            '',
+          )
+          .replaceAll(
+            RegExp(r'<thought>[\s\S]*?<\/thought>', caseSensitive: false),
+            '',
+          )
+          .replaceAll(
+            RegExp(r'<reasoning>[\s\S]*?<\/reasoning>', caseSensitive: false),
+            '',
+          )
+          .replaceAll(
+            RegExp(r'Thinking Process:[\s\S]*?\n\n', caseSensitive: false),
+            '',
+          )
           .trim();
     }
     return AiMarkdownCleaner.clean(raw);
@@ -1349,7 +1355,9 @@ Return ONLY valid JSON:
               height: decoded.height > decoded.width ? 1280 : null,
               maintainAspect: true,
             );
-            uploadBytes = Uint8List.fromList(img.encodeJpg(resized, quality: 85));
+            uploadBytes = Uint8List.fromList(
+              img.encodeJpg(resized, quality: 85),
+            );
             uploadMime = 'image/jpeg';
           }
         }
@@ -1430,11 +1438,14 @@ Return ONLY valid JSON:
                   ? candidates[0]
                   : null;
               final contentMap = firstCand is Map ? firstCand['content'] : null;
-              final parts = contentMap is Map ? contentMap['parts'] as List? : null;
+              final parts = contentMap is Map
+                  ? contentMap['parts'] as List?
+                  : null;
               final text = parts != null
                   ? parts
                         .map(
-                          (p) => (p is Map ? p['text']?.toString() : null) ?? '',
+                          (p) =>
+                              (p is Map ? p['text']?.toString() : null) ?? '',
                         )
                         .join('\n')
                         .trim()
@@ -1468,8 +1479,9 @@ Return ONLY valid JSON:
           final endpoint = isOpenRouter
               ? 'https://openrouter.ai/api/v1/chat/completions'
               : 'https://api.openai.com/v1/chat/completions';
-          final model =
-              isOpenRouter ? 'google/gemini-2.0-flash-001' : 'gpt-4o-mini';
+          final model = isOpenRouter
+              ? 'google/gemini-2.0-flash-001'
+              : 'gpt-4o-mini';
           final response = await http
               .post(
                 Uri.parse(endpoint),
@@ -1499,7 +1511,8 @@ Return ONLY valid JSON:
           if (response.statusCode == 200 && response.body.isNotEmpty) {
             final data = jsonDecode(response.body) as Map<String, dynamic>;
             final choices = data['choices'] as List?;
-            final msg = (choices != null && choices.isNotEmpty && choices[0] is Map)
+            final msg =
+                (choices != null && choices.isNotEmpty && choices[0] is Map)
                 ? choices[0]['message']
                 : null;
             final text =
@@ -1564,10 +1577,11 @@ Return ONLY valid JSON:
               final choices = data['choices'] as List?;
               final msg =
                   (choices != null && choices.isNotEmpty && choices[0] is Map)
-                      ? choices[0]['message']
-                      : null;
+                  ? choices[0]['message']
+                  : null;
               final text =
-                  (msg is Map ? msg['content']?.toString() : null)?.trim() ?? '';
+                  (msg is Map ? msg['content']?.toString() : null)?.trim() ??
+                  '';
               if (text.isNotEmpty) {
                 return {
                   'response': _cleanAiResponse(text),
@@ -1668,7 +1682,7 @@ Return ONLY valid JSON:
                 if (choices != null && choices.isNotEmpty) {
                   replyText =
                       choices[0]['message']?['content']?.toString().trim() ??
-                          raw;
+                      raw;
                 }
               } catch (_) {}
             }
@@ -1717,10 +1731,9 @@ Return ONLY valid JSON:
         return '⚠️ **Image Not Accessible**\n\nCould not read `$fileName` from storage. Please re-attach the image and try again.';
       }
 
-      final visionPrompt =
-          userPrompt != null && userPrompt.trim().isNotEmpty
-              ? userPrompt.trim()
-              : 'Inspect this image carefully. Describe what is visible, transcribe any text accurately, and provide a helpful answer.';
+      final visionPrompt = userPrompt != null && userPrompt.trim().isNotEmpty
+          ? userPrompt.trim()
+          : 'Inspect this image carefully. Describe what is visible, transcribe any text accurately, and provide a helpful answer.';
 
       if (await hasInternet()) {
         final visionResult = await _callVisionAi(
@@ -1733,10 +1746,9 @@ Return ONLY valid JSON:
         }
       }
 
-      final dimsLabel =
-          (prepared.width != null && prepared.height != null)
-              ? '${prepared.width}×${prepared.height}'
-              : 'Unknown resolution';
+      final dimsLabel = (prepared.width != null && prepared.height != null)
+          ? '${prepared.width}×${prepared.height}'
+          : 'Unknown resolution';
       final sizeKb = prepared.originalSizeBytes > 0
           ? '${(prepared.originalSizeBytes / 1024).round()} KB'
           : 'Remote URL';
@@ -1744,11 +1756,11 @@ Return ONLY valid JSON:
 
       return isOnline
           ? '⚠️ **Image Vision AI Temporarily Unavailable**\n\n'
-              'Your image (`$fileName` • $dimsLabel • ${prepared.mimeType.toUpperCase()} • $sizeKb) was loaded successfully, '
-              'but no cloud vision provider could process it right now (the free public vision quota is currently exhausted).\n\n'
-              '💡 **Quick Fix:** Add a free **Gemini**, **Groq**, or **OpenAI** API key in **Settings → NOVA Command Center → API Keys** for fast, unlimited image analysis.'
+                'Your image (`$fileName` • $dimsLabel • ${prepared.mimeType.toUpperCase()} • $sizeKb) was loaded successfully, '
+                'but no cloud vision provider could process it right now (the free public vision quota is currently exhausted).\n\n'
+                '💡 **Quick Fix:** Add a free **Gemini**, **Groq**, or **OpenAI** API key in **Settings → NOVA Command Center → API Keys** for fast, unlimited image analysis.'
           : '⚠️ **No Internet Connection**\n\n'
-              'Loaded `$fileName` ($dimsLabel • $sizeKb), but inspecting image contents requires an internet connection and a vision model.';
+                'Loaded `$fileName` ($dimsLabel • $sizeKb), but inspecting image contents requires an internet connection and a vision model.';
     }
 
     // Audio / Video multimodal
@@ -1764,7 +1776,10 @@ Return ONLY valid JSON:
         EnvConfig.geminiApiKey,
         'custom_gemini_api_key',
       );
-      if (geminiKey.isNotEmpty && bytesLen > 0 && bytesLen <= 8 * 1024 * 1024 && await hasInternet()) {
+      if (geminiKey.isNotEmpty &&
+          bytesLen > 0 &&
+          bytesLen <= 8 * 1024 * 1024 &&
+          await hasInternet()) {
         try {
           final bytes = await localFile.readAsBytes();
           final mime = mediaType == 'audio'
@@ -1788,10 +1803,9 @@ Return ONLY valid JSON:
                     {
                       'parts': [
                         {
-                          'text':
-                              userPrompt?.trim().isNotEmpty == true
-                                  ? userPrompt!.trim()
-                                  : 'Analyze and summarize this $mediaType file accurately.',
+                          'text': userPrompt?.trim().isNotEmpty == true
+                              ? userPrompt!.trim()
+                              : 'Analyze and summarize this $mediaType file accurately.',
                         },
                         {
                           'inlineData': {
@@ -1807,7 +1821,8 @@ Return ONLY valid JSON:
               .timeout(const Duration(seconds: 25));
           if (response.statusCode == 200 && response.body.isNotEmpty) {
             final data = jsonDecode(response.body) as Map<String, dynamic>;
-            final text = data['candidates']?[0]?['content']?['parts']?[0]?['text']
+            final text =
+                data['candidates']?[0]?['content']?['parts']?[0]?['text']
                     ?.toString()
                     .trim() ??
                 '';
@@ -1822,8 +1837,6 @@ Return ONLY valid JSON:
     return '⚠️ **${mediaType.toUpperCase()} Analysis Requires Gemini API Key**\n\n'
         '`$fileName` was attached, but cloud audio/video understanding requires a Gemini API key in **Settings → NOVA Command Center → API Keys**.';
   }
-
-
 
   // ============================================================
   // TOKEN QUOTA RECORDING (Option A: 100% Private On-Device)
@@ -1907,15 +1920,18 @@ Return ONLY valid JSON:
     }
     sw.stop();
 
-    final geminiConfigured =
-        (await _resolveKey(EnvConfig.geminiApiKey, 'custom_gemini_api_key'))
-            .isNotEmpty;
-    final groqConfigured =
-        (await _resolveKey(EnvConfig.groqApiKey, 'custom_groq_api_key'))
-            .isNotEmpty;
-    final openAiConfigured =
-        (await _resolveKey(EnvConfig.openAiApiKey, 'custom_openai_api_key'))
-            .isNotEmpty;
+    final geminiConfigured = (await _resolveKey(
+      EnvConfig.geminiApiKey,
+      'custom_gemini_api_key',
+    )).isNotEmpty;
+    final groqConfigured = (await _resolveKey(
+      EnvConfig.groqApiKey,
+      'custom_groq_api_key',
+    )).isNotEmpty;
+    final openAiConfigured = (await _resolveKey(
+      EnvConfig.openAiApiKey,
+      'custom_openai_api_key',
+    )).isNotEmpty;
 
     results[AIProvider.novaOnline.name] = {
       'status': !isOnline ? 'offline' : (probe != null ? 'ok' : 'degraded'),
@@ -1933,7 +1949,9 @@ Return ONLY valid JSON:
                 : 'Public endpoint unavailable; add Gemini/Groq/OpenAI key in AI Settings'),
       'error': !isOnline
           ? 'Device has no active internet connection'
-          : (probe == null ? 'Online cloud endpoint unreachable or rate-limited' : null),
+          : (probe == null
+                ? 'Online cloud endpoint unreachable or rate-limited'
+                : null),
     };
 
     return results;

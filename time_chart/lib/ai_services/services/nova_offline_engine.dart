@@ -184,19 +184,30 @@ class NovaOfflineEngine {
   // ACADEMIC STUDYBOOK HEURISTIC GENERATORS
   // ============================================================
   String _extractTopic(String prompt) {
-    final topicMatch = RegExp(r'Topic(?:\s*\/\s*Source Material)?:\s*([^\n]+)', caseSensitive: false).firstMatch(prompt);
+    final topicMatch = RegExp(
+      r'Topic(?:\s*\/\s*Source Material)?:\s*([^\n]+)',
+      caseSensitive: false,
+    ).firstMatch(prompt);
     if (topicMatch != null && topicMatch.group(1)!.trim().isNotEmpty) {
       return topicMatch.group(1)!.trim();
     }
-    final titleMatch = RegExp(r'Title:\s*([^\n]+)', caseSensitive: false).firstMatch(prompt);
+    final titleMatch = RegExp(
+      r'Title:\s*([^\n]+)',
+      caseSensitive: false,
+    ).firstMatch(prompt);
     if (titleMatch != null && titleMatch.group(1)!.trim().isNotEmpty) {
       return titleMatch.group(1)!.trim();
     }
-    final conceptMatch = RegExp(r'Concept\s*\/\s*Question:\s*([^\n]+)', caseSensitive: false).firstMatch(prompt);
+    final conceptMatch = RegExp(
+      r'Concept\s*\/\s*Question:\s*([^\n]+)',
+      caseSensitive: false,
+    ).firstMatch(prompt);
     if (conceptMatch != null && conceptMatch.group(1)!.trim().isNotEmpty) {
       return conceptMatch.group(1)!.trim();
     }
-    final firstLine = prompt.split('\n').firstWhere((l) => l.trim().isNotEmpty, orElse: () => 'Academic Topic');
+    final firstLine = prompt
+        .split('\n')
+        .firstWhere((l) => l.trim().isNotEmpty, orElse: () => 'Academic Topic');
     return firstLine.replaceAll(RegExp(r'^[#*_\-\s]+'), '').trim();
   }
 
@@ -481,7 +492,8 @@ Understanding **${topic.isNotEmpty ? topic : 'this concept'}** begins with its c
       [
         {
           'id': 'q1',
-          'question': 'Which choice today made the biggest positive difference in your energy?',
+          'question':
+              'Which choice today made the biggest positive difference in your energy?',
           'category': 'clarity',
           'suggestedTone': 'focused',
           'options':
@@ -489,13 +501,15 @@ Understanding **${topic.isNotEmpty ? topic : 'this concept'}** begins with its c
         },
         {
           'id': 'q2',
-          'question': 'Where did you notice resistance or procrastination today, and what was underneath it?',
+          'question':
+              'Where did you notice resistance or procrastination today, and what was underneath it?',
           'category': 'self_awareness',
           'suggestedTone': 'curious',
         },
         {
           'id': 'q3',
-          'question': 'How supportive and present were your interactions with others today?',
+          'question':
+              'How supportive and present were your interactions with others today?',
           'category': 'relationships',
           'suggestedTone': 'warm',
           'options':
@@ -503,19 +517,22 @@ Understanding **${topic.isNotEmpty ? topic : 'this concept'}** begins with its c
         },
         {
           'id': 'q4',
-          'question': 'What quiet win from today deserves more credit than you gave it?',
+          'question':
+              'What quiet win from today deserves more credit than you gave it?',
           'category': 'confidence',
           'suggestedTone': 'encouraging',
         },
         {
           'id': 'q5',
-          'question': 'What belief or habit helped you move forward when things slowed down?',
+          'question':
+              'What belief or habit helped you move forward when things slowed down?',
           'category': 'mindset',
           'suggestedTone': 'grounded',
         },
         {
           'id': 'q6',
-          'question': 'How aligned did today feel with the person you are intentionally becoming?',
+          'question':
+              'How aligned did today feel with the person you are intentionally becoming?',
           'category': 'alignment',
           'suggestedTone': 'purposeful',
           'options':
@@ -523,13 +540,15 @@ Understanding **${topic.isNotEmpty ? topic : 'this concept'}** begins with its c
         },
         {
           'id': 'q7',
-          'question': 'What can you simplify or eliminate tomorrow to protect your focus?',
+          'question':
+              'What can you simplify or eliminate tomorrow to protect your focus?',
           'category': 'clarity',
           'suggestedTone': 'practical',
         },
         {
           'id': 'q8',
-          'question': 'What is one kind or honest promise you want to keep to yourself tomorrow?',
+          'question':
+              'What is one kind or honest promise you want to keep to yourself tomorrow?',
           'category': 'commitment',
           'suggestedTone': 'supportive',
         },
@@ -537,7 +556,8 @@ Understanding **${topic.isNotEmpty ? topic : 'this concept'}** begins with its c
       [
         {
           'id': 'q1',
-          'question': 'How steady was your inner calm when unexpected changes showed up today?',
+          'question':
+              'How steady was your inner calm when unexpected changes showed up today?',
           'category': 'composure',
           'suggestedTone': 'calm',
           'options':
@@ -545,13 +565,15 @@ Understanding **${topic.isNotEmpty ? topic : 'this concept'}** begins with its c
         },
         {
           'id': 'q2',
-          'question': 'What problem did you approach differently today than you would have a month ago?',
+          'question':
+              'What problem did you approach differently today than you would have a month ago?',
           'category': 'growth',
           'suggestedTone': 'analytical',
         },
         {
           'id': 'q3',
-          'question': 'Which activity gave you genuine flow or quiet satisfaction today?',
+          'question':
+              'Which activity gave you genuine flow or quiet satisfaction today?',
           'category': 'creativity',
           'suggestedTone': 'inspired',
         },
@@ -565,25 +587,29 @@ Understanding **${topic.isNotEmpty ? topic : 'this concept'}** begins with its c
         },
         {
           'id': 'q5',
-          'question': 'What truth about your current routine became clearer today?',
+          'question':
+              'What truth about your current routine became clearer today?',
           'category': 'insight',
           'suggestedTone': 'reflective',
         },
         {
           'id': 'q6',
-          'question': 'What drained vs. restored your mood across the morning, afternoon, and evening?',
+          'question':
+              'What drained vs. restored your mood across the morning, afternoon, and evening?',
           'category': 'energy',
           'suggestedTone': 'mindful',
         },
         {
           'id': 'q7',
-          'question': 'Who in your circle strengthened your outlook today, even through a brief exchange?',
+          'question':
+              'Who in your circle strengthened your outlook today, even through a brief exchange?',
           'category': 'connection',
           'suggestedTone': 'grateful',
         },
         {
           'id': 'q8',
-          'question': 'What will make tomorrow evening feel deeply satisfying when you look back on it?',
+          'question':
+              'What will make tomorrow evening feel deeply satisfying when you look back on it?',
           'category': 'vision',
           'suggestedTone': 'forward',
         },
@@ -602,8 +628,10 @@ Understanding **${topic.isNotEmpty ? topic : 'this concept'}** begins with its c
     final heavyHits = RegExp(
       r'\b(stress|tired|anxious|overwhelmed|stuck|frustrated|heavy|exhausted|sad|missed)\b',
     ).allMatches(lower).length;
-    final score = (0.58 + (positiveHits * 0.08) - (heavyHits * 0.09))
-        .clamp(0.15, 0.96);
+    final score = (0.58 + (positiveHits * 0.08) - (heavyHits * 0.09)).clamp(
+      0.15,
+      0.96,
+    );
     final label = score >= 0.72
         ? 'positive'
         : (score >= 0.45 ? 'neutral' : 'negative');
@@ -646,7 +674,8 @@ Understanding **${topic.isNotEmpty ? topic : 'this concept'}** begins with its c
       },
       'strengths': [
         'Honest daily check-in and emotional articulation',
-        if (goalLines.isNotEmpty) 'Active connection with goal "${goalLines.first}"',
+        if (goalLines.isNotEmpty)
+          'Active connection with goal "${goalLines.first}"',
         'Willingness to evaluate friction and adjust tomorrow',
       ],
       'areas_for_improvement': [
@@ -656,7 +685,8 @@ Understanding **${topic.isNotEmpty ? topic : 'this concept'}** begins with its c
       'patterns': {
         'recurring_theme': 'Intentional daily execution & self-monitoring',
         'writing_style': 'Reflective and action-oriented',
-        'compared_to_recent_entries': 'Maintains consistent journaling discipline',
+        'compared_to_recent_entries':
+            'Maintains consistent journaling discipline',
         'common_mood_this_week': sentiment['label'],
       },
       'goal_alignment': goalLines

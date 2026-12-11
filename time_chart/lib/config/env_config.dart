@@ -68,7 +68,6 @@ class EnvConfig {
   static String get ollamaModel => _get('OLLAMA_MODEL');
   static String get ollamaVisionModel => _get('OLLAMA_VISION_MODEL');
 
-
   // ============================================================
   // Validation
   // ============================================================

@@ -443,7 +443,9 @@ class _SearchPageState extends State<SearchPage> {
 
   Widget _buildUserTile(ThemeData theme, UserProfile user) {
     final provider = context.read<ProfileProvider>();
-    final isMe = provider.isMyProfile(user.userId.isNotEmpty ? user.userId : user.id);
+    final isMe = provider.isMyProfile(
+      user.userId.isNotEmpty ? user.userId : user.id,
+    );
 
     return Material(
       color: Colors.transparent,

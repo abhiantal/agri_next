@@ -143,6 +143,13 @@ class ChatVoiceRecorderState extends State<ChatVoiceRecorder>
         path: filePath,
       );
 
+      if (!mounted) {
+        try {
+          await _recorder.stop();
+        } catch (_) {}
+        return;
+      }
+
       setState(() {
         _isRecording = true;
         _recordedFilePath = filePath;

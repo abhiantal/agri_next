@@ -158,8 +158,7 @@ class DiaryAIService extends ChangeNotifier {
         ++_globalSessionSeed + ++_questionVariationCounter + refreshSeed;
     final excluded = {
       ...(excludeQuestions ?? const <String>[]),
-      if (!forceRefresh || excludeQuestions == null)
-        ..._recentSessionQuestions,
+      if (!forceRefresh || excludeQuestions == null) ..._recentSessionQuestions,
     }.map((q) => q.trim()).where((q) => q.isNotEmpty).toList();
     int targetQuestionCount = 8;
 
@@ -190,7 +189,9 @@ class DiaryAIService extends ChangeNotifier {
         _lastQuestionsUsedAi = false;
         _isGeneratingQuestions = false;
         notifyListeners();
-        logI('Device offline: rotating curated reflection bank (seed $effectiveSeed)');
+        logI(
+          'Device offline: rotating curated reflection bank (seed $effectiveSeed)',
+        );
         final offlineSet = _buildFallbackQuestions(
           date: date,
           count: targetQuestionCount,
@@ -319,13 +320,11 @@ Return ONLY a raw JSON array:
           ? _safeDecodeList(result.response)
           : const [];
       final normalized = usedRealCloudOrMemoryAi
-          ? _normalizeAiQuestions(
-              questionsJson,
-              excludeQuestions: excluded,
-            )
+          ? _normalizeAiQuestions(questionsJson, excludeQuestions: excluded)
           : <Map<String, String>>[];
 
-      final bool hasAiQuestions = usedRealCloudOrMemoryAi && normalized.isNotEmpty;
+      final bool hasAiQuestions =
+          usedRealCloudOrMemoryAi && normalized.isNotEmpty;
 
       // Top up cleanly from rotated goal/task-aware curated bank if AI returned fewer
       // or if MemPalace/cloud fell back offline so we never repeat 3 static pools.
@@ -511,8 +510,9 @@ ${wantMcq ? '{"qna_number":1,"type":"mcq","question":"...?","options":["Opt 1","
     List<dynamic> rawList, {
     List<String> excludeQuestions = const [],
   }) {
-    final excludedLower =
-        excludeQuestions.map((e) => e.trim().toLowerCase()).toSet();
+    final excludedLower = excludeQuestions
+        .map((e) => e.trim().toLowerCase())
+        .toSet();
     final seenQuestions = <String>{...excludedLower};
     final out = <Map<String, String>>[];
 
@@ -525,7 +525,8 @@ ${wantMcq ? '{"qna_number":1,"type":"mcq","question":"...?","options":["Opt 1","
 
       final rawType = raw['type']?.toString().trim().toLowerCase() ?? '';
       final parsedOptions = _extractOptionsList(raw['options']);
-      final looksMcq = rawType == 'mcq' ||
+      final looksMcq =
+          rawType == 'mcq' ||
           rawType == 'multiple_choice' ||
           rawType == 'multiple-choice' ||
           rawType == 'choice' ||
@@ -1693,7 +1694,8 @@ Return ONLY a valid JSON array of strings.
           'Well balanced|Took brief pauses|Rushed nonstop|Burned out early',
     },
     {
-      'question': 'Which mindset best describes how you handled setbacks today?',
+      'question':
+          'Which mindset best describes how you handled setbacks today?',
       'options':
           'Curious & adaptable|Calm & patient|Temporarily frustrated|Avoided the issue',
     },
@@ -1718,7 +1720,8 @@ Return ONLY a valid JSON array of strings.
           'Compassionate & calm|Balanced & practical|Slightly critical|Too hard on myself',
     },
     {
-      'question': 'Where did you invest the largest share of your attention today?',
+      'question':
+          'Where did you invest the largest share of your attention today?',
       'options':
           'Long-term growth|Urgent obligations|Others & relationships|Rest & distractions',
     },
@@ -1729,11 +1732,11 @@ Return ONLY a valid JSON array of strings.
     },
     {
       'question': 'Which time of day did your mind feel sharpest?',
-      'options':
-          'Early morning|Late morning|Afternoon|Evening / late night',
+      'options': 'Early morning|Late morning|Afternoon|Evening / late night',
     },
     {
-      'question': 'How well did you protect your mood from outside noise today?',
+      'question':
+          'How well did you protect your mood from outside noise today?',
       'options':
           'Stayed grounded|Mostly resilient|Felt pulled in|Overloaded by external noise',
     },
@@ -1743,7 +1746,8 @@ Return ONLY a valid JSON array of strings.
           'Deep single-task focus|Checking off small wins|Help or collaboration|Creative sparks',
     },
     {
-      'question': 'How satisfied are you with your digital/screen habits today?',
+      'question':
+          'How satisfied are you with your digital/screen habits today?',
       'options':
           'Very intentional|Mostly controlled|A few distractions|Lost hours scrolling',
     },
@@ -1753,7 +1757,8 @@ Return ONLY a valid JSON array of strings.
           'Deeply connected|Clearly reminded|Mostly on autopilot|Feeling distant',
     },
     {
-      'question': 'Which physical habit had the biggest impact on your mood today?',
+      'question':
+          'Which physical habit had the biggest impact on your mood today?',
       'options':
           'Quality sleep|Movement or exercise|Clean meals & hydration|Fresh air & sunlight',
     },
@@ -1763,17 +1768,20 @@ Return ONLY a valid JSON array of strings.
           'Adjusted immediately|Took a breather then pivoted|Stayed frustrated briefly|Felt stuck',
     },
     {
-      'question': 'How balanced was effort vs. relaxation in your schedule today?',
+      'question':
+          'How balanced was effort vs. relaxation in your schedule today?',
       'options':
           'Ideal rhythm|Slightly work-heavy|Slightly slow|Out of balance',
     },
     {
-      'question': 'What best summarizes your biggest takeaway heading into tomorrow?',
+      'question':
+          'What best summarizes your biggest takeaway heading into tomorrow?',
       'options':
           'Keep doing what worked|Simplify my list|Start earlier|Prioritize rest & reset',
     },
     {
-      'question': 'How present were you in conversations with people around you today?',
+      'question':
+          'How present were you in conversations with people around you today?',
       'options':
           'Warm & attentive|Good short check-ins|A bit distracted|Mostly kept to myself',
     },
@@ -1783,7 +1791,8 @@ Return ONLY a valid JSON array of strings.
           'Finishing a nagging task|Saying no cleanly|A kind moment|Letting go of perfection',
     },
     {
-      'question': 'If today had one background theme song mood, what would it be?',
+      'question':
+          'If today had one background theme song mood, what would it be?',
       'options':
           'Upbeat & confident|Calm lo-fi focus|Dramatic crescendo|Quiet rain reset',
     },
@@ -1879,7 +1888,11 @@ Return ONLY a valid JSON array of strings.
     final chosenMcqs = <DiaryQnA>[];
     final mcqLen = _curatedMcqBank.length;
     final mcqStart = ((variation * 5) + (date?.day ?? 1)) % mcqLen;
-    for (int offset = 0; offset < mcqLen && chosenMcqs.length < mcqTarget; offset++) {
+    for (
+      int offset = 0;
+      offset < mcqLen && chosenMcqs.length < mcqTarget;
+      offset++
+    ) {
       final entry = _curatedMcqBank[(mcqStart + offset) % mcqLen];
       final qText = entry['question']!;
       if (!excludedLower.contains(qText.toLowerCase())) {
@@ -1927,7 +1940,11 @@ Return ONLY a valid JSON array of strings.
 
     final shortLen = _curatedShortBank.length;
     final shortStart = ((variation * 7) + (date?.weekday ?? 1)) % shortLen;
-    for (int offset = 0; offset < shortLen && chosenShorts.length < shortTarget; offset++) {
+    for (
+      int offset = 0;
+      offset < shortLen && chosenShorts.length < shortTarget;
+      offset++
+    ) {
       final qText = _curatedShortBank[(shortStart + offset) % shortLen];
       if (excludedLower.add(qText.toLowerCase())) {
         chosenShorts.add(

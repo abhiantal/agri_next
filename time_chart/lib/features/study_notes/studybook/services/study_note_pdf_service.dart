@@ -173,7 +173,8 @@ class StudyNotePdfService {
         continue;
       }
 
-      if (buffer.isNotEmpty && buffer.length + 1 + line.length > maxChunkChars) {
+      if (buffer.isNotEmpty &&
+          buffer.length + 1 + line.length > maxChunkChars) {
         flushBuffer();
       }
       if (buffer.isNotEmpty) {
@@ -228,7 +229,8 @@ class StudyNotePdfService {
           // Otherwise extend slightly if the entire band finishes cleanly within A4 tolerance
           final safeBelow = math.min(totalH, bBottom + 12);
           final maxTolerated =
-              currentY + (math.max(subsequentMaxH, candidate - currentY) * 1.18).toInt();
+              currentY +
+              (math.max(subsequentMaxH, candidate - currentY) * 1.18).toInt();
           if (safeBelow <= maxTolerated) {
             return safeBelow;
           }
@@ -336,7 +338,9 @@ class StudyNotePdfService {
   }
 
   /// Resolves image bytes from local disk path, cached storage path, or remote signed URL.
-  static Future<Uint8List?> _resolveImageBytes(List<String> candidateRefs) async {
+  static Future<Uint8List?> _resolveImageBytes(
+    List<String> candidateRefs,
+  ) async {
     for (final rawRef in candidateRefs) {
       final ref = rawRef.trim();
       if (ref.isEmpty) continue;
@@ -511,19 +515,22 @@ class StudyNotePdfService {
 
     if (maxMetaY > 0) {
       final topY = minMetaY > 0
-          ? math.max(0, math.min(h - 1, ((minMetaY - 28.0) * scaleRatio).toInt()))
+          ? math.max(
+              0,
+              math.min(h - 1, ((minMetaY - 28.0) * scaleRatio).toInt()),
+            )
           : 0;
       final bottomY = math.min(
         h,
-        math.max(topY + (w * 0.45).toInt(), ((maxMetaY + 56.0) * scaleRatio).toInt()),
+        math.max(
+          topY + (w * 0.45).toInt(),
+          ((maxMetaY + 56.0) * scaleRatio).toInt(),
+        ),
       );
       return (topY: topY, bottomY: bottomY);
     }
 
-    final bgPixel = decoded.getPixel(
-      math.min(10, w - 1),
-      math.min(10, h - 1),
-    );
+    final bgPixel = decoded.getPixel(math.min(10, w - 1), math.min(10, h - 1));
 
     int countRowInk(int y) {
       int hits = 0;
@@ -633,8 +640,7 @@ class StudyNotePdfService {
     final appThemeMeta = note.academicMeta['app_theme']?.toString();
     final bool useDarkPdf =
         isDarkTheme ??
-        (appThemeMeta == 'dark' ||
-            (appThemeMeta == null && isDarkTone));
+        (appThemeMeta == 'dark' || (appThemeMeta == null && isDarkTone));
 
     // AppTheme Dark vs Light Color Tokens (1:1 alignment with lib/core/theme/app_theme.dart)
     final pageBgColor = useDarkPdf
@@ -976,16 +982,18 @@ class StudyNotePdfService {
         }
 
         // 1B. Clean overlay-free executive visual plates (2-up for portrait pairs!)
-        final sortedPlacements = List<_CanvasPlacementBox>.from(resolvedPlacements)
-          ..sort((a, b) {
-            final dy = a.y.compareTo(b.y);
-            return dy != 0 ? dy : a.x.compareTo(b.x);
-          });
+        final sortedPlacements =
+            List<_CanvasPlacementBox>.from(resolvedPlacements)..sort((a, b) {
+              final dy = a.y.compareTo(b.y);
+              return dy != 0 ? dy : a.x.compareTo(b.x);
+            });
         visualSectionWidgets.addAll(
           _buildVisualPlateWidgets(
             images: sortedPlacements.map((e) => e.asset).toList(),
             contentWidth: contentWidth,
-            singlePageMaxHeight: hasPrecedingBody ? 600.0 : _maxPlateImageHeight,
+            singlePageMaxHeight: hasPrecedingBody
+                ? 600.0
+                : _maxPlateImageHeight,
             sectionLabel: sortedPlacements.length == 1
                 ? 'DIGITAL CANVAS VISUAL PLATE'
                 : 'DIGITAL CANVAS VISUAL PLATES',
@@ -1177,14 +1185,18 @@ class StudyNotePdfService {
                     ),
                   if (note.chapterTitle.isNotEmpty)
                     _buildPill(
-                      text: _cleanText('CH: ${note.chapterTitle.toUpperCase()}'),
+                      text: _cleanText(
+                        'CH: ${note.chapterTitle.toUpperCase()}',
+                      ),
                       bgColor: primaryContainerColor,
                       textColor: onPrimaryContainerColor,
                       borderColor: primaryColor,
                     ),
                   if (note.topicTitle.isNotEmpty)
                     _buildPill(
-                      text: _cleanText('TOPIC: ${note.topicTitle.toUpperCase()}'),
+                      text: _cleanText(
+                        'TOPIC: ${note.topicTitle.toUpperCase()}',
+                      ),
                       bgColor: secondaryContainerColor,
                       textColor: onSecondaryContainerColor,
                       borderColor: secondaryColor,
@@ -1385,7 +1397,8 @@ class StudyNotePdfService {
                             height: 1.48,
                           ),
                         ),
-                        if (i < contentChunks.length - 1) pw.SizedBox(height: 4),
+                        if (i < contentChunks.length - 1)
+                          pw.SizedBox(height: 4),
                       ],
                     ],
                   ),
@@ -1529,10 +1542,7 @@ class StudyNotePdfService {
                   borderRadius: const pw.BorderRadius.all(
                     pw.Radius.circular(6),
                   ),
-                  border: pw.Border.all(
-                    color: tertiaryColor,
-                    width: 0.8,
-                  ),
+                  border: pw.Border.all(color: tertiaryColor, width: 0.8),
                 ),
                 child: pw.Row(
                   children: [
@@ -1853,7 +1863,9 @@ class StudyNotePdfService {
         items.add(pw.SizedBox(height: 12));
         i += 2;
       } else {
-        final maxImgH = i == 0 ? singlePageMaxHeight : _maxMultiSheetImageHeight;
+        final maxImgH = i == 0
+            ? singlePageMaxHeight
+            : _maxMultiSheetImageHeight;
         items.add(
           pw.Inseparable(
             canSpan: false,
@@ -1923,7 +1935,9 @@ class StudyNotePdfService {
     var currentY = cropTop;
     while (currentY < cropBottom - 4.0) {
       final isFirstBand = bands.isEmpty;
-      final limitPtH = isFirstBand ? firstBandMaxPtHeight : subsequentMaxPtHeight;
+      final limitPtH = isFirstBand
+          ? firstBandMaxPtHeight
+          : subsequentMaxPtHeight;
       final limitCanvasH = limitPtH / canvasToPt;
       final maxBandCanvasH = subsequentMaxPtHeight / canvasToPt;
       final remaining = cropBottom - currentY;
@@ -2335,7 +2349,9 @@ class StudyNotePdfService {
       final maxImgW = contentWidth - 2.0;
       final maxImgH = (idx == 0 && isMultiSheet)
           ? 520.0
-          : (isMultiSheet ? _maxMultiSheetImageHeight : _maxStandaloneImageHeight);
+          : (isMultiSheet
+                ? _maxMultiSheetImageHeight
+                : _maxStandaloneImageHeight);
       final scale = math.min(
         maxImgW / math.max(1.0, asset.pixelWidth),
         maxImgH / math.max(1.0, asset.pixelHeight),

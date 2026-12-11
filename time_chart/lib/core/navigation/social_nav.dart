@@ -31,12 +31,13 @@ class _SocialNavState extends State<SocialNav> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        context
-            .read<SettingsProvider>()
-            .setNavigationBarType(NavigationBarType.social);
+        context.read<SettingsProvider>().setNavigationBarType(
+          NavigationBarType.social,
+        );
       }
     });
   }
+
   late String _currentUserId;
   late List<Widget> _screens;
   bool _isInitialized = false;

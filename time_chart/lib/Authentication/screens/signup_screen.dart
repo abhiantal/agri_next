@@ -96,7 +96,9 @@ class _SignUpScreenState extends State<SignUpScreen>
     final activeSession = Supabase.instance.client.auth.currentSession;
     if (activeSession != null) {
       // First time signup: Set default navigation bar to Personal
-      context.read<SettingsProvider>().setNavigationBarType(NavigationBarType.personal);
+      context.read<SettingsProvider>().setNavigationBarType(
+        NavigationBarType.personal,
+      );
       // Session active → go straight to onboarding
       logI('Signup: active session found → profileCreate');
       context.goNamed(
@@ -122,7 +124,9 @@ class _SignUpScreenState extends State<SignUpScreen>
 
     if (loggedInUser != null) {
       // First time signup: Set default navigation bar to Personal
-      context.read<SettingsProvider>().setNavigationBarType(NavigationBarType.personal);
+      context.read<SettingsProvider>().setNavigationBarType(
+        NavigationBarType.personal,
+      );
       logI('Signup: auto sign-in succeeded → profileCreate');
       context.goNamed(
         'profileCreate',

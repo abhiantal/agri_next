@@ -376,7 +376,9 @@ class _PinEntryScreenState extends State<PinEntryScreen> {
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: colorScheme.primaryContainer.withValues(alpha: 0.4),
+                            color: colorScheme.primaryContainer.withValues(
+                              alpha: 0.4,
+                            ),
                           ),
                           child: Icon(
                             Icons.fingerprint_rounded,

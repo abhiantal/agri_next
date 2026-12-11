@@ -676,6 +676,7 @@ class _AddEditLongGoalScreenState extends State<AddEditLongGoalScreen>
         );
       }
 
+      if (!mounted) return;
       setState(() => _weeklyGoals = generated);
       _tabController.animateTo(2);
       AppSnackbar.success(

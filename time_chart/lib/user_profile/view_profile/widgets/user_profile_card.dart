@@ -58,14 +58,26 @@ class UserProfileCard extends StatelessWidget {
         gradient: LinearGradient(
           colors: isDark
               ? [
-                  Color.alphaBlend(colorScheme.primary.withValues(alpha: 0.10), colorScheme.surface),
+                  Color.alphaBlend(
+                    colorScheme.primary.withValues(alpha: 0.10),
+                    colorScheme.surface,
+                  ),
                   colorScheme.surface,
-                  Color.alphaBlend(colorScheme.secondary.withValues(alpha: 0.05), colorScheme.surface),
+                  Color.alphaBlend(
+                    colorScheme.secondary.withValues(alpha: 0.05),
+                    colorScheme.surface,
+                  ),
                 ]
               : [
                   Colors.white,
-                  Color.alphaBlend(colorScheme.primary.withValues(alpha: 0.03), Colors.white),
-                  Color.alphaBlend(colorScheme.surfaceContainerHighest.withValues(alpha: 0.50), Colors.white),
+                  Color.alphaBlend(
+                    colorScheme.primary.withValues(alpha: 0.03),
+                    Colors.white,
+                  ),
+                  Color.alphaBlend(
+                    colorScheme.surfaceContainerHighest.withValues(alpha: 0.50),
+                    Colors.white,
+                  ),
                 ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -160,7 +172,9 @@ class UserProfileCard extends StatelessWidget {
                               borderRadius: BorderRadius.circular(16),
                               boxShadow: [
                                 BoxShadow(
-                                  color: colorScheme.primary.withValues(alpha: isDark ? 0.40 : 0.30),
+                                  color: colorScheme.primary.withValues(
+                                    alpha: isDark ? 0.40 : 0.30,
+                                  ),
                                   blurRadius: 14,
                                   offset: const Offset(0, 5),
                                 ),
@@ -215,13 +229,25 @@ class UserProfileCard extends StatelessWidget {
         gradient: LinearGradient(
           colors: isDark
               ? [
-                  Color.alphaBlend(colorScheme.primary.withValues(alpha: 0.22), colorScheme.surface),
-                  Color.alphaBlend(colorScheme.secondary.withValues(alpha: 0.12), colorScheme.surface),
+                  Color.alphaBlend(
+                    colorScheme.primary.withValues(alpha: 0.22),
+                    colorScheme.surface,
+                  ),
+                  Color.alphaBlend(
+                    colorScheme.secondary.withValues(alpha: 0.12),
+                    colorScheme.surface,
+                  ),
                   colorScheme.surface,
                 ]
               : [
-                  Color.alphaBlend(colorScheme.primary.withValues(alpha: 0.12), Colors.white),
-                  Color.alphaBlend(colorScheme.secondary.withValues(alpha: 0.08), Colors.white),
+                  Color.alphaBlend(
+                    colorScheme.primary.withValues(alpha: 0.12),
+                    Colors.white,
+                  ),
+                  Color.alphaBlend(
+                    colorScheme.secondary.withValues(alpha: 0.08),
+                    Colors.white,
+                  ),
                   Colors.white,
                 ],
           begin: Alignment.topLeft,
@@ -234,7 +260,9 @@ class UserProfileCard extends StatelessWidget {
           Positioned.fill(
             child: CustomPaint(
               painter: _CyberGridPainter(
-                lineColor: colorScheme.primary.withValues(alpha: isDark ? 0.08 : 0.04),
+                lineColor: colorScheme.primary.withValues(
+                  alpha: isDark ? 0.08 : 0.04,
+                ),
               ),
             ),
           ),
@@ -275,12 +303,13 @@ class UserProfileCard extends StatelessWidget {
                               Flexible(
                                 child: Text(
                                   profile.displayName,
-                                  style: theme.textTheme.headlineSmall?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 22,
-                                    letterSpacing: 0.3,
-                                    color: colorScheme.onSurface,
-                                  ),
+                                  style: theme.textTheme.headlineSmall
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 22,
+                                        letterSpacing: 0.3,
+                                        color: colorScheme.onSurface,
+                                      ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -299,24 +328,35 @@ class UserProfileCard extends StatelessWidget {
                             children: [
                               // 3D Username Chip
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
                                 decoration: BoxDecoration(
                                   gradient: LinearGradient(
                                     colors: [
-                                      colorScheme.primary.withValues(alpha: isDark ? 0.22 : 0.12),
-                                      colorScheme.primary.withValues(alpha: isDark ? 0.10 : 0.05),
+                                      colorScheme.primary.withValues(
+                                        alpha: isDark ? 0.22 : 0.12,
+                                      ),
+                                      colorScheme.primary.withValues(
+                                        alpha: isDark ? 0.10 : 0.05,
+                                      ),
                                     ],
                                     begin: Alignment.topLeft,
                                     end: Alignment.bottomRight,
                                   ),
                                   borderRadius: BorderRadius.circular(10),
                                   border: Border.all(
-                                    color: colorScheme.primary.withValues(alpha: 0.45),
+                                    color: colorScheme.primary.withValues(
+                                      alpha: 0.45,
+                                    ),
                                     width: 1,
                                   ),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: colorScheme.primary.withValues(alpha: isDark ? 0.20 : 0.10),
+                                      color: colorScheme.primary.withValues(
+                                        alpha: isDark ? 0.20 : 0.10,
+                                      ),
                                       blurRadius: 6,
                                       offset: const Offset(0, 2),
                                     ),
@@ -335,17 +375,26 @@ class UserProfileCard extends StatelessWidget {
 
                               // 3D Live Node Chip
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF10B981).withValues(alpha: 0.14),
+                                  color: const Color(
+                                    0xFF10B981,
+                                  ).withValues(alpha: 0.14),
                                   borderRadius: BorderRadius.circular(10),
                                   border: Border.all(
-                                    color: const Color(0xFF10B981).withValues(alpha: 0.40),
+                                    color: const Color(
+                                      0xFF10B981,
+                                    ).withValues(alpha: 0.40),
                                     width: 1,
                                   ),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: const Color(0xFF10B981).withValues(alpha: 0.20),
+                                      color: const Color(
+                                        0xFF10B981,
+                                      ).withValues(alpha: 0.20),
                                       blurRadius: 6,
                                       offset: const Offset(0, 2),
                                     ),
@@ -405,7 +454,10 @@ class UserProfileCard extends StatelessWidget {
                               gradient: LinearGradient(
                                 colors: isDark
                                     ? [
-                                        Color.alphaBlend(colorScheme.surfaceContainerHighest, colorScheme.surface),
+                                        Color.alphaBlend(
+                                          colorScheme.surfaceContainerHighest,
+                                          colorScheme.surface,
+                                        ),
                                         colorScheme.surface,
                                       ]
                                     : [
@@ -416,17 +468,23 @@ class UserProfileCard extends StatelessWidget {
                                 end: Alignment.bottomRight,
                               ),
                               border: Border.all(
-                                color: colorScheme.primary.withValues(alpha: 0.50),
+                                color: colorScheme.primary.withValues(
+                                  alpha: 0.50,
+                                ),
                                 width: 1.2,
                               ),
                               boxShadow: [
                                 BoxShadow(
-                                  color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.12),
+                                  color: Colors.black.withValues(
+                                    alpha: isDark ? 0.45 : 0.12,
+                                  ),
                                   blurRadius: 8,
                                   offset: const Offset(0, 3),
                                 ),
                                 BoxShadow(
-                                  color: colorScheme.primary.withValues(alpha: 0.30),
+                                  color: colorScheme.primary.withValues(
+                                    alpha: 0.30,
+                                  ),
                                   blurRadius: 8,
                                 ),
                               ],
@@ -474,13 +532,17 @@ class UserProfileCard extends StatelessWidget {
                               boxShadow: [
                                 // 3D Holographic Outer Glow
                                 BoxShadow(
-                                  color: colorScheme.primary.withValues(alpha: 0.50),
+                                  color: colorScheme.primary.withValues(
+                                    alpha: 0.50,
+                                  ),
                                   blurRadius: 16,
                                   offset: const Offset(0, 6),
                                   spreadRadius: 1,
                                 ),
                                 BoxShadow(
-                                  color: colorScheme.secondary.withValues(alpha: 0.35),
+                                  color: colorScheme.secondary.withValues(
+                                    alpha: 0.35,
+                                  ),
                                   blurRadius: 12,
                                   offset: const Offset(0, 2),
                                 ),
@@ -493,7 +555,9 @@ class UserProfileCard extends StatelessWidget {
                                 boxShadow: [
                                   // 3D Inner Bezel Rim Shadow
                                   BoxShadow(
-                                    color: Colors.black.withValues(alpha: isDark ? 0.5 : 0.15),
+                                    color: Colors.black.withValues(
+                                      alpha: isDark ? 0.5 : 0.15,
+                                    ),
                                     blurRadius: 4,
                                     offset: const Offset(0, 2),
                                   ),
@@ -511,24 +575,41 @@ class UserProfileCard extends StatelessWidget {
                                             builder: (resolvedUrl, isLocal) {
                                               return Image(
                                                 image: isLocal
-                                                    ? FileImage(File(resolvedUrl))
-                                                        as ImageProvider
-                                                    : CachedNetworkImageProvider(resolvedUrl),
+                                                    ? FileImage(
+                                                            File(resolvedUrl),
+                                                          )
+                                                          as ImageProvider
+                                                    : CachedNetworkImageProvider(
+                                                        resolvedUrl,
+                                                      ),
                                                 width: 72,
                                                 height: 72,
                                                 fit: BoxFit.cover,
-                                                errorBuilder: (context, error, stackTrace) =>
-                                                    _avatarFallback(context, isDark),
+                                                errorBuilder:
+                                                    (
+                                                      context,
+                                                      error,
+                                                      stackTrace,
+                                                    ) => _avatarFallback(
+                                                      context,
+                                                      isDark,
+                                                    ),
                                               );
                                             },
                                             loadingBuilder: () => const Center(
                                               child: SizedBox(
                                                 width: 22,
                                                 height: 22,
-                                                child: FuturisticLoadingIndicator(strokeWidth: 2),
+                                                child:
+                                                    FuturisticLoadingIndicator(
+                                                      strokeWidth: 2,
+                                                    ),
                                               ),
                                             ),
-                                            errorBuilder: () => _avatarFallback(context, isDark),
+                                            errorBuilder: () => _avatarFallback(
+                                              context,
+                                              isDark,
+                                            ),
                                           );
                                         },
                                       )
@@ -557,7 +638,8 @@ class UserProfileCard extends StatelessWidget {
                       child: Padding(
                         padding: const EdgeInsets.only(top: 2),
                         child: Text(
-                          (profile.about != null && profile.about!.trim().isNotEmpty)
+                          (profile.about != null &&
+                                  profile.about!.trim().isNotEmpty)
                               ? profile.about!
                               : 'No bio transmission provided.',
                           style: TextStyle(
@@ -566,7 +648,9 @@ class UserProfileCard extends StatelessWidget {
                             color: isDark
                                 ? colorScheme.onSurface.withValues(alpha: 0.90)
                                 : colorScheme.onSurface.withValues(alpha: 0.85),
-                            fontStyle: (profile.about != null && profile.about!.trim().isNotEmpty)
+                            fontStyle:
+                                (profile.about != null &&
+                                    profile.about!.trim().isNotEmpty)
                                 ? FontStyle.normal
                                 : FontStyle.italic,
                           ),
@@ -588,7 +672,9 @@ class UserProfileCard extends StatelessWidget {
     return Container(
       width: 74,
       height: 74,
-      color: isDark ? colorScheme.surfaceContainerHighest : const Color(0xFFE2E8F0),
+      color: isDark
+          ? colorScheme.surfaceContainerHighest
+          : const Color(0xFFE2E8F0),
       child: Icon(
         Icons.person_rounded,
         size: 38,
@@ -596,8 +682,6 @@ class UserProfileCard extends StatelessWidget {
       ),
     );
   }
-
-
 
   /// Section Header with 3D Cyber Accents
   Widget _buildSectionHeader(
@@ -608,8 +692,10 @@ class UserProfileCard extends StatelessWidget {
   }) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final maxTitleWidth =
-            (constraints.maxWidth - 52).clamp(40.0, constraints.maxWidth);
+        final maxTitleWidth = (constraints.maxWidth - 52).clamp(
+          40.0,
+          constraints.maxWidth,
+        );
         return Row(
           children: [
             Container(
@@ -648,10 +734,7 @@ class UserProfileCard extends StatelessWidget {
                 height: 1.2,
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    colors: [
-                      color.withValues(alpha: 0.5),
-                      Colors.transparent,
-                    ],
+                    colors: [color.withValues(alpha: 0.5), Colors.transparent],
                   ),
                 ),
               ),
@@ -670,7 +753,10 @@ class UserProfileCard extends StatelessWidget {
       width: double.infinity,
       decoration: BoxDecoration(
         color: isDark
-            ? Color.alphaBlend(colorScheme.surfaceContainerHighest.withValues(alpha: 0.65), colorScheme.surface)
+            ? Color.alphaBlend(
+                colorScheme.surfaceContainerHighest.withValues(alpha: 0.65),
+                colorScheme.surface,
+              )
             : Colors.white,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
@@ -726,7 +812,8 @@ class UserProfileCard extends StatelessWidget {
             context,
             icon: Icons.location_on_outlined,
             label: 'GEO ADDRESS',
-            value: (profile.address != null && profile.address!.trim().isNotEmpty)
+            value:
+                (profile.address != null && profile.address!.trim().isNotEmpty)
                 ? profile.address!
                 : 'Not Set',
             accentColor: colorScheme.secondary,
@@ -756,11 +843,14 @@ class UserProfileCard extends StatelessWidget {
   Widget _buildAffiliationCard(BuildContext context, bool isDark) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    final hasOrg = profile.organizationName != null &&
+    final hasOrg =
+        profile.organizationName != null &&
         profile.organizationName!.trim().isNotEmpty;
-    final hasRole = profile.organizationRole != null &&
+    final hasRole =
+        profile.organizationRole != null &&
         profile.organizationRole!.trim().isNotEmpty;
-    final hasLoc = profile.organizationLocation != null &&
+    final hasLoc =
+        profile.organizationLocation != null &&
         profile.organizationLocation!.trim().isNotEmpty;
 
     final rows = <Widget>[];
@@ -968,7 +1058,9 @@ class UserProfileCard extends StatelessWidget {
           context,
           icon: Icons.badge_outlined,
           label: 'ORGANIZATION ROLE',
-          value: hasRole ? profile.organizationRole! : (hasOrg ? 'Member' : 'Independent'),
+          value: hasRole
+              ? profile.organizationRole!
+              : (hasOrg ? 'Member' : 'Independent'),
           accentColor: colorScheme.primary,
           isDark: isDark,
         ),
@@ -992,7 +1084,10 @@ class UserProfileCard extends StatelessWidget {
       width: double.infinity,
       decoration: BoxDecoration(
         color: isDark
-            ? Color.alphaBlend(colorScheme.surfaceContainerHighest.withValues(alpha: 0.65), colorScheme.surface)
+            ? Color.alphaBlend(
+                colorScheme.surfaceContainerHighest.withValues(alpha: 0.65),
+                colorScheme.surface,
+              )
             : Colors.white,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
@@ -1009,7 +1104,9 @@ class UserProfileCard extends StatelessWidget {
             offset: const Offset(0, 6),
           ),
           BoxShadow(
-            color: colorScheme.secondary.withValues(alpha: isDark ? 0.08 : 0.03),
+            color: colorScheme.secondary.withValues(
+              alpha: isDark ? 0.08 : 0.03,
+            ),
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),
@@ -1039,7 +1136,10 @@ class UserProfileCard extends StatelessWidget {
       width: double.infinity,
       decoration: BoxDecoration(
         color: isDark
-            ? Color.alphaBlend(colorScheme.surfaceContainerHighest.withValues(alpha: 0.65), colorScheme.surface)
+            ? Color.alphaBlend(
+                colorScheme.surfaceContainerHighest.withValues(alpha: 0.65),
+                colorScheme.surface,
+              )
             : Colors.white,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
@@ -1080,7 +1180,9 @@ class UserProfileCard extends StatelessWidget {
             context,
             icon: Icons.visibility_outlined,
             label: 'VISIBILITY STATE',
-            value: profile.isProfilePublic ? 'Public Profile' : 'Private Profile',
+            value: profile.isProfilePublic
+                ? 'Public Profile'
+                : 'Private Profile',
             accentColor: profile.isProfilePublic
                 ? const Color(0xFF10B981)
                 : const Color(0xFFF59E0B),
@@ -1119,10 +1221,13 @@ class UserProfileCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    final effectiveOnTap = onTap ??
+    final effectiveOnTap =
+        onTap ??
         (canCopy && value != 'Not Set'
             ? () {
-                Clipboard.setData(ClipboardData(text: value.replaceFirst('@', '')));
+                Clipboard.setData(
+                  ClipboardData(text: value.replaceFirst('@', '')),
+                );
                 HapticFeedback.lightImpact();
                 AppSnackbar.success('$label copied to clipboard');
               }
@@ -1161,9 +1266,7 @@ class UserProfileCard extends StatelessWidget {
                   ),
                 ],
               ),
-              child: Center(
-                child: Icon(icon, size: 16, color: accentColor),
-              ),
+              child: Center(child: Icon(icon, size: 16, color: accentColor)),
             ),
             const SizedBox(width: 12),
 
@@ -1221,7 +1324,9 @@ class UserProfileCard extends StatelessWidget {
       thickness: 0.6,
       indent: 56,
       endIndent: 14,
-      color: theme.colorScheme.outlineVariant.withValues(alpha: isDark ? 0.30 : 0.50),
+      color: theme.colorScheme.outlineVariant.withValues(
+        alpha: isDark ? 0.30 : 0.50,
+      ),
     );
   }
 }
@@ -1358,23 +1463,27 @@ class _VerifiedActionSkillsSectionState
 
     if (widget.isOwnProfile) {
       try {
-        final longProvider =
-            Provider.of<LongGoalsProvider>(context, listen: true);
+        final longProvider = Provider.of<LongGoalsProvider>(
+          context,
+          listen: true,
+        );
         completedGoals = longProvider.completedGoals;
       } catch (_) {}
       try {
-        final dayProvider =
-            Provider.of<DayTaskProvider>(context, listen: true);
+        final dayProvider = Provider.of<DayTaskProvider>(context, listen: true);
         completedTasks = dayProvider.completedTasks;
       } catch (_) {}
       try {
-        final weekProvider =
-            Provider.of<WeekTaskProvider>(context, listen: true);
+        final weekProvider = Provider.of<WeekTaskProvider>(
+          context,
+          listen: true,
+        );
         completedWeekTasks = weekProvider.completedTasks;
       } catch (_) {}
     }
 
-    final hasCompletedItems = completedGoals.isNotEmpty ||
+    final hasCompletedItems =
+        completedGoals.isNotEmpty ||
         completedTasks.isNotEmpty ||
         completedWeekTasks.isNotEmpty;
 
@@ -1391,27 +1500,33 @@ class _VerifiedActionSkillsSectionState
     } else if (!widget.isOwnProfile) {
       // For other users, check if public profile carries score or badgeType
       if (widget.profile.score > 0) {
-        displayedSkills.add(VerifiedActionSkill(
-          title: 'Action Score',
-          badge: '${widget.profile.score} XP Verified',
-          accentColor: const Color(0xFF10B981),
-        ));
+        displayedSkills.add(
+          VerifiedActionSkill(
+            title: 'Action Score',
+            badge: '${widget.profile.score} XP Verified',
+            accentColor: const Color(0xFF10B981),
+          ),
+        );
       }
       if (widget.profile.badgeType != null &&
           widget.profile.badgeType!.isNotEmpty) {
-        displayedSkills.add(VerifiedActionSkill(
-          title: 'Tier Badge',
-          badge: widget.profile.badgeType!.toUpperCase(),
-          accentColor: const Color(0xFF8B5CF6),
-        ));
+        displayedSkills.add(
+          VerifiedActionSkill(
+            title: 'Tier Badge',
+            badge: widget.profile.badgeType!.toUpperCase(),
+            accentColor: const Color(0xFF8B5CF6),
+          ),
+        );
       }
       if (widget.profile.organizationRole != null &&
           widget.profile.organizationRole!.isNotEmpty) {
-        displayedSkills.add(VerifiedActionSkill(
-          title: widget.profile.organizationRole!,
-          badge: 'Verified Role',
-          accentColor: const Color(0xFF6366F1),
-        ));
+        displayedSkills.add(
+          VerifiedActionSkill(
+            title: widget.profile.organizationRole!,
+            badge: 'Verified Role',
+            accentColor: const Color(0xFF6366F1),
+          ),
+        );
       }
     }
 
@@ -1458,8 +1573,10 @@ class _VerifiedActionSkillsSectionState
                   ),
                   borderRadius: BorderRadius.circular(12),
                   child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
                         colors: [Color(0xFF6366F1), Color(0xFF8B5CF6)],
@@ -1523,7 +1640,10 @@ class _VerifiedActionSkillsSectionState
   }
 
   Widget _buildEmptyState(
-      BuildContext context, ColorScheme colorScheme, bool isDark) {
+    BuildContext context,
+    ColorScheme colorScheme,
+    bool isDark,
+  ) {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -1590,9 +1710,13 @@ class _VerifiedActionSkillsSectionState
       decoration: BoxDecoration(
         color: isDark
             ? Color.alphaBlend(
-                accentColor.withValues(alpha: 0.12), const Color(0xFF1E293B))
+                accentColor.withValues(alpha: 0.12),
+                const Color(0xFF1E293B),
+              )
             : Color.alphaBlend(
-                accentColor.withValues(alpha: 0.08), Colors.grey.shade100),
+                accentColor.withValues(alpha: 0.08),
+                Colors.grey.shade100,
+              ),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: accentColor.withValues(alpha: isDark ? 0.4 : 0.3),

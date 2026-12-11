@@ -56,8 +56,8 @@ class FeedbackMediaItem {
     this.caption,
     required this.sourceType,
     this.sourceId,
-  }) : mediaType = mediaType ??
-            (isVideo ? MediaFileType.video : MediaFileType.image);
+  }) : mediaType =
+           mediaType ?? (isVideo ? MediaFileType.video : MediaFileType.image);
 
   bool get isDocument =>
       mediaType == MediaFileType.document ||
@@ -65,8 +65,7 @@ class FeedbackMediaItem {
 
   bool get isAudio => mediaType == MediaFileType.audio;
 
-  bool get isImage =>
-      !isVideo && !isDocument && !isAudio;
+  bool get isImage => !isVideo && !isDocument && !isAudio;
 
   String get formattedDate {
     if (date == null) return '';
@@ -931,10 +930,7 @@ class ItemMediaGallerySheet extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [
-              colorScheme.surface,
-              colorScheme.surfaceContainerHighest,
-            ],
+            colors: [colorScheme.surface, colorScheme.surfaceContainerHighest],
           ),
         ),
         padding: const EdgeInsets.all(8),

@@ -627,7 +627,9 @@ void main() {
           () => powerSync.update('long_goals', any(), 'lg-rec-flex'),
         ).thenAnswer((_) async {});
 
-        final reconciled = await repo.reconcileMissedDays(goalId: 'lg-rec-flex');
+        final reconciled = await repo.reconcileMissedDays(
+          goalId: 'lg-rec-flex',
+        );
         expect(reconciled, isNotNull);
 
         final entries =
@@ -635,14 +637,9 @@ void main() {
         // twoDaysAgo (3d overdue = 30) & yesterday (2d overdue = 20) both passed; today is still active
         expect(entries.length, 2);
         expect(entries.every((e) => e.metrics?.status == 'overdue'), isTrue);
+        expect(entries.map((e) => e.metrics?.penaltyPoints).toSet(), {20, 30});
         expect(
-          entries.map((e) => e.metrics?.penaltyPoints).toSet(),
-          {20, 30},
-        );
-        expect(
-          entries.every(
-            (e) => (e.metrics?.penaltyReason ?? '').isNotEmpty,
-          ),
+          entries.every((e) => (e.metrics?.penaltyReason ?? '').isNotEmpty),
           isTrue,
         );
         expect(reconciled.weeklyInfo?.weeks?.first.metrics?.penaltyPoints, 50);
@@ -717,22 +714,17 @@ void main() {
         expect(updatedDays.length, 2);
         final completedDay = updatedDays.firstWhere(
           (d) =>
-              LongGoalModel.parseDateOnly(d.scheduledDate) == twoDaysAgoMidnight,
+              LongGoalModel.parseDateOnly(d.scheduledDate) ==
+              twoDaysAgoMidnight,
         );
         expect(completedDay.metrics?.status, 'completed');
         expect(completedDay.metrics?.isComplete, isTrue);
         expect(completedDay.metrics?.pointsEarned, 35);
         expect(completedDay.metrics?.penaltyPoints, 30);
         expect(completedDay.metrics?.netPoints, 5);
-        expect(
-          afterLateSubmit?.metadata?.overallStats?.totalCompletedDays,
-          1,
-        );
+        expect(afterLateSubmit?.metadata?.overallStats?.totalCompletedDays, 1);
         // 30 late penalty on twoDaysAgo completed day + 20 on still-overdue yesterday = 50 total penalty, net -15
-        expect(
-          afterLateSubmit?.metadata?.overallStats?.totalPenaltyPoints,
-          50,
-        );
+        expect(afterLateSubmit?.metadata?.overallStats?.totalPenaltyPoints, 50);
         expect(afterLateSubmit?.metadata?.overallStats?.totalPointsEarned, 35);
         expect(afterLateSubmit?.metadata?.overallStats?.netTotalPoints, -15);
       },
@@ -800,7 +792,9 @@ void main() {
           () => powerSync.update('long_goals', any(), 'lg-rec-ended'),
         ).thenAnswer((_) async {});
 
-        final reconciled = await repo.reconcileMissedDays(goalId: 'lg-rec-ended');
+        final reconciled = await repo.reconcileMissedDays(
+          goalId: 'lg-rec-ended',
+        );
         final days =
             reconciled?.feedback?.weeklyLogs?.first.dailyFeedbacks ?? [];
         expect(days.length, 2);

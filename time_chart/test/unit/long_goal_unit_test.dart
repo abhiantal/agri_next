@@ -609,7 +609,9 @@ void main() {
               content: FeedbackContent(
                 feedbackText:
                     'Completed two dynamic programming problem sets covering knapsack, LCS, and tree DP with full unit test coverage and documented edge cases.',
-                keyLearnings: ['Top-down memoization vs bottom-up state compression'],
+                keyLearnings: [
+                  'Top-down memoization vs bottom-up state compression',
+                ],
               ),
             ),
           ],
@@ -701,7 +703,11 @@ void main() {
         );
         expect(afternoonEntries.length, 3);
         expect(afternoonEntries.every((e) => e.status == 'overdue'), isTrue);
-        expect(afternoonEntries.map((e) => e.penaltyPoints).toList(), [10, 30, 50]);
+        expect(afternoonEntries.map((e) => e.penaltyPoints).toList(), [
+          10,
+          30,
+          50,
+        ]);
 
         // Overdue daily penalty is capped at -100 max per daily feedback
         expect(

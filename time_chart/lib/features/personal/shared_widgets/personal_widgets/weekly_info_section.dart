@@ -495,9 +495,7 @@ class WeeklyInfoSection extends StatelessWidget {
             SectionCard(
               title: 'Momentum Trend',
               icon: Icons.show_chart_rounded,
-              color: isDark
-                  ? const Color(0xFF22D3EE)
-                  : const Color(0xFF0891B2),
+              color: isDark ? const Color(0xFF22D3EE) : const Color(0xFF0891B2),
               children: [
                 MiniSparkline(
                   data: sparkData,
@@ -825,9 +823,7 @@ class _WeekCardState extends State<_WeekCard> {
         ? totals.completed
         : week.completedDays;
     final displayMissed = plans.isNotEmpty ? totals.missed : week.missedDays;
-    final displayOverdue = plans.isNotEmpty
-        ? totals.overdue
-        : week.overdueDays;
+    final displayOverdue = plans.isNotEmpty ? totals.overdue : week.overdueDays;
     final displayPending = plans.isNotEmpty
         ? (totals.pending + totals.upcoming)
         : week.pendingDays;
@@ -1543,11 +1539,7 @@ class _WeekCardState extends State<_WeekCard> {
         children: [
           Row(
             children: [
-              Icon(
-                Icons.calendar_month_rounded,
-                size: 16,
-                color: headerColor,
-              ),
+              Icon(Icons.calendar_month_rounded, size: 16, color: headerColor),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -1564,10 +1556,7 @@ class _WeekCardState extends State<_WeekCard> {
               ),
               Flexible(
                 flex: 0,
-                child: ChipTag(
-                  '${allPlans.length} days',
-                  color: headerColor,
-                ),
+                child: ChipTag('${allPlans.length} days', color: headerColor),
               ),
             ],
           ),
@@ -1600,7 +1589,9 @@ class _WeekCardState extends State<_WeekCard> {
             (day) => _DayPlanCard(
               day: day,
               isDark: isDark,
-              onTap: widget.onDayTap != null ? () => widget.onDayTap!(day) : null,
+              onTap: widget.onDayTap != null
+                  ? () => widget.onDayTap!(day)
+                  : null,
             ),
           ),
         ],
@@ -1784,9 +1775,7 @@ class _WeekCardState extends State<_WeekCard> {
                 decoration: BoxDecoration(
                   color: metricColor.withValues(alpha: isDark ? 0.12 : 0.08),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: metricColor.withValues(alpha: 0.3),
-                  ),
+                  border: Border.all(color: metricColor.withValues(alpha: 0.3)),
                 ),
                 child: Text.rich(
                   TextSpan(
@@ -1832,18 +1821,12 @@ class _WeekCardState extends State<_WeekCard> {
           ],
         ),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: noteColor.withValues(alpha: 0.3),
-        ),
+        border: Border.all(color: noteColor.withValues(alpha: 0.3)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            Icons.format_quote_rounded,
-            size: 20,
-            color: noteColor,
-          ),
+          Icon(Icons.format_quote_rounded, size: 20, color: noteColor),
           const SizedBox(width: 8),
           Expanded(
             child: Column(
@@ -1950,11 +1933,7 @@ class _WeekCardState extends State<_WeekCard> {
             ),
           ),
           const SizedBox(height: 8),
-          _SegmentedDayBar(
-            totals: effectiveTotals,
-            isDark: isDark,
-            height: 7,
-          ),
+          _SegmentedDayBar(totals: effectiveTotals, isDark: isDark, height: 7),
         ],
       ),
     );
@@ -2034,9 +2013,7 @@ class _WeekMiniDayStrip extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
               border: Border.all(
                 color: p.color.withValues(
-                  alpha: day.isToday
-                      ? 0.95
-                      : (isEmphasized ? 0.55 : 0.28),
+                  alpha: day.isToday ? 0.95 : (isEmphasized ? 0.55 : 0.28),
                 ),
                 width: day.isToday ? 1.5 : 1.0,
               ),
@@ -2117,11 +2094,7 @@ class _DayPlanCard extends StatelessWidget {
   final bool isDark;
   final VoidCallback? onTap;
 
-  const _DayPlanCard({
-    required this.day,
-    required this.isDark,
-    this.onTap,
-  });
+  const _DayPlanCard({required this.day, required this.isDark, this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -2195,10 +2168,11 @@ class _DayPlanCard extends StatelessWidget {
                                       day.dayName,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.bodySmall?.copyWith(
-                                        fontWeight: FontWeight.w800,
-                                        color: theme.colorScheme.onSurface,
-                                      ),
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w800,
+                                            color: theme.colorScheme.onSurface,
+                                          ),
                                     ),
                                     if (dateStr != null)
                                       Text(

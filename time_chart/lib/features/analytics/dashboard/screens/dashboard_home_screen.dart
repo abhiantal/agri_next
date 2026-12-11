@@ -267,7 +267,12 @@ class _DashboardHomeScreenState extends State<DashboardHomeScreen>
                             provider.refreshDashboard(provider.userId);
                             break;
                           case 'pdf_download':
-                            Navigator.push(context, AllPlansScreen.route());
+                            final router = GoRouter.maybeOf(context);
+                            if (router != null) {
+                              router.push('/allPlansScreen');
+                            } else {
+                              Navigator.push(context, AllPlansScreen.route());
+                            }
                             break;
                         }
                       },

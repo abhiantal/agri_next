@@ -192,7 +192,9 @@ class _GlobalSyncStatusBannerState extends State<GlobalSyncStatusBanner> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           titlePadding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
           contentPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
           title: Row(
@@ -203,21 +205,21 @@ class _GlobalSyncStatusBannerState extends State<GlobalSyncStatusBanner> {
                   color: isServerPaused
                       ? Colors.amber.withValues(alpha: 0.15)
                       : isAuthExpired
-                          ? Colors.red.withValues(alpha: 0.15)
-                          : Colors.blueGrey.withValues(alpha: 0.15),
+                      ? Colors.red.withValues(alpha: 0.15)
+                      : Colors.blueGrey.withValues(alpha: 0.15),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
                   isServerPaused
                       ? Icons.cloud_off_rounded
                       : isAuthExpired
-                          ? Icons.lock_clock_rounded
-                          : Icons.wifi_off_rounded,
+                      ? Icons.lock_clock_rounded
+                      : Icons.wifi_off_rounded,
                   color: isServerPaused
                       ? Colors.amber.shade800
                       : isAuthExpired
-                          ? Colors.red.shade700
-                          : Colors.blueGrey.shade700,
+                      ? Colors.red.shade700
+                      : Colors.blueGrey.shade700,
                   size: 24,
                 ),
               ),
@@ -227,8 +229,8 @@ class _GlobalSyncStatusBannerState extends State<GlobalSyncStatusBanner> {
                   isServerPaused
                       ? 'Database Paused'
                       : isAuthExpired
-                          ? 'Session Expired'
-                          : 'Offline Mode',
+                      ? 'Session Expired'
+                      : 'Offline Mode',
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
@@ -246,7 +248,9 @@ class _GlobalSyncStatusBannerState extends State<GlobalSyncStatusBanner> {
                   decoration: BoxDecoration(
                     color: Colors.green.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.green.withValues(alpha: 0.2)),
+                    border: Border.all(
+                      color: Colors.green.withValues(alpha: 0.2),
+                    ),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -352,10 +356,7 @@ class _GlobalSyncStatusBannerState extends State<GlobalSyncStatusBanner> {
             top: true,
             bottom: false,
             child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 6,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               child: _buildBannerCard(context, _renderedState),
             ),
           ),

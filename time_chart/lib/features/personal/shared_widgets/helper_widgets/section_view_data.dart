@@ -147,7 +147,8 @@ class FeedbackEntryViewData {
   final String? penaltyReason;
   final double rating;
   final double timeSpentHours;
-  final String status; // completed | overdue | missed | pending | in_progress | failed
+  final String
+  status; // completed | overdue | missed | pending | in_progress | failed
   final bool? isOnTime;
   final int? submissionDelayMinutes;
   final String? submissionQuality;

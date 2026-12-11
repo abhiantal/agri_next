@@ -141,7 +141,8 @@ $context
       if (await _tokenManager.canUseTokens(userId, estimatedTokens)) {
         final response = await _aiService.generateResponse(
           prompt: prompt,
-          systemPrompt: 'You are an executive performance analyst. Return exactly 2 high-density, professional sentences.',
+          systemPrompt:
+              'You are an executive performance analyst. Return exactly 2 high-density, professional sentences.',
           taskCategory: NovaTaskCategory.highVolumeFast,
           maxTokens: 350,
           temperature: 0.5,
@@ -151,9 +152,9 @@ $context
           aiUsageSource: 'summary_generation',
         );
         if (response.isSuccess && response.response.trim().isNotEmpty) {
-          final cleanSummary = AiMarkdownCleaner.clean(response.response)
-              .replaceAll(RegExp(r'^["\s]+|["\s]+$'), '')
-              .trim();
+          final cleanSummary = AiMarkdownCleaner.clean(
+            response.response,
+          ).replaceAll(RegExp(r'^["\s]+|["\s]+$'), '').trim();
           if (cleanSummary.isNotEmpty) {
             return cleanSummary;
           }
@@ -172,7 +173,9 @@ $context
 
   String _generateFallbackSummary(DayTaskModel task) {
     final name = task.aboutTask.taskName;
-    final onTimeStr = task.isOnTime ? 'on-time execution' : 'post-deadline submission';
+    final onTimeStr = task.isOnTime
+        ? 'on-time execution'
+        : 'post-deadline submission';
     if (task.feedbackCount > 0) {
       return 'Completed "$name" with verified $onTimeStr, securing ${task.metadata.netPoints} net performance points. '
           'Feedback documentation confirms qualitative engagement with ${task.feedback.mediaCount} verified proof attachment(s).';
@@ -225,7 +228,8 @@ $context
       if (await _tokenManager.canUseTokens(userId, estimatedTokens)) {
         final response = await _aiService.generateResponse(
           prompt: prompt,
-          systemPrompt: 'You are an elite productivity strategist. Output strictly bullet points starting with •.',
+          systemPrompt:
+              'You are an elite productivity strategist. Output strictly bullet points starting with •.',
           taskCategory: NovaTaskCategory.highVolumeFast,
           maxTokens: 350,
           temperature: 0.5,
@@ -236,7 +240,9 @@ $context
         );
 
         if (response.isSuccess && response.response.trim().isNotEmpty) {
-          final cleanSuggestions = AiMarkdownCleaner.clean(response.response).trim();
+          final cleanSuggestions = AiMarkdownCleaner.clean(
+            response.response,
+          ).trim();
           if (cleanSuggestions.isNotEmpty) {
             return cleanSuggestions;
           }
@@ -258,19 +264,31 @@ $context
     final List<String> suggestions = [];
 
     if (task.timeline.overdue || task.metadata.penaltyPoints > 0) {
-      suggestions.add('Implement a 15-minute intermediate buffer checkpoint to eliminate late-submission penalties entirely.');
+      suggestions.add(
+        'Implement a 15-minute intermediate buffer checkpoint to eliminate late-submission penalties entirely.',
+      );
     } else {
-      suggestions.add('Capitalize on on-time velocity by scheduling the next iteration during your peak cognitive focus window.');
+      suggestions.add(
+        'Capitalize on on-time velocity by scheduling the next iteration during your peak cognitive focus window.',
+      );
     }
 
     if (task.feedbackCount == 0 || task.feedback.feedbackText.length < 20) {
-      suggestions.add('Log qualitative feedback and technical breakthroughs immediately at task completion for maximum verification score.');
+      suggestions.add(
+        'Log qualitative feedback and technical breakthroughs immediately at task completion for maximum verification score.',
+      );
     } else {
-      suggestions.add('Continue anchoring high-quality multimedia evidence to substantiate complex milestone breakthroughs.');
+      suggestions.add(
+        'Continue anchoring high-quality multimedia evidence to substantiate complex milestone breakthroughs.',
+      );
     }
 
-    suggestions.add('Deconstruct high-difficulty blocks into 25-minute Pomodoro sprints to sustain focus density.');
-    suggestions.add('Conduct a rapid 2-minute post-session retrospective to document friction points before cognitive decay.');
+    suggestions.add(
+      'Deconstruct high-difficulty blocks into 25-minute Pomodoro sprints to sustain focus density.',
+    );
+    suggestions.add(
+      'Conduct a rapid 2-minute post-session retrospective to document friction points before cognitive decay.',
+    );
 
     return suggestions.take(maxItems).map((s) => '• $s').join('\n');
   }
@@ -379,10 +397,16 @@ $context
 
       final bool isVerified = failedItems.isEmpty && (qualityScore >= 35);
       final String verificationReason = failedItems.isNotEmpty
-          ? failedItems.map((e) => e.verificationReason ?? 'Verification failed').join('; ')
-          : (qualityScore < 35 ? 'Submission quality is below minimum verification threshold ($qualityScore/100)' : 'Verified');
+          ? failedItems
+                .map((e) => e.verificationReason ?? 'Verification failed')
+                .join('; ')
+          : (qualityScore < 35
+                ? 'Submission quality is below minimum verification threshold ($qualityScore/100)'
+                : 'Verified');
 
-      submissionQuality = isVerified ? mapQualityScoreToTier(qualityScore) : 'insufficient';
+      submissionQuality = isVerified
+          ? mapQualityScoreToTier(qualityScore)
+          : 'insufficient';
 
       // Update task with verification results and submission quality on items
       final updatedComments = task.feedback.comments.items.map((item) {
@@ -469,7 +493,10 @@ $context
     }
 
     // 4. Learnings & Reflections (0 - 20 pts)
-    final reflectionPoints = (learningsCount * 6 + challengesCount * 6).clamp(0, 20);
+    final reflectionPoints = (learningsCount * 6 + challengesCount * 6).clamp(
+      0,
+      20,
+    );
     score += reflectionPoints;
 
     return score.clamp(0, 100);
@@ -573,9 +600,18 @@ $context
     try {
       var cleaned = aiResponse.trim();
       cleaned = cleaned
-          .replaceAll(RegExp(r'<think>[\s\S]*?<\/think>', caseSensitive: false), '')
-          .replaceAll(RegExp(r'<thought>[\s\S]*?<\/thought>', caseSensitive: false), '')
-          .replaceAll(RegExp(r'<reasoning>[\s\S]*?<\/reasoning>', caseSensitive: false), '')
+          .replaceAll(
+            RegExp(r'<think>[\s\S]*?<\/think>', caseSensitive: false),
+            '',
+          )
+          .replaceAll(
+            RegExp(r'<thought>[\s\S]*?<\/thought>', caseSensitive: false),
+            '',
+          )
+          .replaceAll(
+            RegExp(r'<reasoning>[\s\S]*?<\/reasoning>', caseSensitive: false),
+            '',
+          )
           .trim();
       if (cleaned.toLowerCase().startsWith('<think>') ||
           cleaned.toLowerCase().startsWith('<thought>') ||
@@ -583,17 +619,25 @@ $context
         final closeIdx = cleaned.indexOf('>');
         if (closeIdx != -1) cleaned = cleaned.substring(closeIdx + 1).trim();
       }
-      cleaned = cleaned.replaceAll(RegExp(r'^```(?:json)?\s*', multiLine: true), '');
-      cleaned = cleaned.replaceAll(RegExp(r'\s*```$', multiLine: true), '').trim();
+      cleaned = cleaned.replaceAll(
+        RegExp(r'^```(?:json)?\s*', multiLine: true),
+        '',
+      );
+      cleaned = cleaned
+          .replaceAll(RegExp(r'\s*```$', multiLine: true), '')
+          .trim();
       final firstBrace = cleaned.indexOf('{');
       final lastBrace = cleaned.lastIndexOf('}');
       if (firstBrace != -1 && lastBrace != -1 && lastBrace > firstBrace) {
         final jsonStr = cleaned.substring(firstBrace, lastBrace + 1);
         final map = jsonDecode(jsonStr) as Map<String, dynamic>;
         final rawStrengths = map['strengths'] as List?;
-        final rawImprovements = (map['areas_for_improvement'] ?? map['improvements']) as List?;
+        final rawImprovements =
+            (map['areas_for_improvement'] ?? map['improvements']) as List?;
         final rawRecs = map['recommendations'] as List?;
-        if (rawStrengths != null || rawImprovements != null || rawRecs != null) {
+        if (rawStrengths != null ||
+            rawImprovements != null ||
+            rawRecs != null) {
           final fallback = _generateFallbackInsights(task);
           return TaskInsights(
             strengths: rawStrengths != null
@@ -610,7 +654,9 @@ $context
         }
       }
     } catch (e) {
-      logW('JSON parse failed in DayTaskAIService._parseInsightsFromAI ($e), falling back to line parser');
+      logW(
+        'JSON parse failed in DayTaskAIService._parseInsightsFromAI ($e), falling back to line parser',
+      );
     }
 
     // 2. Line-by-line fallback parser
@@ -632,7 +678,9 @@ $context
         currentSection = 'improvements';
       } else if (lower.contains('recommendation')) {
         currentSection = 'recommendations';
-      } else if (line.trim().startsWith('-') || line.trim().startsWith('•') || line.trim().startsWith('*')) {
+      } else if (line.trim().startsWith('-') ||
+          line.trim().startsWith('•') ||
+          line.trim().startsWith('*')) {
         final item = line.replaceFirst(RegExp(r'^[-•*]\s*'), '').trim();
         if (item.isNotEmpty) {
           if (currentSection == 'strengths') {
@@ -649,9 +697,13 @@ $context
     final fallback = _generateFallbackInsights(task);
     return TaskInsights(
       strengths: strengths.isNotEmpty ? strengths : fallback.strengths,
-      areasForImprovement: improvements.isNotEmpty ? improvements : fallback.areasForImprovement,
+      areasForImprovement: improvements.isNotEmpty
+          ? improvements
+          : fallback.areasForImprovement,
       patterns: _generatePatterns(task),
-      recommendations: recommendations.isNotEmpty ? recommendations : fallback.recommendations,
+      recommendations: recommendations.isNotEmpty
+          ? recommendations
+          : fallback.recommendations,
     );
   }
 
@@ -667,34 +719,57 @@ $context
     final improvements = <String>[];
     final recommendations = <String>[];
     final name = task.aboutTask.taskName;
-    final feedbackWords = task.feedback.feedbackText.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
+    final feedbackWords = task.feedback.feedbackText
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .length;
 
     if (task.isOnTime) {
-      strengths.add('High Execution Velocity: Finalized "$name" strictly within the scheduled checkpoint window.');
+      strengths.add(
+        'High Execution Velocity: Finalized "$name" strictly within the scheduled checkpoint window.',
+      );
     }
     if (task.feedbackCount > 0) {
-      strengths.add('Documented Verification: Logged $feedbackWords qualitative feedback words substantiated with ${task.feedback.mediaCount} verified proof item(s).');
+      strengths.add(
+        'Documented Verification: Logged $feedbackWords qualitative feedback words substantiated with ${task.feedback.mediaCount} verified proof item(s).',
+      );
     }
     if (task.metadata.netPoints >= 40) {
-      strengths.add('Performance Yield: Secured ${task.metadata.netPoints} net points under ${task.indicators.difficulty} difficulty tier.');
+      strengths.add(
+        'Performance Yield: Secured ${task.metadata.netPoints} net points under ${task.indicators.difficulty} difficulty tier.',
+      );
     }
     if (strengths.isEmpty) {
-      strengths.add('Structured Focus: Initiated and completed active focus block for "$name".');
+      strengths.add(
+        'Structured Focus: Initiated and completed active focus block for "$name".',
+      );
     }
 
     if (task.metadata.penaltyPoints > 0) {
-      improvements.add('Friction Mitigation: Eliminate ${task.metadata.penaltyPoints} penalty deduction by establishing a 15-minute intermediate buffer.');
+      improvements.add(
+        'Friction Mitigation: Eliminate ${task.metadata.penaltyPoints} penalty deduction by establishing a 15-minute intermediate buffer.',
+      );
     }
     if (feedbackWords < 20) {
-      improvements.add('Qualitative Depth: Expand feedback documentation with domain-specific metrics, technical breakthroughs, and obstacles overcome.');
+      improvements.add(
+        'Qualitative Depth: Expand feedback documentation with domain-specific metrics, technical breakthroughs, and obstacles overcome.',
+      );
     }
     if (improvements.isEmpty) {
-      improvements.add('Pacing Optimization: Track energy levels throughout the block to calibrate optimal session length.');
+      improvements.add(
+        'Pacing Optimization: Track energy levels throughout the block to calibrate optimal session length.',
+      );
     }
 
-    recommendations.add('Active Retrieval Protocol: Record immediate qualitative reflections within 5 minutes of task closure to capture cognitive breakthroughs.');
-    recommendations.add('Evidence Fidelity: Attach multimedia artifacts (screenshots, audio memos, or logs) to unlock maximum authenticity bonuses.');
-    recommendations.add('Sprint Pacing: Break high-complexity tasks into 25-minute Pomodoro intervals to prevent late-session cognitive fatigue.');
+    recommendations.add(
+      'Active Retrieval Protocol: Record immediate qualitative reflections within 5 minutes of task closure to capture cognitive breakthroughs.',
+    );
+    recommendations.add(
+      'Evidence Fidelity: Attach multimedia artifacts (screenshots, audio memos, or logs) to unlock maximum authenticity bonuses.',
+    );
+    recommendations.add(
+      'Sprint Pacing: Break high-complexity tasks into 25-minute Pomodoro intervals to prevent late-session cognitive fatigue.',
+    );
 
     return TaskInsights(
       strengths: strengths,

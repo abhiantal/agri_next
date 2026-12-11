@@ -284,4 +284,3 @@ class StudyAiHistoryService {
     return StudyAiCategory.generalChat;
   }
 }
-

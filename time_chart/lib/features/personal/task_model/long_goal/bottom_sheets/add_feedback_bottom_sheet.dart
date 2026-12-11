@@ -562,6 +562,7 @@ class _LongGoalFeedbackAddDialogState extends State<LongGoalFeedbackAddDialog> {
             );
           },
         );
+        if (!mounted) return;
         if (picked != null && picked != _selectedDate) {
           if (_selectedFiles.isNotEmpty) {
             setState(() {

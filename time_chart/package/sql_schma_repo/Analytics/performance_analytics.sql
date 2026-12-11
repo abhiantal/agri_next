@@ -3195,7 +3195,7 @@ CREATE OR REPLACE FUNCTION internal.enqueue_analytics_job(
 RETURNS UUID
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, internal
+SET search_path = public, internal, pg_temp
 AS $$
 BEGIN
     RETURN gen_random_uuid();
@@ -3211,7 +3211,7 @@ CREATE OR REPLACE FUNCTION internal.enqueue_analytics_job(
 RETURNS UUID
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, internal
+SET search_path = public, internal, pg_temp
 AS $$
 BEGIN
     RETURN gen_random_uuid();

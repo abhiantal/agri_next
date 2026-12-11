@@ -172,7 +172,9 @@ class ChatRepository {
         if (chatRow != null) {
           chatType = chatRow['type']?.toString();
           final createdBy = chatRow['created_by']?.toString();
-          if (createdBy != null && createdBy.isNotEmpty && createdBy != userId) {
+          if (createdBy != null &&
+              createdBy.isNotEmpty &&
+              createdBy != userId) {
             otherUserId = createdBy;
           }
 
@@ -188,7 +190,9 @@ class ChatRepository {
           }
           for (final key in const ['user1_id', 'user2_id', 'other_user_id']) {
             final candidate = meta[key]?.toString();
-            if (candidate != null && candidate.isNotEmpty && candidate != userId) {
+            if (candidate != null &&
+                candidate.isNotEmpty &&
+                candidate != userId) {
               otherUserId = candidate;
               break;
             }
@@ -233,7 +237,9 @@ class ChatRepository {
           final meta = remoteChat['metadata'] as Map;
           for (final key in const ['user1_id', 'user2_id', 'other_user_id']) {
             final candidate = meta[key]?.toString();
-            if (candidate != null && candidate.isNotEmpty && candidate != userId) {
+            if (candidate != null &&
+                candidate.isNotEmpty &&
+                candidate != userId) {
               otherUserId = candidate;
               break;
             }
@@ -304,8 +310,7 @@ class ChatRepository {
       );
     } catch (e) {
       final errStr = e.toString().toLowerCase();
-      if (errStr.contains('not an active member') ||
-          errStr.contains('p0001')) {
+      if (errStr.contains('not an active member') || errStr.contains('p0001')) {
         final healed = await _repairDirectMembershipIfNeeded(chatId, userId);
         if (healed) {
           try {
@@ -476,7 +481,8 @@ class ChatRepository {
 
               // For 1:1 chats, use the other user's name and avatar
               if (map['type'] == 'one_on_one') {
-                final otherName = map['other_full_name'] ?? map['other_username'];
+                final otherName =
+                    map['other_full_name'] ?? map['other_username'];
                 if (otherName != null) {
                   map['name'] = otherName;
                 }
@@ -2155,7 +2161,7 @@ class ChatRepository {
         if (chatId != null) {
           query = query.eq('chat_id', chatId);
         }
-        final res = await query.order('timestamp', ascending: false);
+        final res = await query.order('timestamp', ascending: false).limit(100);
         final remoteReports = (res as List)
             .map((m) => ReportedItem.fromMap(m))
             .toList();

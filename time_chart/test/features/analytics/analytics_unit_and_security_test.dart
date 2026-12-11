@@ -13,22 +13,25 @@ import 'package:time_chart/features/analytics/mentoring/models/mentorship_model.
 
 void main() {
   group('DashboardModel Unit Tests', () {
-    test('1. UserDashboard - serialization round-trip and sub-models parsing', () {
-      final dashboard = UserDashboard.empty('usr-dash-001');
+    test(
+      '1. UserDashboard - serialization round-trip and sub-models parsing',
+      () {
+        final dashboard = UserDashboard.empty('usr-dash-001');
 
-      expect(dashboard.id, 'empty');
-      expect(dashboard.userId, 'usr-dash-001');
-      expect(dashboard.overview.summary.totalPoints, 0);
+        expect(dashboard.id, 'empty');
+        expect(dashboard.userId, 'usr-dash-001');
+        expect(dashboard.overview.summary.totalPoints, 0);
 
-      final json = dashboard.toJson();
-      expect(json['id'], 'empty');
-      expect(json['user_id'], 'usr-dash-001');
+        final json = dashboard.toJson();
+        expect(json['id'], 'empty');
+        expect(json['user_id'], 'usr-dash-001');
 
-      final fromJson = UserDashboard.fromJson(json);
-      expect(fromJson.id, 'empty');
-      expect(fromJson.userId, 'usr-dash-001');
-      expect(fromJson.today.summary.totalScheduledTask, 0);
-    });
+        final fromJson = UserDashboard.fromJson(json);
+        expect(fromJson.id, 'empty');
+        expect(fromJson.userId, 'usr-dash-001');
+        expect(fromJson.today.summary.totalScheduledTask, 0);
+      },
+    );
 
     test('2. UserDashboard - null-resilience with partial / empty maps', () {
       final partial = UserDashboard.fromJson({
@@ -118,39 +121,47 @@ void main() {
 
   group('Leaderboard Model Unit Tests', () {
     test('5. LeaderboardEntry - calculations and ranking comparison', () {
-      final entry1 = LeaderboardEntry.fromRow({
-        'id': 'lb-1',
-        'user_id': 'usr-1',
-        'username': 'coder_pro',
-        'display_name': 'Coder Pro',
-        'subscription_tier': 'pro',
-        'overview': {
-          'summary': {
-            'points_today': 100,
-            'total_points': 1250,
-            'current_streak': 15,
-            'longest_streak': 20,
-            'total_rewards': 8,
-          }
-        }
-      }, rank: 1, totalParticipants: 10);
+      final entry1 = LeaderboardEntry.fromRow(
+        {
+          'id': 'lb-1',
+          'user_id': 'usr-1',
+          'username': 'coder_pro',
+          'display_name': 'Coder Pro',
+          'subscription_tier': 'pro',
+          'overview': {
+            'summary': {
+              'points_today': 100,
+              'total_points': 1250,
+              'current_streak': 15,
+              'longest_streak': 20,
+              'total_rewards': 8,
+            },
+          },
+        },
+        rank: 1,
+        totalParticipants: 10,
+      );
 
-      final entry2 = LeaderboardEntry.fromRow({
-        'id': 'lb-2',
-        'user_id': 'usr-2',
-        'username': 'novice',
-        'display_name': 'Novice',
-        'subscription_tier': 'free',
-        'overview': {
-          'summary': {
-            'points_today': 50,
-            'total_points': 800,
-            'current_streak': 5,
-            'longest_streak': 5,
-            'total_rewards': 2,
-          }
-        }
-      }, rank: 2, totalParticipants: 10);
+      final entry2 = LeaderboardEntry.fromRow(
+        {
+          'id': 'lb-2',
+          'user_id': 'usr-2',
+          'username': 'novice',
+          'display_name': 'Novice',
+          'subscription_tier': 'free',
+          'overview': {
+            'summary': {
+              'points_today': 50,
+              'total_points': 800,
+              'current_streak': 5,
+              'longest_streak': 5,
+              'total_rewards': 2,
+            },
+          },
+        },
+        rank: 2,
+        totalParticipants: 10,
+      );
 
       expect(entry1.totalPoints > entry2.totalPoints, isTrue);
       expect(entry1.currentStreak, 15);
@@ -200,7 +211,9 @@ void main() {
       expect(allScreens.contains(AccessibleScreen.dashboard), isTrue);
       expect(allScreens.contains(AccessibleScreen.mood), isTrue);
 
-      final customScreens = AllowedScreens.fromJson('["dashboard", "today", "streaks"]');
+      final customScreens = AllowedScreens.fromJson(
+        '["dashboard", "today", "streaks"]',
+      );
       expect(customScreens.length, 3);
       expect(customScreens.contains(AccessibleScreen.dashboard), isTrue);
       expect(customScreens.contains(AccessibleScreen.mood), isFalse);
@@ -217,7 +230,9 @@ void main() {
         requestedAt: now.subtract(const Duration(days: 2)),
         respondedAt: now.subtract(const Duration(days: 1)),
         relationshipType: RelationshipType.teacherStudent,
-        allowedScreens: const AllowedScreens(screens: [AccessibleScreen.dashboard, AccessibleScreen.today]),
+        allowedScreens: const AllowedScreens(
+          screens: [AccessibleScreen.dashboard, AccessibleScreen.today],
+        ),
         permissions: const MentorshipPermissions(),
         duration: AccessDuration.oneWeek,
         startsAt: now.subtract(const Duration(days: 1)),
@@ -268,10 +283,10 @@ void main() {
         final role = (i % 4 == 0)
             ? 'enterprise'
             : (i % 3 == 0)
-                ? 'pro'
-                : (i % 2 == 0)
-                    ? 'starter'
-                    : 'free';
+            ? 'pro'
+            : (i % 2 == 0)
+            ? 'starter'
+            : 'free';
         testAccounts.add({
           'user_id': 'test_user_$padded',
           'email': 'user_$padded@timechart.internal',
@@ -324,7 +339,10 @@ void main() {
 
         // Tier restriction check: Free tier starter users can ONLY access overview screens
         if (owner['tier'] == 'free') {
-          expect(connection.canViewScreen(AccessibleScreen.progressHistory), isFalse);
+          expect(
+            connection.canViewScreen(AccessibleScreen.progressHistory),
+            isFalse,
+          );
           expect(connection.canViewScreen(AccessibleScreen.dashboard), isTrue);
         }
       }
@@ -379,8 +397,12 @@ void main() {
       stopwatch.stop();
 
       expect(dashboards.length, 40);
-      expect(stopwatch.elapsedMilliseconds, lessThan(100),
-          reason: '40 account dashboard in-memory generation must complete under 100ms');
+      expect(
+        stopwatch.elapsedMilliseconds,
+        lessThan(100),
+        reason:
+            '40 account dashboard in-memory generation must complete under 100ms',
+      );
     });
   });
 }

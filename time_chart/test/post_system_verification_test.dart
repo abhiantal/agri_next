@@ -107,8 +107,6 @@ void main() {
       expect(storyPost.isStory, isTrue);
     });
 
-
-
     test(
       '6. posts.sql check constraint strictly matches all 13 Dart PostTypes',
       () {

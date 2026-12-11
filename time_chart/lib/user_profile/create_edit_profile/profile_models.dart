@@ -54,7 +54,11 @@ enum ProfileAffiliationType {
   freelance('freelance', 'Freelancer / Contractor', Icons.work_outline_rounded),
   creator('creator', 'Solo Creator / Founder', Icons.rocket_launch_rounded),
   student('student', 'Student / Learner', Icons.school_rounded),
-  individual('individual', 'Independent / Personal', Icons.person_outline_rounded);
+  individual(
+    'individual',
+    'Independent / Personal',
+    Icons.person_outline_rounded,
+  );
 
   final String code;
   final String label;
@@ -63,7 +67,9 @@ enum ProfileAffiliationType {
   const ProfileAffiliationType(this.code, this.label, this.icon);
 
   static ProfileAffiliationType fromCode(String? code) {
-    if (code == null || code.trim().isEmpty) return ProfileAffiliationType.individual;
+    if (code == null || code.trim().isEmpty) {
+      return ProfileAffiliationType.individual;
+    }
     return ProfileAffiliationType.values.firstWhere(
       (e) => e.code.toLowerCase() == code.toLowerCase().trim(),
       orElse: () => ProfileAffiliationType.individual,
@@ -127,7 +133,8 @@ class UserProfile {
   final String? address;
 
   // Organization (from JSONB)
-  final String? affiliationType; // 'organization', 'freelance', 'creator', 'student', 'individual'
+  final String?
+  affiliationType; // 'organization', 'freelance', 'creator', 'student', 'individual'
   final String? organizationName;
   final String? organizationLocation;
   final String? organizationRole;
@@ -209,12 +216,13 @@ class UserProfile {
     final orgLocation = org['location'] as String?;
     final orgRole = org['your_role'] as String?;
 
-    final effectiveAffiliation = rawAffiliation ??
+    final effectiveAffiliation =
+        rawAffiliation ??
         ((orgName != null && orgName.trim().isNotEmpty)
             ? 'organization'
             : (orgRole != null && orgRole.trim().isNotEmpty
-                ? 'freelance'
-                : 'individual'));
+                  ? 'freelance'
+                  : 'individual'));
 
     return UserProfile(
       id: json['id'] as String? ?? parsedUserId,
@@ -439,7 +447,8 @@ class UserProfile {
     if (address != null && address!.isNotEmpty) completed++;
 
     // Adaptive organization / role scoring
-    final aff = affiliationType ?? (hasOrganization ? 'organization' : 'individual');
+    final aff =
+        affiliationType ?? (hasOrganization ? 'organization' : 'individual');
     if (aff == 'organization') {
       if (organizationName != null && organizationName!.isNotEmpty) completed++;
       if (organizationRole != null && organizationRole!.isNotEmpty) completed++;
@@ -510,8 +519,10 @@ class UserProfile {
 
   /// Display headline or title for cards and headers
   String get displayHeadline {
-    final hasR = organizationRole != null && organizationRole!.trim().isNotEmpty;
-    final hasO = organizationName != null && organizationName!.trim().isNotEmpty;
+    final hasR =
+        organizationRole != null && organizationRole!.trim().isNotEmpty;
+    final hasO =
+        organizationName != null && organizationName!.trim().isNotEmpty;
     if (hasR && hasO && isCompanyOrg) {
       return '${organizationRole!.trim()} at ${organizationName!.trim()}';
     }

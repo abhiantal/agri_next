@@ -18,7 +18,9 @@ class CommentRepository {
   final PowerSyncService _powerSync;
   final SupabaseClient? _injectedSupabase;
   SupabaseClient get _supabase =>
-      _injectedSupabase ?? SupabaseService().tryClient ?? Supabase.instance.client;
+      _injectedSupabase ??
+      SupabaseService().tryClient ??
+      Supabase.instance.client;
 
   // ============================================================
   // SINGLETON
@@ -36,10 +38,7 @@ class CommentRepository {
         supabase,
       );
     }
-    _instance ??= CommentRepository._internal(
-      PowerSyncService(),
-      null,
-    );
+    _instance ??= CommentRepository._internal(PowerSyncService(), null);
     return _instance!;
   }
 
@@ -1270,12 +1269,11 @@ class CommentRepository {
         int totalCount = parsed.length;
         if (parentCommentId == null) {
           try {
-            final List<dynamic> countRes = await _supabase
+            totalCount = await _supabase
                 .from('comments')
-                .select('id')
+                .count()
                 .eq('post_id', actualPostId)
                 .eq('is_deleted', false);
-            totalCount = countRes.length;
           } catch (_) {}
         } else {
           totalCount = parsed.where((c) => c['id'] != parentCommentId).length;

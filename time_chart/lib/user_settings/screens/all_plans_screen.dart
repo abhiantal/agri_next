@@ -52,9 +52,7 @@ class AllPlansScreen extends StatefulWidget {
   const AllPlansScreen({super.key});
 
   static Route<void> route() {
-    return MaterialPageRoute<void>(
-      builder: (_) => const AllPlansScreen(),
-    );
+    return MaterialPageRoute<void>(builder: (_) => const AllPlansScreen());
   }
 
   @override
@@ -99,13 +97,15 @@ class _AllPlansScreenState extends State<AllPlansScreen> {
       }
 
       final daysInNextMonth = DateTime(targetYear, targetMonth + 1, 0).day;
-      final anchorDay =
-          signupDate.day > daysInNextMonth ? daysInNextMonth : signupDate.day;
+      final anchorDay = signupDate.day > daysInNextMonth
+          ? daysInNextMonth
+          : signupDate.day;
 
       final nextCycleStart = DateTime(targetYear, targetMonth, anchorDay);
       final currentEnd = nextCycleStart.subtract(const Duration(seconds: 1));
 
-      final isCurrent = now.isAfter(currentStart) &&
+      final isCurrent =
+          now.isAfter(currentStart) &&
           (now.isBefore(nextCycleStart) ||
               now.isAtSameMomentAs(nextCycleStart));
 
@@ -138,7 +138,8 @@ class _AllPlansScreenState extends State<AllPlansScreen> {
     final userProfileProvider = context.watch<ProfileProvider>();
     final profile =
         userProfileProvider.currentProfile ?? userProfileProvider.myProfile;
-    final signupDate = profile?.createdAt ??
+    final signupDate =
+        profile?.createdAt ??
         DateTime.tryParse(
           SupabaseService.instance.client.auth.currentUser?.createdAt ?? '',
         ) ??
@@ -152,7 +153,9 @@ class _AllPlansScreenState extends State<AllPlansScreen> {
     if (_selectedCycleIndex >= cycles.length) {
       _selectedCycleIndex = (cycles.length - 1).clamp(0, cycles.length - 1);
     }
-    final selectedCycle = cycles.isNotEmpty ? cycles[_selectedCycleIndex] : null;
+    final selectedCycle = cycles.isNotEmpty
+        ? cycles[_selectedCycleIndex]
+        : null;
 
     return Scaffold(
       appBar: AppBar(
@@ -169,7 +172,10 @@ class _AllPlansScreenState extends State<AllPlansScreen> {
             children: [
               // Top Header Banner
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 8,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -259,14 +265,8 @@ class _AllPlansScreenState extends State<AllPlansScreen> {
           decoration: BoxDecoration(
             gradient: LinearGradient(
               colors: isDark
-                  ? [
-                      colorScheme.surface,
-                      brandNavy.withValues(alpha: 0.3),
-                    ]
-                  : [
-                      colorScheme.surface,
-                      brandGold.withValues(alpha: 0.06),
-                    ],
+                  ? [colorScheme.surface, brandNavy.withValues(alpha: 0.3)]
+                  : [colorScheme.surface, brandGold.withValues(alpha: 0.06)],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -354,11 +354,18 @@ class _AllPlansScreenState extends State<AllPlansScreen> {
 
               // Signup Date & Cycle Tracker Banner
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
                 decoration: BoxDecoration(
                   color: isDark
-                      ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.4)
-                      : colorScheme.surfaceContainerHighest.withValues(alpha: 0.65),
+                      ? colorScheme.surfaceContainerHighest.withValues(
+                          alpha: 0.4,
+                        )
+                      : colorScheme.surfaceContainerHighest.withValues(
+                          alpha: 0.65,
+                        ),
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
                     color: colorScheme.outlineVariant.withValues(alpha: 0.35),
@@ -423,7 +430,9 @@ class _AllPlansScreenState extends State<AllPlansScreen> {
                           color: theme.scaffoldBackgroundColor,
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
-                            color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+                            color: colorScheme.outlineVariant.withValues(
+                              alpha: 0.5,
+                            ),
                           ),
                         ),
                         child: DropdownButtonHideUnderline(
@@ -460,7 +469,8 @@ class _AllPlansScreenState extends State<AllPlansScreen> {
                                       decoration: BoxDecoration(
                                         color: c.isCurrent
                                             ? colorScheme.primaryContainer
-                                            : colorScheme.surfaceContainerHighest,
+                                            : colorScheme
+                                                  .surfaceContainerHighest,
                                         borderRadius: BorderRadius.circular(4),
                                       ),
                                       child: Text(
@@ -520,10 +530,30 @@ class _AllPlansScreenState extends State<AllPlansScreen> {
                 spacing: 8,
                 runSpacing: 6,
                 children: [
-                  _buildReportPill(Icons.description_rounded, '8-Page Audit', colorScheme, isDark),
-                  _buildReportPill(Icons.psychology_rounded, 'AI Mindset Analysis', colorScheme, isDark),
-                  _buildReportPill(Icons.insights_rounded, 'Streaks & Mood', colorScheme, isDark),
-                  _buildReportPill(Icons.military_tech_rounded, 'Verified Certificate', colorScheme, isDark),
+                  _buildReportPill(
+                    Icons.description_rounded,
+                    '8-Page Audit',
+                    colorScheme,
+                    isDark,
+                  ),
+                  _buildReportPill(
+                    Icons.psychology_rounded,
+                    'AI Mindset Analysis',
+                    colorScheme,
+                    isDark,
+                  ),
+                  _buildReportPill(
+                    Icons.insights_rounded,
+                    'Streaks & Mood',
+                    colorScheme,
+                    isDark,
+                  ),
+                  _buildReportPill(
+                    Icons.military_tech_rounded,
+                    'Verified Certificate',
+                    colorScheme,
+                    isDark,
+                  ),
                 ],
               ),
 
@@ -558,10 +588,10 @@ class _AllPlansScreenState extends State<AllPlansScreen> {
                       onPressed: _isGeneratingPdf
                           ? null
                           : () => _handleGenerateReport(
-                                selectedCycle,
-                                profile: profile,
-                                share: true,
-                              ),
+                              selectedCycle,
+                              profile: profile,
+                              share: true,
+                            ),
                       icon: _isGeneratingPdf
                           ? const SizedBox(
                               width: 16,
@@ -597,10 +627,10 @@ class _AllPlansScreenState extends State<AllPlansScreen> {
                     onPressed: _isGeneratingPdf
                         ? null
                         : () => _handleGenerateReport(
-                              selectedCycle,
-                              profile: profile,
-                              share: false,
-                            ),
+                            selectedCycle,
+                            profile: profile,
+                            share: false,
+                          ),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
@@ -609,9 +639,7 @@ class _AllPlansScreenState extends State<AllPlansScreen> {
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      side: BorderSide(
-                        color: brandGold.withValues(alpha: 0.5),
-                      ),
+                      side: BorderSide(color: brandGold.withValues(alpha: 0.5)),
                     ),
                     child: const Icon(
                       Icons.print_rounded,
@@ -744,10 +772,7 @@ class _AllPlansScreenState extends State<AllPlansScreen> {
           '${userName.replaceAll(' ', '_')}_Cycle_${cycle.cycleNumber}_Report.pdf';
 
       if (share) {
-        await Printing.sharePdf(
-          bytes: pdfBytes,
-          filename: fileName,
-        );
+        await Printing.sharePdf(bytes: pdfBytes, filename: fileName);
       } else {
         await Printing.layoutPdf(
           onLayout: (PdfPageFormat format) async => pdfBytes,
@@ -767,7 +792,8 @@ class _AllPlansScreenState extends State<AllPlansScreen> {
       if (mounted) {
         AppSnackbar.error(
           'Failed to generate report',
-          description: 'Unable to generate cycle performance report. Please try again.',
+          description:
+              'Unable to generate cycle performance report. Please try again.',
         );
       }
     } finally {
@@ -778,9 +804,7 @@ class _AllPlansScreenState extends State<AllPlansScreen> {
   }
 
   void _navigateTo(BuildContext context, Widget screen) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => screen),
-    );
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
   }
 
   Widget _buildSubscriptionCard(BuildContext context) {

@@ -29,8 +29,16 @@ void main() {
         isPinned: true,
         tags: ['Med', 'Biochem', 'HighYield'],
         checklist: const [
-          NoteChecklistItem(id: 'chk_1', text: 'Draw pathway', isCompleted: true),
-          NoteChecklistItem(id: 'chk_2', text: 'Memorize rate-limiting enzymes', isCompleted: false),
+          NoteChecklistItem(
+            id: 'chk_1',
+            text: 'Draw pathway',
+            isCompleted: true,
+          ),
+          NoteChecklistItem(
+            id: 'chk_2',
+            text: 'Memorize rate-limiting enzymes',
+            isCompleted: false,
+          ),
         ],
         mediaUrls: ['https://example.com/slide1.png'],
         createdAt: now,
@@ -64,7 +72,11 @@ void main() {
     });
 
     test('NoteChecklistItem JSON round-trip', () {
-      const item = NoteChecklistItem(id: 'c1', text: 'Check item', isCompleted: true);
+      const item = NoteChecklistItem(
+        id: 'c1',
+        text: 'Check item',
+        isCompleted: true,
+      );
       final json = item.toJson();
       expect(json['id'], equals('c1'));
       expect(json['is_completed'], isTrue);
@@ -85,9 +97,15 @@ void main() {
       expect(TopicStatus.revised.toDbValue(), equals('revised'));
       expect(TopicStatus.mastered.toDbValue(), equals('mastered'));
 
-      expect(TopicStatus.fromDbValue('in_progress'), equals(TopicStatus.inProgress));
+      expect(
+        TopicStatus.fromDbValue('in_progress'),
+        equals(TopicStatus.inProgress),
+      );
       expect(TopicStatus.fromDbValue('mastered'), equals(TopicStatus.mastered));
-      expect(TopicStatus.fromDbValue('unknown'), equals(TopicStatus.notStarted));
+      expect(
+        TopicStatus.fromDbValue('unknown'),
+        equals(TopicStatus.notStarted),
+      );
     });
 
     test('StudySubjectModel progress calculation from syllabus tree', () {
@@ -100,8 +118,16 @@ void main() {
             chapterId: 'chap_1',
             title: 'Cardiovascular System',
             topics: [
-              SyllabusTopic(topicId: 't1', name: 'Heart Chambers', status: TopicStatus.mastered),
-              SyllabusTopic(topicId: 't2', name: 'Aorta Branches', status: TopicStatus.notStarted),
+              SyllabusTopic(
+                topicId: 't1',
+                name: 'Heart Chambers',
+                status: TopicStatus.mastered,
+              ),
+              SyllabusTopic(
+                topicId: 't2',
+                name: 'Aorta Branches',
+                status: TopicStatus.notStarted,
+              ),
             ],
           ),
         ],
@@ -131,7 +157,9 @@ void main() {
   // 3. UI WIDGET TESTS (SubjectCard)
   // ============================================================
   group('SubjectCard Widget Tests', () {
-    testWidgets('renders subject name, code, and mastery progress percentage', (tester) async {
+    testWidgets('renders subject name, code, and mastery progress percentage', (
+      tester,
+    ) async {
       final now = DateTime.now();
       final subject = StudySubjectModel(
         id: 'subj_cs_101',
@@ -151,7 +179,11 @@ void main() {
                 chapterId: 'c1',
                 title: 'Binary Trees',
                 topics: [
-                  SyllabusTopic(topicId: 'top1', name: 'Traversals', status: TopicStatus.mastered),
+                  SyllabusTopic(
+                    topicId: 'top1',
+                    name: 'Traversals',
+                    status: TopicStatus.mastered,
+                  ),
                 ],
               ),
             ],

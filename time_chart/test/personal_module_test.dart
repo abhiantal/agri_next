@@ -139,7 +139,9 @@ void main() {
         userId: 'user_mindful_1',
         entryDate: DateTime(2026, 11, 12),
         title: 'Reflective Wednesday Evening',
-        content: DiaryContent(feedbackText: 'Today made steady progress on the project roadmap.'),
+        content: DiaryContent(
+          feedbackText: 'Today made steady progress on the project roadmap.',
+        ),
         createdAt: now,
         updatedAt: now,
       );
@@ -153,7 +155,10 @@ void main() {
       final restored = DiaryEntryModel.fromJson(json);
       expect(restored.id, equals(entry.id));
       expect(restored.title, equals(entry.title));
-      expect(restored.content?.feedbackText, equals('Today made steady progress on the project roadmap.'));
+      expect(
+        restored.content?.feedbackText,
+        equals('Today made steady progress on the project roadmap.'),
+      );
     });
   });
 
@@ -161,7 +166,9 @@ void main() {
   // 4. UI WIDGET TESTS (DayTaskCard)
   // ============================================================
   group('DayTaskCard Widget Tests', () {
-    testWidgets('renders task name, priority, and responds to tap', (tester) async {
+    testWidgets('renders task name, priority, and responds to tap', (
+      tester,
+    ) async {
       final now = DateTime.now();
       final task = DayTaskModel(
         id: 'card_task_1',

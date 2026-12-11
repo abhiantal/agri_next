@@ -43,16 +43,28 @@ void main() {
           },
           'day_tasks': [
             {'id': 'dt-1', 'title': 'Morning Study', 'is_completed': true},
-            {'id': 'dt-2', 'title': 'Algorithms Practice', 'is_completed': false},
+            {
+              'id': 'dt-2',
+              'title': 'Algorithms Practice',
+              'is_completed': false,
+            },
           ],
         }),
         'active_items': jsonEncode({
           'active_day_tasks': [
             {'id': 'dt-1', 'title': 'Morning Study', 'is_completed': true},
-            {'id': 'dt-2', 'title': 'Algorithms Practice', 'is_completed': false},
+            {
+              'id': 'dt-2',
+              'title': 'Algorithms Practice',
+              'is_completed': false,
+            },
           ],
           'active_long_goals': [
-            {'id': 'g-1', 'title': 'Complete Flutter Deep Audit', 'progress': 75.0},
+            {
+              'id': 'g-1',
+              'title': 'Complete Flutter Deep Audit',
+              'progress': 75.0,
+            },
           ],
         }),
         'progress_history': jsonEncode({
@@ -66,8 +78,18 @@ void main() {
         }),
         'category_stats': jsonEncode({
           'stats': [
-            {'category_id': 'cat_1', 'category_name': 'Study', 'total_points': 650, 'minutes_spent': 320},
-            {'category_id': 'cat_2', 'category_name': 'Work', 'total_points': 400, 'minutes_spent': 240},
+            {
+              'category_id': 'cat_1',
+              'category_name': 'Study',
+              'total_points': 650,
+              'minutes_spent': 320,
+            },
+            {
+              'category_id': 'cat_2',
+              'category_name': 'Work',
+              'total_points': 400,
+              'minutes_spent': 240,
+            },
           ],
           'top_category': 'Study',
           'total_points': 1050,
@@ -88,9 +110,7 @@ void main() {
             'starts_at': '2026-11-05T00:00:00Z',
             'is_active_today': true,
           },
-          'longest': {
-            'days': 21,
-          },
+          'longest': {'days': 21},
         }),
         'recent_activity': jsonEncode([
           {
@@ -153,60 +173,63 @@ void main() {
   });
 
   group('2. Battle Challenges & Competition Engine', () {
-    test('BattleChallenge deserializes correctly and computes member stats', () {
-      final battleJson = <String, dynamic>{
-        'id': 'battle-001',
-        'user_id': 'owner-999',
-        'title': 'November Sprint',
-        'description': '30-day task completion challenge',
-        'status': 'active',
-        'starts_at': '2026-11-01T00:00:00Z',
-        'ends_at': '2026-11-30T23:59:59Z',
-        'member1_id': 'user-alpha',
-        'member2_id': 'user-beta',
-        'member3_id': null,
-        'member4_id': null,
-        'member5_id': null,
-        'user_stats': jsonEncode({
-          'profile': {
-            'id': 'owner-999',
-            'display_name': 'Owner User',
-            'profile_url': 'https://example.com/owner.png',
-          },
-          'overview': {
-            'summary': {'total_points': 520, 'global_rank': 4},
-          },
-        }),
-        'member1_stats': jsonEncode({
-          'profile': {
-            'id': 'user-alpha',
-            'display_name': 'Alpha Competitor',
-            'profile_url': 'https://example.com/alpha.png',
-          },
-          'overview': {
-            'summary': {'total_points': 610, 'global_rank': 2},
-          },
-        }),
-      };
+    test(
+      'BattleChallenge deserializes correctly and computes member stats',
+      () {
+        final battleJson = <String, dynamic>{
+          'id': 'battle-001',
+          'user_id': 'owner-999',
+          'title': 'November Sprint',
+          'description': '30-day task completion challenge',
+          'status': 'active',
+          'starts_at': '2026-11-01T00:00:00Z',
+          'ends_at': '2026-11-30T23:59:59Z',
+          'member1_id': 'user-alpha',
+          'member2_id': 'user-beta',
+          'member3_id': null,
+          'member4_id': null,
+          'member5_id': null,
+          'user_stats': jsonEncode({
+            'profile': {
+              'id': 'owner-999',
+              'display_name': 'Owner User',
+              'profile_url': 'https://example.com/owner.png',
+            },
+            'overview': {
+              'summary': {'total_points': 520, 'global_rank': 4},
+            },
+          }),
+          'member1_stats': jsonEncode({
+            'profile': {
+              'id': 'user-alpha',
+              'display_name': 'Alpha Competitor',
+              'profile_url': 'https://example.com/alpha.png',
+            },
+            'overview': {
+              'summary': {'total_points': 610, 'global_rank': 2},
+            },
+          }),
+        };
 
-      final battle = BattleChallenge.fromJson(battleJson);
+        final battle = BattleChallenge.fromJson(battleJson);
 
-      expect(battle.id, 'battle-001');
-      expect(battle.userId, 'owner-999');
-      expect(battle.title, 'November Sprint');
-      expect(battle.isActive, isTrue);
-      expect(battle.isOwner('owner-999'), isTrue);
-      expect(battle.isOwner('user-alpha'), isFalse);
-      expect(battle.isParticipant('user-alpha'), isTrue);
-      expect(battle.isParticipant('non-member'), isFalse);
-      expect(battle.isFull, isFalse);
-      expect(battle.availableSlots, greaterThan(0));
+        expect(battle.id, 'battle-001');
+        expect(battle.userId, 'owner-999');
+        expect(battle.title, 'November Sprint');
+        expect(battle.isActive, isTrue);
+        expect(battle.isOwner('owner-999'), isTrue);
+        expect(battle.isOwner('user-alpha'), isFalse);
+        expect(battle.isParticipant('user-alpha'), isTrue);
+        expect(battle.isParticipant('non-member'), isFalse);
+        expect(battle.isFull, isFalse);
+        expect(battle.availableSlots, greaterThan(0));
 
-      final stats = battle.allMemberStats;
-      expect(stats.length, 2);
-      expect(battle.statsForUser('owner-999')?.totalScore, 520);
-      expect(battle.statsForUser('user-alpha')?.totalScore, 610);
-    });
+        final stats = battle.allMemberStats;
+        expect(stats.length, 2);
+        expect(battle.statsForUser('owner-999')?.totalScore, 520);
+        expect(battle.statsForUser('user-alpha')?.totalScore, 610);
+      },
+    );
 
     test('CompetitorData handles empty and calculate comparison correctly', () {
       final competitor = CompetitorData.empty(id: 'c-1', name: 'Rival');
@@ -219,69 +242,75 @@ void main() {
   });
 
   group('3. Mentorship & Connection Security Logic', () {
-    test('MentorshipConnection parses permissions and allowed screens correctly', () {
-      final connectionJson = <String, dynamic>{
-        'id': 'conn-001',
-        'owner_id': 'student-100',
-        'mentor_id': 'teacher-200',
-        'request_type': 'request_access',
-        'request_status': 'approved',
-        'relationship_type': 'teacher_student',
-        'relationship_label': 'CS Professor',
-        'allowed_screens': '["dashboard", "today", "streaks"]',
-        'permissions': jsonEncode({
-          'show_points': true,
-          'show_streak': true,
-          'show_rank': true,
-          'show_tasks': true,
-          'show_task_details': false,
-          'show_goals': false,
-          'show_mood': false,
-          'show_rewards': true,
-          'show_progress': true,
-        }),
-        'duration': '30_days',
-        'access_status': 'active',
-        'is_live_enabled': 1,
-      };
+    test(
+      'MentorshipConnection parses permissions and allowed screens correctly',
+      () {
+        final connectionJson = <String, dynamic>{
+          'id': 'conn-001',
+          'owner_id': 'student-100',
+          'mentor_id': 'teacher-200',
+          'request_type': 'request_access',
+          'request_status': 'approved',
+          'relationship_type': 'teacher_student',
+          'relationship_label': 'CS Professor',
+          'allowed_screens': '["dashboard", "today", "streaks"]',
+          'permissions': jsonEncode({
+            'show_points': true,
+            'show_streak': true,
+            'show_rank': true,
+            'show_tasks': true,
+            'show_task_details': false,
+            'show_goals': false,
+            'show_mood': false,
+            'show_rewards': true,
+            'show_progress': true,
+          }),
+          'duration': '30_days',
+          'access_status': 'active',
+          'is_live_enabled': 1,
+        };
 
-      final connection = MentorshipConnection.fromJson(connectionJson);
+        final connection = MentorshipConnection.fromJson(connectionJson);
 
-      expect(connection.id, 'conn-001');
-      expect(connection.ownerId, 'student-100');
-      expect(connection.mentorId, 'teacher-200');
-      expect(connection.relationshipType, RelationshipType.teacherStudent);
-      expect(connection.isActive, isTrue);
-      expect(connection.isApproved, isTrue);
+        expect(connection.id, 'conn-001');
+        expect(connection.ownerId, 'student-100');
+        expect(connection.mentorId, 'teacher-200');
+        expect(connection.relationshipType, RelationshipType.teacherStudent);
+        expect(connection.isActive, isTrue);
+        expect(connection.isApproved, isTrue);
 
-      // Verify Screen Access Enforcement
-      expect(connection.canViewScreen(AccessibleScreen.dashboard), isTrue);
-      expect(connection.canViewScreen(AccessibleScreen.today), isTrue);
-      expect(connection.canViewScreen(AccessibleScreen.streaks), isTrue);
-      expect(connection.canViewScreen(AccessibleScreen.mood), isFalse);
-      expect(connection.canViewScreen(AccessibleScreen.rewards), isFalse);
+        // Verify Screen Access Enforcement
+        expect(connection.canViewScreen(AccessibleScreen.dashboard), isTrue);
+        expect(connection.canViewScreen(AccessibleScreen.today), isTrue);
+        expect(connection.canViewScreen(AccessibleScreen.streaks), isTrue);
+        expect(connection.canViewScreen(AccessibleScreen.mood), isFalse);
+        expect(connection.canViewScreen(AccessibleScreen.rewards), isFalse);
 
-      // Verify Fine-grained Permissions
-      expect(connection.permissions.showStreak, isTrue);
-      expect(connection.permissions.showTasks, isTrue);
-      expect(connection.permissions.showMood, isFalse);
-      expect(connection.permissions.showTaskDetails, isFalse);
-    });
+        // Verify Fine-grained Permissions
+        expect(connection.permissions.showStreak, isTrue);
+        expect(connection.permissions.showTasks, isTrue);
+        expect(connection.permissions.showMood, isFalse);
+        expect(connection.permissions.showTaskDetails, isFalse);
+      },
+    );
 
-    test('MentorshipPermissions controls data shielding for sensitive fields', () {
-      const permsRestricted = MentorshipPermissions(
-        showMood: false,
-        showRewards: false,
-        showStreak: true,
-        showProgress: false,
-        showTasks: false,
-      );
+    test(
+      'MentorshipPermissions controls data shielding for sensitive fields',
+      () {
+        const permsRestricted = MentorshipPermissions(
+          showMood: false,
+          showRewards: false,
+          showStreak: true,
+          showProgress: false,
+          showTasks: false,
+        );
 
-      expect(permsRestricted.showMood, isFalse);
-      expect(permsRestricted.showRewards, isFalse);
-      expect(permsRestricted.showStreak, isTrue);
-      expect(permsRestricted.showTasks, isFalse);
-    });
+        expect(permsRestricted.showMood, isFalse);
+        expect(permsRestricted.showRewards, isFalse);
+        expect(permsRestricted.showStreak, isTrue);
+        expect(permsRestricted.showTasks, isFalse);
+      },
+    );
   });
 
   group('4. Leaderboard & Stats Calculation Logic', () {
@@ -360,12 +389,8 @@ void main() {
             },
           }),
           'streaks': jsonEncode({
-            'current': {
-              'days': (index % 14) + 1,
-            },
-            'longest': {
-              'days': (index % 25) + 5,
-            },
+            'current': {'days': (index % 14) + 1},
+            'longest': {'days': (index % 25) + 5},
           }),
         });
       });
@@ -373,11 +398,18 @@ void main() {
       expect(dashboards.length, 50);
 
       // Perform cross-user ranking and score aggregation
-      dashboards.sort((a, b) => b.overview.summary.totalPoints.compareTo(a.overview.summary.totalPoints));
+      dashboards.sort(
+        (a, b) => b.overview.summary.totalPoints.compareTo(
+          a.overview.summary.totalPoints,
+        ),
+      );
       final topUser = dashboards.first;
       final lowestUser = dashboards.last;
 
-      final totalPointsCombined = dashboards.fold<int>(0, (sum, d) => sum + d.overview.summary.totalPoints);
+      final totalPointsCombined = dashboards.fold<int>(
+        0,
+        (sum, d) => sum + d.overview.summary.totalPoints,
+      );
       final averagePoints = totalPointsCombined / dashboards.length;
 
       stopwatch.stop();
@@ -385,8 +417,12 @@ void main() {
       expect(topUser.overview.summary.totalPoints, 6000); // 50 * 120
       expect(lowestUser.overview.summary.totalPoints, 120); // 1 * 120
       expect(averagePoints, 3060.0);
-      expect(stopwatch.elapsedMilliseconds, lessThan(300),
-          reason: 'Load processing took ${stopwatch.elapsedMilliseconds}ms, exceeding 300ms threshold');
+      expect(
+        stopwatch.elapsedMilliseconds,
+        lessThan(300),
+        reason:
+            'Load processing took ${stopwatch.elapsedMilliseconds}ms, exceeding 300ms threshold',
+      );
     });
   });
 }

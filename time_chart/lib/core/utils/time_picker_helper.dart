@@ -95,7 +95,8 @@ class TimePickerHelper {
       initialTime: resolvedInitial,
       helpText: helpText,
       initialEntryMode: initialEntryMode,
-      builder: builder ??
+      builder:
+          builder ??
           (ctx, child) {
             return Theme(
               data: Theme.of(ctx).copyWith(

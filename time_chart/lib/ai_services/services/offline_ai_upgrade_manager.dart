@@ -55,7 +55,8 @@ class OfflineAiUpgradeManager {
 
   /// Queues a record for upgrade when generated offline via NovaOfflineEngine
   Future<void> queueUpgrade({
-    required String type, // 'week_task_insights' | 'long_goal_insights' | 'day_task_insights' | 'bucket_insights'
+    required String
+    type, // 'week_task_insights' | 'long_goal_insights' | 'day_task_insights' | 'bucket_insights'
     required String recordId,
     required String userId,
     Map<String, dynamic>? extra,
@@ -177,7 +178,9 @@ class OfflineAiUpgradeManager {
         }
 
         if (upgraded) {
-          logI('✨ Successfully upgraded offline fallback to genuine AI: $type ($recordId)');
+          logI(
+            '✨ Successfully upgraded offline fallback to genuine AI: $type ($recordId)',
+          );
         } else {
           remaining.add(itemStr);
         }

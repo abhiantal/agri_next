@@ -169,7 +169,9 @@ class NotificationSetup with WidgetsBindingObserver {
     }
 
     if (_initFuture != null) {
-      logI('⏳ Notification initialization already running, awaiting existing task...');
+      logI(
+        '⏳ Notification initialization already running, awaiting existing task...',
+      );
       return await _initFuture!;
     }
 
@@ -189,9 +191,7 @@ class NotificationSetup with WidgetsBindingObserver {
           currentTimeZone,
         );
         tz.setLocalLocation(resolved);
-        logI(
-          '✅ Global timezone set to ${resolved.name} for notifications',
-        );
+        logI('✅ Global timezone set to ${resolved.name} for notifications');
       } catch (e) {
         logW('⚠️ Failed to set global timezone for notifications: $e');
       }

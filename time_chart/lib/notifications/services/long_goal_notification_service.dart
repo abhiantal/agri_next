@@ -176,7 +176,8 @@ class LongGoalNotificationService {
         await SettingsProvider().initialize();
       }
       final navSettings = SettingsProvider().notifications;
-      final scheduledAlarmIds = await AlarmController.getScheduledAlarmIdsSafely();
+      final scheduledAlarmIds =
+          await AlarmController.getScheduledAlarmIdsSafely();
 
       final tz.Location location = LocationTimezoneService.resolveTzLocation(
         timeline.timezone,

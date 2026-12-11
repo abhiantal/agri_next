@@ -28,8 +28,12 @@ void main() {
       expect(testAccounts.last['user_id'], 'test_user_40');
 
       final freeUsers = testAccounts.where((u) => u['role'] == 'free').length;
-      final premiumUsers = testAccounts.where((u) => u['role'] == 'premium').length;
-      final powerUsers = testAccounts.where((u) => u['role'] == 'power_student').length;
+      final premiumUsers = testAccounts
+          .where((u) => u['role'] == 'premium')
+          .length;
+      final powerUsers = testAccounts
+          .where((u) => u['role'] == 'power_student')
+          .length;
 
       expect(freeUsers, 15);
       expect(premiumUsers, 15);
@@ -39,113 +43,140 @@ void main() {
     // ------------------------------------------------------------
     // 2. LOAD TEST: Concurrent Note & Syllabus Generation Across 40 Accounts
     // ------------------------------------------------------------
-    test('2. Multi-User Concurrency & Performance Latency Benchmark (p95 < 50ms)', () async {
-      final List<int> executionTimesMs = [];
-      final Map<String, List<NoteModel>> userNotesStore = {};
-      final Map<String, List<StudySubjectModel>> userSubjectsStore = {};
+    test(
+      '2. Multi-User Concurrency & Performance Latency Benchmark (p95 < 50ms)',
+      () async {
+        final List<int> executionTimesMs = [];
+        final Map<String, List<NoteModel>> userNotesStore = {};
+        final Map<String, List<StudySubjectModel>> userSubjectsStore = {};
 
-      final stopwatch = Stopwatch()..start();
+        final stopwatch = Stopwatch()..start();
 
-      for (final account in testAccounts) {
-        final opWatch = Stopwatch()..start();
-        final userId = account['user_id'] as String;
+        for (final account in testAccounts) {
+          final opWatch = Stopwatch()..start();
+          final userId = account['user_id'] as String;
 
-        // Generate 5 notes per user
-        final notes = List.generate(5, (nIdx) {
-          final noteId = '${userId}_note_$nIdx';
-          return NoteModel(
-            id: noteId,
+          // Generate 5 notes per user
+          final notes = List.generate(5, (nIdx) {
+            final noteId = '${userId}_note_$nIdx';
+            return NoteModel(
+              id: noteId,
+              userId: userId,
+              title: 'Lecture Note $nIdx for $userId',
+              content:
+                  'Comprehensive topic review and exam high-yield summary for index $nIdx.',
+              noteType: nIdx.isEven
+                  ? AcademicNoteType.clinical
+                  : AcademicNoteType.general,
+              tags: ['#Subject$nIdx', '#StudyBook'],
+              checklist: [
+                NoteChecklistItem(
+                  id: 'chk_1',
+                  text: 'Task 1 for note $nIdx',
+                  isCompleted: true,
+                ),
+                NoteChecklistItem(
+                  id: 'chk_2',
+                  text: 'Task 2 for note $nIdx',
+                  isCompleted: false,
+                ),
+              ],
+              createdAt: DateTime.now(),
+              updatedAt: DateTime.now(),
+            );
+          });
+
+          // Generate 1 subject with 2 units, 2 chapters, and 4 topics
+          final subject = StudySubjectModel(
+            id: '${userId}_sub_1',
             userId: userId,
-            title: 'Lecture Note $nIdx for $userId',
-            content: 'Comprehensive topic review and exam high-yield summary for index $nIdx.',
-            noteType: nIdx.isEven ? AcademicNoteType.clinical : AcademicNoteType.general,
-            tags: ['#Subject$nIdx', '#StudyBook'],
-            checklist: [
-              NoteChecklistItem(id: 'chk_1', text: 'Task 1 for note $nIdx', isCompleted: true),
-              NoteChecklistItem(id: 'chk_2', text: 'Task 2 for note $nIdx', isCompleted: false),
+            name: 'Core Curriculum for $userId',
+            code: 'CURR101',
+            syllabusTree: [
+              SyllabusUnit(
+                unitId: '${userId}_u1',
+                unitTitle: 'Unit 1: Fundamentals',
+                chapters: [
+                  SyllabusChapter(
+                    chapterId: '${userId}_ch1',
+                    title: 'Chapter 1: Theory',
+                    topics: [
+                      SyllabusTopic(
+                        topicId: '${userId}_top1',
+                        name: 'Topic 1: Principles',
+                        status: TopicStatus.mastered,
+                        confidenceLevel: 5,
+                      ),
+                      SyllabusTopic(
+                        topicId: '${userId}_top2',
+                        name: 'Topic 2: Mechanics',
+                        status: TopicStatus.revised,
+                        confidenceLevel: 4,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ],
+            totalTopicsCount: 2,
+            completedTopicsCount: 2,
             createdAt: DateTime.now(),
             updatedAt: DateTime.now(),
           );
-        });
 
-        // Generate 1 subject with 2 units, 2 chapters, and 4 topics
-        final subject = StudySubjectModel(
-          id: '${userId}_sub_1',
-          userId: userId,
-          name: 'Core Curriculum for $userId',
-          code: 'CURR101',
-          syllabusTree: [
-            SyllabusUnit(
-              unitId: '${userId}_u1',
-              unitTitle: 'Unit 1: Fundamentals',
-              chapters: [
-                SyllabusChapter(
-                  chapterId: '${userId}_ch1',
-                  title: 'Chapter 1: Theory',
-                  topics: [
-                    SyllabusTopic(
-                      topicId: '${userId}_top1',
-                      name: 'Topic 1: Principles',
-                      status: TopicStatus.mastered,
-                      confidenceLevel: 5,
-                    ),
-                    SyllabusTopic(
-                      topicId: '${userId}_top2',
-                      name: 'Topic 2: Mechanics',
-                      status: TopicStatus.revised,
-                      confidenceLevel: 4,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ],
-          totalTopicsCount: 2,
-          completedTopicsCount: 2,
-          createdAt: DateTime.now(),
-          updatedAt: DateTime.now(),
-        );
+          // Serialize to PowerSync rows and deserialize back
+          for (final note in notes) {
+            final row = note.toRow();
+            final restored = NoteModel.fromJson(row);
+            expect(restored.id, note.id);
+            expect(restored.userId, userId);
+          }
 
-        // Serialize to PowerSync rows and deserialize back
-        for (final note in notes) {
-          final row = note.toRow();
-          final restored = NoteModel.fromJson(row);
-          expect(restored.id, note.id);
-          expect(restored.userId, userId);
+          final subRow = subject.toRow();
+          final restoredSub = StudySubjectModel.fromJson(subRow);
+          expect(restoredSub.id, subject.id);
+          expect(restoredSub.userId, userId);
+
+          userNotesStore[userId] = notes;
+          userSubjectsStore[userId] = [subject];
+
+          opWatch.stop();
+          executionTimesMs.add(opWatch.elapsedMilliseconds);
         }
 
-        final subRow = subject.toRow();
-        final restoredSub = StudySubjectModel.fromJson(subRow);
-        expect(restoredSub.id, subject.id);
-        expect(restoredSub.userId, userId);
+        stopwatch.stop();
 
-        userNotesStore[userId] = notes;
-        userSubjectsStore[userId] = [subject];
+        // Benchmark metrics
+        executionTimesMs.sort();
+        final avgTime =
+            executionTimesMs.reduce((a, b) => a + b) / executionTimesMs.length;
+        final p95Index = (executionTimesMs.length * 0.95).ceil() - 1;
+        final p95Time = executionTimesMs[p95Index];
+        final maxTime = executionTimesMs.last;
 
-        opWatch.stop();
-        executionTimesMs.add(opWatch.elapsedMilliseconds);
-      }
+        // Print telemetry for audit report
+        // Total operations: 40 users * (5 notes + 1 subject) = 240 entities
+        expect(userNotesStore.values.expand((e) => e).length, 200);
+        expect(userSubjectsStore.values.expand((e) => e).length, 40);
 
-      stopwatch.stop();
-
-      // Benchmark metrics
-      executionTimesMs.sort();
-      final avgTime = executionTimesMs.reduce((a, b) => a + b) / executionTimesMs.length;
-      final p95Index = (executionTimesMs.length * 0.95).ceil() - 1;
-      final p95Time = executionTimesMs[p95Index];
-      final maxTime = executionTimesMs.last;
-
-      // Print telemetry for audit report
-      // Total operations: 40 users * (5 notes + 1 subject) = 240 entities
-      expect(userNotesStore.values.expand((e) => e).length, 200);
-      expect(userSubjectsStore.values.expand((e) => e).length, 40);
-
-      // Verify all operations are strictly under 500ms SLA
-      expect(avgTime, lessThan(100), reason: 'Average operation must be under 100ms');
-      expect(p95Time, lessThan(100), reason: 'P95 operation must be well under 100ms');
-      expect(maxTime, lessThan(500), reason: 'Max operation must be well under 500ms');
-    });
+        // Verify all operations are strictly under 500ms SLA
+        expect(
+          avgTime,
+          lessThan(100),
+          reason: 'Average operation must be under 100ms',
+        );
+        expect(
+          p95Time,
+          lessThan(100),
+          reason: 'P95 operation must be well under 100ms',
+        );
+        expect(
+          maxTime,
+          lessThan(500),
+          reason: 'Max operation must be well under 500ms',
+        );
+      },
+    );
 
     // ------------------------------------------------------------
     // 3. SECURITY: IDOR (Insecure Direct Object Reference) Protection
@@ -173,56 +204,75 @@ void main() {
 
       // User A attempts IDOR read of User B's note
       final canUserAAccess = checkRlsAccess(userA, userBNote);
-      expect(canUserAAccess, isFalse, reason: 'RLS must reject User A from reading User B note');
+      expect(
+        canUserAAccess,
+        isFalse,
+        reason: 'RLS must reject User A from reading User B note',
+      );
 
       // User A attempts IDOR update on User B's note
-      NoteModel? attemptUnauthorizedUpdate(String currentAuthUid, NoteModel original, String newTitle) {
+      NoteModel? attemptUnauthorizedUpdate(
+        String currentAuthUid,
+        NoteModel original,
+        String newTitle,
+      ) {
         if (!checkRlsAccess(currentAuthUid, original)) {
           return null; // Denied by RLS
         }
         return original.copyWith(title: newTitle);
       }
 
-      final updateResult = attemptUnauthorizedUpdate(userA, userBNote, 'Tampered Title');
-      expect(updateResult, isNull, reason: 'RLS must block User A from modifying User B note');
+      final updateResult = attemptUnauthorizedUpdate(
+        userA,
+        userBNote,
+        'Tampered Title',
+      );
+      expect(
+        updateResult,
+        isNull,
+        reason: 'RLS must block User A from modifying User B note',
+      );
     });
 
     // ------------------------------------------------------------
     // 4. SECURITY: SQL Injection & Payload Sanitization Resistance
     // ------------------------------------------------------------
-    test('4. SQL Injection Resistance: Malicious payloads do not compromise data store', () {
-      const maliciousPayloads = [
-        "'; DROP TABLE study_notes; --",
-        "' OR '1'='1",
-        "\" UNION SELECT * FROM auth.users --",
-        "<script>alert('XSS')</script>",
-        r"\input{/etc/passwd}",
-        "Robert'); DROP TABLE Students;--",
-      ];
+    test(
+      '4. SQL Injection Resistance: Malicious payloads do not compromise data store',
+      () {
+        const maliciousPayloads = [
+          "'; DROP TABLE study_notes; --",
+          "' OR '1'='1",
+          "\" UNION SELECT * FROM auth.users --",
+          "<script>alert('XSS')</script>",
+          r"\input{/etc/passwd}",
+          "Robert'); DROP TABLE Students;--",
+        ];
 
-      for (int i = 0; i < maliciousPayloads.length; i++) {
-        final payload = maliciousPayloads[i];
-        final injectedNote = NoteModel(
-          id: 'sqli_test_$i',
-          userId: 'test_user_01',
-          title: payload,
-          content: 'Content with SQLi: $payload',
-          tags: [payload],
-          academicMeta: {'raw_injection': payload},
-          createdAt: DateTime.now(),
-          updatedAt: DateTime.now(),
-        );
+        for (int i = 0; i < maliciousPayloads.length; i++) {
+          final payload = maliciousPayloads[i];
+          final injectedNote = NoteModel(
+            id: 'sqli_test_$i',
+            userId: 'test_user_01',
+            title: payload,
+            content: 'Content with SQLi: $payload',
+            tags: [payload],
+            academicMeta: {'raw_injection': payload},
+            createdAt: DateTime.now(),
+            updatedAt: DateTime.now(),
+          );
 
-        final row = injectedNote.toRow();
-        expect(row['title'], payload);
-        expect(row['content'], contains(payload));
+          final row = injectedNote.toRow();
+          expect(row['title'], payload);
+          expect(row['content'], contains(payload));
 
-        final restored = NoteModel.fromJson(row);
-        expect(restored.title, payload);
-        expect(restored.tags.first, payload);
-        expect(restored.academicMeta['raw_injection'], payload);
-      }
-    });
+          final restored = NoteModel.fromJson(row);
+          expect(restored.title, payload);
+          expect(restored.tags.first, payload);
+          expect(restored.academicMeta['raw_injection'], payload);
+        }
+      },
+    );
 
     // ------------------------------------------------------------
     // 5. CONSISTENCY & CHECKSUM VERIFICATION ACROSS ALL 40 ACCOUNTS
@@ -242,8 +292,16 @@ void main() {
             title: 'Audit Note $i',
             content: 'Checksum verification payload $i',
             checklist: [
-              NoteChecklistItem(id: 'c1', text: 'Item 1', isCompleted: i.isEven),
-              NoteChecklistItem(id: 'c2', text: 'Item 2', isCompleted: !i.isEven),
+              NoteChecklistItem(
+                id: 'c1',
+                text: 'Item 1',
+                isCompleted: i.isEven,
+              ),
+              NoteChecklistItem(
+                id: 'c2',
+                text: 'Item 2',
+                isCompleted: !i.isEven,
+              ),
             ],
             createdAt: DateTime.now(),
             updatedAt: DateTime.now(),

@@ -397,26 +397,26 @@ class RewardManager {
       final String reason = !isComplete
           ? 'Complete the task to qualify for reward badges.'
           : (isOverdue
-              ? 'Overdue tasks are not eligible for reward badges.'
-              : (feedbackCount < 2
-                  ? 'At least 2 feedback entries required for reward badges.'
-                  : (!hasText
-                      ? 'At least 1 text reflection required for reward badges.'
-                      : (timelineHours < 1
-                          ? 'Task duration must be at least 1 hour for reward badges.'
-                          : (hasAiFailure
-                              ? 'AI verification failed: authenticity check not met.'
-                              : 'Task net points must be positive.')))));
+                ? 'Overdue tasks are not eligible for reward badges.'
+                : (feedbackCount < 2
+                      ? 'At least 2 feedback entries required for reward badges.'
+                      : (!hasText
+                            ? 'At least 1 text reflection required for reward badges.'
+                            : (timelineHours < 1
+                                  ? 'Task duration must be at least 1 hour for reward badges.'
+                                  : (hasAiFailure
+                                        ? 'AI verification failed: authenticity check not met.'
+                                        : 'Task net points must be positive.')))));
 
-      return RewardPackage.empty(
-        source: RewardSource.dayTask,
-        reason: reason,
-      );
+      return RewardPackage.empty(source: RewardSource.dayTask, reason: reason);
     }
 
     final double effectiveProgress = (progress != null && progress > 0)
         ? progress.toDouble().clamp(0.0, 100.0)
-        : (50.0 + (feedbackCount * 8).clamp(0, 40) + (hasText ? 10 : 0)).clamp(0.0, 100.0);
+        : (50.0 + (feedbackCount * 8).clamp(0, 40) + (hasText ? 10 : 0)).clamp(
+            0.0,
+            100.0,
+          );
 
     final double effectiveRating = (rating != null && rating > 0.0)
         ? rating.clamp(1.0, 5.0)
@@ -460,7 +460,9 @@ class RewardManager {
 
     return calculate(
       progress: progress.toDouble(),
-      rating: (progress <= 0 || net <= 0) ? 0.0 : (1.0 + 4.0 * (progress / 100)).clamp(1.0, 5.0),
+      rating: (progress <= 0 || net <= 0)
+          ? 0.0
+          : (1.0 + 4.0 * (progress / 100)).clamp(1.0, 5.0),
       pointsEarned: net,
       completedDays: isComplete ? 1 : 0,
       totalDays: 1,

@@ -296,7 +296,8 @@ void main() {
 
         final aiMessage = AiChatMessage(
           id: 'msg_ai_1',
-          text: 'Here is your weekly summary:\n• 14 tasks completed\n• 92% goal adherence',
+          text:
+              'Here is your weekly summary:\n• 14 tasks completed\n• 92% goal adherence',
           isUser: false,
           timestamp: DateTime(2026, 11, 12, 10, 31),
         );

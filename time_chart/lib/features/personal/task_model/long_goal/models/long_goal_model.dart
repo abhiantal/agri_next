@@ -233,12 +233,20 @@ class LongGoalModel {
     if (trimmed.isEmpty) return null;
 
     // 1. Prefer leading YYYY-MM-DD so calendar dates never shift across UTC offsets
-    final isoPrefix = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})').firstMatch(trimmed);
+    final isoPrefix = RegExp(
+      r'^(\d{4})-(\d{1,2})-(\d{1,2})',
+    ).firstMatch(trimmed);
     if (isoPrefix != null) {
       final y = int.tryParse(isoPrefix.group(1)!);
       final m = int.tryParse(isoPrefix.group(2)!);
       final d = int.tryParse(isoPrefix.group(3)!);
-      if (y != null && m != null && d != null && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      if (y != null &&
+          m != null &&
+          d != null &&
+          m >= 1 &&
+          m <= 12 &&
+          d >= 1 &&
+          d <= 31) {
         return DateTime(y, m, d);
       }
     }
@@ -249,19 +257,32 @@ class LongGoalModel {
       final y = int.tryParse(compact.group(1)!);
       final m = int.tryParse(compact.group(2)!);
       final d = int.tryParse(compact.group(3)!);
-      if (y != null && m != null && d != null && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      if (y != null &&
+          m != null &&
+          d != null &&
+          m >= 1 &&
+          m <= 12 &&
+          d >= 1 &&
+          d <= 31) {
         return DateTime(y, m, d);
       }
     }
 
     // 3. Reconcile dayId format "day_YYYY_M_D"
-    final dayUnderscore =
-        RegExp(r'^day_(\d{4})_(\d{1,2})_(\d{1,2})$').firstMatch(trimmed);
+    final dayUnderscore = RegExp(
+      r'^day_(\d{4})_(\d{1,2})_(\d{1,2})$',
+    ).firstMatch(trimmed);
     if (dayUnderscore != null) {
       final y = int.tryParse(dayUnderscore.group(1)!);
       final m = int.tryParse(dayUnderscore.group(2)!);
       final d = int.tryParse(dayUnderscore.group(3)!);
-      if (y != null && m != null && d != null && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      if (y != null &&
+          m != null &&
+          d != null &&
+          m >= 1 &&
+          m <= 12 &&
+          d >= 1 &&
+          d <= 31) {
         return DateTime(y, m, d);
       }
     }
@@ -284,7 +305,13 @@ class LongGoalModel {
   static DateTime slotDeadlineForDate(DateTime dayOnly, String? endTimeStr) {
     final tod = TimePickerHelper.parseTimeString(endTimeStr);
     if (tod != null) {
-      return DateTime(dayOnly.year, dayOnly.month, dayOnly.day, tod.hour, tod.minute);
+      return DateTime(
+        dayOnly.year,
+        dayOnly.month,
+        dayOnly.day,
+        tod.hour,
+        tod.minute,
+      );
     }
     return DateTime(dayOnly.year, dayOnly.month, dayOnly.day, 23, 59, 59, 999);
   }
@@ -394,10 +421,7 @@ class LongGoalModel {
     return title?.trim().isNotEmpty == true ? title!.trim() : null;
   }
 
-  ({
-    Map<String, DailyFeedbackEntry> byDate,
-    List<DailyFeedbackEntry> unkeyed,
-  })
+  ({Map<String, DailyFeedbackEntry> byDate, List<DailyFeedbackEntry> unkeyed})
   _indexPersistedFeedback() {
     // Index persisted entries by normalized date key (preferring real entries
     // over unsubmitted placeholders if both exist for the same day).
@@ -416,7 +440,8 @@ class LongGoalModel {
             final matchingWeek = weeklyInfo?.weeks
                 ?.where(
                   (w) =>
-                      w.weekId == wLog.weekId || w.weekNumber == wLog.weekNumber,
+                      w.weekId == wLog.weekId ||
+                      w.weekNumber == wLog.weekNumber,
                 )
                 .firstOrNull;
             final ws = parseDateOnly(
@@ -611,7 +636,8 @@ class LongGoalModel {
                     (st == WeekDayPlanStatus.completed ? 100 : 0))
                 .clamp(0, 100);
         final fbSnippet = _truncateSnippet(persisted.content?.feedbackText);
-        final note = fbSnippet ??
+        final note =
+            fbSnippet ??
             (penalty > 0
                 ? 'Late submission · -$penalty pts'
                 : (st == WeekDayPlanStatus.completed
@@ -735,7 +761,8 @@ class LongGoalModel {
           );
         } else if (isToday) {
           final partialProg = (persisted?.metrics?.progress ?? 0).clamp(0, 100);
-          final isPartial = explicitSt == 'in_progress' ||
+          final isPartial =
+              explicitSt == 'in_progress' ||
               explicitSt == 'inprogress' ||
               explicitSt == 'partial' ||
               partialProg > 0;
@@ -799,8 +826,15 @@ class LongGoalModel {
         final isWeekPast =
             wEnd != null &&
             refNow.isAfter(
-              DateTime(wEnd.year, wEnd.month, wEnd.day, 23, 59, 59, 999)
-                  .add(const Duration(days: 1)),
+              DateTime(
+                wEnd.year,
+                wEnd.month,
+                wEnd.day,
+                23,
+                59,
+                59,
+                999,
+              ).add(const Duration(days: 1)),
             );
         final isGoalPast = endOfGoal != null && refNow.isAfter(endOfGoal);
         final isLocked = (w.isCompleted == true) || isWeekPast || isGoalPast;
@@ -873,9 +907,10 @@ class LongGoalModel {
         final progress = (m?.progress ?? 0) > 0
             ? m!.progress!
             : (totalScheduled > 0
-                  ? ((completedCount / totalScheduled) * 100)
-                        .round()
-                        .clamp(0, 100)
+                  ? ((completedCount / totalScheduled) * 100).round().clamp(
+                      0,
+                      100,
+                    )
                   : 0);
 
         return WeekViewData(
@@ -1096,7 +1131,7 @@ class LongGoalModel {
         aiVerified: m?.submissionQuality == null
             ? null
             : m!.submissionQuality != 'insufficient' &&
-                m.submissionQuality != 'verified:fail',
+                  m.submissionQuality != 'verified:fail',
         aiFeedback: di?.milestoneAlert,
         specialRecognition: di?.milestoneAlert,
         performanceScore: di?.performanceScore,
@@ -1124,13 +1159,15 @@ class LongGoalModel {
           consumedKeys.add(key);
           final m = persisted.metrics;
           final rawStatus = (m?.status ?? 'completed').toLowerCase();
-          final normStatus = rawStatus == 'inprogress' || rawStatus == 'in_progress'
+          final normStatus =
+              rawStatus == 'inprogress' || rawStatus == 'in_progress'
               ? 'pending'
               : rawStatus;
           final p = m?.penaltyPoints ?? 0;
           final e = m?.pointsEarned ?? 0;
           final n = m?.netPoints ?? (e - p);
-          final reason = m?.penaltyReason ??
+          final reason =
+              m?.penaltyReason ??
               (p > 0 ? 'Late submission after scheduled window' : null);
           result.add(
             mapPersisted(
@@ -1243,7 +1280,8 @@ class LongGoalModel {
         mapPersisted(
           d,
           parsed,
-          statusOverride: (m?.status ?? (isReal ? 'completed' : 'overdue')).toLowerCase(),
+          statusOverride: (m?.status ?? (isReal ? 'completed' : 'overdue'))
+              .toLowerCase(),
           penaltyOverride: p,
           netOverride: m?.netPoints ?? (e - p),
           reasonOverride: m?.penaltyReason,
@@ -1261,7 +1299,8 @@ class LongGoalModel {
         mapPersisted(
           d,
           null,
-          statusOverride: (m?.status ?? (isReal ? 'completed' : 'pending')).toLowerCase(),
+          statusOverride: (m?.status ?? (isReal ? 'completed' : 'pending'))
+              .toLowerCase(),
           penaltyOverride: p,
           netOverride: m?.netPoints ?? (e - p),
           reasonOverride: m?.penaltyReason,

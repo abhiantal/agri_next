@@ -186,9 +186,7 @@ class TimekeeperAlarmService {
       final activeAlarms = await Alarm.getAlarms();
       for (final a in activeAlarms) {
         if (_isTimekeeperSettings(a) && await Alarm.isRinging(a.id)) {
-          logI(
-            '⏰ TimekeeperAlarmService: Found active ringing alarm ${a.id}',
-          );
+          logI('⏰ TimekeeperAlarmService: Found active ringing alarm ${a.id}');
           await presentRingingAlarmFromSettings(a);
           break;
         }
@@ -218,7 +216,9 @@ class TimekeeperAlarmService {
     if (_activeRingSeenInAlarmSet &&
         _currentlyRingingAlarm != null &&
         !_isPushingRingScreen) {
-      final stillRinging = await Alarm.isRinging(activeHwId).catchError((_) => false);
+      final stillRinging = await Alarm.isRinging(
+        activeHwId,
+      ).catchError((_) => false);
       if (!stillRinging && _activeRingingHardwareId == activeHwId) {
         await _handleExternalResolution(isSnoozed: false);
       }
@@ -381,22 +381,20 @@ class TimekeeperAlarmService {
           reverseTransitionDuration: const Duration(milliseconds: 150),
         );
         _activeRingRoute = route;
-        Navigator.of(context, rootNavigator: true)
-            .push(route)
-            .then((_) {
-              if (identical(_activeRingRoute, route)) {
-                _activeRingRoute = null;
-              }
-              _isShowingRingScreen = false;
-              _isPushingRingScreen = false;
-              _activeRingSeenInAlarmSet = false;
-              if (_activeRingingHardwareId == hardwareId) {
-                _activeRingingHardwareId = null;
-              }
-              if (_currentlyRingingAlarm == null) {
-                isAlarmActiveNotifier.value = false;
-              }
-            });
+        Navigator.of(context, rootNavigator: true).push(route).then((_) {
+          if (identical(_activeRingRoute, route)) {
+            _activeRingRoute = null;
+          }
+          _isShowingRingScreen = false;
+          _isPushingRingScreen = false;
+          _activeRingSeenInAlarmSet = false;
+          if (_activeRingingHardwareId == hardwareId) {
+            _activeRingingHardwareId = null;
+          }
+          if (_currentlyRingingAlarm == null) {
+            isAlarmActiveNotifier.value = false;
+          }
+        });
       } else if (attemptsLeft > 0) {
         Future.delayed(const Duration(milliseconds: 25), () {
           tryPush(attemptsLeft - 1);

@@ -63,22 +63,34 @@ class NotificationTtsMessages {
     final hasEntity = _hasEntity(title);
     if (body.isEmpty) {
       return NotificationMessageStrings(
-        hasEntity ? "You have a new update regarding $title." : "You have a new update.",
+        hasEntity
+            ? "You have a new update regarding $title."
+            : "You have a new update.",
         hasEntity
             ? "Here's a quick update for you regarding $title."
             : "Here's a quick update for you from $assistantName.",
       );
     }
-    return NotificationMessageStrings(
-      body,
-      hasEntity ? "$title. $body" : body,
-    );
+    return NotificationMessageStrings(body, hasEntity ? "$title. $body" : body);
   }
 
-  static String _extractActor(String t, Map<String, dynamic> e, {String fallback = 'Someone'}) {
-    final sender = (e['sender_name'] ?? e['actor_name'] ?? e['user_name'] ?? e['partner_name'])?.toString().trim();
+  static String _extractActor(
+    String t,
+    Map<String, dynamic> e, {
+    String fallback = 'Someone',
+  }) {
+    final sender =
+        (e['sender_name'] ??
+                e['actor_name'] ??
+                e['user_name'] ??
+                e['partner_name'])
+            ?.toString()
+            .trim();
     if (sender != null && sender.isNotEmpty) return sender;
-    if (t.isNotEmpty && t != 'this item' && t.toLowerCase() != 'chat' && t.toLowerCase() != 'social') {
+    if (t.isNotEmpty &&
+        t != 'this item' &&
+        t.toLowerCase() != 'chat' &&
+        t.toLowerCase() != 'social') {
       return t;
     }
     return fallback;
@@ -104,8 +116,8 @@ class NotificationTtsMessages {
                 !b.toLowerCase().contains('morning reminder')
             ? b
             : (has
-                ? "Take one small step toward '$t' today."
-                : "Take one small step toward your bucket list dream today."),
+                  ? "Take one small step toward '$t' today."
+                  : "Take one small step toward your bucket list dream today."),
         has
             ? "Good morning. This is $a. Don't forget your bucket list dream, $t. Even taking one small action today brings you closer."
             : "Good morning. This is $a. Take one small action toward your bucket list dreams today.",
@@ -117,8 +129,8 @@ class NotificationTtsMessages {
         b.isNotEmpty
             ? b
             : (has
-                ? "Congratulations! You checked '$t' off your bucket list."
-                : "Congratulations! You checked off a bucket list goal."),
+                  ? "Congratulations! You checked '$t' off your bucket list."
+                  : "Congratulations! You checked off a bucket list goal."),
         has
             ? "Beautifully done! You have officially completed $t from your bucket list. Take a moment to celebrate this achievement!"
             : "Beautifully done! You have completed a bucket list goal. Take a moment to celebrate this achievement!",
@@ -130,8 +142,8 @@ class NotificationTtsMessages {
         b.isNotEmpty
             ? b
             : (has
-                ? "'$t' is still open — take a quick look before your day ends."
-                : "Your bucket list goal is still open — review it before your day ends."),
+                  ? "'$t' is still open — take a quick look before your day ends."
+                  : "Your bucket list goal is still open — review it before your day ends."),
         has
             ? "As your day winds down, $t is still waiting on your bucket list. Whenever you're ready, take a moment to review it."
             : "As your day winds down, a bucket list dream is still waiting for you. Take a moment to review it.",
@@ -143,8 +155,8 @@ class NotificationTtsMessages {
         b.isNotEmpty
             ? b
             : (has
-                ? "'$t' wasn't completed this year. Roll it over to your upcoming goals."
-                : "An open bucket list goal wasn't completed this year — roll it into your new plan."),
+                  ? "'$t' wasn't completed this year. Roll it over to your upcoming goals."
+                  : "An open bucket list goal wasn't completed this year — roll it into your new plan."),
         has
             ? "We didn't quite get to $t this year, and that's okay. We will carry it forward and make time for it soon."
             : "Some goals carry forward into a new year. Let's roll them over and make time for them soon.",
@@ -156,8 +168,8 @@ class NotificationTtsMessages {
         b.isNotEmpty && !b.contains('starts soon')
             ? b
             : (has
-                ? "Target date approaching for '$t' — wrap up remaining milestones!"
-                : "Target date approaching — wrap up your remaining bucket list milestones!"),
+                  ? "Target date approaching for '$t' — wrap up remaining milestones!"
+                  : "Target date approaching — wrap up your remaining bucket list milestones!"),
         has
             ? "A timely reminder that the target date for $t is approaching soon. You have everything you need to cross the finish line."
             : "A timely reminder that your bucket list target date is approaching soon.",
@@ -169,8 +181,8 @@ class NotificationTtsMessages {
         b.isNotEmpty
             ? b
             : (has
-                ? "Milestone reached on '$t'! Keep the momentum going."
-                : "Bucket list milestone reached! Keep the momentum going."),
+                  ? "Milestone reached on '$t'! Keep the momentum going."
+                  : "Bucket list milestone reached! Keep the momentum going."),
         has
             ? "Incredible progress! You've just reached a major milestone on $t. Keep that wonderful momentum going."
             : "Incredible progress! You've reached a major bucket list milestone.",
@@ -182,8 +194,8 @@ class NotificationTtsMessages {
         b.isNotEmpty
             ? b
             : (has
-                ? "Review time for '$t' — check your progress and set your next milestone."
-                : "Review time — check your bucket list progress and set your next milestone."),
+                  ? "Review time for '$t' — check your progress and set your next milestone."
+                  : "Review time — check your bucket list progress and set your next milestone."),
         has
             ? "It is time to reflect on $t. Let's check where you stand and choose your next step."
             : "It is time to reflect on your bucket list progress and choose your next step.",
@@ -195,8 +207,8 @@ class NotificationTtsMessages {
         b.isNotEmpty && !b.contains('starts soon')
             ? b
             : (has
-                ? "Keep your dream '$t' alive — pick one step to take today."
-                : "Keep your bucket list dream alive — pick one step to take today."),
+                  ? "Keep your dream '$t' alive — pick one step to take today."
+                  : "Keep your bucket list dream alive — pick one step to take today."),
         has
             ? "I was looking over your bucket list. $t is waiting for you whenever you are ready to take action."
             : "Your bucket list is waiting for you whenever you are ready to take action.",
@@ -208,8 +220,8 @@ class NotificationTtsMessages {
         b.isNotEmpty
             ? b
             : (has
-                ? "New reward tier unlocked for '$t'! Tap to claim it."
-                : "New bucket list reward tier unlocked! Tap to claim it."),
+                  ? "New reward tier unlocked for '$t'! Tap to claim it."
+                  : "New bucket list reward tier unlocked! Tap to claim it."),
         has
             ? "Outstanding work! You've unlocked a new reward tier for $t. You've certainly earned it."
             : "Outstanding work! You've unlocked a new bucket list reward tier.",
@@ -219,8 +231,11 @@ class NotificationTtsMessages {
     // ── Day Tasks ────────────────────────────────────────────────
     'day_task_reminder': (t, b, e, a) {
       final bool has = _hasEntity(t);
-      final String reminderType = (e['reminder_type'] ?? '').toString().toLowerCase();
-      final bool cleanCustomBody = b.isNotEmpty &&
+      final String reminderType = (e['reminder_type'] ?? '')
+          .toString()
+          .toLowerCase();
+      final bool cleanCustomBody =
+          b.isNotEmpty &&
           !b.contains('Almost time!') &&
           !b.contains('starts soon') &&
           !_hasSelfQuotedHeader(b);
@@ -229,8 +244,8 @@ class NotificationTtsMessages {
           cleanCustomBody
               ? b
               : (has
-                  ? "Starts in 1 hour — get ready to begin '$t'!"
-                  : "Your scheduled task starts in 1 hour — get ready to begin!"),
+                    ? "Starts in 1 hour — get ready to begin '$t'!"
+                    : "Your scheduled task starts in 1 hour — get ready to begin!"),
           has
               ? "Hello! Your session for $t is starting in 1 hour. Wrap up your current thoughts so you can transition smoothly."
               : "Hello! Your scheduled task starts in 1 hour. Wrap up and get ready to begin.",
@@ -240,8 +255,8 @@ class NotificationTtsMessages {
           cleanCustomBody
               ? b
               : (has
-                  ? "Starts in 30 minutes — get ready to begin '$t'!"
-                  : "Your scheduled task starts in 30 minutes — get ready to begin!"),
+                    ? "Starts in 30 minutes — get ready to begin '$t'!"
+                    : "Your scheduled task starts in 30 minutes — get ready to begin!"),
           has
               ? "Hello! Your session for $t is starting in 30 minutes. Get ready to begin."
               : "Hello! Your scheduled task starts in 30 minutes. Get ready to begin.",
@@ -251,8 +266,8 @@ class NotificationTtsMessages {
         cleanCustomBody
             ? b
             : (has
-                ? "Starts in 10 minutes — get ready to begin!"
-                : "Your scheduled task starts in 10 minutes — get ready to begin!"),
+                  ? "Starts in 10 minutes — get ready to begin!"
+                  : "Your scheduled task starts in 10 minutes — get ready to begin!"),
         has
             ? "Hello! Your session for $t is starting in 10 minutes. Wrap up your current thoughts so you can transition smoothly."
             : "Hello! Your scheduled task starts in 10 minutes. Get ready to begin.",
@@ -264,8 +279,8 @@ class NotificationTtsMessages {
         b.isNotEmpty && !b.contains('starts soon')
             ? b
             : (has
-                ? "Task has started — focus in and make great progress!"
-                : "Your scheduled task has started — focus in and make great progress!"),
+                  ? "Task has started — focus in and make great progress!"
+                  : "Your scheduled task has started — focus in and make great progress!"),
         has
             ? "It's time. Your focused session for $t begins now. Let's bring full energy and get it done."
             : "It's time. Your focused task session begins now.",
@@ -288,8 +303,8 @@ class NotificationTtsMessages {
         b.isNotEmpty
             ? b
             : (has
-                ? "Verification issue on '$t' — review details to resolve it."
-                : "Task verification issue — review details to resolve it."),
+                  ? "Verification issue on '$t' — review details to resolve it."
+                  : "Task verification issue — review details to resolve it."),
         has
             ? "I had a slight issue verifying your task $t. Whenever you have a moment, please check the details."
             : "I had a slight issue verifying your task. Please check the details.",
@@ -347,8 +362,8 @@ class NotificationTtsMessages {
         b.isNotEmpty && !b.contains('starts soon') && !b.startsWith('Goal "')
             ? b
             : (has
-                ? "${prefix}Target deadline closing in — push through the final steps!"
-                : "${prefix}Your long goal deadline is closing in — push through the final steps!"),
+                  ? "${prefix}Target deadline closing in — push through the final steps!"
+                  : "${prefix}Your long goal deadline is closing in — push through the final steps!"),
         has
             ? "The target date for $t is approaching. Stay steady and focused—you are closer than you think."
             : "Your long goal target date is approaching. Stay steady and focused—you are closer than you think.",
@@ -357,11 +372,11 @@ class NotificationTtsMessages {
     'long_goal_milestone': (t, b, e, a) {
       final has = _hasEntity(t);
       final pct = e['percentage'];
-      final pctText = pct != null ? '$pct% milestone unlocked' : 'Major milestone unlocked';
+      final pctText = pct != null
+          ? '$pct% milestone unlocked'
+          : 'Major milestone unlocked';
       return NotificationMessageStrings(
-        b.isNotEmpty
-            ? b
-            : "$pctText! You're moving closer to the finish line.",
+        b.isNotEmpty ? b : "$pctText! You're moving closer to the finish line.",
         has
             ? "Thrilling news! You've unlocked a major milestone on $t. Celebrate this victory and keep going."
             : "Thrilling news! You've unlocked a major milestone on your long goal. Celebrate this victory and keep going.",
@@ -414,9 +429,7 @@ class NotificationTtsMessages {
     'long_goal_status': (t, b, e, a) {
       final has = _hasEntity(t);
       return NotificationMessageStrings(
-        b.isNotEmpty
-            ? b
-            : "Session ended. Great focus and dedication today!",
+        b.isNotEmpty ? b : "Session ended. Great focus and dedication today!",
         has
             ? "Your deep work session for $t is complete. Take a well-deserved break to recharge your mind."
             : "Your deep work session is complete. Take a well-deserved break to recharge your mind.",
@@ -515,7 +528,10 @@ class NotificationTtsMessages {
     },
     'chat_message_reply': (t, b, e, a) {
       final actor = _extractActor(t, e);
-      final rawSnippet = (e['message'] ?? (b.isNotEmpty ? b : 'to your message')).toString().trim();
+      final rawSnippet =
+          (e['message'] ?? (b.isNotEmpty ? b : 'to your message'))
+              .toString()
+              .trim();
       final snippet = rawSnippet.isNotEmpty ? rawSnippet : 'to your message';
       return NotificationMessageStrings(
         b.isNotEmpty ? b : "$actor replied: \"$snippet\"",
@@ -533,7 +549,9 @@ class NotificationTtsMessages {
     'chat_mention': (t, b, e, a) {
       final actor = _extractActor(t, e);
       return NotificationMessageStrings(
-        b.isNotEmpty ? b : "$actor mentioned you in a chat — tap to see what was said.",
+        b.isNotEmpty
+            ? b
+            : "$actor mentioned you in a chat — tap to see what was said.",
         "$actor has mentioned you in a conversation. Whenever you have a moment, it might require your attention.",
       );
     },
@@ -542,7 +560,9 @@ class NotificationTtsMessages {
       "An invitation has arrived. You have been asked to join $t.",
     ),
     'chat_member_promoted': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty ? b : "You are now an admin of '$t' — manage members and settings.",
+      b.isNotEmpty
+          ? b
+          : "You are now an admin of '$t' — manage members and settings.",
       "You have been granted admin privileges for $t.",
     ),
 
@@ -550,28 +570,36 @@ class NotificationTtsMessages {
     'social_new_reaction': (t, b, e, a) {
       final actor = _extractActor(t, e);
       return NotificationMessageStrings(
-        b.isNotEmpty ? b : "$actor reacted to your post! See the response on your feed.",
+        b.isNotEmpty
+            ? b
+            : "$actor reacted to your post! See the response on your feed.",
         "$actor just interacted with your recent post.",
       );
     },
     'social_new_comment': (t, b, e, a) {
       final actor = _extractActor(t, e);
       return NotificationMessageStrings(
-        b.isNotEmpty ? b : "$actor commented on your post — tap to view and reply.",
+        b.isNotEmpty
+            ? b
+            : "$actor commented on your post — tap to view and reply.",
         "$actor has left a thoughtful comment on your post for you to review.",
       );
     },
     'social_new_reply': (t, b, e, a) {
       final actor = _extractActor(t, e);
       return NotificationMessageStrings(
-        b.isNotEmpty ? b : "$actor replied to your comment — tap to continue the conversation.",
+        b.isNotEmpty
+            ? b
+            : "$actor replied to your comment — tap to continue the conversation.",
         "$actor has replied to your comment, keeping the conversation beautifully alive.",
       );
     },
     'social_post_mention': (t, b, e, a) {
       final actor = _extractActor(t, e);
       return NotificationMessageStrings(
-        b.isNotEmpty ? b : "$actor tagged you in a post — check it out on your feed.",
+        b.isNotEmpty
+            ? b
+            : "$actor tagged you in a post — check it out on your feed.",
         "$actor just brought you into the conversation. Take a look when you are ready.",
       );
     },
@@ -598,28 +626,39 @@ class NotificationTtsMessages {
     'social_new_follower': (t, b, e, a) {
       final actor = _extractActor(t, e);
       return NotificationMessageStrings(
-        b.isNotEmpty ? b : "$actor started following your journey! Tap to view their profile.",
+        b.isNotEmpty
+            ? b
+            : "$actor started following your journey! Tap to view their profile.",
         "Your ideas are resonating. $actor has just started following your journey.",
       );
     },
     'social_new_unfollower': (t, b, e, a) {
       final actor = _extractActor(t, e);
       return NotificationMessageStrings(
-        b.isNotEmpty ? b : "$actor is no longer following. Stay focused on your personal growth!",
+        b.isNotEmpty
+            ? b
+            : "$actor is no longer following. Stay focused on your personal growth!",
         "$actor has quietly unfollowed. Focus on the ones who stay and grow with you.",
       );
     },
     'social_follower_new_post': (t, b, e, a) {
       final actor = _extractActor(t, e);
-      final rawSnippet = (e['message'] ?? (b.isNotEmpty ? b : 'Check out their update')).toString().trim();
-      final snippet = rawSnippet.isNotEmpty ? rawSnippet : 'Check out their update';
+      final rawSnippet =
+          (e['message'] ?? (b.isNotEmpty ? b : 'Check out their update'))
+              .toString()
+              .trim();
+      final snippet = rawSnippet.isNotEmpty
+          ? rawSnippet
+          : 'Check out their update';
       return NotificationMessageStrings(
         b.isNotEmpty ? b : "$actor shared a new post: \"$snippet\"",
         "$actor just shared a new update. Take a look on your feed.",
       );
     },
     'social_follow_suggestion': (t, b, e, a) => NotificationMessageStrings(
-      b.isNotEmpty ? b : "Discover inspiring peers on Nova with similar productivity goals! ✨",
+      b.isNotEmpty
+          ? b
+          : "Discover inspiring peers on Nova with similar productivity goals! ✨",
       "We've discovered peers on Nova with inspiring journeys. Tap to view your suggestions.",
     ),
     'mention': (t, b, e, a) =>
@@ -629,7 +668,9 @@ class NotificationTtsMessages {
     'story_new_from_following': (t, b, e, a) {
       final actor = _extractActor(t, e);
       return NotificationMessageStrings(
-        b.isNotEmpty ? b : "$actor shared a new story. View it before it disappears!",
+        b.isNotEmpty
+            ? b
+            : "$actor shared a new story. View it before it disappears!",
         "$actor has posted a new 24-hour story. Catch up with their day.",
       );
     },
@@ -645,7 +686,9 @@ class NotificationTtsMessages {
       return NotificationMessageStrings(
         b.isNotEmpty
             ? b
-            : (count != null ? "Your story reached $count views! 🔥" : "Your story reached a new view milestone! 🔥"),
+            : (count != null
+                  ? "Your story reached $count views! 🔥"
+                  : "Your story reached a new view milestone! 🔥"),
         count != null
             ? "Your story has been viewed by $count people. Excellent reach!"
             : "Your story reached an exciting view milestone on Nova.",
@@ -662,11 +705,15 @@ class NotificationTtsMessages {
     'system_alert': (t, b, e, a) => NotificationMessageStrings(
       b.isNotEmpty
           ? b
-          : (e['message'] as String?) ?? "Important account notice — tap to review security & system details.",
+          : (e['message'] as String?) ??
+                "Important account notice — tap to review security & system details.",
       "This is important. There is an account notice regarding your profile. Please review this to ensure your security.",
     ),
     'announcement': (t, b, e, a) {
-      final title = t.isNotEmpty && t != 'this item' && t.toLowerCase() != 'announcement' ? t : 'Stay tuned for new updates!';
+      final title =
+          t.isNotEmpty && t != 'this item' && t.toLowerCase() != 'announcement'
+          ? t
+          : 'Stay tuned for new updates!';
       return NotificationMessageStrings(
         b.isNotEmpty ? b : "New Announcement: $title",
         "I have a brief announcement to share with you: $title.",
@@ -686,8 +733,8 @@ class NotificationTtsMessages {
         b.isNotEmpty
             ? b
             : (has
-                ? "New reward earned: '$t'! Visit your rewards showcase to view it."
-                : "New achievement reward earned! Visit your rewards showcase to claim it."),
+                  ? "New reward earned: '$t'! Visit your rewards showcase to view it."
+                  : "New achievement reward earned! Visit your rewards showcase to claim it."),
         has
             ? "Congratulations! You have earned a beautiful new reward—$t. I hope this brings a smile to your face."
             : "Congratulations! You have earned a new achievement reward.",
@@ -700,22 +747,32 @@ class NotificationTtsMessages {
       "It appears our streak has gently come to a close. No matter—every day is a fresh canvas. Let's start a beautiful new streak today.",
     ),
     'dashboard_no_activity': (t, b, e, a) {
-      final slot = (e['time_of_day'] ?? e['slot'] ?? '').toString().toLowerCase();
+      final slot = (e['time_of_day'] ?? e['slot'] ?? '')
+          .toString()
+          .toLowerCase();
       String defaultDisplay;
       String defaultSpoken;
       if (slot == '12pm' || slot == 'midday' || slot == 'noon') {
-        defaultDisplay = "Midday check-in: No tasks scheduled today. Take a moment to plan your afternoon!";
-        defaultSpoken = "It's midday and your schedule is open. There's still plenty of time to set and accomplish a goal today.";
+        defaultDisplay =
+            "Midday check-in: No tasks scheduled today. Take a moment to plan your afternoon!";
+        defaultSpoken =
+            "It's midday and your schedule is open. There's still plenty of time to set and accomplish a goal today.";
       } else if (slot == '3pm' || slot == 'afternoon') {
-        defaultDisplay = "Afternoon check-in: Still nothing planned today. Add a task to make afternoon progress!";
-        defaultSpoken = "Good afternoon. You still have no tasks scheduled for today. There is plenty of time left to conquer a goal—let's plan a task together!";
+        defaultDisplay =
+            "Afternoon check-in: Still nothing planned today. Add a task to make afternoon progress!";
+        defaultSpoken =
+            "Good afternoon. You still have no tasks scheduled for today. There is plenty of time left to conquer a goal—let's plan a task together!";
       } else if (slot == '5pm' || slot == 'evening') {
-        defaultDisplay = "Evening check-in: No tasks logged today. Plan ahead for tomorrow or wrap up today's goals!";
-        defaultSpoken = "Good evening. You didn't schedule any tasks today. Take a quick moment to review your day or plan ahead for tomorrow.";
+        defaultDisplay =
+            "Evening check-in: No tasks logged today. Plan ahead for tomorrow or wrap up today's goals!";
+        defaultSpoken =
+            "Good evening. You didn't schedule any tasks today. Take a quick moment to review your day or plan ahead for tomorrow.";
       } else {
         // 7am / morning / default
-        defaultDisplay = "Nothing scheduled today. Add some tasks to make the most of your day.";
-        defaultSpoken = "Good morning. You have nothing scheduled for today yet. Consider adding some tasks to plan your day and stay on track.";
+        defaultDisplay =
+            "Nothing scheduled today. Add some tasks to make the most of your day.";
+        defaultSpoken =
+            "Good morning. You have nothing scheduled for today yet. Consider adding some tasks to plan your day and stay on track.";
       }
       return NotificationMessageStrings(
         b.isNotEmpty ? b : defaultDisplay,
@@ -947,7 +1004,9 @@ class NotificationTtsMessages {
       final used = e['used_count'] ?? 1;
       final total = e['total_limit'] ?? 1;
       final suggested = (e['suggested_plan'] ?? 'pro').toString();
-      final planName = suggested == 'ultimate' ? 'Ultimate (₹99/mo)' : 'Pro (₹49/mo)';
+      final planName = suggested == 'ultimate'
+          ? 'Ultimate (₹99/mo)'
+          : 'Pro (₹49/mo)';
       return NotificationMessageStrings(
         b.isNotEmpty
             ? b
@@ -959,7 +1018,9 @@ class NotificationTtsMessages {
       final used = e['used_count'] ?? 1;
       final total = e['total_limit'] ?? 1;
       final suggested = (e['suggested_plan'] ?? 'pro').toString();
-      final planName = suggested == 'ultimate' ? 'Ultimate (₹99/mo)' : 'Pro (₹49/mo)';
+      final planName = suggested == 'ultimate'
+          ? 'Ultimate (₹99/mo)'
+          : 'Pro (₹49/mo)';
       return NotificationMessageStrings(
         b.isNotEmpty
             ? b
@@ -971,7 +1032,9 @@ class NotificationTtsMessages {
       final used = e['used_count'] ?? 1;
       final total = e['total_limit'] ?? 1;
       final suggested = (e['suggested_plan'] ?? 'pro').toString();
-      final planName = suggested == 'ultimate' ? 'Ultimate (₹99/mo)' : 'Pro (₹49/mo)';
+      final planName = suggested == 'ultimate'
+          ? 'Ultimate (₹99/mo)'
+          : 'Pro (₹49/mo)';
       return NotificationMessageStrings(
         b.isNotEmpty
             ? b
@@ -1063,7 +1126,9 @@ class NotificationTtsMessages {
       final used = e['used_count'] ?? 2;
       final total = e['total_limit'] ?? 2;
       final suggested = (e['suggested_plan'] ?? 'pro').toString();
-      final planName = suggested == 'ultimate' ? 'Ultimate (₹99/mo)' : 'Pro (₹49/mo)';
+      final planName = suggested == 'ultimate'
+          ? 'Ultimate (₹99/mo)'
+          : 'Pro (₹49/mo)';
       return NotificationMessageStrings(
         b.isNotEmpty
             ? b
@@ -1209,12 +1274,14 @@ class NotificationTtsMessages {
       return NotificationMessageStrings(
         b.isNotEmpty
             ? b
-            : (has ? "You have a new update regarding '$t'." : "You have a new notification."),
+            : (has
+                  ? "You have a new update regarding '$t'."
+                  : "You have a new notification."),
         b.isNotEmpty
             ? (has ? "$t. $b" : b)
             : (has
-                ? "Hello, this is $a. You have an update regarding $t."
-                : "Hello, this is $a. You have a new update."),
+                  ? "Hello, this is $a. You have an update regarding $t."
+                  : "Hello, this is $a. You have a new update."),
       );
     },
     'default': (t, b, e, a) {
@@ -1222,12 +1289,14 @@ class NotificationTtsMessages {
       return NotificationMessageStrings(
         b.isNotEmpty
             ? b
-            : (has ? "You have a new update regarding '$t'." : "You have a new notification."),
+            : (has
+                  ? "You have a new update regarding '$t'."
+                  : "You have a new notification."),
         b.isNotEmpty
             ? (has ? "$t. $b" : b)
             : (has
-                ? "Hello, this is $a. You have an update regarding $t."
-                : "Hello, this is $a. You have a new update."),
+                  ? "Hello, this is $a. You have an update regarding $t."
+                  : "Hello, this is $a. You have a new update."),
       );
     },
   };

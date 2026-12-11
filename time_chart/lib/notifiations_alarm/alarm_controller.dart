@@ -219,7 +219,9 @@ class AlarmController {
     }
   }
 
-  static Future<({Set<int> ids, Map<int, String?> activeTags, Set<int> payloadMatchedIds})?>
+  static Future<
+    ({Set<int> ids, Map<int, String?> activeTags, Set<int> payloadMatchedIds})?
+  >
   _getExistingNotificationsSnapshot(
     FlutterLocalNotificationsPlugin localNotifications, {
     String? targetId,
@@ -230,7 +232,10 @@ class AlarmController {
       final payloadMatchedIds = <int>{};
 
       void recordPayloadMatch(int id, String? payload) {
-        if (targetId == null || targetId.isEmpty || payload == null || payload.isEmpty) {
+        if (targetId == null ||
+            targetId.isEmpty ||
+            payload == null ||
+            payload.isEmpty) {
           return;
         }
         try {
@@ -329,7 +334,9 @@ class AlarmController {
       };
       for (final notifId in notifsToCancel) {
         final resolvedTag =
-            notifSnapshot.activeTags[notifId] ?? tagsById?[notifId] ?? defaultTag;
+            notifSnapshot.activeTags[notifId] ??
+            tagsById?[notifId] ??
+            defaultTag;
         if (resolvedTag != null && resolvedTag.isNotEmpty) {
           await localNotifications.cancel(id: notifId, tag: resolvedTag);
         }

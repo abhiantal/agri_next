@@ -49,8 +49,10 @@ class StandardBottomSheetHeader extends StatelessWidget {
     Color? iconColor,
     Color? iconBackgroundColor,
     Color? backgroundColor,
-    EdgeInsetsGeometry padding =
-        const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+    EdgeInsetsGeometry padding = const EdgeInsets.symmetric(
+      horizontal: 20,
+      vertical: 12,
+    ),
     bool showDragHandle = true,
     bool showCloseButton = true,
     bool showDivider = false,
@@ -122,11 +124,7 @@ class StandardBottomSheetHeader extends StatelessWidget {
                     color: effectiveIconBgColor,
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Icon(
-                    icon,
-                    color: effectiveIconColor,
-                    size: 20,
-                  ),
+                  child: Icon(icon, color: effectiveIconColor, size: 20),
                 ),
 
               if (leading != null || icon != null) const SizedBox(width: 12),
@@ -176,10 +174,7 @@ class StandardBottomSheetHeader extends StatelessWidget {
                 trailing!
               else if (showCloseButton)
                 IconButton(
-                  icon: Icon(
-                    Icons.close,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
+                  icon: Icon(Icons.close, color: colorScheme.onSurfaceVariant),
                   visualDensity: VisualDensity.compact,
                   onPressed: onClose ?? () => Navigator.of(context).maybePop(),
                 ),
@@ -188,11 +183,7 @@ class StandardBottomSheetHeader extends StatelessWidget {
         ),
 
         // ── 3. Optional Divider ──
-        if (showDivider)
-          Divider(
-            height: 1,
-            color: colorScheme.outlineVariant,
-          ),
+        if (showDivider) Divider(height: 1, color: colorScheme.outlineVariant),
       ],
     );
   }

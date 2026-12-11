@@ -343,7 +343,9 @@ class WeekTaskModel {
       }
     }
     final parsed = DateTime.tryParse(trimmed);
-    return parsed != null ? DateTime(parsed.year, parsed.month, parsed.day) : null;
+    return parsed != null
+        ? DateTime(parsed.year, parsed.month, parsed.day)
+        : null;
   }
 
   /// Builds day-by-day status items for a single [week] of this weekly task.
@@ -413,8 +415,7 @@ class WeekTaskModel {
         );
       } else if (fbCount > 0 || fb?.isComplete == true) {
         final prog = (fb?.metrics?.progress ?? 100).clamp(0, 100);
-        final status =
-            fb?.metrics?.status?.toLowerCase() == 'inprogress'
+        final status = fb?.metrics?.status?.toLowerCase() == 'inprogress'
             ? WeekDayPlanStatus.inProgress
             : WeekDayPlanStatus.completed;
         final rawText = (fb?.content?.feedbackText ?? '').trim();
@@ -514,8 +515,15 @@ class WeekTaskModel {
       final isWeekPast =
           wEnd != null &&
           refNow.isAfter(
-            DateTime(wEnd.year, wEnd.month, wEnd.day, 23, 59, 59, 999)
-                .add(const Duration(days: 1)),
+            DateTime(
+              wEnd.year,
+              wEnd.month,
+              wEnd.day,
+              23,
+              59,
+              59,
+              999,
+            ).add(const Duration(days: 1)),
           );
       final isLocked = (w.isCompleted == true) || isWeekPast || taskLocked;
       final isCurrentWeek =

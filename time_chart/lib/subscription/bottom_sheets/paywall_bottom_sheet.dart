@@ -256,7 +256,9 @@ class _PaywallBottomSheetState extends State<PaywallBottomSheet> {
         name.contains('bucket')) {
       return Icons.workspace_premium_rounded;
     }
-    if (name.contains('leaderboard') || name.contains('competition') || name.contains('duel')) {
+    if (name.contains('leaderboard') ||
+        name.contains('competition') ||
+        name.contains('duel')) {
       return Icons.emoji_events_rounded;
     }
     if (name.contains('chat') || name.contains('community')) {
@@ -349,338 +351,358 @@ class _PaywallBottomSheetState extends State<PaywallBottomSheet> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-
-                  // Header Badge with glowing target feature icon
-                  Center(
-                    child: Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: LinearGradient(
-                          colors: [primaryColor, secondaryColor],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: primaryColor.withValues(alpha: 0.5),
-                            blurRadius: 24,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
-                      ),
-                      child: Icon(
-                        _getFeatureIcon(),
-                        color: Colors.white,
-                        size: 32,
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 14),
-
-                  // Current Tier -> Target Tier Stepper Pill
-                  Center(
-                    child: _buildTierTransitionPill(
-                      userTier: userTier,
-                      targetTier: targetTier,
-                      accentColor: accentColor,
-                      isDark: isDark,
-                      theme: theme,
-                    ),
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  // Feature Title
-                  Text(
-                    'Unlock ${widget.featureName}',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w900,
-                      fontSize: 22,
-                      letterSpacing: -0.4,
-                      color: isDark ? Colors.white : theme.colorScheme.onSurface,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-
-                  const SizedBox(height: 8),
-
-                  // Description
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: Text(
-                      widget.description,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: isDark
-                            ? const Color(0xFF94A3B8)
-                            : theme.colorScheme.onSurfaceVariant,
-                        fontSize: 13.5,
-                        height: 1.45,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // Billing Cycle Toggle (Monthly vs Annual)
-                  _buildBillingCycleToggle(isDark: isDark, theme: theme),
-
-                  const SizedBox(height: 14),
-
-                  // Dynamic Target Tier Offer Card
-                  _buildTargetOfferCard(
-                    targetPlan: targetPlan,
-                    perks: perks,
-                    isDark: isDark,
-                    theme: theme,
-                    userTier: userTier,
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // Action Buttons:
-                  // If Free User: Show ₹9 Crunch & ₹19 Sprint Passes + Upgrade to Pro
-                  if (userTier == SubscriptionTier.free) ...[
-                    // Sachet Pass Row (₹9 / ₹19)
-                    Row(
-                      children: [
-                        Expanded(
-                          child: SizedBox(
-                            height: 48,
-                            child: ElevatedButton.icon(
-                              onPressed: _isPurchasing ? null : _handleBuy24hPass,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFFF59E0B),
-                                foregroundColor: const Color(0xFF0F172A),
-                                elevation: 3,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                        // Header Badge with glowing target feature icon
+                        Center(
+                          child: Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: LinearGradient(
+                                colors: [primaryColor, secondaryColor],
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
                               ),
-                              icon: const Icon(Icons.bolt_rounded, size: 20),
-                              label: const FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  'Crunch Pass ₹9\n24 Hours',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w900,
-                                    height: 1.15,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: primaryColor.withValues(alpha: 0.5),
+                                  blurRadius: 24,
+                                  offset: const Offset(0, 6),
+                                ),
+                              ],
+                            ),
+                            child: Icon(
+                              _getFeatureIcon(),
+                              color: Colors.white,
+                              size: 32,
+                            ),
+                          ),
+                        ),
+
+                        const SizedBox(height: 14),
+
+                        // Current Tier -> Target Tier Stepper Pill
+                        Center(
+                          child: _buildTierTransitionPill(
+                            userTier: userTier,
+                            targetTier: targetTier,
+                            accentColor: accentColor,
+                            isDark: isDark,
+                            theme: theme,
+                          ),
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        // Feature Title
+                        Text(
+                          'Unlock ${widget.featureName}',
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 22,
+                            letterSpacing: -0.4,
+                            color: isDark
+                                ? Colors.white
+                                : theme.colorScheme.onSurface,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+
+                        const SizedBox(height: 8),
+
+                        // Description
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Text(
+                            widget.description,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: isDark
+                                  ? const Color(0xFF94A3B8)
+                                  : theme.colorScheme.onSurfaceVariant,
+                              fontSize: 13.5,
+                              height: 1.45,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+
+                        const SizedBox(height: 16),
+
+                        // Billing Cycle Toggle (Monthly vs Annual)
+                        _buildBillingCycleToggle(isDark: isDark, theme: theme),
+
+                        const SizedBox(height: 14),
+
+                        // Dynamic Target Tier Offer Card
+                        _buildTargetOfferCard(
+                          targetPlan: targetPlan,
+                          perks: perks,
+                          isDark: isDark,
+                          theme: theme,
+                          userTier: userTier,
+                        ),
+
+                        const SizedBox(height: 16),
+
+                        // Action Buttons:
+                        // If Free User: Show ₹9 Crunch & ₹19 Sprint Passes + Upgrade to Pro
+                        if (userTier == SubscriptionTier.free) ...[
+                          // Sachet Pass Row (₹9 / ₹19)
+                          Row(
+                            children: [
+                              Expanded(
+                                child: SizedBox(
+                                  height: 48,
+                                  child: ElevatedButton.icon(
+                                    onPressed: _isPurchasing
+                                        ? null
+                                        : _handleBuy24hPass,
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFFF59E0B),
+                                      foregroundColor: const Color(0xFF0F172A),
+                                      elevation: 3,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.bolt_rounded,
+                                      size: 20,
+                                    ),
+                                    label: const FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        'Crunch Pass ₹9\n24 Hours',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w900,
+                                          height: 1.15,
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: SizedBox(
+                                  height: 48,
+                                  child: ElevatedButton.icon(
+                                    onPressed: _isPurchasing
+                                        ? null
+                                        : _handleBuy7dPass,
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFF0F766E),
+                                      foregroundColor: Colors.white,
+                                      elevation: 3,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.timer_outlined,
+                                      size: 20,
+                                    ),
+                                    label: const FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        'Sprint Pass ₹19\n7 Days',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w900,
+                                          height: 1.15,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+
+                        // Primary Upgrade Button (Direct Checkout for targetPlan)
+                        SizedBox(
+                          height: 52,
+                          child: ElevatedButton(
+                            onPressed: _isPurchasing
+                                ? null
+                                : () => _handleDirectPurchase(targetPlan),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: primaryColor,
+                              foregroundColor: Colors.white,
+                              elevation: 5,
+                              shadowColor: primaryColor.withValues(alpha: 0.5),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                            ),
+                            child: _isPurchasing
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: FuturisticLoadingIndicator(
+                                      strokeWidth: 2.2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(targetPlan.icon, size: 22),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          _buildPrimaryButtonLabel(targetPlan),
+                                          style: const TextStyle(
+                                            fontSize: 15.5,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: 0.2,
+                                          ),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                          ),
+                        ),
+
+                        const SizedBox(height: 10),
+
+                        // Secondary Button: Compare All Plans
+                        SizedBox(
+                          height: 46,
+                          child: OutlinedButton.icon(
+                            onPressed: () => _open3dPlans(targetPlan.id),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: isDark
+                                  ? Colors.white
+                                  : theme.colorScheme.onSurface,
+                              side: BorderSide(
+                                color: isDark
+                                    ? Colors.white.withValues(alpha: 0.2)
+                                    : theme.colorScheme.outlineVariant,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              backgroundColor: isDark
+                                  ? Colors.white.withValues(alpha: 0.04)
+                                  : theme.colorScheme.surfaceContainerHighest
+                                        .withValues(alpha: 0.35),
+                            ),
+                            icon: Icon(
+                              Icons.style_rounded,
+                              size: 18,
+                              color: accentColor,
+                            ),
+                            label: Text(
+                              userTier == SubscriptionTier.free
+                                  ? 'Compare All Plans (Ultimate & VIP)'
+                                  : userTier == SubscriptionTier.pro
+                                  ? 'Compare All Plans (VIP & Squad)'
+                                  : 'Compare All Plans & Family Pack',
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: SizedBox(
-                            height: 48,
-                            child: ElevatedButton.icon(
-                              onPressed: _isPurchasing ? null : _handleBuy7dPass,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF0F766E),
-                                foregroundColor: Colors.white,
-                                elevation: 3,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                padding: const EdgeInsets.symmetric(horizontal: 8),
+
+                        // Free Gamified Unlock Alternative CTA (Only for Free Users)
+                        if (userTier == SubscriptionTier.free) ...[
+                          const SizedBox(height: 12),
+                          InkWell(
+                            onTap: _openGamifiedRewards,
+                            borderRadius: BorderRadius.circular(14),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
                               ),
-                              icon: const Icon(Icons.timer_outlined, size: 20),
-                              label: const FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  'Sprint Pass ₹19\n7 Days',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w900,
-                                    height: 1.15,
-                                  ),
+                              decoration: BoxDecoration(
+                                color: const Color(
+                                  0xFF10B981,
+                                ).withValues(alpha: isDark ? 0.08 : 0.12),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: const Color(
+                                    0xFF10B981,
+                                  ).withValues(alpha: isDark ? 0.25 : 0.35),
+                                  width: 1,
                                 ),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.card_giftcard_rounded,
+                                    color: Color(0xFF10B981),
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      'Want free Pro? Maintain a 7-day streak or invite 3 friends',
+                                      style: TextStyle(
+                                        color: isDark
+                                            ? const Color(0xFFE2E8F0)
+                                            : const Color(0xFF065F46),
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  const Icon(
+                                    Icons.arrow_forward_ios_rounded,
+                                    size: 12,
+                                    color: Color(0xFF10B981),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+
+                        const SizedBox(height: 8),
+
+                        // Maybe Later
+                        Center(
+                          child: TextButton(
+                            onPressed: () => Navigator.of(context).pop(),
+                            child: Text(
+                              'Maybe Later',
+                              style: TextStyle(
+                                color: isDark
+                                    ? Colors.white.withValues(alpha: 0.5)
+                                    : theme.colorScheme.onSurfaceVariant,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
-                  ],
-
-                  // Primary Upgrade Button (Direct Checkout for targetPlan)
-                  SizedBox(
-                    height: 52,
-                    child: ElevatedButton(
-                      onPressed: _isPurchasing
-                          ? null
-                          : () => _handleDirectPurchase(targetPlan),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: primaryColor,
-                        foregroundColor: Colors.white,
-                        elevation: 5,
-                        shadowColor: primaryColor.withValues(alpha: 0.5),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                      ),
-                      child: _isPurchasing
-                          ? const SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: FuturisticLoadingIndicator(
-                                strokeWidth: 2.2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(targetPlan.icon, size: 22),
-                                const SizedBox(width: 8),
-                                Flexible(
-                                  child: Text(
-                                    _buildPrimaryButtonLabel(targetPlan),
-                                    style: const TextStyle(
-                                      fontSize: 15.5,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: 0.2,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
-                    ),
                   ),
-
-                  const SizedBox(height: 10),
-
-                  // Secondary Button: Compare All Plans
-                  SizedBox(
-                    height: 46,
-                    child: OutlinedButton.icon(
-                      onPressed: () => _open3dPlans(targetPlan.id),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor:
-                            isDark ? Colors.white : theme.colorScheme.onSurface,
-                        side: BorderSide(
-                          color: isDark
-                              ? Colors.white.withValues(alpha: 0.2)
-                              : theme.colorScheme.outlineVariant,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        backgroundColor: isDark
-                            ? Colors.white.withValues(alpha: 0.04)
-                            : theme.colorScheme.surfaceContainerHighest
-                                .withValues(alpha: 0.35),
-                      ),
-                      icon: Icon(
-                        Icons.style_rounded,
-                        size: 18,
-                        color: accentColor,
-                      ),
-                      label: Text(
-                        userTier == SubscriptionTier.free
-                            ? 'Compare All Plans (Ultimate & VIP)'
-                            : userTier == SubscriptionTier.pro
-                                ? 'Compare All Plans (VIP & Squad)'
-                                : 'Compare All Plans & Family Pack',
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  // Free Gamified Unlock Alternative CTA (Only for Free Users)
-                  if (userTier == SubscriptionTier.free) ...[
-                    const SizedBox(height: 12),
-                    InkWell(
-                      onTap: _openGamifiedRewards,
-                      borderRadius: BorderRadius.circular(14),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF10B981)
-                              .withValues(alpha: isDark ? 0.08 : 0.12),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: const Color(0xFF10B981)
-                                .withValues(alpha: isDark ? 0.25 : 0.35),
-                            width: 1,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.card_giftcard_rounded,
-                              color: Color(0xFF10B981),
-                              size: 20,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                'Want free Pro? Maintain a 7-day streak or invite 3 friends',
-                                style: TextStyle(
-                                  color: isDark
-                                      ? const Color(0xFFE2E8F0)
-                                      : const Color(0xFF065F46),
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            const Icon(
-                              Icons.arrow_forward_ios_rounded,
-                              size: 12,
-                              color: Color(0xFF10B981),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-
-                  const SizedBox(height: 8),
-
-                  // Maybe Later
-                  Center(
-                    child: TextButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: Text(
-                        'Maybe Later',
-                        style: TextStyle(
-                          color: isDark
-                              ? Colors.white.withValues(alpha: 0.5)
-                              : theme.colorScheme.onSurfaceVariant,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
-    ),
-  ),
-),
-);
+    );
   }
 
   // ------------------------------------------------------------
@@ -734,11 +756,7 @@ class _PaywallBottomSheetState extends State<PaywallBottomSheet> {
                   : theme.colorScheme.onSurfaceVariant,
             ),
           ),
-          Icon(
-            Icons.arrow_forward_rounded,
-            size: 13,
-            color: readableAccent,
-          ),
+          Icon(Icons.arrow_forward_rounded, size: 13, color: readableAccent),
           Text(
             'Upgrade to $targetBadge',
             style: TextStyle(
@@ -811,10 +829,12 @@ class _PaywallBottomSheetState extends State<PaywallBottomSheet> {
                           ? FontWeight.w800
                           : FontWeight.w600,
                       color: _selectedCycle == BillingCycle.monthly
-                          ? (isDark ? Colors.white : theme.colorScheme.onSurface)
+                          ? (isDark
+                                ? Colors.white
+                                : theme.colorScheme.onSurface)
                           : (isDark
-                              ? Colors.white54
-                              : theme.colorScheme.onSurfaceVariant),
+                                ? Colors.white54
+                                : theme.colorScheme.onSurfaceVariant),
                     ),
                   ),
                 ),
@@ -860,16 +880,18 @@ class _PaywallBottomSheetState extends State<PaywallBottomSheet> {
                             : FontWeight.w600,
                         color: _selectedCycle == BillingCycle.annual
                             ? (isDark
-                                ? Colors.white
-                                : theme.colorScheme.onSurface)
+                                  ? Colors.white
+                                  : theme.colorScheme.onSurface)
                             : (isDark
-                                ? Colors.white54
-                                : theme.colorScheme.onSurfaceVariant),
+                                  ? Colors.white54
+                                  : theme.colorScheme.onSurfaceVariant),
                       ),
                     ),
                     Container(
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: const Color(0xFF10B981).withValues(alpha: 0.22),
                         borderRadius: BorderRadius.circular(8),

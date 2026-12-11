@@ -417,7 +417,8 @@ class NotificationSettings {
        _alarmVolume = alarmVolume,
        quietHours = quietHours ?? QuietHoursSettings(),
        channels = channels ?? NotificationChannels(),
-       alarmModules = alarmModules ??
+       alarmModules =
+           alarmModules ??
            const [
              'day_task',
              'weekly_task',

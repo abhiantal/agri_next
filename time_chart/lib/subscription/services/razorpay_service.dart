@@ -43,7 +43,8 @@ class RazorpayCheckoutResult {
 
   factory RazorpayCheckoutResult.error(PaymentFailureResponse response) {
     String msg = response.message ?? 'Payment cancelled or failed';
-    final bool isUserCancelled = response.code == Razorpay.PAYMENT_CANCELLED ||
+    final bool isUserCancelled =
+        response.code == Razorpay.PAYMENT_CANCELLED ||
         msg.toLowerCase().contains('cancel');
 
     if (isUserCancelled) {
@@ -53,7 +54,8 @@ class RazorpayCheckoutResult {
         msg = 'Payment was cancelled. No amount was debited from your account.';
       }
     } else if (response.code == Razorpay.NETWORK_ERROR) {
-      msg = 'Network connection lost during checkout. Please check your internet connection and retry.';
+      msg =
+          'Network connection lost during checkout. Please check your internet connection and retry.';
     } else if (response.code == Razorpay.INVALID_OPTIONS) {
       msg = 'Payment configuration issue: $msg';
     }
@@ -170,7 +172,9 @@ class RazorpayService {
       'name': 'Time Chart',
       'description': '$planName — $description',
       'order_id': orderId,
-      'retry': {'enabled': false}, // Prevent Razorpay modal from reusing stale/already-paid order ID
+      'retry': {
+        'enabled': false,
+      }, // Prevent Razorpay modal from reusing stale/already-paid order ID
       'prefill': {
         if (userContact.isNotEmpty) 'contact': userContact,
         if (userEmail.isNotEmpty) 'email': userEmail,

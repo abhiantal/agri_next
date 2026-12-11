@@ -450,15 +450,17 @@ void main() {
           isTrue,
         );
         expect(
-          refresh1.map((q) => q.question).toSet().intersection(
-                initial.map((q) => q.question).toSet(),
-              ),
+          refresh1
+              .map((q) => q.question)
+              .toSet()
+              .intersection(initial.map((q) => q.question).toSet()),
           isEmpty,
         );
         expect(
-          refresh2.map((q) => q.question).toSet().intersection(
-                refresh1.map((q) => q.question).toSet(),
-              ),
+          refresh2
+              .map((q) => q.question)
+              .toSet()
+              .intersection(refresh1.map((q) => q.question).toSet()),
           isEmpty,
         );
       },
@@ -507,7 +509,10 @@ void main() {
           'Laser sharp|Steady|Scattered|Drained',
         );
         expect(normalized[1]['type'], 'mcq');
-        expect(normalized[1]['options'], 'Sleep|Exercise|Nutrition|Focus blocks');
+        expect(
+          normalized[1]['options'],
+          'Sleep|Exercise|Nutrition|Focus blocks',
+        );
         expect(normalized[2]['type'], 'short_answer');
         expect(normalized[2].containsKey('options'), isFalse);
       },
@@ -549,9 +554,10 @@ void main() {
         expect(first.length, 5);
         expect(second.length, 5);
         expect(
-          second.map((q) => q.question).toSet().intersection(
-                first.map((q) => q.question).toSet(),
-              ),
+          second
+              .map((q) => q.question)
+              .toSet()
+              .intersection(first.map((q) => q.question).toSet()),
           isEmpty,
         );
       },
@@ -642,9 +648,10 @@ void main() {
         expect(batch1.length, 5);
         expect(batch2.length, 5);
         expect(
-          batch2.map((q) => q['question']).toSet().intersection(
-                batch1.map((q) => q['question']).toSet(),
-              ),
+          batch2
+              .map((q) => q['question'])
+              .toSet()
+              .intersection(batch1.map((q) => q['question']).toSet()),
           isEmpty,
         );
       },

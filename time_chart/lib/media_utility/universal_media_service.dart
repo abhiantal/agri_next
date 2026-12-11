@@ -420,10 +420,7 @@ class UniversalMediaService {
         logI(
           'Storage: Auth session expired or expiring — refreshing before storage call...',
         );
-        await SupabaseService.refreshSessionLocked(
-          client,
-          forceRefresh: true,
-        );
+        await SupabaseService.refreshSessionLocked(client, forceRefresh: true);
       }
     } catch (e) {
       logW('Storage: Auth session refresh warning: $e');
@@ -632,8 +629,9 @@ class UniversalMediaService {
             final cacheDir = Directory(
               p.join(appDir.path, 'media_cache', bucket.bucketName),
             );
-            if (!await cacheDir.exists())
+            if (!await cacheDir.exists()) {
               await cacheDir.create(recursive: true);
+            }
             final cachePath = p.join(cacheDir.path, uniqueName);
             if (file.path != cachePath && !File(cachePath).existsSync()) {
               await file.copy(cachePath);

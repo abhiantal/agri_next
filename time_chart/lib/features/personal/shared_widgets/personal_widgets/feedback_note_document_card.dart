@@ -71,8 +71,9 @@ class _FeedbackNoteDocumentCardState extends State<FeedbackNoteDocumentCard> {
     }
 
     try {
-      final ownerUserId =
-          FeedbackNoteDocumentCard.extractOwnerUserId(widget.documentUrl);
+      final ownerUserId = FeedbackNoteDocumentCard.extractOwnerUserId(
+        widget.documentUrl,
+      );
       final match = await NoteRepository().getNoteById(
         noteId,
         userId: ownerUserId,
@@ -123,7 +124,8 @@ class _FeedbackNoteDocumentCardState extends State<FeedbackNoteDocumentCard> {
     if (_note!.noteType == 'canvas') {
       Navigator.of(context).push(
         MaterialPageRoute(
-          builder: (_) => AcademicNoteEditorScreen(note: _note, isReadOnly: true),
+          builder: (_) =>
+              AcademicNoteEditorScreen(note: _note, isReadOnly: true),
         ),
       );
     } else {
@@ -182,18 +184,12 @@ class _FeedbackNoteDocumentCardState extends State<FeedbackNoteDocumentCard> {
       margin: const EdgeInsets.symmetric(vertical: 6),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [
-            colorScheme.surface,
-            colorScheme.surfaceContainerHighest,
-          ],
+          colors: [colorScheme.surface, colorScheme.surfaceContainerHighest],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: colorScheme.outlineVariant,
-          width: 1.2,
-        ),
+        border: Border.all(color: colorScheme.outlineVariant, width: 1.2),
         boxShadow: [
           BoxShadow(
             color: colorScheme.shadow.withValues(alpha: 0.14),
@@ -293,147 +289,117 @@ class _FeedbackNoteDocumentCardState extends State<FeedbackNoteDocumentCard> {
                   ],
                 ),
                 const SizedBox(height: 10),
-              // Main Content Info
-              Row(
-                children: [
-                  // A4 Document Sheet Visual
-                  Container(
-                    width: 42,
-                    height: 52,
-                    decoration: BoxDecoration(
-                      color: colorScheme.surface,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: primaryIndigo.withValues(alpha: 0.35),
-                        width: 1,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: colorScheme.shadow.withValues(alpha: 0.1),
-                          blurRadius: 4,
-                          offset: const Offset(1, 2),
+                // Main Content Info
+                Row(
+                  children: [
+                    // A4 Document Sheet Visual
+                    Container(
+                      width: 42,
+                      height: 52,
+                      decoration: BoxDecoration(
+                        color: colorScheme.surface,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: primaryIndigo.withValues(alpha: 0.35),
+                          width: 1,
                         ),
-                      ],
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.article_rounded,
-                          size: 22,
-                          color: primaryIndigo,
-                        ),
-                        const SizedBox(height: 2),
-                        Container(
-                          width: 24,
-                          height: 2,
-                          color: primaryIndigo.withValues(alpha: 0.3),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: -0.2,
+                        boxShadow: [
+                          BoxShadow(
+                            color: colorScheme.shadow.withValues(alpha: 0.1),
+                            blurRadius: 4,
+                            offset: const Offset(1, 2),
                           ),
-                        ),
-                        const SizedBox(height: 3),
-                        if (subtitle.isNotEmpty)
+                        ],
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.article_rounded,
+                            size: 22,
+                            color: primaryIndigo,
+                          ),
+                          const SizedBox(height: 2),
+                          Container(
+                            width: 24,
+                            height: 2,
+                            color: primaryIndigo.withValues(alpha: 0.3),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Text(
-                            subtitle,
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          if (subtitle.isNotEmpty)
+                            Text(
+                              subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                fontSize: 11,
+                                color: primaryIndigo,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'File: ${StudyNoteMediaHelper.cleanMediaPath(widget.documentUrl).split(RegExp(r'[/\\]')).last}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.labelSmall?.copyWith(
-                              fontSize: 11,
-                              color: primaryIndigo,
-                              fontWeight: FontWeight.w500,
+                              fontSize: 10,
+                              fontFamily: 'monospace',
+                              color: colorScheme.onSurfaceVariant,
                             ),
                           ),
-                        const SizedBox(height: 3),
-                        Text(
-                          'File: ${StudyNoteMediaHelper.cleanMediaPath(widget.documentUrl).split(RegExp(r'[/\\]')).last}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            fontSize: 10,
-                            fontFamily: 'monospace',
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              // Action Buttons Row (Strict Read-Only in view screens)
-              Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: _isOpeningPdf ? null : _openPdf,
-                      icon: _isOpeningPdf
-                          ? SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: colorScheme.onPrimary,
-                              ),
-                            )
-                          : const Icon(Icons.visibility_rounded, size: 15),
-                      label: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          _isOpeningPdf
-                              ? 'Opening...'
-                              : 'View Note (Read-Only)',
-                          maxLines: 1,
-                        ),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: primaryIndigo,
-                        foregroundColor: colorScheme.onPrimary,
-                        elevation: 0,
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        minimumSize: const Size(0, 38),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        textStyle: theme.textTheme.labelMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+                        ],
                       ),
                     ),
-                  ),
-                  if (!widget.isReadOnly && _note != null) ...[
-                    const SizedBox(width: 10),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                // Action Buttons Row (Strict Read-Only in view screens)
+                Row(
+                  children: [
                     Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _navigateToStudyBook,
-                        icon: const Icon(Icons.article_outlined, size: 16),
-                        label: const FittedBox(
+                      child: ElevatedButton.icon(
+                        onPressed: _isOpeningPdf ? null : _openPdf,
+                        icon: _isOpeningPdf
+                            ? SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: colorScheme.onPrimary,
+                                ),
+                              )
+                            : const Icon(Icons.visibility_rounded, size: 15),
+                        label: FittedBox(
                           fit: BoxFit.scaleDown,
-                          child: Text('Read Sheet', maxLines: 1),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: primaryIndigo,
-                          side: BorderSide(
-                            color: primaryIndigo.withValues(alpha: 0.45),
+                          child: Text(
+                            _isOpeningPdf
+                                ? 'Opening...'
+                                : 'View Note (Read-Only)',
+                            maxLines: 1,
                           ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: primaryIndigo,
+                          foregroundColor: colorScheme.onPrimary,
+                          elevation: 0,
                           visualDensity: VisualDensity.compact,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
@@ -449,9 +415,39 @@ class _FeedbackNoteDocumentCardState extends State<FeedbackNoteDocumentCard> {
                         ),
                       ),
                     ),
+                    if (!widget.isReadOnly && _note != null) ...[
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _navigateToStudyBook,
+                          icon: const Icon(Icons.article_outlined, size: 16),
+                          label: const FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text('Read Sheet', maxLines: 1),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: primaryIndigo,
+                            side: BorderSide(
+                              color: primaryIndigo.withValues(alpha: 0.45),
+                            ),
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            minimumSize: const Size(0, 38),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            textStyle: theme.textTheme.labelMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
-                ],
-              ),
+                ),
               ],
             ),
           ),

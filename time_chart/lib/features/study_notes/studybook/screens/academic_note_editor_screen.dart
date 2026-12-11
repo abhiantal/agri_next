@@ -714,8 +714,8 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
 
       // 3. Assemble unified media list containing solely the latest clean canvas & audio
       final List<String> finalMediaUrls = [];
-      final resolvedCanvasRef = (uploadedCanvasPath != null &&
-              uploadedCanvasPath.isNotEmpty)
+      final resolvedCanvasRef =
+          (uploadedCanvasPath != null && uploadedCanvasPath.isNotEmpty)
           ? uploadedCanvasPath
           : localCanvasPath;
       if (resolvedCanvasRef != null && resolvedCanvasRef.isNotEmpty) {
@@ -1449,7 +1449,8 @@ class _AcademicNoteEditorScreenState extends State<AcademicNoteEditorScreen> {
             focusedBorder: InputBorder.none,
             disabledBorder: InputBorder.none,
             errorBorder: InputBorder.none,
-            hintText: (_activeTool == CanvasTool.text &&
+            hintText:
+                (_activeTool == CanvasTool.text &&
                     !_isCapturingForExport &&
                     !widget.isReadOnly)
                 ? 'Tap anywhere to type directly on paper lines...'

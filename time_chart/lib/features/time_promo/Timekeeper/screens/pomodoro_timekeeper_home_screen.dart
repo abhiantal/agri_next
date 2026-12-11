@@ -43,7 +43,8 @@ class _PomodoroTimekeeperHomeScreenState
   void didUpdateWidget(covariant PomodoroTimekeeperHomeScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     final next = widget.initialIndex.clamp(0, 1);
-    if (oldWidget.initialIndex != widget.initialIndex && next != _currentIndex) {
+    if (oldWidget.initialIndex != widget.initialIndex &&
+        next != _currentIndex) {
       _currentIndex = next;
       if (_pageController.hasClients) {
         _isProgrammaticScroll = true;

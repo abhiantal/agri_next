@@ -52,13 +52,29 @@ class _NotificationsViewState extends State<NotificationsView> {
 
   final List<Map<String, dynamic>> _filters = [
     {'name': 'All', 'icon': Icons.notifications_rounded, 'color': Colors.blue},
-    {'name': 'Tasks', 'icon': Icons.checklist_rtl_rounded, 'color': Colors.green},
+    {
+      'name': 'Tasks',
+      'icon': Icons.checklist_rtl_rounded,
+      'color': Colors.green,
+    },
     {'name': 'Diary', 'icon': Icons.menu_book_rounded, 'color': Colors.amber},
     {'name': 'Chats', 'icon': Icons.chat_bubble_rounded, 'color': Colors.teal},
     {'name': 'Social', 'icon': Icons.favorite_rounded, 'color': Colors.pink},
-    {'name': 'Battles', 'icon': Icons.emoji_events_rounded, 'color': Colors.deepOrange},
-    {'name': 'Mentorship', 'icon': Icons.school_rounded, 'color': Colors.indigo},
-    {'name': 'System & AI', 'icon': Icons.auto_awesome_rounded, 'color': Colors.purple},
+    {
+      'name': 'Battles',
+      'icon': Icons.emoji_events_rounded,
+      'color': Colors.deepOrange,
+    },
+    {
+      'name': 'Mentorship',
+      'icon': Icons.school_rounded,
+      'color': Colors.indigo,
+    },
+    {
+      'name': 'System & AI',
+      'icon': Icons.auto_awesome_rounded,
+      'color': Colors.purple,
+    },
   ];
 
   bool _matchesFilter(String type, String filter) {
@@ -165,7 +181,10 @@ class _NotificationsViewState extends State<NotificationsView> {
                   SizedBox(height: statusBarHeight),
                   // App Bar Row
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
                     child: Row(
                       children: [
                         if (Navigator.canPop(context))
@@ -193,7 +212,8 @@ class _NotificationsViewState extends State<NotificationsView> {
                                 if (context.mounted) {
                                   AppSnackbar.success(
                                     'Marked as read',
-                                    description: 'All notifications marked as read',
+                                    description:
+                                        'All notifications marked as read',
                                   );
                                 }
                               } else {
@@ -201,11 +221,14 @@ class _NotificationsViewState extends State<NotificationsView> {
                                     .where((n) => !n.isRead)
                                     .map((n) => n.id)
                                     .toList();
-                                await provider.markAllAsRead(specificIds: unreadIds);
+                                await provider.markAllAsRead(
+                                  specificIds: unreadIds,
+                                );
                                 if (context.mounted) {
                                   AppSnackbar.success(
                                     'Marked as read',
-                                    description: '$_selectedFilter notifications marked as read',
+                                    description:
+                                        '$_selectedFilter notifications marked as read',
                                   );
                                 }
                               }
@@ -216,7 +239,9 @@ class _NotificationsViewState extends State<NotificationsView> {
                             icon: Container(
                               padding: const EdgeInsets.all(8),
                               decoration: BoxDecoration(
-                                color: colorScheme.primary.withValues(alpha: 0.1),
+                                color: colorScheme.primary.withValues(
+                                  alpha: 0.1,
+                                ),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Icon(
@@ -228,7 +253,11 @@ class _NotificationsViewState extends State<NotificationsView> {
                           ),
                         if (hasNotificationsInView)
                           IconButton(
-                            onPressed: () => _confirmClear(context, provider, filteredNotifications),
+                            onPressed: () => _confirmClear(
+                              context,
+                              provider,
+                              filteredNotifications,
+                            ),
                             tooltip: _selectedFilter == 'All'
                                 ? 'Clear All'
                                 : 'Clear $_selectedFilter',
@@ -267,7 +296,12 @@ class _NotificationsViewState extends State<NotificationsView> {
             Expanded(
               child: provider.isLoading && provider.notifications.isEmpty
                   ? const Center(child: FuturisticLoadingIndicator())
-                  : _buildNotificationsList(grouped, provider, theme, colorScheme),
+                  : _buildNotificationsList(
+                      grouped,
+                      provider,
+                      theme,
+                      colorScheme,
+                    ),
             ),
           ],
         ),
@@ -310,9 +344,9 @@ class _NotificationsViewState extends State<NotificationsView> {
               : _accessibleLightFilterColor(rawColor);
           final Color badgeTextColor =
               ThemeData.estimateBrightnessForColor(filterColor) ==
-                      Brightness.light
-                  ? const Color(0xFF0F172A)
-                  : Colors.white;
+                  Brightness.light
+              ? const Color(0xFF0F172A)
+              : Colors.white;
           final isSelected = _selectedFilter == name;
 
           final count = _getFilterCount(allNotifications, name);
@@ -340,7 +374,9 @@ class _NotificationsViewState extends State<NotificationsView> {
                   decoration: BoxDecoration(
                     color: isSelected
                         ? filterColor.withValues(alpha: 0.15)
-                        : colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
+                        : colorScheme.surfaceContainerHighest.withValues(
+                            alpha: 0.6,
+                          ),
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
                       color: isSelected
@@ -363,7 +399,9 @@ class _NotificationsViewState extends State<NotificationsView> {
                       Text(
                         name,
                         style: TextStyle(
-                          fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                          fontWeight: isSelected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
                           color: isSelected
                               ? colorScheme.onSurface
                               : colorScheme.onSurfaceVariant,
@@ -380,7 +418,9 @@ class _NotificationsViewState extends State<NotificationsView> {
                           decoration: BoxDecoration(
                             color: isSelected
                                 ? filterColor
-                                : colorScheme.onSurfaceVariant.withValues(alpha: 0.2),
+                                : colorScheme.onSurfaceVariant.withValues(
+                                    alpha: 0.2,
+                                  ),
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
@@ -442,13 +482,17 @@ class _NotificationsViewState extends State<NotificationsView> {
                   Container(
                     padding: const EdgeInsets.all(24),
                     decoration: BoxDecoration(
-                      color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                      color: colorScheme.surfaceContainerHighest.withValues(
+                        alpha: 0.5,
+                      ),
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
                       Icons.notifications_none_rounded,
                       size: 56,
-                      color: colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
+                      color: colorScheme.onSurfaceVariant.withValues(
+                        alpha: 0.4,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 20),
@@ -528,10 +572,11 @@ class _NotificationsViewState extends State<NotificationsView> {
                               vertical: 1.5,
                             ),
                             decoration: BoxDecoration(
-                              color: (groupTitle == 'Upcoming'
-                                      ? colorScheme.tertiary
-                                      : colorScheme.primary)
-                                  .withValues(alpha: 0.12),
+                              color:
+                                  (groupTitle == 'Upcoming'
+                                          ? colorScheme.tertiary
+                                          : colorScheme.primary)
+                                      .withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Text(
@@ -575,7 +620,11 @@ class _NotificationsViewState extends State<NotificationsView> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(isAll ? 'Clear All Notifications?' : 'Clear $_selectedFilter Notifications?'),
+        title: Text(
+          isAll
+              ? 'Clear All Notifications?'
+              : 'Clear $_selectedFilter Notifications?',
+        ),
         content: Text(
           isAll
               ? 'All notifications will be permanently deleted from your inbox.'

@@ -226,17 +226,17 @@ void main() {
         );
 
         final nimitChallengers =
-            BattleChallengeRepository.extractBattlesAddingUser(
-              [abhiBattleAddingNimitAndCharlie, inactiveCancelledBattle],
-              'nimit-auth-2',
-            );
+            BattleChallengeRepository.extractBattlesAddingUser([
+              abhiBattleAddingNimitAndCharlie,
+              inactiveCancelledBattle,
+            ], 'nimit-auth-2');
         expect(nimitChallengers.map((b) => b.userId).toList(), ['abhi-auth-1']);
 
         final abhiChallengersBeforeReciprocation =
-            BattleChallengeRepository.extractBattlesAddingUser(
-              [abhiBattleAddingNimitAndCharlie, inactiveCancelledBattle],
-              'abhi-auth-1',
-            );
+            BattleChallengeRepository.extractBattlesAddingUser([
+              abhiBattleAddingNimitAndCharlie,
+              inactiveCancelledBattle,
+            ], 'abhi-auth-1');
         expect(abhiChallengersBeforeReciprocation, isEmpty);
 
         // Once Nimit adds Abhi back, Abhi sees Nimit too
@@ -249,10 +249,10 @@ void main() {
           member1Id: 'abhi-auth-1',
         );
         final abhiChallengersAfterReciprocation =
-            BattleChallengeRepository.extractBattlesAddingUser(
-              [abhiBattleAddingNimitAndCharlie, nimitBattleAddingAbhi],
-              'abhi-auth-1',
-            );
+            BattleChallengeRepository.extractBattlesAddingUser([
+              abhiBattleAddingNimitAndCharlie,
+              nimitBattleAddingAbhi,
+            ], 'abhi-auth-1');
         expect(
           abhiChallengersAfterReciprocation.map((b) => b.userId).toList(),
           ['nimit-auth-2'],

@@ -482,13 +482,14 @@ class _DayTaskDetailScreenState extends State<DayTaskDetailScreen>
         feedbackText: item.text,
         media: item.mediaUrls.isNotEmpty
             ? item.mediaUrls.map((url) {
-                final resolvedType =
-                    switch (EnhancedMediaFile.detectMediaType(url)) {
-                      MediaFileType.video => 'video',
-                      MediaFileType.audio => 'audio',
-                      MediaFileType.document => 'document',
-                      _ => 'image',
-                    };
+                final resolvedType = switch (EnhancedMediaFile.detectMediaType(
+                  url,
+                )) {
+                  MediaFileType.video => 'video',
+                  MediaFileType.audio => 'audio',
+                  MediaFileType.document => 'document',
+                  _ => 'image',
+                };
                 return FeedbackMediaViewData(type: resolvedType, url: url);
               }).toList()
             : const [],
@@ -550,8 +551,7 @@ class _DayTaskDetailScreenState extends State<DayTaskDetailScreen>
           pointsEarned: _task.metadata.pointsEarned,
           penaltyPoints: penaltyPts,
           netPoints: _task.metadata.netPoints,
-          penaltyReason:
-              (_task.metadata.penalty?.reason ?? '').isNotEmpty
+          penaltyReason: (_task.metadata.penalty?.reason ?? '').isNotEmpty
               ? _task.metadata.penalty!.reason
               : (statusLower == 'overdue'
                     ? 'Task session overdue (-5 pts/hr penalty)'

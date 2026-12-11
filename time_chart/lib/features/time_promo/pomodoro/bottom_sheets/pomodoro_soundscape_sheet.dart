@@ -13,6 +13,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:time_chart/core/utils/security_service.dart';
 import 'package:time_chart/notifiations_alarm/tts_service.dart';
+import 'package:time_chart/widgets/app_snackbar.dart';
 import 'package:time_chart/widgets/standard_bottom_sheet_header.dart';
 import '../../Timekeeper/services/custom_audio_storage.dart';
 import '../models/pomodoro_session_model.dart';
@@ -132,13 +133,7 @@ class _PomodoroSoundscapeSheetState extends State<PomodoroSoundscapeSheet> {
 
   void _showFeedback(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 2),
-      ),
-    );
+    AppSnackbar.warning(message);
   }
 
   Future<void> _toggleTonePreview(String path) async {
@@ -251,7 +246,15 @@ class _PomodoroSoundscapeSheetState extends State<PomodoroSoundscapeSheet> {
       } catch (_) {
         picked = await FilePicker.pickFile(
           type: FileType.custom,
-          allowedExtensions: ['mp3', 'm4a', 'wav', 'ogg', 'aac', 'flac', 'opus'],
+          allowedExtensions: [
+            'mp3',
+            'm4a',
+            'wav',
+            'ogg',
+            'aac',
+            'flac',
+            'opus',
+          ],
         );
       }
 
@@ -332,8 +335,8 @@ class _PomodoroSoundscapeSheetState extends State<PomodoroSoundscapeSheet> {
                                       'No custom device voices listed',
                                       style: theme.textTheme.titleSmall
                                           ?.copyWith(
-                                        fontWeight: FontWeight.w700,
-                                      ),
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                     ),
                                     const SizedBox(height: 6),
                                     Text(
@@ -341,8 +344,8 @@ class _PomodoroSoundscapeSheetState extends State<PomodoroSoundscapeSheet> {
                                       textAlign: TextAlign.center,
                                       style: theme.textTheme.bodySmall
                                           ?.copyWith(
-                                        color: colorScheme.onSurfaceVariant,
-                                      ),
+                                            color: colorScheme.onSurfaceVariant,
+                                          ),
                                     ),
                                     const SizedBox(height: 16),
                                     FilledButton.icon(
@@ -356,8 +359,12 @@ class _PomodoroSoundscapeSheetState extends State<PomodoroSoundscapeSheet> {
                                           _toggleTtsPreview('mentor', pomodoro),
                                         );
                                       },
-                                      icon: const Icon(Icons.play_arrow_rounded),
-                                      label: const Text('Use & Test Default Voice'),
+                                      icon: const Icon(
+                                        Icons.play_arrow_rounded,
+                                      ),
+                                      label: const Text(
+                                        'Use & Test Default Voice',
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -436,182 +443,184 @@ class _PomodoroSoundscapeSheetState extends State<PomodoroSoundscapeSheet> {
               child: SafeArea(
                 top: false,
                 child: Column(
-                children: [
-                  // Standard Header
-                  StandardBottomSheetHeader(
-                    title: 'Audio & Sound Center',
-                    subtitle: 'Alarm tones, custom songs & TTS coach',
-                    icon: Icons.graphic_eq_rounded,
-                    showDragHandle: true,
-                    showDivider: true,
-                  ),
-
-                  // Tab / Filter Switcher Capsule
-                  Container(
-                    margin: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: colorScheme.surfaceContainer,
-                      borderRadius: BorderRadius.circular(14),
+                  children: [
+                    // Standard Header
+                    StandardBottomSheetHeader(
+                      title: 'Audio & Sound Center',
+                      subtitle: 'Alarm tones, custom songs & TTS coach',
+                      icon: Icons.graphic_eq_rounded,
+                      showDragHandle: true,
+                      showDivider: true,
                     ),
-                    child: Row(
-                      children: [
-                        _buildFilterButton('Tones', 0),
-                        _buildFilterButton('Songs', 1),
-                        _buildFilterButton('TTS', 2),
-                      ],
-                    ),
-                  ),
 
-                  // Main Audio List Body
-                  Expanded(
-                    child: Consumer<PomodoroProvider>(
-                      builder: (context, pomodoro, _) {
-                        return ListView(
-                          controller: scrollController,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 8,
-                          ),
-                          children: [
-                            if (pomodoro.isMuted)
-                              Container(
-                                margin: const EdgeInsets.only(bottom: 12),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: colorScheme.errorContainer.withValues(
-                                    alpha: 0.45,
+                    // Tab / Filter Switcher Capsule
+                    Container(
+                      margin: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: colorScheme.surfaceContainer,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        children: [
+                          _buildFilterButton('Tones', 0),
+                          _buildFilterButton('Songs', 1),
+                          _buildFilterButton('TTS', 2),
+                        ],
+                      ),
+                    ),
+
+                    // Main Audio List Body
+                    Expanded(
+                      child: Consumer<PomodoroProvider>(
+                        builder: (context, pomodoro, _) {
+                          return ListView(
+                            controller: scrollController,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
+                            children: [
+                              if (pomodoro.isMuted)
+                                Container(
+                                  margin: const EdgeInsets.only(bottom: 12),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
                                   ),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: colorScheme.error.withValues(
-                                      alpha: 0.35,
-                                    ),
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      Icons.volume_off_rounded,
-                                      color: colorScheme.error,
-                                      size: 18,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        'Focus audio is muted. Sprint alerts are silenced.',
-                                        style: theme.textTheme.bodySmall
-                                            ?.copyWith(
-                                          color: colorScheme.onSurface,
-                                          fontWeight: FontWeight.w600,
-                                        ),
+                                  decoration: BoxDecoration(
+                                    color: colorScheme.errorContainer
+                                        .withValues(alpha: 0.45),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: colorScheme.error.withValues(
+                                        alpha: 0.35,
                                       ),
                                     ),
-                                    TextButton(
-                                      onPressed: pomodoro.toggleMute,
-                                      child: const Text('Unmute'),
-                                    ),
-                                  ],
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.volume_off_rounded,
+                                        color: colorScheme.error,
+                                        size: 18,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          'Focus audio is muted. Sprint alerts are silenced.',
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(
+                                                color: colorScheme.onSurface,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                        ),
+                                      ),
+                                      TextButton(
+                                        onPressed: pomodoro.toggleMute,
+                                        child: const Text('Unmute'),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            if (_selectedTab == 0)
-                              _buildDefaultTonesTab(
-                                pomodoro,
-                                theme,
-                                colorScheme,
-                                isDark,
-                              ),
-                            if (_selectedTab == 1)
-                              _buildCustomSoundsTab(
-                                pomodoro,
-                                theme,
-                                colorScheme,
-                                isDark,
-                              ),
-                            if (_selectedTab == 2)
-                              _buildTtsCoachTab(
-                                pomodoro,
-                                theme,
-                                colorScheme,
-                                isDark,
-                              ),
-                          ],
-                        );
-                      },
+                              if (_selectedTab == 0)
+                                _buildDefaultTonesTab(
+                                  pomodoro,
+                                  theme,
+                                  colorScheme,
+                                  isDark,
+                                ),
+                              if (_selectedTab == 1)
+                                _buildCustomSoundsTab(
+                                  pomodoro,
+                                  theme,
+                                  colorScheme,
+                                  isDark,
+                                ),
+                              if (_selectedTab == 2)
+                                _buildTtsCoachTab(
+                                  pomodoro,
+                                  theme,
+                                  colorScheme,
+                                  isDark,
+                                ),
+                            ],
+                          );
+                        },
+                      ),
                     ),
-                  ),
 
-                  Divider(
-                    height: 1,
-                    color: colorScheme.outline.withValues(alpha: 0.15),
-                  ),
+                    Divider(
+                      height: 1,
+                      color: colorScheme.outline.withValues(alpha: 0.15),
+                    ),
 
-                  // Actions Footer (Cancel & Save Settings)
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () async {
-                              final pomodoro = context.read<PomodoroProvider>();
-                              await _audioPlayer.stop();
-                              await _ttsService.stop();
-                              await _restoreInitialSettings(pomodoro);
-                              if (context.mounted) {
-                                Navigator.pop(context);
-                              }
-                            },
-                            child: const Text('Cancel'),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: colorScheme.primary,
-                              foregroundColor: colorScheme.onPrimary,
-                            ),
-                            onPressed: () async {
-                              HapticFeedback.mediumImpact();
-                              final pomodoro = context.read<PomodoroProvider>();
-                              final sentence = _sentenceController.text.trim();
-                              await _audioPlayer.stop();
-                              await _ttsService.stop();
-                              await pomodoro.setSoundscape(
-                                AmbientSoundscape.none,
-                              );
-                              await pomodoro.setAlarmTone(
-                                pomodoro.alarmTonePath,
-                                displayName: pomodoro.customAudioName,
-                              );
-                              await pomodoro.setTtsSentence(
-                                sentence.isNotEmpty
-                                    ? sentence
-                                    : _defaultTtsSentence,
-                              );
-                              if (context.mounted) {
-                                Navigator.pop(context);
-                              }
-                            },
-                            child: const Text(
-                              'Save Settings',
-                              style: TextStyle(fontWeight: FontWeight.w700),
+                    // Actions Footer (Cancel & Save Settings)
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () async {
+                                final pomodoro = context
+                                    .read<PomodoroProvider>();
+                                await _audioPlayer.stop();
+                                await _ttsService.stop();
+                                await _restoreInitialSettings(pomodoro);
+                                if (context.mounted) {
+                                  Navigator.pop(context);
+                                }
+                              },
+                              child: const Text('Cancel'),
                             ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: colorScheme.primary,
+                                foregroundColor: colorScheme.onPrimary,
+                              ),
+                              onPressed: () async {
+                                HapticFeedback.mediumImpact();
+                                final pomodoro = context
+                                    .read<PomodoroProvider>();
+                                final sentence = _sentenceController.text
+                                    .trim();
+                                await _audioPlayer.stop();
+                                await _ttsService.stop();
+                                await pomodoro.setSoundscape(
+                                  AmbientSoundscape.none,
+                                );
+                                await pomodoro.setAlarmTone(
+                                  pomodoro.alarmTonePath,
+                                  displayName: pomodoro.customAudioName,
+                                );
+                                await pomodoro.setTtsSentence(
+                                  sentence.isNotEmpty
+                                      ? sentence
+                                      : _defaultTtsSentence,
+                                );
+                                if (context.mounted) {
+                                  Navigator.pop(context);
+                                }
+                              },
+                              child: const Text(
+                                'Save Settings',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-        );
-      },
+          );
+        },
       ),
     );
   }
@@ -832,7 +841,9 @@ class _PomodoroSoundscapeSheetState extends State<PomodoroSoundscapeSheet> {
                       Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF10B981).withValues(alpha: 0.15),
+                          color: const Color(
+                            0xFF10B981,
+                          ).withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: const Icon(

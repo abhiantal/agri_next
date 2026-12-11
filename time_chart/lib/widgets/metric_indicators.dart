@@ -1447,7 +1447,7 @@ class _ProgressMetric extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final isActive = progress > 0;
-    
+
     final gradientColors = adaptToTheme
         ? [
             theme.colorScheme.primary,
@@ -1457,7 +1457,7 @@ class _ProgressMetric extends StatelessWidget {
         : const [Colors.blue, Colors.purple, Colors.blue];
 
     final dullColor = isDark ? Colors.grey.shade400 : Colors.grey.shade500;
-    
+
     final backgroundColor = isActive
         ? theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.8)
         : dullColor.withValues(alpha: 0.3);
@@ -2247,7 +2247,9 @@ class QuickProgressIndicator extends StatelessWidget {
         progress: progress / 100.0,
         progressBarName: '',
         baseHeight: size * 0.3,
-        progressLabelDisplay: showLabel ? ProgressLabelDisplay.box : ProgressLabelDisplay.none,
+        progressLabelDisplay: showLabel
+            ? ProgressLabelDisplay.box
+            : ProgressLabelDisplay.none,
         backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
         progressColor: Theme.of(context).colorScheme.primary,
         animated: true,

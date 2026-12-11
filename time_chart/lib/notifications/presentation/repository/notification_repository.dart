@@ -81,10 +81,7 @@ class NotificationRepository {
       try {
         await _supabase
             .from(_tokenTable)
-            .update({
-              'is_active': false,
-              'updated_at': now,
-            })
+            .update({'is_active': false, 'updated_at': now})
             .eq('token', token)
             .neq('user_id', userId);
       } catch (e) {
@@ -96,10 +93,7 @@ class NotificationRepository {
       try {
         await _supabase
             .from(_tokenTable)
-            .update({
-              'is_active': false,
-              'updated_at': now,
-            })
+            .update({'is_active': false, 'updated_at': now})
             .eq('user_id', userId)
             .eq('platform', platform)
             .neq('token', token);
@@ -220,7 +214,10 @@ class NotificationRepository {
     try {
       // 🛡️ Do NOT save any call notifications into inbox
       final t = type.toLowerCase();
-      if (t == 'incoming_call' || t == 'call_cancelled' || t == 'call_ended' || t == 'missed_call') {
+      if (t == 'incoming_call' ||
+          t == 'call_cancelled' ||
+          t == 'call_ended' ||
+          t == 'missed_call') {
         logI('ℹ️ Suppressed call notification from inbox: type=$type');
         return;
       }
@@ -233,19 +230,22 @@ class NotificationRepository {
         parameters: [notificationId],
       );
       if (existingById != null) {
-        logI('ℹ️ Notification $notificationId already exists in inbox (deduplicated)');
+        logI(
+          'ℹ️ Notification $notificationId already exists in inbox (deduplicated)',
+        );
         return;
       }
 
-      final resolvedTargetId = (data['target_id'] ??
-              data['targetId'] ??
-              data['task_id'] ??
-              data['taskId'] ??
-              data['bucket_id'] ??
-              data['goal_id'] ??
-              data['diary_id'] ??
-              '')
-          .toString();
+      final resolvedTargetId =
+          (data['target_id'] ??
+                  data['targetId'] ??
+                  data['task_id'] ??
+                  data['taskId'] ??
+                  data['bucket_id'] ??
+                  data['goal_id'] ??
+                  data['diary_id'] ??
+                  '')
+              .toString();
 
       // Deduplication check 2: identical notification (user_id, type, target) inserted within recent window
       final recentRows = await _powerSync.executeQuery(
@@ -256,12 +256,24 @@ class NotificationRepository {
         final rawCreatedAt = row['created_at']?.toString();
         if (rawCreatedAt != null) {
           final parsed = DateTime.tryParse(rawCreatedAt);
-          if (parsed != null && DateTime.now().toUtc().difference(parsed.toUtc()).abs().inMinutes < 10) {
+          if (parsed != null &&
+              DateTime.now()
+                      .toUtc()
+                      .difference(parsed.toUtc())
+                      .abs()
+                      .inMinutes <
+                  10) {
             final rowInfo = row['notification_info']?.toString() ?? '';
-            final isTargetMatch = resolvedTargetId.isNotEmpty && rowInfo.contains(resolvedTargetId);
-            final isContentMatch = resolvedTargetId.isEmpty && (rowInfo.contains(title) || rowInfo.contains(body));
+            final isTargetMatch =
+                resolvedTargetId.isNotEmpty &&
+                rowInfo.contains(resolvedTargetId);
+            final isContentMatch =
+                resolvedTargetId.isEmpty &&
+                (rowInfo.contains(title) || rowInfo.contains(body));
             if (isTargetMatch || isContentMatch) {
-              logI('ℹ️ Recent duplicate notification found in inbox: type=$type target=$resolvedTargetId (suppressed duplicate)');
+              logI(
+                'ℹ️ Recent duplicate notification found in inbox: type=$type target=$resolvedTargetId (suppressed duplicate)',
+              );
               return;
             }
           }
@@ -270,7 +282,8 @@ class NotificationRepository {
 
       final nowUtc = DateTime.now().toUtc();
       final candidateUtc = (createdAt ?? nowUtc).toUtc();
-      final effectiveUtc = candidateUtc.isAfter(nowUtc.add(const Duration(minutes: 2)))
+      final effectiveUtc =
+          candidateUtc.isAfter(nowUtc.add(const Duration(minutes: 2)))
           ? nowUtc
           : candidateUtc;
       final createdTime = effectiveUtc.toIso8601String();
@@ -286,7 +299,12 @@ class NotificationRepository {
         enrichedData['targetId'] = resolvedTargetId.toString();
       }
 
-      final info = {'title': title, 'body': body, 'type': type, 'data': enrichedData};
+      final info = {
+        'title': title,
+        'body': body,
+        'type': type,
+        'data': enrichedData,
+      };
 
       final payload = {
         'id': notificationId,
@@ -379,7 +397,9 @@ class NotificationRepository {
               ),
             )
             .toList();
-        items.sort((a, b) => b.createdAt.toUtc().compareTo(a.createdAt.toUtc()));
+        items.sort(
+          (a, b) => b.createdAt.toUtc().compareTo(a.createdAt.toUtc()),
+        );
         return items;
       });
     } catch (e, st) {
@@ -401,13 +421,19 @@ class NotificationRepository {
               .from(_tableInbox)
               .select('*')
               .eq('user_id', userId)
-              .not('type', 'in', '("incoming_call","call_cancelled","call_ended","missed_call")')
+              .not(
+                'type',
+                'in',
+                '("incoming_call","call_cancelled","call_ended","missed_call")',
+              )
               .order('created_at', ascending: false)
               .limit(50);
           if (remoteData.isNotEmpty) {
             for (final item in remoteData) {
               final map = Map<String, dynamic>.from(item);
-              map['is_read'] = (map['is_read'] == true || map['is_read'] == 1) ? 1 : 0;
+              map['is_read'] = (map['is_read'] == true || map['is_read'] == 1)
+                  ? 1
+                  : 0;
               await _powerSync.put(_tableInbox, map).catchError((_) {});
             }
             final items = remoteData
@@ -417,7 +443,9 @@ class NotificationRepository {
                   ),
                 )
                 .toList();
-            items.sort((a, b) => b.createdAt.toUtc().compareTo(a.createdAt.toUtc()));
+            items.sort(
+              (a, b) => b.createdAt.toUtc().compareTo(a.createdAt.toUtc()),
+            );
             return items;
           }
         } catch (e) {
@@ -445,7 +473,9 @@ class NotificationRepository {
               ),
             )
             .toList();
-        items.sort((a, b) => b.createdAt.toUtc().compareTo(a.createdAt.toUtc()));
+        items.sort(
+          (a, b) => b.createdAt.toUtc().compareTo(a.createdAt.toUtc()),
+        );
         return items;
       }
 
@@ -456,13 +486,19 @@ class NotificationRepository {
             .from(_tableInbox)
             .select('*')
             .eq('user_id', userId)
-            .not('type', 'in', '("incoming_call","call_cancelled","call_ended","missed_call")')
+            .not(
+              'type',
+              'in',
+              '("incoming_call","call_cancelled","call_ended","missed_call")',
+            )
             .order('created_at', ascending: false)
             .limit(50);
         if (remoteData.isNotEmpty) {
           for (final item in remoteData) {
             final map = Map<String, dynamic>.from(item);
-            map['is_read'] = (map['is_read'] == true || map['is_read'] == 1) ? 1 : 0;
+            map['is_read'] = (map['is_read'] == true || map['is_read'] == 1)
+                ? 1
+                : 0;
             await _powerSync.put(_tableInbox, map).catchError((_) {});
           }
           final items = remoteData
@@ -472,7 +508,9 @@ class NotificationRepository {
                 ),
               )
               .toList();
-          items.sort((a, b) => b.createdAt.toUtc().compareTo(a.createdAt.toUtc()));
+          items.sort(
+            (a, b) => b.createdAt.toUtc().compareTo(a.createdAt.toUtc()),
+          );
           return items;
         }
       } catch (_) {}
@@ -501,7 +539,10 @@ class NotificationRepository {
   // INBOX — DELETE / MARK READ (SEEN-AND-PURGE)
   // ============================================================
 
-  Future<void> markAsRead(String notificationId, {bool silentIfNotFound = false}) async {
+  Future<void> markAsRead(
+    String notificationId, {
+    bool silentIfNotFound = false,
+  }) async {
     try {
       final currentUserId = Supabase.instance.client.auth.currentUser?.id;
       if (currentUserId == null) return;
@@ -533,15 +574,19 @@ class NotificationRepository {
       // 3. RPC call for clean server-side trigger resolution
       if (_uuidRegex.hasMatch(notificationId.trim())) {
         try {
-          await _supabase.rpc('mark_notification_read', params: {
-            'p_notification_id': notificationId.trim(),
-            'p_user_id': currentUserId,
-          });
+          await _supabase.rpc(
+            'mark_notification_read',
+            params: {
+              'p_notification_id': notificationId.trim(),
+              'p_user_id': currentUserId,
+            },
+          );
         } catch (_) {
           try {
-            await _supabase.rpc('mark_notification_read', params: {
-              'p_notification_id': notificationId.trim(),
-            });
+            await _supabase.rpc(
+              'mark_notification_read',
+              params: {'p_notification_id': notificationId.trim()},
+            );
           } catch (_) {}
         }
       }
@@ -554,7 +599,10 @@ class NotificationRepository {
   }
 
   /// Permanently deletes notification from both local and cloud stores
-  Future<void> deleteNotification(String notificationId, {bool silentIfNotFound = true}) async {
+  Future<void> deleteNotification(
+    String notificationId, {
+    bool silentIfNotFound = true,
+  }) async {
     try {
       final currentUserId = Supabase.instance.client.auth.currentUser?.id;
       if (currentUserId == null) return;
@@ -597,10 +645,13 @@ class NotificationRepository {
       // 3. Cloud delete via RPC
       if (_uuidRegex.hasMatch(notificationId.trim())) {
         try {
-          await _supabase.rpc('fn_delete_user_notification', params: {
-            'p_user_id': currentUserId,
-            'p_notification_id': notificationId.trim(),
-          });
+          await _supabase.rpc(
+            'fn_delete_user_notification',
+            params: {
+              'p_user_id': currentUserId,
+              'p_notification_id': notificationId.trim(),
+            },
+          );
         } catch (rpcErr) {
           logW('RPC fn_delete_user_notification error: $rpcErr');
         }
@@ -614,7 +665,11 @@ class NotificationRepository {
   }
 
   /// Cleans up any duplicate notifications with identical type within 15 minutes
-  Future<void> deleteDuplicateNotifications(String userId, String type, DateTime createdAt) async {
+  Future<void> deleteDuplicateNotifications(
+    String userId,
+    String type,
+    DateTime createdAt,
+  ) async {
     try {
       final rows = await _powerSync.executeQuery(
         'SELECT id, created_at FROM $_tableInbox WHERE user_id = ? AND (type = ? OR notification_info LIKE ?)',
@@ -639,7 +694,8 @@ class NotificationRepository {
   /// Permanently deletes all notifications for the given user from both local and cloud stores.
   Future<void> deleteAllNotifications(String userId) async {
     try {
-      final currentUserId = Supabase.instance.client.auth.currentUser?.id ?? userId;
+      final currentUserId =
+          Supabase.instance.client.auth.currentUser?.id ?? userId;
       if (currentUserId.isEmpty) return;
       await _ensureFreshSession();
 
@@ -655,14 +711,19 @@ class NotificationRepository {
 
       // 3. Delete all local records from SQLite
       try {
-        await _powerSync.execute('DELETE FROM $_tableInbox WHERE user_id = ?', [currentUserId]);
+        await _powerSync.execute('DELETE FROM $_tableInbox WHERE user_id = ?', [
+          currentUserId,
+        ]);
       } catch (_) {}
       _powerSync.clearCache();
 
       // 4. Direct Supabase DELETE queries
       try {
         await _supabase.from(_tableInbox).delete().eq('user_id', currentUserId);
-        await _supabase.from('notification_queue').delete().eq('user_id', currentUserId);
+        await _supabase
+            .from('notification_queue')
+            .delete()
+            .eq('user_id', currentUserId);
         logI('✓ Direct cloud notifications deletion succeeded');
       } catch (directErr) {
         logW('⚠️ Direct cloud deletion by user_id failed: $directErr');
@@ -711,15 +772,22 @@ class NotificationRepository {
   }
 
   /// Permanently deletes specific notifications by IDs from local and cloud stores.
-  Future<void> deleteNotifications(String userId, List<String> notificationIds) async {
+  Future<void> deleteNotifications(
+    String userId,
+    List<String> notificationIds,
+  ) async {
     if (notificationIds.isEmpty) return;
-    final currentUserId = Supabase.instance.client.auth.currentUser?.id ?? userId;
+    final currentUserId =
+        Supabase.instance.client.auth.currentUser?.id ?? userId;
     if (currentUserId.isEmpty) return;
     await _ensureFreshSession();
 
     try {
       // 1. Delete from SQLite
-      final placeholders = List.generate(notificationIds.length, (_) => '?').join(', ');
+      final placeholders = List.generate(
+        notificationIds.length,
+        (_) => '?',
+      ).join(', ');
       await _powerSync.execute(
         'DELETE FROM $_tableInbox WHERE user_id = ? AND id IN ($placeholders)',
         [currentUserId, ...notificationIds],
@@ -752,10 +820,13 @@ class NotificationRepository {
       for (final id in notificationIds) {
         if (_uuidRegex.hasMatch(id.trim())) {
           try {
-            await _supabase.rpc('fn_delete_user_notification', params: {
-              'p_user_id': currentUserId,
-              'p_notification_id': id.trim(),
-            });
+            await _supabase.rpc(
+              'fn_delete_user_notification',
+              params: {
+                'p_user_id': currentUserId,
+                'p_notification_id': id.trim(),
+              },
+            );
           } catch (_) {}
         }
       }
@@ -768,7 +839,8 @@ class NotificationRepository {
 
   /// Marks ALL unread notifications as read atomically in local SQLite and Supabase cloud.
   Future<void> markAllAsRead(String userId) async {
-    final currentUserId = Supabase.instance.client.auth.currentUser?.id ?? userId;
+    final currentUserId =
+        Supabase.instance.client.auth.currentUser?.id ?? userId;
     if (currentUserId.isEmpty) return;
     await _ensureFreshSession();
 
@@ -827,7 +899,11 @@ class NotificationRepository {
           try {
             await _supabase
                 .from(_tableInbox)
-                .update({'is_read': true, 'read_at': nowIso, 'updated_at': nowIso})
+                .update({
+                  'is_read': true,
+                  'read_at': nowIso,
+                  'updated_at': nowIso,
+                })
                 .inFilter('id', chunk)
                 .eq('user_id', currentUserId);
           } catch (_) {}
@@ -839,9 +915,13 @@ class NotificationRepository {
   }
 
   /// Marks specific notifications by ID as read atomically.
-  Future<void> markIdsAsRead(String userId, List<String> notificationIds) async {
+  Future<void> markIdsAsRead(
+    String userId,
+    List<String> notificationIds,
+  ) async {
     if (notificationIds.isEmpty) return;
-    final currentUserId = Supabase.instance.client.auth.currentUser?.id ?? userId;
+    final currentUserId =
+        Supabase.instance.client.auth.currentUser?.id ?? userId;
     if (currentUserId.isEmpty) return;
     await _ensureFreshSession();
 
@@ -849,7 +929,10 @@ class NotificationRepository {
 
     try {
       // 1. Atomic SQLite update
-      final placeholders = List.generate(notificationIds.length, (_) => '?').join(', ');
+      final placeholders = List.generate(
+        notificationIds.length,
+        (_) => '?',
+      ).join(', ');
       await _powerSync.execute(
         'UPDATE $_tableInbox SET is_read = 1, read_at = ?, updated_at = ? WHERE user_id = ? AND id IN ($placeholders)',
         [nowIso, nowIso, currentUserId, ...notificationIds],
@@ -865,7 +948,11 @@ class NotificationRepository {
         try {
           await _supabase
               .from(_tableInbox)
-              .update({'is_read': true, 'read_at': nowIso, 'updated_at': nowIso})
+              .update({
+                'is_read': true,
+                'read_at': nowIso,
+                'updated_at': nowIso,
+              })
               .inFilter('id', chunk)
               .eq('user_id', currentUserId);
         } catch (e) {
@@ -877,15 +964,19 @@ class NotificationRepository {
       for (final id in notificationIds) {
         if (_uuidRegex.hasMatch(id.trim())) {
           try {
-            await _supabase.rpc('mark_notification_read', params: {
-              'p_notification_id': id.trim(),
-              'p_user_id': currentUserId,
-            });
+            await _supabase.rpc(
+              'mark_notification_read',
+              params: {
+                'p_notification_id': id.trim(),
+                'p_user_id': currentUserId,
+              },
+            );
           } catch (_) {
             try {
-              await _supabase.rpc('mark_notification_read', params: {
-                'p_notification_id': id.trim(),
-              });
+              await _supabase.rpc(
+                'mark_notification_read',
+                params: {'p_notification_id': id.trim()},
+              );
             } catch (_) {}
           }
         }

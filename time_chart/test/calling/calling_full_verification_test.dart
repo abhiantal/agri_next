@@ -233,7 +233,9 @@ void main() {
               expect(closeBtnRect.top, greaterThan(size.height * 0.55));
               expect(closeBtnRect.bottom, lessThanOrEqualTo(size.height - 10));
             } else {
-              final endBtnRect = tester.getRect(find.byIcon(Icons.call_end_rounded));
+              final endBtnRect = tester.getRect(
+                find.byIcon(Icons.call_end_rounded),
+              );
               expect(
                 endBtnRect.top,
                 greaterThan(minBtnRect.bottom),
@@ -489,9 +491,19 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         final now = DateTime.now();
-        final statuses = ['ended', 'missed', 'rejected', 'cancelled', 'busy', 'failed'];
+        final statuses = [
+          'ended',
+          'missed',
+          'rejected',
+          'cancelled',
+          'busy',
+          'failed',
+        ];
 
-        for (final theme in [AppTheme.getLightTheme(), AppTheme.getDarkTheme()]) {
+        for (final theme in [
+          AppTheme.getLightTheme(),
+          AppTheme.getDarkTheme(),
+        ]) {
           await tester.pumpWidget(
             ChangeNotifierProvider<ChatUIProvider>(
               create: (_) => ChatUIProvider(),
@@ -541,126 +553,142 @@ void main() {
   });
 
   group('3. CallModel, CallProvider, CallSession & Permission Edge Cases', () {
-    test('CallModel.fromJson parses camelCase isVideo (CallKit cold-start fix)', () {
-      final call = CallModel.fromJson({
-        'id': 'callkit-video-1',
-        'callerId': 'u-caller',
-        'callerName': 'Jordan',
-        'receiverId': 'u-me',
-        'chatId': 'chat-1',
-        'type': 'incoming_call',
-        'isVideo': true,
-      });
+    test(
+      'CallModel.fromJson parses camelCase isVideo (CallKit cold-start fix)',
+      () {
+        final call = CallModel.fromJson({
+          'id': 'callkit-video-1',
+          'callerId': 'u-caller',
+          'callerName': 'Jordan',
+          'receiverId': 'u-me',
+          'chatId': 'chat-1',
+          'type': 'incoming_call',
+          'isVideo': true,
+        });
 
-      expect(call.isVideo, isTrue);
-      expect(call.type, equals(CallType.video));
+        expect(call.isVideo, isTrue);
+        expect(call.type, equals(CallType.video));
 
-      final strCall = CallModel.fromJson({
-        'id': 'callkit-video-2',
-        'callerId': 'u-caller',
-        'receiverId': 'u-me',
-        'chatId': 'chat-1',
-        'isVideo': 'true',
-      });
-      expect(strCall.isVideo, isTrue);
-    });
+        final strCall = CallModel.fromJson({
+          'id': 'callkit-video-2',
+          'callerId': 'u-caller',
+          'receiverId': 'u-me',
+          'chatId': 'chat-1',
+          'isVideo': 'true',
+        });
+        expect(strCall.isVideo, isTrue);
+      },
+    );
 
-    test('CallProvider rejects stale incoming calls (>55s) and prevents self-calls', () async {
-      final provider = CallProvider();
-      final stale = CallModel(
-        callId: 'stale-call-1',
-        callerId: 'u-other',
-        callerName: 'Other',
-        receiverId: 'u-me',
-        receiverName: 'Me',
-        chatId: 'c1',
-        type: CallType.video,
-        startedAt: DateTime.now().toUtc().subtract(const Duration(seconds: 90)),
-      );
+    test(
+      'CallProvider rejects stale incoming calls (>55s) and prevents self-calls',
+      () async {
+        final provider = CallProvider();
+        final stale = CallModel(
+          callId: 'stale-call-1',
+          callerId: 'u-other',
+          callerName: 'Other',
+          receiverId: 'u-me',
+          receiverName: 'Me',
+          chatId: 'c1',
+          type: CallType.video,
+          startedAt: DateTime.now().toUtc().subtract(
+            const Duration(seconds: 90),
+          ),
+        );
 
-      await provider.handleIncomingCall(stale);
-      expect(provider.incomingCall, isNull);
+        await provider.handleIncomingCall(stale);
+        expect(provider.incomingCall, isNull);
 
-      await provider.startCall(
-        callerId: 'u-me',
-        callerName: 'Me',
-        receiverId: 'u-me',
-        receiverName: 'Me',
-        chatId: 'c1',
-        type: CallType.voice,
-      );
-      expect(provider.activeCall, isNull);
+        await provider.startCall(
+          callerId: 'u-me',
+          callerName: 'Me',
+          receiverId: 'u-me',
+          receiverName: 'Me',
+          chatId: 'c1',
+          type: CallType.voice,
+        );
+        expect(provider.activeCall, isNull);
 
-      provider.dispose();
-    });
+        provider.dispose();
+      },
+    );
 
-    test('CallProvider busy-rejects second incoming call when another call is active', () async {
-      final provider = CallProvider();
-      final firstIncoming = CallModel(
-        callId: 'call-first',
-        callerId: 'u-1',
-        callerName: 'First',
-        receiverId: 'u-me',
-        receiverName: 'Me',
-        chatId: 'c1',
-        type: CallType.voice,
-        startedAt: DateTime.now().toUtc(),
-      );
+    test(
+      'CallProvider busy-rejects second incoming call when another call is active',
+      () async {
+        final provider = CallProvider();
+        final firstIncoming = CallModel(
+          callId: 'call-first',
+          callerId: 'u-1',
+          callerName: 'First',
+          receiverId: 'u-me',
+          receiverName: 'Me',
+          chatId: 'c1',
+          type: CallType.voice,
+          startedAt: DateTime.now().toUtc(),
+        );
 
-      await provider.handleIncomingCall(firstIncoming);
-      final acceptFuture = provider.acceptIncomingCall();
-      expect(provider.activeCall?.callId, equals('call-first'));
+        await provider.handleIncomingCall(firstIncoming);
+        final acceptFuture = provider.acceptIncomingCall();
+        expect(provider.activeCall?.callId, equals('call-first'));
 
-      final secondIncoming = CallModel(
-        callId: 'call-second',
-        callerId: 'u-2',
-        callerName: 'Second',
-        receiverId: 'u-me',
-        receiverName: 'Me',
-        chatId: 'c2',
-        type: CallType.video,
-        startedAt: DateTime.now().toUtc(),
-      );
+        final secondIncoming = CallModel(
+          callId: 'call-second',
+          callerId: 'u-2',
+          callerName: 'Second',
+          receiverId: 'u-me',
+          receiverName: 'Me',
+          chatId: 'c2',
+          type: CallType.video,
+          startedAt: DateTime.now().toUtc(),
+        );
 
-      await provider.handleIncomingCall(secondIncoming);
-      expect(provider.incomingCall, isNull);
-      expect(provider.activeCall?.callId, equals('call-first'));
+        await provider.handleIncomingCall(secondIncoming);
+        expect(provider.incomingCall, isNull);
+        expect(provider.activeCall?.callId, equals('call-first'));
 
-      await provider.endCall(reason: 'cancelled');
-      await acceptFuture;
-      provider.dispose();
-    });
+        await provider.endCall(reason: 'cancelled');
+        await acceptFuture;
+        provider.dispose();
+      },
+    );
 
-    test('CallSession queues ICE candidates safely before remote description', () async {
-      final p = CallProvider();
-      final session = CallSession(
-        callId: 'cand-queue-test',
-        isVideo: true,
-        isCaller: true,
-        localRenderer: p.localRenderer,
-        remoteRenderer: p.remoteRenderer,
-        onLocalCandidate: (_) {},
-        onConnected: () {},
-        onFailed: (_) {},
-        onEnded: () {},
-      );
+    test(
+      'CallSession queues ICE candidates safely before remote description',
+      () async {
+        final p = CallProvider();
+        final session = CallSession(
+          callId: 'cand-queue-test',
+          isVideo: true,
+          isCaller: true,
+          localRenderer: p.localRenderer,
+          remoteRenderer: p.remoteRenderer,
+          onLocalCandidate: (_) {},
+          onConnected: () {},
+          onFailed: (_) {},
+          onEnded: () {},
+        );
 
-      // Should not throw when PeerConnection is not yet created or disposed
-      await session.addRemoteCandidate({
-        'candidate': 'candidate:1 1 UDP 2130706431 192.168.1.1 5000 typ host',
-        'sdpMid': '0',
-        'sdpMLineIndex': 0,
-      });
-      await session.dispose();
-      p.dispose();
-    });
+        // Should not throw when PeerConnection is not yet created or disposed
+        await session.addRemoteCandidate({
+          'candidate': 'candidate:1 1 UDP 2130706431 192.168.1.1 5000 typ host',
+          'sdpMid': '0',
+          'sdpMLineIndex': 0,
+        });
+        await session.dispose();
+        p.dispose();
+      },
+    );
 
     testWidgets(
       'CallPermissionService falls back gracefully on MissingPluginException and triggers voice fallback when camera denied',
       (tester) async {
         final messenger =
             TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-        const permChannel = MethodChannel('flutter.baseflow.com/permissions/methods');
+        const permChannel = MethodChannel(
+          'flutter.baseflow.com/permissions/methods',
+        );
 
         // 1. MissingPluginException fallback -> returns true safely
         messenger.setMockMethodCallHandler(
@@ -704,7 +732,9 @@ void main() {
           }
           return 1;
         });
-        addTearDown(() => messenger.setMockMethodCallHandler(permChannel, null));
+        addTearDown(
+          () => messenger.setMockMethodCallHandler(permChannel, null),
+        );
 
         bool proceededAsVoice = false;
         bool? videoPermResult;
@@ -740,17 +770,20 @@ void main() {
       },
     );
 
-    test('CallSession.tuneOpusSdp preserves CRLF, removes cng=1, and never duplicates minptime=10', () {
-      const sampleSdp =
-          'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=fmtp:111 minptime=10;useinbandfec=1;cng=1\r\n';
-      final tuned = CallSession.tuneOpusSdp(sampleSdp);
+    test(
+      'CallSession.tuneOpusSdp preserves CRLF, removes cng=1, and never duplicates minptime=10',
+      () {
+        const sampleSdp =
+            'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=fmtp:111 minptime=10;useinbandfec=1;cng=1\r\n';
+        final tuned = CallSession.tuneOpusSdp(sampleSdp);
 
-      expect(tuned.contains('\r\n'), isTrue);
-      expect(tuned.contains('cng=1'), isFalse);
-      expect(RegExp('minptime=10').allMatches(tuned).length, equals(1));
-      expect(tuned.contains('usedtx=0'), isTrue);
-      expect(tuned.contains('maxaveragebitrate=32000'), isTrue);
-    });
+        expect(tuned.contains('\r\n'), isTrue);
+        expect(tuned.contains('cng=1'), isFalse);
+        expect(RegExp('minptime=10').allMatches(tuned).length, equals(1));
+        expect(tuned.contains('usedtx=0'), isTrue);
+        expect(tuned.contains('maxaveragebitrate=32000'), isTrue);
+      },
+    );
 
     testWidgets(
       'Voice CallScreen across all states and 320px/1.6x Video CallScreen never overflow or misplace controls',
@@ -858,7 +891,9 @@ void main() {
       (tester) async {
         final messenger =
             TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-        const permChannel = MethodChannel('flutter.baseflow.com/permissions/methods');
+        const permChannel = MethodChannel(
+          'flutter.baseflow.com/permissions/methods',
+        );
         // Always deny permissions
         messenger.setMockMethodCallHandler(permChannel, (call) async {
           if (call.method == 'requestPermissions') {
@@ -867,7 +902,9 @@ void main() {
           }
           return 0;
         });
-        addTearDown(() => messenger.setMockMethodCallHandler(permChannel, null));
+        addTearDown(
+          () => messenger.setMockMethodCallHandler(permChannel, null),
+        );
 
         final provider = CallProvider();
         await provider.handleIncomingCall(

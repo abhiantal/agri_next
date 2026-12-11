@@ -95,10 +95,7 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
     final profile =
         context.read<ProfileProvider>().currentProfile ??
         context.read<ProfileProvider>().myProfile;
-    final userId =
-        _safeCurrentUserId() ??
-        profile?.userId ??
-        '';
+    final userId = _safeCurrentUserId() ?? profile?.userId ?? '';
     if (userId.isEmpty) return null;
     return 'has_used_starter_passes_$userId';
   }
@@ -276,7 +273,11 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
     } catch (e, s) {
       logE('Subscription payment error', error: e, stackTrace: s);
       if (mounted) {
-        AppSnackbar.error('Payment Error', description: 'Payment could not be completed. Your account was not charged.');
+        AppSnackbar.error(
+          'Payment Error',
+          description:
+              'Payment could not be completed. Your account was not charged.',
+        );
       }
     } finally {
       if (mounted) {
@@ -372,7 +373,9 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
             decoration: BoxDecoration(
               color: isDark
                   ? Colors.white.withValues(alpha: 0.1)
-                  : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                  : theme.colorScheme.surfaceContainerHighest.withValues(
+                      alpha: 0.5,
+                    ),
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
                 color: isDark
@@ -456,7 +459,9 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
                   decoration: BoxDecoration(
                     color: isDark
                         ? Colors.white.withValues(alpha: 0.1)
-                        : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                        : theme.colorScheme.surfaceContainerHighest.withValues(
+                            alpha: 0.5,
+                          ),
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
@@ -558,7 +563,9 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
               'Instant 1-Tap UPI • Zero recurring risk on Sachet Passes',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: isDark ? const Color(0xFFCBD5E1) : theme.colorScheme.onSurfaceVariant,
+                color: isDark
+                    ? const Color(0xFFCBD5E1)
+                    : theme.colorScheme.onSurfaceVariant,
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
               ),
@@ -627,7 +634,9 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
                     style: TextStyle(
                       color: !isAnnual
                           ? Colors.white
-                          : (isDark ? Colors.white60 : theme.colorScheme.onSurfaceVariant),
+                          : (isDark
+                                ? Colors.white60
+                                : theme.colorScheme.onSurfaceVariant),
                       fontSize: 13.5,
                       fontWeight: FontWeight.bold,
                     ),
@@ -672,7 +681,9 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
                         style: TextStyle(
                           color: isAnnual
                               ? Colors.white
-                              : (isDark ? Colors.white60 : theme.colorScheme.onSurfaceVariant),
+                              : (isDark
+                                    ? Colors.white60
+                                    : theme.colorScheme.onSurfaceVariant),
                           fontSize: 13.5,
                           fontWeight: FontWeight.bold,
                         ),
@@ -719,8 +730,8 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
       builder: (context, child) {
         final livePage =
             (_pageController.hasClients && _pageController.page != null)
-                ? _pageController.page!
-                : _currentPage;
+            ? _pageController.page!
+            : _currentPage;
         double delta = index - livePage;
         double scale = (1.0 - (delta.abs() * 0.08)).clamp(0.90, 1.0);
         double rotationY = (delta * -0.05).clamp(-0.14, 0.14);
@@ -743,613 +754,648 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
               opacity: opacity,
               child: Builder(
                 builder: (context) {
-                  final isDark = Theme.of(context).brightness == Brightness.dark;
+                  final isDark =
+                      Theme.of(context).brightness == Brightness.dark;
                   final cs = Theme.of(context).colorScheme;
                   return Container(
-                margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(28),
-                  color: isDark
-                      ? const Color(0xFF0D111D).withValues(alpha: 0.72)
-                      : cs.surfaceContainerHighest.withValues(alpha: 0.55),
-                  border: Border.all(
-                    color: isCurrent
-                        ? plan.accentColor.withValues(alpha: 0.85)
-                        : (isDark ? Colors.white.withValues(alpha: 0.12) : cs.outlineVariant),
-                    width: isCurrent ? 2.0 : 1.2,
-                  ),
-                  boxShadow: [
-                    if (isCurrent)
-                      BoxShadow(
-                        color: plan.accentColor.withValues(alpha: glowPulse),
-                        blurRadius: 36,
-                        spreadRadius: 2,
-                        offset: const Offset(0, 10),
-                      ),
-                    BoxShadow(
-                      color: isDark
-                          ? Colors.black.withValues(alpha: 0.65)
-                          : Colors.black.withValues(alpha: 0.08),
-                      blurRadius: 20,
-                      offset: const Offset(0, 8),
+                    margin: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
                     ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(28),
-                  child: Stack(
-                    children: [
-                      // 1. Ambient Radiant Aura (Top-Right Glow)
-                      Positioned(
-                        top: -70,
-                        right: -50,
-                        child: Container(
-                          width: 250,
-                          height: 250,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: RadialGradient(
-                              colors: [
-                                plan.accentColor.withValues(alpha: 0.30),
-                                plan.accentColor.withValues(alpha: 0.06),
-                                Colors.transparent,
-                              ],
-                              stops: const [0.0, 0.5, 1.0],
-                            ),
-                          ),
-                        ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(28),
+                      color: isDark
+                          ? const Color(0xFF0D111D).withValues(alpha: 0.72)
+                          : cs.surfaceContainerHighest.withValues(alpha: 0.55),
+                      border: Border.all(
+                        color: isCurrent
+                            ? plan.accentColor.withValues(alpha: 0.85)
+                            : (isDark
+                                  ? Colors.white.withValues(alpha: 0.12)
+                                  : cs.outlineVariant),
+                        width: isCurrent ? 2.0 : 1.2,
                       ),
-
-                      // 2. Animated Diagonal Shimmer Gleam (Active Card)
-                      if (isCurrent)
-                        Positioned.fill(
-                          child: IgnorePointer(
+                      boxShadow: [
+                        if (isCurrent)
+                          BoxShadow(
+                            color: plan.accentColor.withValues(
+                              alpha: glowPulse,
+                            ),
+                            blurRadius: 36,
+                            spreadRadius: 2,
+                            offset: const Offset(0, 10),
+                          ),
+                        BoxShadow(
+                          color: isDark
+                              ? Colors.black.withValues(alpha: 0.65)
+                              : Colors.black.withValues(alpha: 0.08),
+                          blurRadius: 20,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(28),
+                      child: Stack(
+                        children: [
+                          // 1. Ambient Radiant Aura (Top-Right Glow)
+                          Positioned(
+                            top: -70,
+                            right: -50,
                             child: Container(
+                              width: 250,
+                              height: 250,
                               decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment(
-                                    -2.5 + (_shimmerController.value * 5.0),
-                                    -1.0,
-                                  ),
-                                  end: Alignment(
-                                    -1.5 + (_shimmerController.value * 5.0),
-                                    1.0,
-                                  ),
+                                shape: BoxShape.circle,
+                                gradient: RadialGradient(
                                   colors: [
-                                    Colors.transparent,
-                                    Colors.white.withValues(alpha: 0.03),
-                                    Colors.white.withValues(alpha: 0.08),
-                                    Colors.white.withValues(alpha: 0.03),
+                                    plan.accentColor.withValues(alpha: 0.30),
+                                    plan.accentColor.withValues(alpha: 0.06),
                                     Colors.transparent,
                                   ],
-                                  stops: const [0.0, 0.4, 0.5, 0.6, 1.0],
+                                  stops: const [0.0, 0.5, 1.0],
                                 ),
                               ),
                             ),
                           ),
-                        ),
 
-                      // 3. Subtle Decorative Watermark Icon (Faded in Background)
-                      Positioned(
-                        right: -15,
-                        bottom: 60,
-                        child: Opacity(
-                          opacity: isDark ? 0.05 : 0.07,
-                          child: Icon(
-                            plan.icon,
-                            size: 190,
-                            color: isDark ? Colors.white : cs.onSurface,
+                          // 2. Animated Diagonal Shimmer Gleam (Active Card)
+                          if (isCurrent)
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment(
+                                        -2.5 + (_shimmerController.value * 5.0),
+                                        -1.0,
+                                      ),
+                                      end: Alignment(
+                                        -1.5 + (_shimmerController.value * 5.0),
+                                        1.0,
+                                      ),
+                                      colors: [
+                                        Colors.transparent,
+                                        Colors.white.withValues(alpha: 0.03),
+                                        Colors.white.withValues(alpha: 0.08),
+                                        Colors.white.withValues(alpha: 0.03),
+                                        Colors.transparent,
+                                      ],
+                                      stops: const [0.0, 0.4, 0.5, 0.6, 1.0],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+
+                          // 3. Subtle Decorative Watermark Icon (Faded in Background)
+                          Positioned(
+                            right: -15,
+                            bottom: 60,
+                            child: Opacity(
+                              opacity: isDark ? 0.05 : 0.07,
+                              child: Icon(
+                                plan.icon,
+                                size: 190,
+                                color: isDark ? Colors.white : cs.onSurface,
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
 
-                      // 4. Main Foreground Card Content
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: ListView(
-                                physics: const BouncingScrollPhysics(),
-                                padding: EdgeInsets.zero,
-                                children: [
-                                  // Badge & Icon Row
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
+                          // 4. Main Foreground Card Content
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: ListView(
+                                    physics: const BouncingScrollPhysics(),
+                                    padding: EdgeInsets.zero,
                                     children: [
-                                      Flexible(
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 11,
-                                            vertical: 6,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: plan.accentColor.withValues(
-                                              alpha: 0.18,
-                                            ),
-                                            borderRadius:
-                                                BorderRadius.circular(16),
-                                            border: Border.all(
-                                              color: plan.accentColor
-                                                  .withValues(alpha: 0.75),
-                                              width: 1.4,
-                                            ),
-                                            boxShadow: [
-                                              BoxShadow(
+                                      // Badge & Icon Row
+                                      Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Flexible(
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 11,
+                                                    vertical: 6,
+                                                  ),
+                                              decoration: BoxDecoration(
                                                 color: plan.accentColor
-                                                    .withValues(alpha: 0.28),
-                                                blurRadius: 10,
+                                                    .withValues(alpha: 0.18),
+                                                borderRadius:
+                                                    BorderRadius.circular(16),
+                                                border: Border.all(
+                                                  color: plan.accentColor
+                                                      .withValues(alpha: 0.75),
+                                                  width: 1.4,
+                                                ),
+                                                boxShadow: [
+                                                  BoxShadow(
+                                                    color: plan.accentColor
+                                                        .withValues(
+                                                          alpha: 0.28,
+                                                        ),
+                                                    blurRadius: 10,
+                                                  ),
+                                                ],
                                               ),
-                                            ],
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Container(
-                                                width: 7,
-                                                height: 7,
-                                                decoration: BoxDecoration(
-                                                  shape: BoxShape.circle,
-                                                  color: plan.accentColor,
-                                                  boxShadow: [
-                                                    BoxShadow(
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Container(
+                                                    width: 7,
+                                                    height: 7,
+                                                    decoration: BoxDecoration(
+                                                      shape: BoxShape.circle,
                                                       color: plan.accentColor,
-                                                      blurRadius: 6,
-                                                      spreadRadius: 1.5,
+                                                      boxShadow: [
+                                                        BoxShadow(
+                                                          color:
+                                                              plan.accentColor,
+                                                          blurRadius: 6,
+                                                          spreadRadius: 1.5,
+                                                        ),
+                                                      ],
                                                     ),
-                                                  ],
-                                                ),
-                                              ),
-                                              const SizedBox(width: 6),
-                                              Flexible(
-                                                child: Text(
-                                                  plan.badgeText,
-                                                  style: TextStyle(
-                                                    color: _accessibleAccent(
-                                                      plan.accentColor,
-                                                      isDark,
-                                                    ),
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.w900,
-                                                    letterSpacing: 0.5,
                                                   ),
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                ),
+                                                  const SizedBox(width: 6),
+                                                  Flexible(
+                                                    child: Text(
+                                                      plan.badgeText,
+                                                      style: TextStyle(
+                                                        color:
+                                                            _accessibleAccent(
+                                                              plan.accentColor,
+                                                              isDark,
+                                                            ),
+                                                        fontSize: 12,
+                                                        fontWeight:
+                                                            FontWeight.w900,
+                                                        letterSpacing: 0.5,
+                                                      ),
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                    ),
+                                                  ),
+                                                ],
                                               ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Container(
-                                        padding: const EdgeInsets.all(9),
-                                        decoration: BoxDecoration(
-                                          color: plan.accentColor.withValues(
-                                            alpha: 0.16,
-                                          ),
-                                          shape: BoxShape.circle,
-                                          border: Border.all(
-                                            color: plan.accentColor.withValues(
-                                              alpha: 0.5,
                                             ),
-                                            width: 1.2,
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.all(9),
+                                            decoration: BoxDecoration(
+                                              color: plan.accentColor
+                                                  .withValues(alpha: 0.16),
+                                              shape: BoxShape.circle,
+                                              border: Border.all(
+                                                color: plan.accentColor
+                                                    .withValues(alpha: 0.5),
+                                                width: 1.2,
+                                              ),
+                                            ),
+                                            child: Icon(
+                                              plan.icon,
+                                              color: plan.accentColor,
+                                              size: 22,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+
+                                      const SizedBox(height: 8),
+
+                                      // Plan Title
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          plan.title,
+                                          style: TextStyle(
+                                            color: isDark
+                                                ? Colors.white
+                                                : cs.onSurface,
+                                            fontSize: 24,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: -0.4,
+                                            height: 1.15,
                                           ),
                                         ),
-                                        child: Icon(
-                                          plan.icon,
-                                          color: plan.accentColor,
-                                          size: 22,
+                                      ),
+
+                                      const SizedBox(height: 8),
+
+                                      // Price Hero Glass Box
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 8,
                                         ),
-                                      ),
-                                    ],
-                                  ),
-
-                                  const SizedBox(height: 8),
-
-                                  // Plan Title
-                                  FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    alignment: Alignment.centerLeft,
-                                    child: Text(
-                                      plan.title,
-                                      style: TextStyle(
-                                        color: isDark
-                                            ? Colors.white
-                                            : cs.onSurface,
-                                        fontSize: 24,
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: -0.4,
-                                        height: 1.15,
-                                      ),
-                                    ),
-                                  ),
-
-                                  const SizedBox(height: 8),
-
-                                  // Price Hero Glass Box
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 8,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: isDark
-                                          ? Colors.white.withValues(alpha: 0.08)
-                                          : cs.surfaceContainerHighest
-                                              .withValues(alpha: 0.5),
-                                      borderRadius: BorderRadius.circular(16),
-                                      border: Border.all(
-                                        color: isDark
-                                            ? Colors.white
-                                                .withValues(alpha: 0.14)
-                                            : cs.outlineVariant,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Expanded(
-                                          child: FittedBox(
-                                            fit: BoxFit.scaleDown,
-                                            alignment: Alignment.centerLeft,
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Text(
-                                                  plan.displayPrice(
-                                                    _selectedCycle,
-                                                  ),
-                                                  style: TextStyle(
-                                                    color: isDark
-                                                        ? Colors.white
-                                                        : cs.onSurface,
-                                                    fontSize: 32,
-                                                    fontWeight: FontWeight.w900,
-                                                    letterSpacing: -0.8,
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 8),
-                                                Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
+                                        decoration: BoxDecoration(
+                                          color: isDark
+                                              ? Colors.white.withValues(
+                                                  alpha: 0.08,
+                                                )
+                                              : cs.surfaceContainerHighest
+                                                    .withValues(alpha: 0.5),
+                                          borderRadius: BorderRadius.circular(
+                                            16,
+                                          ),
+                                          border: Border.all(
+                                            color: isDark
+                                                ? Colors.white.withValues(
+                                                    alpha: 0.14,
+                                                  )
+                                                : cs.outlineVariant,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                alignment: Alignment.centerLeft,
+                                                child: Row(
                                                   mainAxisSize:
                                                       MainAxisSize.min,
                                                   children: [
                                                     Text(
-                                                      '/${plan.displayPeriod(_selectedCycle)}',
+                                                      plan.displayPrice(
+                                                        _selectedCycle,
+                                                      ),
                                                       style: TextStyle(
                                                         color: isDark
-                                                            ? const Color(
-                                                                0xFFE2E8F0,
-                                                              )
-                                                            : cs
-                                                                .onSurfaceVariant,
-                                                        fontSize: 15,
+                                                            ? Colors.white
+                                                            : cs.onSurface,
+                                                        fontSize: 32,
                                                         fontWeight:
-                                                            FontWeight.w800,
+                                                            FontWeight.w900,
+                                                        letterSpacing: -0.8,
                                                       ),
                                                     ),
-                                                    if (_selectedCycle ==
-                                                            BillingCycle
-                                                                .annual &&
-                                                        plan.annualSavingsPercent !=
-                                                            null)
-                                                      Container(
-                                                        margin:
-                                                            const EdgeInsets
-                                                                .only(
-                                                          top: 2,
-                                                        ),
-                                                        padding:
-                                                            const EdgeInsets
-                                                                .symmetric(
-                                                          horizontal: 8,
-                                                          vertical: 2.5,
-                                                        ),
-                                                        decoration:
-                                                            BoxDecoration(
-                                                          color: const Color(
-                                                            0xFF10B981,
-                                                          ).withValues(
-                                                            alpha: 0.28,
-                                                          ),
-                                                          borderRadius:
-                                                              BorderRadius
-                                                                  .circular(6),
-                                                        ),
-                                                        child: Text(
-                                                          'Save ${plan.annualSavingsPercent}%',
-                                                          style:
-                                                              const TextStyle(
-                                                            color: Color(
-                                                              0xFF34D399,
-                                                            ),
-                                                            fontSize: 12,
+                                                    const SizedBox(width: 8),
+                                                    Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        Text(
+                                                          '/${plan.displayPeriod(_selectedCycle)}',
+                                                          style: TextStyle(
+                                                            color: isDark
+                                                                ? const Color(
+                                                                    0xFFE2E8F0,
+                                                                  )
+                                                                : cs.onSurfaceVariant,
+                                                            fontSize: 15,
                                                             fontWeight:
-                                                                FontWeight.w900,
+                                                                FontWeight.w800,
                                                           ),
                                                         ),
-                                                      ),
+                                                        if (_selectedCycle ==
+                                                                BillingCycle
+                                                                    .annual &&
+                                                            plan.annualSavingsPercent !=
+                                                                null)
+                                                          Container(
+                                                            margin:
+                                                                const EdgeInsets.only(
+                                                                  top: 2,
+                                                                ),
+                                                            padding:
+                                                                const EdgeInsets.symmetric(
+                                                                  horizontal: 8,
+                                                                  vertical: 2.5,
+                                                                ),
+                                                            decoration: BoxDecoration(
+                                                              color:
+                                                                  const Color(
+                                                                    0xFF10B981,
+                                                                  ).withValues(
+                                                                    alpha: 0.28,
+                                                                  ),
+                                                              borderRadius:
+                                                                  BorderRadius.circular(
+                                                                    6,
+                                                                  ),
+                                                            ),
+                                                            child: Text(
+                                                              'Save ${plan.annualSavingsPercent}%',
+                                                              style: const TextStyle(
+                                                                color: Color(
+                                                                  0xFF34D399,
+                                                                ),
+                                                                fontSize: 12,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w900,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                      ],
+                                                    ),
                                                   ],
                                                 ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                        if (plan.isPass) ...[
-                                          const SizedBox(width: 8),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 9,
-                                              vertical: 5,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: const Color(
-                                                0xFFF59E0B,
-                                              ).withValues(alpha: 0.2),
-                                              borderRadius:
-                                                  BorderRadius.circular(10),
-                                              border: Border.all(
-                                                color: const Color(
-                                                  0xFFF59E0B,
-                                                ).withValues(alpha: 0.5),
                                               ),
                                             ),
-                                            child: const Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Icon(
-                                                  Icons.bolt_rounded,
-                                                  size: 16,
-                                                  color: Color(0xFFFBBF24),
-                                                ),
-                                                SizedBox(width: 3),
-                                                Text(
-                                                  '1-Tap UPI',
-                                                  style: TextStyle(
-                                                    color: Color(0xFFFBBF24),
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.w900,
+                                            if (plan.isPass) ...[
+                                              const SizedBox(width: 8),
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 9,
+                                                      vertical: 5,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: const Color(
+                                                    0xFFF59E0B,
+                                                  ).withValues(alpha: 0.2),
+                                                  borderRadius:
+                                                      BorderRadius.circular(10),
+                                                  border: Border.all(
+                                                    color: const Color(
+                                                      0xFFF59E0B,
+                                                    ).withValues(alpha: 0.5),
                                                   ),
                                                 ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-
-                                  const SizedBox(height: 6),
-
-                                  // Description
-                                  Text(
-                                    plan.description,
-                                    style: TextStyle(
-                                      color: isDark
-                                          ? const Color(0xFFE2E8F0)
-                                          : cs.onSurfaceVariant,
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w500,
-                                      height: 1.35,
-                                    ),
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-
-                                  const SizedBox(height: 6),
-
-                                  // Sleek Divider
-                                  Container(
-                                    height: 1,
-                                    decoration: BoxDecoration(
-                                      gradient: LinearGradient(
-                                        colors: [
-                                          Colors.transparent,
-                                          Colors.white.withValues(alpha: 0.18),
-                                          Colors.transparent,
-                                        ],
+                                                child: const Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Icon(
+                                                      Icons.bolt_rounded,
+                                                      size: 16,
+                                                      color: Color(0xFFFBBF24),
+                                                    ),
+                                                    SizedBox(width: 3),
+                                                    Text(
+                                                      '1-Tap UPI',
+                                                      style: TextStyle(
+                                                        color: Color(
+                                                          0xFFFBBF24,
+                                                        ),
+                                                        fontSize: 12,
+                                                        fontWeight:
+                                                            FontWeight.w900,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
                                       ),
-                                    ),
-                                  ),
 
-                                  const SizedBox(height: 6),
+                                      const SizedBox(height: 6),
 
-                                  // Features List
-                                  for (int fIdx = 0;
-                                      fIdx < plan.features.length;
-                                      fIdx++) ...[
-                                    if (fIdx > 0) const SizedBox(height: 10),
-                                    Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Container(
-                                          margin: const EdgeInsets.only(top: 2),
-                                          padding: const EdgeInsets.all(3.5),
-                                          decoration: BoxDecoration(
-                                            color: plan.accentColor.withValues(
-                                              alpha: 0.25,
-                                            ),
-                                            shape: BoxShape.circle,
-                                          ),
-                                          child: Icon(
-                                            Icons.check_rounded,
-                                            size: 16,
-                                            color: plan.accentColor,
-                                          ),
+                                      // Description
+                                      Text(
+                                        plan.description,
+                                        style: TextStyle(
+                                          color: isDark
+                                              ? const Color(0xFFE2E8F0)
+                                              : cs.onSurfaceVariant,
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w500,
+                                          height: 1.35,
                                         ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Text(
-                                            plan.features[fIdx],
-                                            style: TextStyle(
-                                              color: isDark
-                                                  ? Colors.white
-                                                  : cs.onSurface,
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w600,
-                                              height: 1.35,
-                                              letterSpacing: 0.1,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-
-                            const SizedBox(height: 8),
-
-                            // High-Impact Luminous CTA Button
-                            Container(
-                              width: double.infinity,
-                              height: 48,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(16),
-                                gradient: LinearGradient(
-                                  colors: isSelected
-                                      ? [Colors.white, const Color(0xFFCBD5E1)]
-                                      : plan.id == 'free'
-                                      ? [
-                                          const Color(0xFF334155),
-                                          const Color(0xFF1E293B),
-                                        ]
-                                      : [
-                                          plan.accentColor,
-                                          Color.lerp(
-                                            plan.accentColor,
-                                            const Color(0xFF0F172A),
-                                            0.25,
-                                          )!,
-                                        ],
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                ),
-                                boxShadow: [
-                                  if (!isSelected && plan.id != 'free')
-                                    BoxShadow(
-                                      color: plan.accentColor.withValues(
-                                        alpha: 0.45,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
                                       ),
-                                      blurRadius: 20,
-                                      offset: const Offset(0, 6),
-                                    ),
-                                ],
-                              ),
-                              child: Material(
-                                color: Colors.transparent,
-                                child: InkWell(
-                                  onTap: () {
-                                    if (plan.id == 'study_squad' &&
-                                        isSelected) {
-                                      Navigator.of(
-                                        context,
-                                      ).push(ManageSquadScreen.route());
-                                      return;
-                                    }
-                                    _handleUnlockPlan(plan);
-                                  },
-                                  borderRadius: BorderRadius.circular(16),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.max,
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      if (!isSelected && plan.id != 'free') ...[
-                                        const Icon(
-                                          Icons.bolt_rounded,
-                                          size: 24,
-                                          color: Colors.white,
-                                        ),
-                                        const SizedBox(width: 7),
-                                      ],
-                                      Flexible(
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          child: Text(
-                                            isSelected
-                                                ? (plan.id == 'study_squad'
-                                                      ? 'Manage 4 Accounts →'
-                                                      : 'Current Active Plan ✓')
-                                                : plan.id == 'free'
-                                                ? 'Current Starter'
-                                                : 'Unlock Plan • ₹${plan.priceInINR(_selectedCycle)}',
-                                            style: TextStyle(
-                                              color: isSelected
-                                                  ? const Color(0xFF0F172A)
-                                                  : Colors.white,
-                                              fontSize: 16.5,
-                                              fontWeight: FontWeight.w900,
-                                              letterSpacing: 0.4,
-                                            ),
+
+                                      const SizedBox(height: 6),
+
+                                      // Sleek Divider
+                                      Container(
+                                        height: 1,
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            colors: [
+                                              Colors.transparent,
+                                              Colors.white.withValues(
+                                                alpha: 0.18,
+                                              ),
+                                              Colors.transparent,
+                                            ],
                                           ),
                                         ),
                                       ),
+
+                                      const SizedBox(height: 6),
+
+                                      // Features List
+                                      for (
+                                        int fIdx = 0;
+                                        fIdx < plan.features.length;
+                                        fIdx++
+                                      ) ...[
+                                        if (fIdx > 0)
+                                          const SizedBox(height: 10),
+                                        Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Container(
+                                              margin: const EdgeInsets.only(
+                                                top: 2,
+                                              ),
+                                              padding: const EdgeInsets.all(
+                                                3.5,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: plan.accentColor
+                                                    .withValues(alpha: 0.25),
+                                                shape: BoxShape.circle,
+                                              ),
+                                              child: Icon(
+                                                Icons.check_rounded,
+                                                size: 16,
+                                                color: plan.accentColor,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 12),
+                                            Expanded(
+                                              child: Text(
+                                                plan.features[fIdx],
+                                                style: TextStyle(
+                                                  color: isDark
+                                                      ? Colors.white
+                                                      : cs.onSurface,
+                                                  fontSize: 15,
+                                                  fontWeight: FontWeight.w600,
+                                                  height: 1.35,
+                                                  letterSpacing: 0.1,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
                                     ],
                                   ),
                                 ),
-                              ),
-                            ),
-                            if (plan.id == 'study_squad') ...[
-                              const SizedBox(height: 6),
-                              Center(
-                                child: InkWell(
-                                  onTap: () => Navigator.of(
-                                    context,
-                                  ).push(ManageSquadScreen.route()),
-                                  borderRadius: BorderRadius.circular(10),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 4,
-                                      horizontal: 6,
+
+                                const SizedBox(height: 8),
+
+                                // High-Impact Luminous CTA Button
+                                Container(
+                                  width: double.infinity,
+                                  height: 48,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(16),
+                                    gradient: LinearGradient(
+                                      colors: isSelected
+                                          ? [
+                                              Colors.white,
+                                              const Color(0xFFCBD5E1),
+                                            ]
+                                          : plan.id == 'free'
+                                          ? [
+                                              const Color(0xFF334155),
+                                              const Color(0xFF1E293B),
+                                            ]
+                                          : [
+                                              plan.accentColor,
+                                              Color.lerp(
+                                                plan.accentColor,
+                                                const Color(0xFF0F172A),
+                                                0.25,
+                                              )!,
+                                            ],
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
                                     ),
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          Icons.vpn_key_rounded,
-                                          size: 14,
-                                          color: plan.accentColor,
+                                    boxShadow: [
+                                      if (!isSelected && plan.id != 'free')
+                                        BoxShadow(
+                                          color: plan.accentColor.withValues(
+                                            alpha: 0.45,
+                                          ),
+                                          blurRadius: 20,
+                                          offset: const Offset(0, 6),
                                         ),
-                                        const SizedBox(width: 5),
-                                        Flexible(
-                                          child: FittedBox(
-                                            fit: BoxFit.scaleDown,
-                                            child: Text(
-                                              'Have a Squad Code? Join / Manage Slots',
-                                              style: TextStyle(
-                                                color: plan.accentColor,
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w700,
-                                                decoration:
-                                                    TextDecoration.underline,
-                                                decorationColor:
-                                                    plan.accentColor,
+                                    ],
+                                  ),
+                                  child: Material(
+                                    color: Colors.transparent,
+                                    child: InkWell(
+                                      onTap: () {
+                                        if (plan.id == 'study_squad' &&
+                                            isSelected) {
+                                          Navigator.of(
+                                            context,
+                                          ).push(ManageSquadScreen.route());
+                                          return;
+                                        }
+                                        _handleUnlockPlan(plan);
+                                      },
+                                      borderRadius: BorderRadius.circular(16),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.max,
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          if (!isSelected &&
+                                              plan.id != 'free') ...[
+                                            const Icon(
+                                              Icons.bolt_rounded,
+                                              size: 24,
+                                              color: Colors.white,
+                                            ),
+                                            const SizedBox(width: 7),
+                                          ],
+                                          Flexible(
+                                            child: FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: Text(
+                                                isSelected
+                                                    ? (plan.id == 'study_squad'
+                                                          ? 'Manage 4 Accounts →'
+                                                          : 'Current Active Plan ✓')
+                                                    : plan.id == 'free'
+                                                    ? 'Current Starter'
+                                                    : 'Unlock Plan • ₹${plan.priceInINR(_selectedCycle)}',
+                                                style: TextStyle(
+                                                  color: isSelected
+                                                      ? const Color(0xFF0F172A)
+                                                      : Colors.white,
+                                                  fontSize: 16.5,
+                                                  fontWeight: FontWeight.w900,
+                                                  letterSpacing: 0.4,
+                                                ),
                                               ),
-                                              maxLines: 1,
                                             ),
                                           ),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            ],
-                          ],
-                        ),
+                                if (plan.id == 'study_squad') ...[
+                                  const SizedBox(height: 6),
+                                  Center(
+                                    child: InkWell(
+                                      onTap: () => Navigator.of(
+                                        context,
+                                      ).push(ManageSquadScreen.route()),
+                                      borderRadius: BorderRadius.circular(10),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 4,
+                                          horizontal: 6,
+                                        ),
+                                        child: Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              Icons.vpn_key_rounded,
+                                              size: 14,
+                                              color: plan.accentColor,
+                                            ),
+                                            const SizedBox(width: 5),
+                                            Flexible(
+                                              child: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                child: Text(
+                                                  'Have a Squad Code? Join / Manage Slots',
+                                                  style: TextStyle(
+                                                    color: plan.accentColor,
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w700,
+                                                    decoration: TextDecoration
+                                                        .underline,
+                                                    decorationColor:
+                                                        plan.accentColor,
+                                                  ),
+                                                  maxLines: 1,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                ),
-                );
+                    ),
+                  );
                 },
               ),
             ),
@@ -1388,8 +1434,12 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
   // ------------------------------------------------------------
   Widget _buildGamifiedRewardBanner(ThemeData theme) {
     final isDark = theme.brightness == Brightness.dark;
-    final emeraldIcon = isDark ? const Color(0xFF34D399) : const Color(0xFF059669);
-    final bannerText = isDark ? const Color(0xFFE2E8F0) : const Color(0xFF065F46);
+    final emeraldIcon = isDark
+        ? const Color(0xFF34D399)
+        : const Color(0xFF059669);
+    final bannerText = isDark
+        ? const Color(0xFFE2E8F0)
+        : const Color(0xFF065F46);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: InkWell(
@@ -1398,21 +1448,20 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: (isDark ? const Color(0xFF10B981) : const Color(0xFF059669)).withValues(alpha: 0.12),
+            color: (isDark ? const Color(0xFF10B981) : const Color(0xFF059669))
+                .withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: (isDark ? const Color(0xFF10B981) : const Color(0xFF059669)).withValues(alpha: 0.35),
+              color:
+                  (isDark ? const Color(0xFF10B981) : const Color(0xFF059669))
+                      .withValues(alpha: 0.35),
               width: 1.2,
             ),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                Icons.card_giftcard_rounded,
-                color: emeraldIcon,
-                size: 18,
-              ),
+              Icon(Icons.card_giftcard_rounded, color: emeraldIcon, size: 18),
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
@@ -1483,9 +1532,7 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
                       vertical: 26,
                     ),
                     decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF131722)
-                          : cs.surface,
+                      color: isDark ? const Color(0xFF131722) : cs.surface,
                       borderRadius: BorderRadius.circular(24),
                       border: Border.all(
                         color: accent.withValues(alpha: 0.4),
@@ -1498,7 +1545,9 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
                           spreadRadius: 2,
                         ),
                         BoxShadow(
-                          color: Colors.black.withValues(alpha: isDark ? 0.6 : 0.15),
+                          color: Colors.black.withValues(
+                            alpha: isDark ? 0.6 : 0.15,
+                          ),
                           blurRadius: 24,
                           offset: const Offset(0, 12),
                         ),
@@ -1574,7 +1623,9 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
                           decoration: BoxDecoration(
                             color: isDark
                                 ? Colors.white.withValues(alpha: 0.06)
-                                : cs.surfaceContainerHighest.withValues(alpha: 0.55),
+                                : cs.surfaceContainerHighest.withValues(
+                                    alpha: 0.55,
+                                  ),
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: isDark
@@ -1604,12 +1655,16 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
                                 ),
                               ),
                               Container(
-                                margin: const EdgeInsets.symmetric(horizontal: 8),
+                                margin: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
                                 width: 4,
                                 height: 4,
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  color: isDark ? Colors.white38 : cs.onSurfaceVariant,
+                                  color: isDark
+                                      ? Colors.white38
+                                      : cs.onSurfaceVariant,
                                 ),
                               ),
                               Text(
@@ -1634,10 +1689,14 @@ class _Plan3dCardCarouselDialogState extends State<Plan3dCardCarouselDialog>
                             vertical: 6,
                           ),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF10B981).withValues(alpha: 0.12),
+                            color: const Color(
+                              0xFF10B981,
+                            ).withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(
-                              color: const Color(0xFF10B981).withValues(alpha: 0.25),
+                              color: const Color(
+                                0xFF10B981,
+                              ).withValues(alpha: 0.25),
                             ),
                           ),
                           child: Row(

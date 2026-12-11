@@ -76,7 +76,12 @@ class _ProfileTabContentState extends State<ProfileTabContent>
           }
 
           if (widget.tabType == 'custom') {
-            return ['advertisement', 'poll', 'article', 'text'].contains(postTypeName);
+            return [
+              'advertisement',
+              'poll',
+              'article',
+              'text',
+            ].contains(postTypeName);
           }
 
           return true;

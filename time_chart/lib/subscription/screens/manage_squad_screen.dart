@@ -139,10 +139,7 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
         context.read<ProfileProvider>().currentProfile ??
         context.read<ProfileProvider>().myProfile;
     final currentUserId =
-        _safeCurrentUserId() ??
-        profile?.userId ??
-        profile?.id ??
-        '';
+        _safeCurrentUserId() ?? profile?.userId ?? profile?.id ?? '';
     final isOwner = _squad?.ownerId == currentUserId;
 
     if (!isOwner) {
@@ -266,10 +263,7 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
         context.read<ProfileProvider>().currentProfile ??
         context.read<ProfileProvider>().myProfile;
     final currentUserId =
-        _safeCurrentUserId() ??
-        profile?.userId ??
-        profile?.id ??
-        '';
+        _safeCurrentUserId() ?? profile?.userId ?? profile?.id ?? '';
     final isOwner = _squad!.ownerId == currentUserId;
     final isPlanActive = !_squad!.isExpired;
 
@@ -334,359 +328,420 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
             child: Stack(
               children: [
                 // Background ambient gradient glow
-          Positioned(
-            top: -80,
-            right: -60,
-            child: Container(
-              width: 260,
-              height: 260,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: _purple.withValues(alpha: 0.18),
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: 100,
-            left: -80,
-            child: Container(
-              width: 280,
-              height: 280,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: _emerald.withValues(alpha: 0.10),
-              ),
-            ),
-          ),
-
-          SafeArea(
-            child: Column(
-              children: [
-                // Top App Bar
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
+                Positioned(
+                  top: -80,
+                  right: -60,
+                  child: Container(
+                    width: 260,
+                    height: 260,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: _purple.withValues(alpha: 0.18),
+                    ),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      IconButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: Icon(
-                          Icons.arrow_back_ios_new_rounded,
-                          color: theme.brightness == Brightness.dark ? Colors.white : theme.colorScheme.onSurface,
-                          size: 20,
-                        ),
-                        style: IconButton.styleFrom(
-                          backgroundColor: theme.brightness == Brightness.dark
-                              ? Colors.white.withValues(alpha: 0.08)
-                              : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                          padding: const EdgeInsets.all(8),
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _purple.withValues(alpha: theme.brightness == Brightness.dark ? 0.15 : 0.1),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: theme.brightness == Brightness.dark
-                                ? _purpleLight.withValues(alpha: 0.35)
-                                : _purple.withValues(alpha: 0.3),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.groups_rounded,
-                              size: 16,
-                              color: theme.brightness == Brightness.dark ? _purpleLight : _purple,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'SQUAD (4 ACCOUNTS)',
-                              style: TextStyle(
-                                color: theme.brightness == Brightness.dark ? _purpleLight : _purple,
-                                fontWeight: FontWeight.w900,
-                                fontSize: 11.5,
-                                letterSpacing: 0.8,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: _showJoinSquadModal,
-                        icon: Icon(
-                          Icons.key_rounded,
-                          color: theme.brightness == Brightness.dark ? Colors.white70 : theme.colorScheme.onSurfaceVariant,
-                          size: 20,
-                        ),
-                        tooltip: 'Join with Code',
-                        style: IconButton.styleFrom(
-                          backgroundColor: theme.brightness == Brightness.dark
-                              ? Colors.white.withValues(alpha: 0.08)
-                              : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                          padding: const EdgeInsets.all(8),
-                        ),
-                      ),
-                    ],
+                ),
+                Positioned(
+                  bottom: 100,
+                  left: -80,
+                  child: Container(
+                    width: 280,
+                    height: 280,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: _emerald.withValues(alpha: 0.10),
+                    ),
                   ),
                 ),
 
-                Expanded(
-                  child: _isLoading
-                      ? const Center(child: FuturisticLoadingIndicator())
-                      : SingleChildScrollView(
-                          physics: const BouncingScrollPhysics(),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 10,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              // 1. Overview Plan Card with Active/Not Active indicator
-                              _buildHeaderCard(
-                                theme,
-                                isPlanActive: isPlanActive,
-                                squad: _squad,
+                SafeArea(
+                  child: Column(
+                    children: [
+                      // Top App Bar
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            IconButton(
+                              onPressed: () => Navigator.of(context).pop(),
+                              icon: Icon(
+                                Icons.arrow_back_ios_new_rounded,
+                                color: theme.brightness == Brightness.dark
+                                    ? Colors.white
+                                    : theme.colorScheme.onSurface,
+                                size: 20,
                               ),
-                              const SizedBox(height: 20),
-
-                              // 2. Squad Invite Code Card (ONLY for owner when active, or Activate button when inactive)
-                              if (isOwner) ...[
-                                _buildInviteCodeCard(
-                                  theme,
-                                  isPlanActive: isPlanActive,
+                              style: IconButton.styleFrom(
+                                backgroundColor:
+                                    theme.brightness == Brightness.dark
+                                    ? Colors.white.withValues(alpha: 0.08)
+                                    : theme.colorScheme.surfaceContainerHighest
+                                          .withValues(alpha: 0.5),
+                                padding: const EdgeInsets.all(8),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _purple.withValues(
+                                  alpha: theme.brightness == Brightness.dark
+                                      ? 0.15
+                                      : 0.1,
                                 ),
-                                const SizedBox(height: 24),
-                              ],
-
-                              // 3. 4 Member Slots Title (Wraps cleanly on compact / large-text viewports)
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                alignment: WrapAlignment.spaceBetween,
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: theme.brightness == Brightness.dark
+                                      ? _purpleLight.withValues(alpha: 0.35)
+                                      : _purple.withValues(alpha: 0.3),
+                                ),
+                              ),
+                              child: Row(
                                 children: [
-                                  Text(
-                                    'Squad Member Slots',
-                                    style: TextStyle(
-                                      color: theme.brightness == Brightness.dark
-                                          ? Colors.white
-                                          : theme.colorScheme.onSurface,
-                                      fontWeight: FontWeight.w900,
-                                      fontSize: 18,
-                                      letterSpacing: -0.3,
-                                    ),
-                                  ),
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 4,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: (_squad?.isFull ?? false)
-                                              ? Colors.red.withValues(
-                                                  alpha: 0.15,
-                                                )
-                                              : _emerald.withValues(
-                                                  alpha: 0.15,
-                                                ),
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
-                                          border: Border.all(
-                                            color: (_squad?.isFull ?? false)
-                                                ? Colors.redAccent.withValues(
-                                                    alpha: 0.4,
-                                                  )
-                                                : _emerald.withValues(
-                                                    alpha: 0.4,
-                                                  ),
-                                          ),
-                                        ),
-                                        child: Text(
-                                          '${_squad?.filledSlots ?? 0} / ${Squad.maxSlots} SLOTS FILLED',
-                                          style: TextStyle(
-                                            color: (_squad?.isFull ?? false)
-                                                ? (theme.brightness == Brightness.dark
-                                                    ? Colors.redAccent
-                                                    : Colors.red.shade700)
-                                                : (theme.brightness == Brightness.dark
-                                                    ? _emerald
-                                                    : const Color(0xFF047857)),
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 11,
-                                          ),
-                                        ),
-                                      ),
-                                      if (isOwner &&
-                                          isPlanActive &&
-                                          !(_squad?.isFull ?? false)) ...[
-                                        const SizedBox(width: 8),
-                                        TextButton.icon(
-                                          onPressed: () =>
-                                              _showAddMemberModal(
-                                                (_squad?.filledSlots ?? 0) +
-                                                    1,
-                                              ),
-                                          icon: Icon(
-                                            Icons.person_add_rounded,
-                                            size: 14,
-                                            color: theme.brightness == Brightness.dark
-                                                ? _purpleLight
-                                                : _purple,
-                                          ),
-                                          label: Text(
-                                            'Add',
-                                            style: TextStyle(
-                                              color: theme.brightness == Brightness.dark
-                                                  ? _purpleLight
-                                                  : _purple,
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 12,
-                                            ),
-                                          ),
-                                          style: TextButton.styleFrom(
-                                            padding:
-                                                const EdgeInsets.symmetric(
-                                                  horizontal: 8,
-                                                  vertical: 4,
-                                                ),
-                                            backgroundColor: _purple
-                                                .withValues(alpha: 0.15),
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(10),
-                                            ),
-                                            minimumSize: Size.zero,
-                                            tapTargetSize:
-                                                MaterialTapTargetSize
-                                                    .shrinkWrap,
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-
-                              // 4. Render All 4 Slots (Top cell: Owner, subsequent: Members)
-                              Builder(
-                                builder: (context) {
-                                  final fallbackOwner = SquadMember(
-                                    userId: currentUserId,
-                                    name: profile?.displayName.isNotEmpty == true
-                                        ? profile!.displayName
-                                        : (profile?.username ?? 'Squad Host'),
-                                    username: profile?.username ?? 'user',
-                                    avatarUrl: profile?.profileUrl,
-                                    isOwner: true,
-                                    joinedAt: DateTime.now(),
-                                    slotIndex: 0,
-                                  );
-                                  final squadMembers = _squad?.members ?? const <SquadMember>[];
-                                  final ownerMember = squadMembers.isEmpty
-                                      ? fallbackOwner
-                                      : squadMembers.firstWhere(
-                                          (m) =>
-                                              m.isOwner ||
-                                              m.userId == _squad?.ownerId,
-                                          orElse: () => squadMembers.first,
-                                        );
-                                  final nonOwnerMembers = squadMembers
-                                      .where((m) => m.userId != _squad?.ownerId && !m.isOwner)
-                                      .toList();
-
-                                  return Column(
-                                    children: List.generate(Squad.maxSlots, (
-                                      index,
-                                    ) {
-                                      SquadMember? member;
-                                      if (index == 0) {
-                                        member = ownerMember;
-                                      } else {
-                                        final memberIndex = index - 1;
-                                        if (memberIndex <
-                                            nonOwnerMembers.length) {
-                                          member =
-                                              nonOwnerMembers[memberIndex];
-                                        }
-                                      }
-
-                                      return Padding(
-                                        padding: const EdgeInsets.only(
-                                          bottom: 12,
-                                        ),
-                                        child: _buildSlotCard(
-                                          theme,
-                                          slotIndex: index,
-                                          member: member,
-                                          isCurrentUserOwner: isOwner,
-                                          isPlanActive: isPlanActive,
-                                        ),
-                                      );
-                                    }),
-                                  );
-                                },
-                              ),
-
-                              const SizedBox(height: 16),
-                              _buildInfoBanner(theme),
-                              const SizedBox(height: 18),
-
-                              // Quick button to enter a 6-digit code to join a different squad
-                              Center(
-                                child: TextButton.icon(
-                                  onPressed: _showJoinSquadModal,
-                                  icon: Icon(
-                                    Icons.vpn_key_rounded,
+                                  Icon(
+                                    Icons.groups_rounded,
                                     size: 16,
                                     color: theme.brightness == Brightness.dark
                                         ? _purpleLight
                                         : _purple,
                                   ),
-                                  label: Text(
-                                    'Have an Invite Code? Enter 6-Digit Code',
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    'SQUAD (4 ACCOUNTS)',
                                     style: TextStyle(
                                       color: theme.brightness == Brightness.dark
                                           ? _purpleLight
                                           : _purple,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13,
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 11.5,
+                                      letterSpacing: 0.8,
                                     ),
                                   ),
-                                  style: TextButton.styleFrom(
-                                    backgroundColor: theme.brightness == Brightness.dark
-                                        ? Colors.white.withValues(alpha: 0.05)
-                                        : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                      vertical: 10,
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: _showJoinSquadModal,
+                              icon: Icon(
+                                Icons.key_rounded,
+                                color: theme.brightness == Brightness.dark
+                                    ? Colors.white70
+                                    : theme.colorScheme.onSurfaceVariant,
+                                size: 20,
+                              ),
+                              tooltip: 'Join with Code',
+                              style: IconButton.styleFrom(
+                                backgroundColor:
+                                    theme.brightness == Brightness.dark
+                                    ? Colors.white.withValues(alpha: 0.08)
+                                    : theme.colorScheme.surfaceContainerHighest
+                                          .withValues(alpha: 0.5),
+                                padding: const EdgeInsets.all(8),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      Expanded(
+                        child: _isLoading
+                            ? const Center(child: FuturisticLoadingIndicator())
+                            : SingleChildScrollView(
+                                physics: const BouncingScrollPhysics(),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                  vertical: 10,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    // 1. Overview Plan Card with Active/Not Active indicator
+                                    _buildHeaderCard(
+                                      theme,
+                                      isPlanActive: isPlanActive,
+                                      squad: _squad,
                                     ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                      side: BorderSide(
-                                        color: _purple.withValues(alpha: 0.3),
+                                    const SizedBox(height: 20),
+
+                                    // 2. Squad Invite Code Card (ONLY for owner when active, or Activate button when inactive)
+                                    if (isOwner) ...[
+                                      _buildInviteCodeCard(
+                                        theme,
+                                        isPlanActive: isPlanActive,
+                                      ),
+                                      const SizedBox(height: 24),
+                                    ],
+
+                                    // 3. 4 Member Slots Title (Wraps cleanly on compact / large-text viewports)
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      alignment: WrapAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          'Squad Member Slots',
+                                          style: TextStyle(
+                                            color:
+                                                theme.brightness ==
+                                                    Brightness.dark
+                                                ? Colors.white
+                                                : theme.colorScheme.onSurface,
+                                            fontWeight: FontWeight.w900,
+                                            fontSize: 18,
+                                            letterSpacing: -0.3,
+                                          ),
+                                        ),
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 10,
+                                                    vertical: 4,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: (_squad?.isFull ?? false)
+                                                    ? Colors.red.withValues(
+                                                        alpha: 0.15,
+                                                      )
+                                                    : _emerald.withValues(
+                                                        alpha: 0.15,
+                                                      ),
+                                                borderRadius:
+                                                    BorderRadius.circular(12),
+                                                border: Border.all(
+                                                  color:
+                                                      (_squad?.isFull ?? false)
+                                                      ? Colors.redAccent
+                                                            .withValues(
+                                                              alpha: 0.4,
+                                                            )
+                                                      : _emerald.withValues(
+                                                          alpha: 0.4,
+                                                        ),
+                                                ),
+                                              ),
+                                              child: Text(
+                                                '${_squad?.filledSlots ?? 0} / ${Squad.maxSlots} SLOTS FILLED',
+                                                style: TextStyle(
+                                                  color:
+                                                      (_squad?.isFull ?? false)
+                                                      ? (theme.brightness ==
+                                                                Brightness.dark
+                                                            ? Colors.redAccent
+                                                            : Colors
+                                                                  .red
+                                                                  .shade700)
+                                                      : (theme.brightness ==
+                                                                Brightness.dark
+                                                            ? _emerald
+                                                            : const Color(
+                                                                0xFF047857,
+                                                              )),
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 11,
+                                                ),
+                                              ),
+                                            ),
+                                            if (isOwner &&
+                                                isPlanActive &&
+                                                !(_squad?.isFull ?? false)) ...[
+                                              const SizedBox(width: 8),
+                                              TextButton.icon(
+                                                onPressed: () =>
+                                                    _showAddMemberModal(
+                                                      (_squad?.filledSlots ??
+                                                              0) +
+                                                          1,
+                                                    ),
+                                                icon: Icon(
+                                                  Icons.person_add_rounded,
+                                                  size: 14,
+                                                  color:
+                                                      theme.brightness ==
+                                                          Brightness.dark
+                                                      ? _purpleLight
+                                                      : _purple,
+                                                ),
+                                                label: Text(
+                                                  'Add',
+                                                  style: TextStyle(
+                                                    color:
+                                                        theme.brightness ==
+                                                            Brightness.dark
+                                                        ? _purpleLight
+                                                        : _purple,
+                                                    fontWeight: FontWeight.bold,
+                                                    fontSize: 12,
+                                                  ),
+                                                ),
+                                                style: TextButton.styleFrom(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 8,
+                                                        vertical: 4,
+                                                      ),
+                                                  backgroundColor: _purple
+                                                      .withValues(alpha: 0.15),
+                                                  shape: RoundedRectangleBorder(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          10,
+                                                        ),
+                                                  ),
+                                                  minimumSize: Size.zero,
+                                                  tapTargetSize:
+                                                      MaterialTapTargetSize
+                                                          .shrinkWrap,
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 12),
+
+                                    // 4. Render All 4 Slots (Top cell: Owner, subsequent: Members)
+                                    Builder(
+                                      builder: (context) {
+                                        final fallbackOwner = SquadMember(
+                                          userId: currentUserId,
+                                          name:
+                                              profile?.displayName.isNotEmpty ==
+                                                  true
+                                              ? profile!.displayName
+                                              : (profile?.username ??
+                                                    'Squad Host'),
+                                          username: profile?.username ?? 'user',
+                                          avatarUrl: profile?.profileUrl,
+                                          isOwner: true,
+                                          joinedAt: DateTime.now(),
+                                          slotIndex: 0,
+                                        );
+                                        final squadMembers =
+                                            _squad?.members ??
+                                            const <SquadMember>[];
+                                        final ownerMember = squadMembers.isEmpty
+                                            ? fallbackOwner
+                                            : squadMembers.firstWhere(
+                                                (m) =>
+                                                    m.isOwner ||
+                                                    m.userId == _squad?.ownerId,
+                                                orElse: () =>
+                                                    squadMembers.first,
+                                              );
+                                        final nonOwnerMembers = squadMembers
+                                            .where(
+                                              (m) =>
+                                                  m.userId != _squad?.ownerId &&
+                                                  !m.isOwner,
+                                            )
+                                            .toList();
+
+                                        return Column(
+                                          children: List.generate(
+                                            Squad.maxSlots,
+                                            (index) {
+                                              SquadMember? member;
+                                              if (index == 0) {
+                                                member = ownerMember;
+                                              } else {
+                                                final memberIndex = index - 1;
+                                                if (memberIndex <
+                                                    nonOwnerMembers.length) {
+                                                  member =
+                                                      nonOwnerMembers[memberIndex];
+                                                }
+                                              }
+
+                                              return Padding(
+                                                padding: const EdgeInsets.only(
+                                                  bottom: 12,
+                                                ),
+                                                child: _buildSlotCard(
+                                                  theme,
+                                                  slotIndex: index,
+                                                  member: member,
+                                                  isCurrentUserOwner: isOwner,
+                                                  isPlanActive: isPlanActive,
+                                                ),
+                                              );
+                                            },
+                                          ),
+                                        );
+                                      },
+                                    ),
+
+                                    const SizedBox(height: 16),
+                                    _buildInfoBanner(theme),
+                                    const SizedBox(height: 18),
+
+                                    // Quick button to enter a 6-digit code to join a different squad
+                                    Center(
+                                      child: TextButton.icon(
+                                        onPressed: _showJoinSquadModal,
+                                        icon: Icon(
+                                          Icons.vpn_key_rounded,
+                                          size: 16,
+                                          color:
+                                              theme.brightness ==
+                                                  Brightness.dark
+                                              ? _purpleLight
+                                              : _purple,
+                                        ),
+                                        label: Text(
+                                          'Have an Invite Code? Enter 6-Digit Code',
+                                          style: TextStyle(
+                                            color:
+                                                theme.brightness ==
+                                                    Brightness.dark
+                                                ? _purpleLight
+                                                : _purple,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                        style: TextButton.styleFrom(
+                                          backgroundColor:
+                                              theme.brightness ==
+                                                  Brightness.dark
+                                              ? Colors.white.withValues(
+                                                  alpha: 0.05,
+                                                )
+                                              : theme
+                                                    .colorScheme
+                                                    .surfaceContainerHighest
+                                                    .withValues(alpha: 0.5),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                            vertical: 10,
+                                          ),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              14,
+                                            ),
+                                            side: BorderSide(
+                                              color: _purple.withValues(
+                                                alpha: 0.3,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
                                       ),
                                     ),
-                                  ),
+                                    const SizedBox(height: 30),
+                                  ],
                                 ),
                               ),
-                              const SizedBox(height: 30),
-                            ],
-                          ),
-                        ),
                       ),
                     ],
                   ),
@@ -707,8 +762,18 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
     // Format helper
     String fmtDate(DateTime d) {
       const months = [
-        'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'May',
+        'Jun',
+        'Jul',
+        'Aug',
+        'Sep',
+        'Oct',
+        'Nov',
+        'Dec',
       ];
       return '${d.day} ${months[d.month - 1]} ${d.year}';
     }
@@ -769,7 +834,9 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
                     Text(
                       'Squad (Family Pack)',
                       style: TextStyle(
-                        color: theme.brightness == Brightness.dark ? Colors.white : theme.colorScheme.onSurface,
+                        color: theme.brightness == Brightness.dark
+                            ? Colors.white
+                            : theme.colorScheme.onSurface,
                         fontWeight: FontWeight.w900,
                         fontSize: 17,
                       ),
@@ -790,8 +857,7 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
               const SizedBox(width: 8),
               // Active / Not Active badge
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
                   color: isPlanActive
                       ? _emerald.withValues(alpha: 0.15)
@@ -843,12 +909,13 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
           if (isPlanActive && squad != null) ...[
             const SizedBox(height: 14),
             Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
                 color: theme.brightness == Brightness.dark
                     ? Colors.white.withValues(alpha: 0.04)
-                    : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                    : theme.colorScheme.surfaceContainerHighest.withValues(
+                        alpha: 0.5,
+                      ),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                   color: theme.brightness == Brightness.dark
@@ -920,8 +987,7 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
                             ),
                           ),
                           Padding(
-                            padding:
-                                const EdgeInsets.symmetric(horizontal: 6),
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
                             child: Text(
                               '→',
                               style: TextStyle(
@@ -965,7 +1031,9 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
               decoration: BoxDecoration(
                 color: theme.brightness == Brightness.dark
                     ? Colors.white.withValues(alpha: 0.04)
-                    : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                    : theme.colorScheme.surfaceContainerHighest.withValues(
+                        alpha: 0.5,
+                      ),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                   color: theme.brightness == Brightness.dark
@@ -1005,7 +1073,9 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
             decoration: BoxDecoration(
               color: theme.brightness == Brightness.dark
                   ? Colors.white.withValues(alpha: 0.04)
-                  : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                  : theme.colorScheme.surfaceContainerHighest.withValues(
+                      alpha: 0.5,
+                    ),
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
                 color: theme.brightness == Brightness.dark
@@ -1015,7 +1085,11 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
             ),
             child: Row(
               children: [
-                const Icon(Icons.check_circle_rounded, size: 16, color: _emerald),
+                const Icon(
+                  Icons.check_circle_rounded,
+                  size: 16,
+                  color: _emerald,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -1046,10 +1120,14 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
       return Container(
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF111827).withValues(alpha: 0.7) : cs.surfaceContainerHigh,
+          color: isDark
+              ? const Color(0xFF111827).withValues(alpha: 0.7)
+              : cs.surfaceContainerHigh,
           borderRadius: BorderRadius.circular(22),
           border: Border.all(
-            color: isDark ? Colors.white.withValues(alpha: 0.1) : cs.outlineVariant.withValues(alpha: 0.5),
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.1)
+                : cs.outlineVariant.withValues(alpha: 0.5),
           ),
         ),
         child: Column(
@@ -1061,7 +1139,9 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
                 Text(
                   'SQUAD INVITE CODE',
                   style: TextStyle(
-                    color: isDark ? Colors.white.withValues(alpha: 0.6) : cs.onSurfaceVariant,
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.6)
+                        : cs.onSurfaceVariant,
                     fontWeight: FontWeight.w800,
                     fontSize: 11,
                     letterSpacing: 1.1,
@@ -1131,10 +1211,14 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF111827).withValues(alpha: 0.7) : Colors.white,
+        color: isDark
+            ? const Color(0xFF111827).withValues(alpha: 0.7)
+            : Colors.white,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
-          color: isDark ? Colors.white.withValues(alpha: 0.1) : cs.outlineVariant.withValues(alpha: 0.5),
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.1)
+              : cs.outlineVariant.withValues(alpha: 0.5),
         ),
         boxShadow: [
           BoxShadow(
@@ -1153,7 +1237,9 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
               Text(
                 'SQUAD INVITE CODE',
                 style: TextStyle(
-                  color: isDark ? Colors.white.withValues(alpha: 0.6) : cs.onSurfaceVariant,
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.6)
+                      : cs.onSurfaceVariant,
                   fontWeight: FontWeight.w800,
                   fontSize: 11,
                   letterSpacing: 1.1,
@@ -1207,7 +1293,9 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
-              color: isDark ? _purple.withValues(alpha: 0.12) : _purple.withValues(alpha: 0.08),
+              color: isDark
+                  ? _purple.withValues(alpha: 0.12)
+                  : _purple.withValues(alpha: 0.08),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: _purple.withValues(alpha: 0.35)),
             ),
@@ -1232,7 +1320,9 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
                             ? Icons.check_circle_rounded
                             : Icons.copy_rounded,
                       ),
-                      color: _isCopied ? _emerald : (isDark ? Colors.white : cs.onSurface),
+                      color: _isCopied
+                          ? _emerald
+                          : (isDark ? Colors.white : cs.onSurface),
                       tooltip: 'Copy Code',
                       style: IconButton.styleFrom(
                         backgroundColor: isDark
@@ -1282,7 +1372,9 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
           color: isDark ? Colors.white.withValues(alpha: 0.03) : Colors.white,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isDark ? Colors.white.withValues(alpha: 0.1) : cs.outlineVariant.withValues(alpha: 0.5),
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.1)
+                : cs.outlineVariant.withValues(alpha: 0.5),
             style: BorderStyle.solid,
           ),
           boxShadow: [
@@ -1300,9 +1392,13 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
               height: 44,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: isDark ? Colors.white.withValues(alpha: 0.06) : cs.surfaceContainerHighest,
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.06)
+                    : cs.surfaceContainerHighest,
                 border: Border.all(
-                  color: isDark ? Colors.white.withValues(alpha: 0.15) : cs.outlineVariant,
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.15)
+                      : cs.outlineVariant,
                 ),
               ),
               child: Center(
@@ -1333,8 +1429,8 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
                   Text(
                     isCurrentUserOwner
                         ? (isPlanActive
-                            ? 'Tap to add family or batchmate'
-                            : 'Activate plan to invite members')
+                              ? 'Tap to add family or batchmate'
+                              : 'Activate plan to invite members')
                         : 'Available squad slot',
                     style: TextStyle(
                       color: isDark ? Colors.white38 : cs.outline,
@@ -1346,10 +1442,7 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
             ),
             const SizedBox(width: 6),
             Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 7,
-                vertical: 3.5,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3.5),
               decoration: BoxDecoration(
                 color: isHost
                     ? _gold.withValues(alpha: 0.12)
@@ -1364,7 +1457,9 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
               child: Text(
                 isHost ? 'OWNER' : 'MEMBER',
                 style: TextStyle(
-                  color: isHost ? (isDark ? _gold : const Color(0xFFB45309)) : (isDark ? _purpleLight : _purple),
+                  color: isHost
+                      ? (isDark ? _gold : const Color(0xFFB45309))
+                      : (isDark ? _purpleLight : _purple),
                   fontSize: 9.5,
                   fontWeight: FontWeight.w900,
                   letterSpacing: 0.5,
@@ -1400,11 +1495,14 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
                   ),
                 ),
                 style: FilledButton.styleFrom(
-                  backgroundColor:
-                      isPlanActive
-                          ? _purple
-                          : (isDark ? Colors.white.withValues(alpha: 0.12) : cs.surfaceContainerHighest),
-                  foregroundColor: isPlanActive ? Colors.white : (isDark ? Colors.white70 : cs.onSurfaceVariant),
+                  backgroundColor: isPlanActive
+                      ? _purple
+                      : (isDark
+                            ? Colors.white.withValues(alpha: 0.12)
+                            : cs.surfaceContainerHighest),
+                  foregroundColor: isPlanActive
+                      ? Colors.white
+                      : (isDark ? Colors.white70 : cs.onSurfaceVariant),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 7,
@@ -1433,13 +1531,21 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: isHost
-                ? (isDark ? const Color(0xFF1E1B4B).withValues(alpha: 0.4) : Colors.white)
-                : (isDark ? const Color(0xFF131722).withValues(alpha: 0.7) : Colors.white),
+                ? (isDark
+                      ? const Color(0xFF1E1B4B).withValues(alpha: 0.4)
+                      : Colors.white)
+                : (isDark
+                      ? const Color(0xFF131722).withValues(alpha: 0.7)
+                      : Colors.white),
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
               color: isHost
-                  ? (isDark ? _gold.withValues(alpha: 0.4) : _purple.withValues(alpha: 0.35))
-                  : (isDark ? Colors.white.withValues(alpha: 0.12) : cs.outlineVariant.withValues(alpha: 0.5)),
+                  ? (isDark
+                        ? _gold.withValues(alpha: 0.4)
+                        : _purple.withValues(alpha: 0.35))
+                  : (isDark
+                        ? Colors.white.withValues(alpha: 0.12)
+                        : cs.outlineVariant.withValues(alpha: 0.5)),
             ),
             boxShadow: [
               BoxShadow(
@@ -1472,7 +1578,8 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
                     final avatarUri = member.avatarUrl != null
                         ? Uri.tryParse(member.avatarUrl!)
                         : null;
-                    final hasValidAvatar = avatarUri != null &&
+                    final hasValidAvatar =
+                        avatarUri != null &&
                         (avatarUri.scheme == 'http' ||
                             avatarUri.scheme == 'https') &&
                         avatarUri.host.isNotEmpty;
@@ -1556,7 +1663,9 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
                 child: Text(
                   isHost ? 'OWNER' : 'MEMBER',
                   style: TextStyle(
-                    color: isHost ? (isDark ? _gold : const Color(0xFFB45309)) : (isDark ? _purpleLight : _purple),
+                    color: isHost
+                        ? (isDark ? _gold : const Color(0xFFB45309))
+                        : (isDark ? _purpleLight : _purple),
                     fontSize: 10.5,
                     fontWeight: FontWeight.w900,
                     letterSpacing: 0.7,
@@ -1579,7 +1688,9 @@ class _ManageSquadScreenState extends State<ManageSquadScreen> {
         color: isDark ? Colors.white.withValues(alpha: 0.04) : Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isDark ? Colors.white.withValues(alpha: 0.08) : cs.outlineVariant.withValues(alpha: 0.5),
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.08)
+              : cs.outlineVariant.withValues(alpha: 0.5),
         ),
         boxShadow: [
           BoxShadow(

@@ -13,7 +13,10 @@ class AiMarkdownCleaner {
   /// Cleans a list of strings (e.g. recommendations, strengths, achievements)
   static List<String> cleanList(List<dynamic> items) {
     return items
-        .map((e) => clean(e.toString()).replaceAll(RegExp(r'^[•\-\*]\s*'), '').trim())
+        .map(
+          (e) =>
+              clean(e.toString()).replaceAll(RegExp(r'^[•\-\*]\s*'), '').trim(),
+        )
         .where((s) => s.isNotEmpty)
         .toList();
   }
@@ -49,7 +52,10 @@ class AiMarkdownCleaner {
           '',
         )
         .replaceAll(
-          RegExp(r'<(?:think|thought|reasoning)>[\s\S]*$', caseSensitive: false),
+          RegExp(
+            r'<(?:think|thought|reasoning)>[\s\S]*$',
+            caseSensitive: false,
+          ),
           '',
         )
         .replaceAll('\r\n', '\n')
@@ -68,13 +74,15 @@ class AiMarkdownCleaner {
     }
 
     // Strip common AI meta-announcement prefixes
-    cleaned = cleaned.replaceFirst(
-      RegExp(
-        r'^(?:Here(?:\x27s| is) (?:the|your) (?:response|answer|summary|breakdown|feedback|caption|suggestion):\s*)',
-        caseSensitive: false,
-      ),
-      '',
-    ).trim();
+    cleaned = cleaned
+        .replaceFirst(
+          RegExp(
+            r'^(?:Here(?:\x27s| is) (?:the|your) (?:response|answer|summary|breakdown|feedback|caption|suggestion):\s*)',
+            caseSensitive: false,
+          ),
+          '',
+        )
+        .trim();
 
     final rawLines = cleaned.split('\n');
     final resultLines = <String>[];
@@ -161,7 +169,10 @@ class AiMarkdownCleaner {
             final cleanedCells = cells.map((c) => _cleanCellText(c)).toList();
             if (cleanedCells.length >= 2) {
               final first = cleanedCells[0];
-              final rest = cleanedCells.sublist(1).where((s) => s.isNotEmpty).join(' — ');
+              final rest = cleanedCells
+                  .sublist(1)
+                  .where((s) => s.isNotEmpty)
+                  .join(' — ');
               if (first.isNotEmpty && rest.isNotEmpty) {
                 resultLines.add('• $first: $rest');
               } else if (first.isNotEmpty) {

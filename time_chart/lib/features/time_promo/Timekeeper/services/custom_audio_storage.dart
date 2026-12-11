@@ -29,9 +29,10 @@ class CustomAudioStorage {
         await audioDir.create(recursive: true);
       }
 
-      final sanitized = fileName
-          .trim()
-          .replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+      final sanitized = fileName.trim().replaceAll(
+        RegExp(r'[^a-zA-Z0-9._-]'),
+        '_',
+      );
       final safeName = sanitized.isNotEmpty ? sanitized : 'custom_tone.mp3';
       final destPath =
           '${audioDir.path}${Platform.pathSeparator}${DateTime.now().millisecondsSinceEpoch}_$safeName';
@@ -133,7 +134,9 @@ class CustomAudioStorage {
   }
 
   /// Removes a saved custom audio track by its file [path].
-  static Future<List<Map<String, String>>> removeCustomTrack(String path) async {
+  static Future<List<Map<String, String>>> removeCustomTrack(
+    String path,
+  ) async {
     final trimmedPath = path.trim();
     try {
       final existing = await loadCustomTracks();

@@ -43,7 +43,8 @@ class CommunityPickerBottomSheet extends StatefulWidget {
 /// Backward compatibility alias
 typedef CommunityPicker = CommunityPickerBottomSheet;
 
-class _CommunityPickerBottomSheetState extends State<CommunityPickerBottomSheet> {
+class _CommunityPickerBottomSheetState
+    extends State<CommunityPickerBottomSheet> {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _focusNode = FocusNode();
   String _searchQuery = '';
@@ -135,7 +136,8 @@ class _CommunityPickerBottomSheetState extends State<CommunityPickerBottomSheet>
                               itemCount: communities.length,
                               itemBuilder: (context, index) {
                                 final chat = communities[index];
-                                final isSelected = widget.initialValue == chat.id;
+                                final isSelected =
+                                    widget.initialValue == chat.id;
 
                                 return Padding(
                                   padding: const EdgeInsets.only(bottom: 8.0),
@@ -155,14 +157,21 @@ class _CommunityPickerBottomSheetState extends State<CommunityPickerBottomSheet>
                                         ),
                                         decoration: BoxDecoration(
                                           color: isSelected
-                                              ? colorScheme.primaryContainer.withAlpha((255 * 0.35).toInt())
+                                              ? colorScheme.primaryContainer
+                                                    .withAlpha(
+                                                      (255 * 0.35).toInt(),
+                                                    )
                                               : colorScheme.surfaceContainer,
-                                          borderRadius:
-                                              BorderRadius.circular(14),
+                                          borderRadius: BorderRadius.circular(
+                                            14,
+                                          ),
                                           border: Border.all(
                                             color: isSelected
                                                 ? colorScheme.primary
-                                                : colorScheme.outlineVariant.withAlpha((255 * 0.5).toInt()),
+                                                : colorScheme.outlineVariant
+                                                      .withAlpha(
+                                                        (255 * 0.5).toInt(),
+                                                      ),
                                           ),
                                         ),
                                         child: Row(
@@ -180,24 +189,36 @@ class _CommunityPickerBottomSheetState extends State<CommunityPickerBottomSheet>
                                                 children: [
                                                   Text(
                                                     chat.displayName,
-                                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                                      fontWeight: isSelected
-                                                          ? FontWeight.bold
-                                                          : FontWeight.w600,
-                                                      color: colorScheme.onSurface,
-                                                    ),
+                                                    style: theme
+                                                        .textTheme
+                                                        .bodyMedium
+                                                        ?.copyWith(
+                                                          fontWeight: isSelected
+                                                              ? FontWeight.bold
+                                                              : FontWeight.w600,
+                                                          color: colorScheme
+                                                              .onSurface,
+                                                        ),
                                                     maxLines: 1,
-                                                    overflow: TextOverflow.ellipsis,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
                                                   ),
-                                                  if (chat.description != null &&
-                                                      chat.description!.isNotEmpty) ...[
+                                                  if (chat.description !=
+                                                          null &&
+                                                      chat
+                                                          .description!
+                                                          .isNotEmpty) ...[
                                                     const SizedBox(height: 2),
                                                     Text(
                                                       chat.description!,
-                                                      style: theme.textTheme.bodySmall?.copyWith(
-                                                        color: colorScheme.onSurfaceVariant,
-                                                        fontSize: 11,
-                                                      ),
+                                                      style: theme
+                                                          .textTheme
+                                                          .bodySmall
+                                                          ?.copyWith(
+                                                            color: colorScheme
+                                                                .onSurfaceVariant,
+                                                            fontSize: 11,
+                                                          ),
                                                       maxLines: 1,
                                                       overflow:
                                                           TextOverflow.ellipsis,

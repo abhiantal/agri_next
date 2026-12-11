@@ -128,7 +128,8 @@ class _AdvancedProgressIndicatorState extends State<AdvancedProgressIndicator>
     _initAnimations();
   }
 
-  double _safeProgress(double value) => (value.isFinite ? value : 0.0).clamp(0.0, 1.0);
+  double _safeProgress(double value) =>
+      (value.isFinite ? value : 0.0).clamp(0.0, 1.0);
 
   void _initAnimations() {
     final targetProgress = _safeProgress(widget.progress);
@@ -143,13 +144,12 @@ class _AdvancedProgressIndicatorState extends State<AdvancedProgressIndicator>
       vsync: this,
     );
 
-    _progressAnimation = Tween<double>(begin: 0.0, end: targetProgress)
-        .animate(
-          CurvedAnimation(
-            parent: _progressController,
-            curve: widget.animationCurve,
-          ),
-        );
+    _progressAnimation = Tween<double>(begin: 0.0, end: targetProgress).animate(
+      CurvedAnimation(
+        parent: _progressController,
+        curve: widget.animationCurve,
+      ),
+    );
 
     _labelController = AnimationController(
       duration: widget.labelAnimationDuration,
@@ -202,16 +202,12 @@ class _AdvancedProgressIndicatorState extends State<AdvancedProgressIndicator>
     if (oldWidget.progress != widget.progress) {
       final beginVal = _safeProgress(_progressAnimation.value);
       final endVal = _safeProgress(widget.progress);
-      _progressAnimation =
-          Tween<double>(
-            begin: beginVal,
-            end: endVal,
-          ).animate(
-            CurvedAnimation(
-              parent: _progressController,
-              curve: widget.animationCurve,
-            ),
-          );
+      _progressAnimation = Tween<double>(begin: beginVal, end: endVal).animate(
+        CurvedAnimation(
+          parent: _progressController,
+          curve: widget.animationCurve,
+        ),
+      );
 
       if (widget.animated) {
         _progressController.reset();
@@ -442,10 +438,7 @@ class _AdvancedProgressIndicatorState extends State<AdvancedProgressIndicator>
       );
     }
 
-    final centerChild = FittedBox(
-      fit: BoxFit.scaleDown,
-      child: textWidget,
-    );
+    final centerChild = FittedBox(fit: BoxFit.scaleDown, child: textWidget);
 
     if (widget.animateLabel) {
       return AnimatedBuilder(

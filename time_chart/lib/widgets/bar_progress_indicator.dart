@@ -146,7 +146,8 @@ class _CustomProgressIndicatorState extends State<CustomProgressIndicator>
     if (widget.animateNameLabel) _nameLabelAnimationController.forward();
   }
 
-  double _safeProgress(double value) => (value.isFinite ? value : 0.0).clamp(0.0, 1.0);
+  double _safeProgress(double value) =>
+      (value.isFinite ? value : 0.0).clamp(0.0, 1.0);
 
   @override
   void didUpdateWidget(CustomProgressIndicator oldWidget) {
@@ -311,7 +312,10 @@ class _CustomProgressIndicatorState extends State<CustomProgressIndicator>
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Flexible(
-              child: Padding(padding: widget.nameLabelPadding, child: nameLabel),
+              child: Padding(
+                padding: widget.nameLabelPadding,
+                child: nameLabel,
+              ),
             ),
             SizedBox(width: widget.labelSpacing),
             if (isHorizontal)
@@ -331,7 +335,10 @@ class _CustomProgressIndicatorState extends State<CustomProgressIndicator>
               progressAndLabelStack,
             SizedBox(width: widget.labelSpacing),
             Flexible(
-              child: Padding(padding: widget.nameLabelPadding, child: nameLabel),
+              child: Padding(
+                padding: widget.nameLabelPadding,
+                child: nameLabel,
+              ),
             ),
           ],
         );
@@ -500,7 +507,10 @@ class ProgressPainter extends CustomPainter {
     final progressPaint = Paint()..style = PaintingStyle.fill;
 
     // Ensure progress is valid
-    final clampedProgress = (progress.isFinite ? progress : 0.0).clamp(0.0, 1.0);
+    final clampedProgress = (progress.isFinite ? progress : 0.0).clamp(
+      0.0,
+      1.0,
+    );
 
     if (gradientColors != null && gradientColors!.length > 1) {
       final Alignment begin = orientation == ProgressOrientation.horizontal

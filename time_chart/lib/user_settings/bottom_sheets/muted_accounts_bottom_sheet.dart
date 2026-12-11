@@ -79,262 +79,277 @@ class _MutedAccountsBottomSheetState extends State<MutedAccountsBottomSheet> {
             color: theme.colorScheme.surface,
             child: Padding(
               padding: EdgeInsets.only(bottom: bottomPadding),
-                child: Column(
-                  children: [
-                    // Handle
-                    // Standard Header
-                    StandardBottomSheetHeader(
-                      title: 'Muted Accounts',
-                      subtitle: 'Manage accounts hidden from your feed',
-                      icon: Icons.person_off_rounded,
-                      showDragHandle: true,
-                      showDivider: true,
-                    ),
+              child: Column(
+                children: [
+                  // Handle
+                  // Standard Header
+                  StandardBottomSheetHeader(
+                    title: 'Muted Accounts',
+                    subtitle: 'Manage accounts hidden from your feed',
+                    icon: Icons.person_off_rounded,
+                    showDragHandle: true,
+                    showDivider: true,
+                  ),
 
-                    Expanded(
-                      child: Consumer<SettingsProvider>(
-                        builder: (context, provider, child) {
-                          final mutedAccounts = provider.social.mutedAccounts;
-                          final filteredAccounts = mutedAccounts.where((a) {
-                            if (_searchQuery.isEmpty) return true;
-                            return a.toLowerCase().contains(
-                              _searchQuery.toLowerCase(),
-                            );
-                          }).toList();
+                  Expanded(
+                    child: Consumer<SettingsProvider>(
+                      builder: (context, provider, child) {
+                        final mutedAccounts = provider.social.mutedAccounts;
+                        final filteredAccounts = mutedAccounts.where((a) {
+                          if (_searchQuery.isEmpty) return true;
+                          return a.toLowerCase().contains(
+                            _searchQuery.toLowerCase(),
+                          );
+                        }).toList();
 
-                          return CustomScrollView(
-                            controller: scrollController,
-                            slivers: [
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 20,
-                            ).copyWith(top: 12, bottom: 12),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
+                        return CustomScrollView(
+                          controller: scrollController,
+                          slivers: [
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                ).copyWith(top: 12, bottom: 12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Expanded(
-                                      child: Text(
-                                        'Posts from these accounts are hidden from your feed.',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: isDark
-                                              ? Colors.white60
-                                              : Colors.black54,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: theme.colorScheme.primary
-                                            .withValues(alpha: 0.15),
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Text(
-                                        '${mutedAccounts.length}',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                          color: theme.colorScheme.primary,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 14),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: CustomTextField(
-                                        controller: _addController,
-                                        hint: 'Enter username to mute...',
-                                        prefixText: '@ ',
-                                        textInputAction: TextInputAction.done,
-                                        onSubmitted: (_) =>
-                                            _handleAddAccount(provider),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    ElevatedButton.icon(
-                                      onPressed: () =>
-                                          _handleAddAccount(provider),
-                                      style: ElevatedButton.styleFrom(
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            14,
-                                          ),
-                                        ),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 16,
-                                          vertical: 14,
-                                        ),
-                                      ),
-                                      icon: const Icon(Icons.add, size: 18),
-                                      label: const Text('Mute'),
-                                    ),
-                                  ],
-                                ),
-                                if (mutedAccounts.length >= 4) ...[
-                                  const SizedBox(height: 12),
-                                  CustomTextField(
-                                    controller: _searchController,
-                                    hint: 'Search muted accounts...',
-                                    prefixIcon: Icons.search_rounded,
-                                    suffixIcon: _searchQuery.isNotEmpty
-                                        ? Icons.clear
-                                        : null,
-                                    onSuffixIconTap: _searchQuery.isNotEmpty
-                                        ? () {
-                                            _searchController.clear();
-                                            setState(() => _searchQuery = '');
-                                          }
-                                        : null,
-                                    onChanged: (val) => setState(
-                                      () => _searchQuery = val.trim(),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                        if (filteredAccounts.isEmpty)
-                          SliverFillRemaining(
-                            hasScrollBody: false,
-                            child: _buildEmptyState(
-                              context,
-                              isDark,
-                              mutedAccounts.isEmpty,
-                            ),
-                          )
-                        else
-                          SliverPadding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 20,
-                              vertical: 4,
-                            ),
-                            sliver: SliverList(
-                              delegate: SliverChildBuilderDelegate((
-                                context,
-                                index,
-                              ) {
-                                final account = filteredAccounts[index];
-                                final cleanHandle = account.replaceAll('@', '');
-
-                                return Container(
-                                  margin: const EdgeInsets.only(bottom: 8),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 10,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: isDark
-                                        ? Colors.white.withValues(alpha: 0.05)
-                                        : theme.colorScheme.surface,
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(
-                                      color: isDark
-                                          ? Colors.white10
-                                          : theme.colorScheme.outlineVariant
-                                                .withValues(alpha: 0.3),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      CircleAvatar(
-                                        radius: 19,
-                                        backgroundColor: theme
-                                            .colorScheme
-                                            .primary
-                                            .withValues(alpha: 0.15),
-                                        child: Text(
-                                          cleanHandle.isNotEmpty
-                                              ? cleanHandle[0].toUpperCase()
-                                              : '?',
-                                          style: TextStyle(
-                                            color: theme.colorScheme.primary,
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 16,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 14),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              '@$cleanHandle',
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w600,
-                                                fontSize: 15,
-                                              ),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            'Posts from these accounts are hidden from your feed.',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: isDark
+                                                  ? Colors.white60
+                                                  : Colors.black54,
                                             ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              'Muted',
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                color: isDark
-                                                    ? Colors.white54
-                                                    : Colors.black45,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      OutlinedButton(
-                                        onPressed: () => _handleUnmuteAccount(
-                                          provider,
-                                          cleanHandle,
-                                        ),
-                                        style: OutlinedButton.styleFrom(
-                                          foregroundColor:
-                                              theme.colorScheme.primary,
-                                          side: BorderSide(
-                                            color: theme.colorScheme.primary
-                                                .withValues(alpha: 0.4),
                                           ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Container(
                                           padding: const EdgeInsets.symmetric(
-                                            horizontal: 14,
-                                            vertical: 6,
+                                            horizontal: 8,
+                                            vertical: 2,
                                           ),
-                                          visualDensity: VisualDensity.compact,
-                                          shape: RoundedRectangleBorder(
+                                          decoration: BoxDecoration(
+                                            color: theme.colorScheme.primary
+                                                .withValues(alpha: 0.15),
                                             borderRadius: BorderRadius.circular(
-                                              10,
+                                              12,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            '${mutedAccounts.length}',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.bold,
+                                              color: theme.colorScheme.primary,
                                             ),
                                           ),
                                         ),
-                                        child: const Text('Unmute'),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 14),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: CustomTextField(
+                                            controller: _addController,
+                                            hint: 'Enter username to mute...',
+                                            prefixText: '@ ',
+                                            textInputAction:
+                                                TextInputAction.done,
+                                            onSubmitted: (_) =>
+                                                _handleAddAccount(provider),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        ElevatedButton.icon(
+                                          onPressed: () =>
+                                              _handleAddAccount(provider),
+                                          style: ElevatedButton.styleFrom(
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(14),
+                                            ),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 16,
+                                              vertical: 14,
+                                            ),
+                                          ),
+                                          icon: const Icon(Icons.add, size: 18),
+                                          label: const Text('Mute'),
+                                        ),
+                                      ],
+                                    ),
+                                    if (mutedAccounts.length >= 4) ...[
+                                      const SizedBox(height: 12),
+                                      CustomTextField(
+                                        controller: _searchController,
+                                        hint: 'Search muted accounts...',
+                                        prefixIcon: Icons.search_rounded,
+                                        suffixIcon: _searchQuery.isNotEmpty
+                                            ? Icons.clear
+                                            : null,
+                                        onSuffixIconTap: _searchQuery.isNotEmpty
+                                            ? () {
+                                                _searchController.clear();
+                                                setState(
+                                                  () => _searchQuery = '',
+                                                );
+                                              }
+                                            : null,
+                                        onChanged: (val) => setState(
+                                          () => _searchQuery = val.trim(),
+                                        ),
                                       ),
                                     ],
-                                  ),
-                                );
-                              }, childCount: filteredAccounts.length),
+                                  ],
+                                ),
+                              ),
                             ),
-                          ),
-                        const SliverToBoxAdapter(child: SizedBox(height: 20)),
-                      ],
-                    );
-                  },
-                ),
+                            if (filteredAccounts.isEmpty)
+                              SliverFillRemaining(
+                                hasScrollBody: false,
+                                child: _buildEmptyState(
+                                  context,
+                                  isDark,
+                                  mutedAccounts.isEmpty,
+                                ),
+                              )
+                            else
+                              SliverPadding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                  vertical: 4,
+                                ),
+                                sliver: SliverList(
+                                  delegate: SliverChildBuilderDelegate((
+                                    context,
+                                    index,
+                                  ) {
+                                    final account = filteredAccounts[index];
+                                    final cleanHandle = account.replaceAll(
+                                      '@',
+                                      '',
+                                    );
+
+                                    return Container(
+                                      margin: const EdgeInsets.only(bottom: 8),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 10,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: isDark
+                                            ? Colors.white.withValues(
+                                                alpha: 0.05,
+                                              )
+                                            : theme.colorScheme.surface,
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(
+                                          color: isDark
+                                              ? Colors.white10
+                                              : theme.colorScheme.outlineVariant
+                                                    .withValues(alpha: 0.3),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          CircleAvatar(
+                                            radius: 19,
+                                            backgroundColor: theme
+                                                .colorScheme
+                                                .primary
+                                                .withValues(alpha: 0.15),
+                                            child: Text(
+                                              cleanHandle.isNotEmpty
+                                                  ? cleanHandle[0].toUpperCase()
+                                                  : '?',
+                                              style: TextStyle(
+                                                color:
+                                                    theme.colorScheme.primary,
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 16,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 14),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  '@$cleanHandle',
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.w600,
+                                                    fontSize: 15,
+                                                  ),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  'Muted',
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    color: isDark
+                                                        ? Colors.white54
+                                                        : Colors.black45,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          OutlinedButton(
+                                            onPressed: () =>
+                                                _handleUnmuteAccount(
+                                                  provider,
+                                                  cleanHandle,
+                                                ),
+                                            style: OutlinedButton.styleFrom(
+                                              foregroundColor:
+                                                  theme.colorScheme.primary,
+                                              side: BorderSide(
+                                                color: theme.colorScheme.primary
+                                                    .withValues(alpha: 0.4),
+                                              ),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 14,
+                                                    vertical: 6,
+                                                  ),
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(10),
+                                              ),
+                                            ),
+                                            child: const Text('Unmute'),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  }, childCount: filteredAccounts.length),
+                                ),
+                              ),
+                            const SliverToBoxAdapter(
+                              child: SizedBox(height: 20),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
-        ),
-      ),
-    );
+        );
       },
     );
   }

@@ -57,7 +57,9 @@ class CaptionAIService {
         hasInternet = true;
       }
       if (!hasInternet) {
-        logI('Device offline; using intelligent deterministic caption generator');
+        logI(
+          'Device offline; using intelligent deterministic caption generator',
+        );
         AppSnackbar.warning(
           'No Internet Connection',
           description: 'Generating on-device offline caption.',
@@ -72,11 +74,14 @@ class CaptionAIService {
         showSnackbar: false,
       );
       if (!canUse) {
-        logW('⚠️ AI Token quota exhausted for caption generation. Using local fallback.');
+        logW(
+          '⚠️ AI Token quota exhausted for caption generation. Using local fallback.',
+        );
         return _buildDeterministicCaption(details, postType);
       }
 
-      final prompt = '''
+      final prompt =
+          '''
 Create an inspiring 2-sentence social media post caption celebrating this completed achievement, followed by 3 to 5 curated hashtags on a new line.
 
 Milestone Details:
@@ -123,20 +128,28 @@ CRITICAL MANDATES:
       if (result.isSuccess && result.response.trim().isNotEmpty) {
         final cleanCaption = _cleanCaption(result.response);
         if (_isValidCaption(cleanCaption)) {
-          logI('✅ Successfully generated AI post caption with hashtags: "$cleanCaption"');
+          logI(
+            '✅ Successfully generated AI post caption with hashtags: "$cleanCaption"',
+          );
           return cleanCaption;
         } else {
           final preview = result.response.length > 100
               ? '${result.response.substring(0, 100)}...'
               : result.response;
-          logW('⚠️ AI response could not be validated (raw: "$preview"). Using deterministic fallback.');
+          logW(
+            '⚠️ AI response could not be validated (raw: "$preview"). Using deterministic fallback.',
+          );
           return _buildDeterministicCaption(details, postType);
         }
       }
 
       return _buildDeterministicCaption(details, postType);
     } catch (e, stackTrace) {
-      logE('❌ Error generating post caption: $e', error: e, stackTrace: stackTrace);
+      logE(
+        '❌ Error generating post caption: $e',
+        error: e,
+        stackTrace: stackTrace,
+      );
       final details = _extractDetails(postType, item);
       return _buildDeterministicCaption(details, postType);
     }
@@ -145,17 +158,24 @@ CRITICAL MANDATES:
   _ItemDetails _extractDetails(String postType, dynamic item) {
     if (item is DayTaskModel) {
       final taskName = item.aboutTask.taskName;
-      final category = item.categoryType.isNotEmpty ? item.categoryType : 'Productivity';
+      final category = item.categoryType.isNotEmpty
+          ? item.categoryType
+          : 'Productivity';
       final progress = '${item.metadata.progress}% complete';
-      final status = item.indicators.status.isNotEmpty ? item.indicators.status : 'Active';
-      final desc = (item.aboutTask.taskDescription != null && item.aboutTask.taskDescription!.isNotEmpty)
+      final status = item.indicators.status.isNotEmpty
+          ? item.indicators.status
+          : 'Active';
+      final desc =
+          (item.aboutTask.taskDescription != null &&
+              item.aboutTask.taskDescription!.isNotEmpty)
           ? item.aboutTask.taskDescription!
           : 'Task execution completed';
 
       return _ItemDetails(
         title: taskName,
         category: category,
-        progressSummary: '$progress (Status: $status, Rating: ${item.metadata.rating}/5)',
+        progressSummary:
+            '$progress (Status: $status, Rating: ${item.metadata.rating}/5)',
         contextDetails: desc,
         fallbackTags: [
           '#DailyWin',
@@ -178,7 +198,8 @@ CRITICAL MANDATES:
         title: taskName,
         category: category,
         progressSummary: '$progress ($completedDays/$totalDays days completed)',
-        contextDetails: item.aboutTask?.taskDescription ?? 'Weekly target discipline',
+        contextDetails:
+            item.aboutTask?.taskDescription ?? 'Weekly target discipline',
         fallbackTags: [
           '#WeeklyMilestone',
           '#ConsistencyWins',
@@ -192,13 +213,15 @@ CRITICAL MANDATES:
     if (item is LongGoalModel) {
       final title = item.title ?? 'Long Goal';
       final category = item.categoryType ?? 'StrategicGoal';
-      final progress = '${item.metadata?.overallStats?.totalProgress ?? 0}% completed';
+      final progress =
+          '${item.metadata?.overallStats?.totalProgress ?? 0}% completed';
 
       return _ItemDetails(
         title: title,
         category: category,
         progressSummary: progress,
-        contextDetails: item.description?.toString() ?? 'Strategic milestone in motion',
+        contextDetails:
+            item.description?.toString() ?? 'Strategic milestone in motion',
         fallbackTags: [
           '#GoalCrusher',
           '#StrategicExecution',
@@ -211,12 +234,15 @@ CRITICAL MANDATES:
 
     if (item is BucketModel) {
       final title = item.title;
-      final category = (item.categoryType != null && item.categoryType!.isNotEmpty)
+      final category =
+          (item.categoryType != null && item.categoryType!.isNotEmpty)
           ? item.categoryType!
           : 'LifeMilestone';
       final doneCount = item.checklist.where((c) => c.done).length;
       final totalCount = item.checklist.length;
-      final progress = item.isCompleted ? 'Completed' : '${item.metadata.progress.toInt()}% complete ($doneCount/$totalCount items)';
+      final progress = item.isCompleted
+          ? 'Completed'
+          : '${item.metadata.progress.toInt()}% complete ($doneCount/$totalCount items)';
 
       return _ItemDetails(
         title: title,
@@ -239,13 +265,17 @@ CRITICAL MANDATES:
       final title = item.title ?? 'Daily Reflection';
       final mood = item.mood?.label ?? 'Reflective';
       final snippet = item.content?.feedbackText ?? '';
-      final cleanSnippet = snippet.length > 80 ? '${snippet.substring(0, 80)}...' : snippet;
+      final cleanSnippet = snippet.length > 80
+          ? '${snippet.substring(0, 80)}...'
+          : snippet;
 
       return _ItemDetails(
         title: title,
         category: mood,
         progressSummary: 'Daily chronicle recorded (Mood: $mood)',
-        contextDetails: cleanSnippet.isNotEmpty ? cleanSnippet : 'Mindful self-awareness and productivity journaling',
+        contextDetails: cleanSnippet.isNotEmpty
+            ? cleanSnippet
+            : 'Mindful self-awareness and productivity journaling',
         fallbackTags: [
           '#DailyReflection',
           '#MindfulGrowth',
@@ -257,15 +287,22 @@ CRITICAL MANDATES:
     }
 
     if (item is Map) {
-      final title = item['title'] ?? item['task_name'] ?? item['name'] ?? 'Task Milestone';
+      final title =
+          item['title'] ??
+          item['task_name'] ??
+          item['name'] ??
+          'Task Milestone';
       final category = item['category'] ?? item['category_type'] ?? 'General';
-      final progress = item['progress'] != null ? '${item['progress']}% complete' : 'Milestone logged';
+      final progress = item['progress'] != null
+          ? '${item['progress']}% complete'
+          : 'Milestone logged';
 
       return _ItemDetails(
         title: title.toString(),
         category: category.toString(),
         progressSummary: progress,
-        contextDetails: item['description']?.toString() ?? 'Disciplined progress update',
+        contextDetails:
+            item['description']?.toString() ?? 'Disciplined progress update',
         fallbackTags: [
           '#MilestoneAchieved',
           '#FocusAndExecution',
@@ -283,11 +320,7 @@ CRITICAL MANDATES:
       category: 'Productivity',
       progressSummary: 'Target reached',
       contextDetails: 'Dedicated personal progress',
-      fallbackTags: [
-        '#DisciplineInMotion',
-        '#DailyProgress',
-        '#TimeChart',
-      ],
+      fallbackTags: ['#DisciplineInMotion', '#DailyProgress', '#TimeChart'],
     );
   }
 
@@ -329,23 +362,49 @@ CRITICAL MANDATES:
     var text = response.trim();
 
     // 1. Remove reasoning / think tags (<think>...</think>, <thought>...</thought>, <reasoning>...)
-    text = text.replaceAll(RegExp(r'<think>[\s\S]*?<\/think>', caseSensitive: false), '').trim();
-    text = text.replaceAll(RegExp(r'<thought>[\s\S]*?<\/thought>', caseSensitive: false), '').trim();
-    text = text.replaceAll(RegExp(r'<reasoning>[\s\S]*?<\/reasoning>', caseSensitive: false), '').trim();
+    text = text
+        .replaceAll(
+          RegExp(r'<think>[\s\S]*?<\/think>', caseSensitive: false),
+          '',
+        )
+        .trim();
+    text = text
+        .replaceAll(
+          RegExp(r'<thought>[\s\S]*?<\/thought>', caseSensitive: false),
+          '',
+        )
+        .trim();
+    text = text
+        .replaceAll(
+          RegExp(r'<reasoning>[\s\S]*?<\/reasoning>', caseSensitive: false),
+          '',
+        )
+        .trim();
 
     // In case thinking tag wasn't closed before max tokens
-    if (text.toLowerCase().startsWith('<think>') || text.toLowerCase().startsWith('<thought>')) {
+    if (text.toLowerCase().startsWith('<think>') ||
+        text.toLowerCase().startsWith('<thought>')) {
       final closeIdx = text.indexOf('>');
       if (closeIdx != -1) text = text.substring(closeIdx + 1).trim();
     }
 
     // 2. Remove markdown code blocks
-    text = text.replaceAll('```json', '').replaceAll('```markdown', '').replaceAll('```', '').trim();
+    text = text
+        .replaceAll('```json', '')
+        .replaceAll('```markdown', '')
+        .replaceAll('```', '')
+        .trim();
 
     // 3. Extract final caption if explicit marker exists
     final markerPatterns = [
-      RegExp(r'(?:final\s+caption|caption|publish-ready\s+caption|post)\s*:\s*', caseSensitive: false),
-      RegExp(r'(?:here\s+is\s+(?:the|a)\s+caption)\s*:\s*', caseSensitive: false),
+      RegExp(
+        r'(?:final\s+caption|caption|publish-ready\s+caption|post)\s*:\s*',
+        caseSensitive: false,
+      ),
+      RegExp(
+        r'(?:here\s+is\s+(?:the|a)\s+caption)\s*:\s*',
+        caseSensitive: false,
+      ),
     ];
     for (final pattern in markerPatterns) {
       final matches = pattern.allMatches(text).toList();
@@ -383,7 +442,8 @@ CRITICAL MANDATES:
               lower.startsWith('sentence 1:') ||
               lower.startsWith('sentence 2:')) {
             inThinking = true;
-            if (lower.startsWith('sentence 1:') || lower.startsWith('sentence 2:')) {
+            if (lower.startsWith('sentence 1:') ||
+                lower.startsWith('sentence 2:')) {
               final colonIdx = trimmed.indexOf(':');
               if (colonIdx != -1) {
                 final sentence = trimmed.substring(colonIdx + 1).trim();
@@ -413,22 +473,49 @@ CRITICAL MANDATES:
 
     // 5. Clean up "Sentence 1: ... Sentence 2: ..." if present
     if (text.contains('Sentence 1:') || text.contains('Sentence 2:')) {
-      final s1Match = RegExp(r'Sentence\s*1:\s*(.*?)(?=Sentence\s*2:|\n\n|#|$)', dotAll: true).firstMatch(text);
-      final s2Match = RegExp(r'Sentence\s*2:\s*(.*?)(?=\n\n|#|$)', dotAll: true).firstMatch(text);
+      final s1Match = RegExp(
+        r'Sentence\s*1:\s*(.*?)(?=Sentence\s*2:|\n\n|#|$)',
+        dotAll: true,
+      ).firstMatch(text);
+      final s2Match = RegExp(
+        r'Sentence\s*2:\s*(.*?)(?=\n\n|#|$)',
+        dotAll: true,
+      ).firstMatch(text);
       final hashMatch = RegExp(r'(#\w+[\s#\w]*)').firstMatch(text);
 
-      final s1 = s1Match?.group(1)?.replaceAll(RegExp(r'Sentence length:.*', caseSensitive: false), '').trim() ?? '';
-      final s2 = s2Match?.group(1)?.replaceAll(RegExp(r'Sentence length:.*', caseSensitive: false), '').trim() ?? '';
+      final s1 =
+          s1Match
+              ?.group(1)
+              ?.replaceAll(
+                RegExp(r'Sentence length:.*', caseSensitive: false),
+                '',
+              )
+              .trim() ??
+          '';
+      final s2 =
+          s2Match
+              ?.group(1)
+              ?.replaceAll(
+                RegExp(r'Sentence length:.*', caseSensitive: false),
+                '',
+              )
+              .trim() ??
+          '';
       final tags = hashMatch?.group(1)?.trim() ?? '';
 
       if (s1.isNotEmpty) {
-        text = [s1, if (s2.isNotEmpty) s2].join(' ') + (tags.isNotEmpty ? '\n\n$tags' : '');
+        text =
+            [s1, if (s2.isNotEmpty) s2].join(' ') +
+            (tags.isNotEmpty ? '\n\n$tags' : '');
       }
     }
 
     // 6. Remove conversational intros / conversational filler at the start
     final badStartPrefixes = [
-      RegExp(r"^here('s|\s+is)\s+(a|the)?\s*(caption|post)?:\s*", caseSensitive: false),
+      RegExp(
+        r"^here('s|\s+is)\s+(a|the)?\s*(caption|post)?:\s*",
+        caseSensitive: false,
+      ),
       RegExp(r"^sure[!,.]?\s*(here('s|\s+is).*)?:\s*", caseSensitive: false),
       RegExp(r"^certainly[!,.]?\s*:\s*", caseSensitive: false),
       RegExp(r"^let's\s+craft\s+[^:]*:\s*", caseSensitive: false),

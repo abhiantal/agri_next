@@ -131,7 +131,9 @@ class NotificationContentBuilder {
   }) {
     final trimmed = candidate.trim();
     if (trimmed.isEmpty) return true;
-    final clean = stripLeadingEmoji(trimmed).replaceFirst(_bracketPrefix, '').trim();
+    final clean = stripLeadingEmoji(
+      trimmed,
+    ).replaceFirst(_bracketPrefix, '').trim();
     final lower = clean.toLowerCase();
     if (_genericPlaceholders.contains(lower)) return true;
 
@@ -144,8 +146,10 @@ class NotificationContentBuilder {
             lower == reg.typeLabel.toLowerCase()) {
           return true;
         }
-        if (lower == '${reg.module.toLowerCase()} · ${reg.typeLabel.toLowerCase()}' ||
-            lower == '${reg.module.toLowerCase()} • ${reg.typeLabel.toLowerCase()}') {
+        if (lower ==
+                '${reg.module.toLowerCase()} · ${reg.typeLabel.toLowerCase()}' ||
+            lower ==
+                '${reg.module.toLowerCase()} • ${reg.typeLabel.toLowerCase()}') {
           return true;
         }
       }
@@ -343,7 +347,8 @@ class NotificationContentBuilder {
         : '$moduleLabel · $typeLabel';
 
     final bool includeEyebrow = cleanItem.isNotEmpty || timeLabel.isNotEmpty;
-    final String finalBody = includeEyebrow &&
+    final String finalBody =
+        includeEyebrow &&
             !_eyebrowPrefix.hasMatch(messageText) &&
             messageText.isNotEmpty
         ? '$headerEyebrow\n$messageText'

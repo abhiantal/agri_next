@@ -334,9 +334,7 @@ class AlarmManagerService {
     final int alarmId = alarmSettings.id;
 
     if (_dismissedAlarmIds.contains(alarmId)) {
-      logI(
-        '🛑 AlarmScreen suppressed: alarm $alarmId was already dismissed.',
-      );
+      logI('🛑 AlarmScreen suppressed: alarm $alarmId was already dismissed.');
       try {
         _stopNativeAlarm(alarmId).ignore();
       } catch (_) {}
@@ -415,7 +413,9 @@ class AlarmManagerService {
             _pendingAlarmSettings?.id == alarmId) {
           return;
         }
-        if (_isShowingAlarm || _isPushingAlarmScreen || _activeAlarmId != null) {
+        if (_isShowingAlarm ||
+            _isPushingAlarmScreen ||
+            _activeAlarmId != null) {
           _pendingAlarmSettings = alarmSettings;
           isAlarmActiveNotifier.value = true;
           return;
@@ -574,7 +574,8 @@ class AlarmManagerService {
         _activeAlarmId = targetId;
         try {
           _activeRingSeenInAlarmSet =
-              _activeRingSeenInAlarmSet || Alarm.ringing.value.containsId(targetId);
+              _activeRingSeenInAlarmSet ||
+              Alarm.ringing.value.containsId(targetId);
         } catch (_) {}
         isAlarmActiveNotifier.value = true;
 
@@ -590,32 +591,30 @@ class AlarmManagerService {
         );
         _activeAlarmRoute = route;
 
-        Navigator.of(context, rootNavigator: true)
-            .push<void>(route)
-            .then((_) {
-              if (identical(_activeAlarmRoute, route)) {
-                _activeAlarmRoute = null;
-              }
-              _isShowingAlarm = false;
-              _isPushingAlarmScreen = false;
-              if (_activeAlarmId == targetId) {
-                _activeAlarmId = null;
-                _activeRingSeenInAlarmSet = false;
-              }
-              final nextAlarm = _pendingAlarmSettings;
-              _pendingAlarmSettings = null;
-              if (nextAlarm != null &&
-                  nextAlarm.id != targetId &&
-                  !_dismissedAlarmIds.contains(nextAlarm.id) &&
-                  !_inFlightPresentationIds.contains(nextAlarm.id)) {
-                _presentAlarmScreen(nextAlarm);
-              } else {
-                isAlarmActiveNotifier.value = false;
-                if (!TimekeeperAlarmService.instance.isAlarmBusy) {
-                  setLockscreenVisibility(false).ignore();
-                }
-              }
-            });
+        Navigator.of(context, rootNavigator: true).push<void>(route).then((_) {
+          if (identical(_activeAlarmRoute, route)) {
+            _activeAlarmRoute = null;
+          }
+          _isShowingAlarm = false;
+          _isPushingAlarmScreen = false;
+          if (_activeAlarmId == targetId) {
+            _activeAlarmId = null;
+            _activeRingSeenInAlarmSet = false;
+          }
+          final nextAlarm = _pendingAlarmSettings;
+          _pendingAlarmSettings = null;
+          if (nextAlarm != null &&
+              nextAlarm.id != targetId &&
+              !_dismissedAlarmIds.contains(nextAlarm.id) &&
+              !_inFlightPresentationIds.contains(nextAlarm.id)) {
+            _presentAlarmScreen(nextAlarm);
+          } else {
+            isAlarmActiveNotifier.value = false;
+            if (!TimekeeperAlarmService.instance.isAlarmBusy) {
+              setLockscreenVisibility(false).ignore();
+            }
+          }
+        });
       } else if (attemptsLeft > 0) {
         // High-frequency polling (25ms) so AlarmScreen shows up instantaneously as soon as UI is mounted
         Future.delayed(const Duration(milliseconds: 25), () {
@@ -650,7 +649,8 @@ class AlarmManagerService {
         return;
       }
 
-      if (shouldShowAlarmOverride == null && !SettingsProvider().isInitialized) {
+      if (shouldShowAlarmOverride == null &&
+          !SettingsProvider().isInitialized) {
         await SettingsProvider().initialize();
       }
       final currentUserId = await _resolveCurrentUserId();
@@ -922,14 +922,15 @@ class AlarmManagerService {
         } catch (_) {}
       }
 
-      final notifTarget = (payloadMap['target_id'] ??
-              payloadMap['targetId'] ??
-              payloadMap['taskId'] ??
-              payloadMap['goal_id'] ??
-              payloadMap['bucket_id'] ??
-              payloadMap['diary_id'] ??
-              '')
-          .toString();
+      final notifTarget =
+          (payloadMap['target_id'] ??
+                  payloadMap['targetId'] ??
+                  payloadMap['taskId'] ??
+                  payloadMap['goal_id'] ??
+                  payloadMap['bucket_id'] ??
+                  payloadMap['diary_id'] ??
+                  '')
+              .toString();
       final deterministicInboxId = notifTarget.isNotEmpty
           ? '${typeValue}_$notifTarget'
           : '${typeValue}_${alarmSettings.id}';
@@ -967,9 +968,7 @@ class AlarmManagerService {
     if (_activeAlarmId == id ||
         _inFlightPresentationIds.contains(id) ||
         _pendingAlarmSettings?.id == id) {
-      logI(
-        '🛑 Immediate alarm $id suppressed: already active or pending.',
-      );
+      logI('🛑 Immediate alarm $id suppressed: already active or pending.');
       return;
     }
 
@@ -1202,8 +1201,9 @@ class AlarmManagerService {
     if (_activeRingSeenInAlarmSet &&
         _isShowingAlarm &&
         !_isPushingAlarmScreen) {
-      final stillRinging =
-          await _checkAlarmRinging(activeId).catchError((_) => false);
+      final stillRinging = await _checkAlarmRinging(
+        activeId,
+      ).catchError((_) => false);
       if (!stillRinging &&
           _activeAlarmId == activeId &&
           _audioStoppedForTtsId != activeId) {
@@ -1261,8 +1261,7 @@ class AlarmManagerService {
     payloadMap['is_snoozed'] = true;
     payloadMap['snooze_minutes'] = duration.inMinutes;
 
-    final bool isPomodoro =
-        (payloadMap['type'] ?? '').toString() == 'pomodoro';
+    final bool isPomodoro = (payloadMap['type'] ?? '').toString() == 'pomodoro';
     final bool isTtsMode = payloadMap['isTts'] == true;
     final bool isMutedPomodoro = payloadMap['isMuted'] == true;
     final String rawAudio = currentSettings.assetAudioPath ?? '';

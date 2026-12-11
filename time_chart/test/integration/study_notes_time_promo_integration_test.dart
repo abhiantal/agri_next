@@ -343,6 +343,10 @@ void main() {
         () => mockAlarmSvc.ringingStream,
       ).thenAnswer((_) => ringController.stream);
       when(
+        () => mockAlarmSvc.alarmsChangedStream,
+      ).thenAnswer((_) => const Stream<void>.empty());
+      when(() => mockAlarmSvc.currentlyRingingAlarm).thenReturn(null);
+      when(
         () => mockAlarmSvc.scheduleAlarm(any()),
       ).thenAnswer((_) async => true);
       when(() => mockAlarmSvc.cancelAlarm(any())).thenAnswer((_) async => true);

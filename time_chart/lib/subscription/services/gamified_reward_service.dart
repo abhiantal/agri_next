@@ -30,16 +30,24 @@ class ReferralCodeGenerator {
 
   /// Validates whether a code is a random 6-character alphanumeric uppercase code
   /// containing both numbers and letters, and NOT the username or display name.
-  static bool isValidCode(String? code, {String? username, String? displayName}) {
+  static bool isValidCode(
+    String? code, {
+    String? username,
+    String? displayName,
+  }) {
     if (code == null) return false;
     final clean = code.trim().toUpperCase();
     if (clean.length != 6) return false;
 
     // Must NOT be username or display name
-    if (username != null && username.trim().isNotEmpty && clean == username.trim().toUpperCase()) {
+    if (username != null &&
+        username.trim().isNotEmpty &&
+        clean == username.trim().toUpperCase()) {
       return false;
     }
-    if (displayName != null && displayName.trim().isNotEmpty && clean == displayName.trim().toUpperCase()) {
+    if (displayName != null &&
+        displayName.trim().isNotEmpty &&
+        clean == displayName.trim().toUpperCase()) {
       return false;
     }
 
@@ -125,7 +133,8 @@ class StreakProgress {
     return StreakProgress(
       dayTasksCompleted: (json['day_tasks_completed'] as num?)?.toInt() ?? 0,
       dayTasksTarget: (json['day_tasks_target'] as num?)?.toInt() ?? 7,
-      weeklyDaysCompleted: (json['weekly_days_completed'] as num?)?.toInt() ?? 0,
+      weeklyDaysCompleted:
+          (json['weekly_days_completed'] as num?)?.toInt() ?? 0,
       weeklyDaysTarget: (json['weekly_days_target'] as num?)?.toInt() ?? 5,
       goalsCompleted: (json['goals_completed'] as num?)?.toInt() ?? 0,
       goalsTarget: (json['goals_target'] as num?)?.toInt() ?? 1,
@@ -177,12 +186,20 @@ class GamifiedRewardService {
     if (error is PostgrestException) {
       final code = error.code;
       final msg = error.message.toLowerCase();
-      if (code == 'PGRST202' || code == 'PGRST205' || code == '42P01' || code == '42501' || msg.contains('schema cache') || msg.contains('row-level security')) {
+      if (code == 'PGRST202' ||
+          code == 'PGRST205' ||
+          code == '42P01' ||
+          code == '42501' ||
+          msg.contains('schema cache') ||
+          msg.contains('row-level security')) {
         return true;
       }
     }
     final str = error.toString().toLowerCase();
-    return str.contains('schema cache') || str.contains('pgrst202') || str.contains('pgrst205') || str.contains('42501');
+    return str.contains('schema cache') ||
+        str.contains('pgrst202') ||
+        str.contains('pgrst205') ||
+        str.contains('42501');
   }
 
   // ------------------------------------------------------------
@@ -195,9 +212,10 @@ class GamifiedRewardService {
     }
 
     try {
-      final res = await _supabase.rpc('fn_apply_referral_code', params: {
-        'p_referral_code': clean,
-      });
+      final res = await _supabase.rpc(
+        'fn_apply_referral_code',
+        params: {'p_referral_code': clean},
+      );
 
       if (res is Map<String, dynamic>) {
         return res;
@@ -205,8 +223,14 @@ class GamifiedRewardService {
       return {'success': true, 'data': res};
     } catch (e) {
       if (_isUndeployedSchemaError(e)) {
-        logD('GamifiedRewardService.applyReferralCode: backend function not yet deployed.');
-        return {'success': false, 'error': 'Referral rewards will be activated in the next server update.'};
+        logD(
+          'GamifiedRewardService.applyReferralCode: backend function not yet deployed.',
+        );
+        return {
+          'success': false,
+          'error':
+              'Referral rewards will be activated in the next server update.',
+        };
       }
       logE('GamifiedRewardService.applyReferralCode error: $e');
       return {'success': false, 'error': e.toString()};
@@ -225,11 +249,15 @@ class GamifiedRewardService {
       return const StreakProgress();
     } catch (e) {
       if (_isUndeployedSchemaError(e)) {
-        logD('GamifiedRewardService.checkStreakProgress: backend function not yet deployed.');
+        logD(
+          'GamifiedRewardService.checkStreakProgress: backend function not yet deployed.',
+        );
         // Return default progress with user details if available
         final user = _supabase.auth.currentUser;
         final uname = user?.userMetadata?['username'] as String?;
-        final dname = user?.userMetadata?['display_name'] as String? ?? user?.userMetadata?['full_name'] as String?;
+        final dname =
+            user?.userMetadata?['display_name'] as String? ??
+            user?.userMetadata?['full_name'] as String?;
         return StreakProgress(
           username: uname,
           displayName: dname,
@@ -263,10 +291,13 @@ class GamifiedRewardService {
       return {'success': true, 'data': res};
     } catch (e) {
       if (_isUndeployedSchemaError(e)) {
-        logD('GamifiedRewardService.claimStreakReward: backend function not yet deployed.');
+        logD(
+          'GamifiedRewardService.claimStreakReward: backend function not yet deployed.',
+        );
         return {
           'success': false,
-          'error': 'Rewards system backend update pending. Please try again shortly.',
+          'error':
+              'Rewards system backend update pending. Please try again shortly.',
         };
       }
       logE('GamifiedRewardService.claimStreakReward error: $e');
@@ -329,10 +360,12 @@ class GamifiedRewardService {
   static Future<ReferralStats> getReferralStats() async {
     final user = _supabase.auth.currentUser;
     final userId = user?.id;
-    final username = (user?.userMetadata?['username'] as String?) ??
+    final username =
+        (user?.userMetadata?['username'] as String?) ??
         (user?.email?.split('@').first) ??
         '';
-    final displayName = (user?.userMetadata?['display_name'] as String?) ??
+    final displayName =
+        (user?.userMetadata?['display_name'] as String?) ??
         (user?.userMetadata?['full_name'] as String?) ??
         username;
 
@@ -350,7 +383,8 @@ class GamifiedRewardService {
         final link = AppLinks.referralInviteUrl(code);
         return ReferralStats(
           totalInvited: (res['total_referrals'] as num?)?.toInt() ?? 0,
-          friendsNeededForNext: (res['friends_needed_for_next'] as num?)?.toInt() ?? 3,
+          friendsNeededForNext:
+              (res['friends_needed_for_next'] as num?)?.toInt() ?? 3,
           isRewardActive: res['is_reward_active'] as bool? ?? false,
           username: res['username'] as String? ?? username,
           displayName: res['display_name'] as String? ?? displayName,
@@ -375,10 +409,13 @@ class GamifiedRewardService {
             .maybeSingle();
 
         if (rewardRow != null) {
-          final meta = (rewardRow['metadata'] as Map<dynamic, dynamic>? ?? {}).cast<String, dynamic>();
+          final meta = (rewardRow['metadata'] as Map<dynamic, dynamic>? ?? {})
+              .cast<String, dynamic>();
           final count = (meta['total_referrals'] as num?)?.toInt() ?? 0;
-          final friendsNeeded = (meta['friends_needed_for_next'] as num?)?.toInt() ?? 3;
-          final isRewardActive = ((meta['rewards_unlocked_count'] as num?)?.toInt() ?? 0) > 0;
+          final friendsNeeded =
+              (meta['friends_needed_for_next'] as num?)?.toInt() ?? 3;
+          final isRewardActive =
+              ((meta['rewards_unlocked_count'] as num?)?.toInt() ?? 0) > 0;
           final rawCode = meta['referral_code'] as String?;
           final code = await resolveValidReferralCode(
             rawCode,
@@ -463,12 +500,12 @@ class GamifiedRewardService {
     String? displayName,
   }) {
     final code = referralCode.trim().toUpperCase();
-    final senderName =
-        (displayName?.trim().isNotEmpty == true) ? displayName!.trim() : null;
+    final senderName = (displayName?.trim().isNotEmpty == true)
+        ? displayName!.trim()
+        : null;
     return AppLinks.referralInviteMessage(
       referralCode: code,
       senderName: senderName,
     );
   }
 }
-

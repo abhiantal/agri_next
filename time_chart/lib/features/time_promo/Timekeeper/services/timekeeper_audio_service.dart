@@ -27,7 +27,8 @@ class TimekeeperAudioService {
 
   final AudioPlayer _player = AudioPlayer();
   String? _currentlyPreviewingPath;
-  final ValueNotifier<String?> currentlyPreviewingNotifier = ValueNotifier<String?>(null);
+  final ValueNotifier<String?> currentlyPreviewingNotifier =
+      ValueNotifier<String?>(null);
   StreamSubscription? _playerCompleteSub;
 
   static final AudioContext _alarmAudioContext = AudioContext(
@@ -136,7 +137,15 @@ class TimekeeperAudioService {
       } catch (_) {
         file = await FilePicker.pickFile(
           type: FileType.custom,
-          allowedExtensions: ['mp3', 'm4a', 'wav', 'ogg', 'aac', 'flac', 'opus'],
+          allowedExtensions: [
+            'mp3',
+            'm4a',
+            'wav',
+            'ogg',
+            'aac',
+            'flac',
+            'opus',
+          ],
         );
       }
 
@@ -152,10 +161,7 @@ class TimekeeperAudioService {
           path: durablePath,
           title: resolvedTitle,
         );
-        return {
-          'path': durablePath,
-          'title': resolvedTitle,
-        };
+        return {'path': durablePath, 'title': resolvedTitle};
       }
     } catch (_) {}
     return null;

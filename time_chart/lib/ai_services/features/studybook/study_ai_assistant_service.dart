@@ -411,7 +411,11 @@ For 'one_word':
     String topicOrNotes,
     String type,
   ) {
-    final cleanTopic = topicOrNotes.split('\n').first.replaceAll(RegExp(r'[#*>]'), '').trim();
+    final cleanTopic = topicOrNotes
+        .split('\n')
+        .first
+        .replaceAll(RegExp(r'[#*>]'), '')
+        .trim();
     final topic = cleanTopic.isNotEmpty ? cleanTopic : 'Academic Core Topic';
 
     return [
@@ -426,12 +430,15 @@ For 'one_word':
           'Transient non-systemic metabolic artifact',
         ],
         correctOptionIndex: 0,
-        answer: 'Primary functional mechanism and core physiological/technical framework',
-        explanation: 'The fundamental law and primary mechanism directly govern the operation and clinical/technical presentation of $topic.',
+        answer:
+            'Primary functional mechanism and core physiological/technical framework',
+        explanation:
+            'The fundamental law and primary mechanism directly govern the operation and clinical/technical presentation of $topic.',
       ),
       ExamQuestionModel(
         id: const Uuid().v4(),
-        question: 'Which of the following is considered a high-frequency exam pitfall regarding $topic?',
+        question:
+            'Which of the following is considered a high-frequency exam pitfall regarding $topic?',
         type: 'mcq',
         options: [
           'Confusing the initial trigger phase with the steady-state feedback pathway',
@@ -440,19 +447,23 @@ For 'one_word':
           'Applying fundamental first principles',
         ],
         correctOptionIndex: 0,
-        answer: 'Confusing the initial trigger phase with the steady-state feedback pathway',
-        explanation: 'Examiners frequently construct distractors based on phase transitions and regulatory feedback controls in $topic.',
+        answer:
+            'Confusing the initial trigger phase with the steady-state feedback pathway',
+        explanation:
+            'Examiners frequently construct distractors based on phase transitions and regulatory feedback controls in $topic.',
       ),
       ExamQuestionModel(
         id: const Uuid().v4(),
-        question: 'State two key diagnostic criteria or structural characteristics of $topic.',
+        question:
+            'State two key diagnostic criteria or structural characteristics of $topic.',
         type: 'short',
         options: [],
         correctOptionIndex: -1,
-        answer: '1. Demonstrates specific activation dynamics or architectural configuration.\n2. Responds quantitatively to regulatory or mechanical adjustments.',
-        explanation: 'Full marks require stating both the dynamic response property and the structural configuration.',
+        answer:
+            '1. Demonstrates specific activation dynamics or architectural configuration.\n2. Responds quantitatively to regulatory or mechanical adjustments.',
+        explanation:
+            'Full marks require stating both the dynamic response property and the structural configuration.',
       ),
     ];
   }
 }
-

@@ -696,10 +696,12 @@ class UserEntitlements {
   bool get hasDiaryMediaAccess => true;
   int get maxDiaryMediaPerEntry => isProOrHigher ? 4 : 2;
   bool get canDiaryAttachVideoAndAudio => isProOrHigher;
-  int get maxDiaryLinkedItems => isUltimateOrHigher ? 999999 : (isProOrHigher ? 5 : 2);
+  int get maxDiaryLinkedItems =>
+      isUltimateOrHigher ? 999999 : (isProOrHigher ? 5 : 2);
   bool get hasDiaryVoiceOrAi => true;
   bool get hasDiaryAiInsights => true;
-  int get maxDiaryAiQuestions => isUltimateOrHigher ? 8 : (isProOrHigher ? 7 : 5);
+  int get maxDiaryAiQuestions =>
+      isUltimateOrHigher ? 8 : (isProOrHigher ? 7 : 5);
   bool get canUseAiDiaryQuestions => true;
 
   // 6. Dashboard Analytics: Overview only on Free, Full on Pro+

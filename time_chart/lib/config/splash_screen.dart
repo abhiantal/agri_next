@@ -46,8 +46,11 @@ class _SplashScreenState extends State<SplashScreen>
       FlutterNativeSplash.remove();
     });
 
-    final disableAnimations =
-        WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations;
+    final disableAnimations = WidgetsBinding
+        .instance
+        .platformDispatcher
+        .accessibilityFeatures
+        .disableAnimations;
 
     _animController = AnimationController(
       vsync: this,
@@ -166,7 +169,9 @@ class _SplashScreenState extends State<SplashScreen>
           currentLoc != '/splash' &&
           currentLoc != '/' &&
           currentLoc != '/signIn') {
-        logI('⚡ Splash: Active destination screen already rendered ($currentLoc), yielding splash nav');
+        logI(
+          '⚡ Splash: Active destination screen already rendered ($currentLoc), yielding splash nav',
+        );
         _hasNavigated = true;
         _failsafeTimer?.cancel();
         return;
@@ -226,7 +231,8 @@ class _SplashScreenState extends State<SplashScreen>
             showFeedback: false,
           );
         } else {
-          final isSocial = SettingsProvider().navigationBarType == NavigationBarType.social;
+          final isSocial =
+              SettingsProvider().navigationBarType == NavigationBarType.social;
           AppRoutes.router.go(isSocial ? '/socialNav' : '/personalNav');
         }
         return;
@@ -244,7 +250,8 @@ class _SplashScreenState extends State<SplashScreen>
             showFeedback: false,
           );
         } else {
-          final isSocial = SettingsProvider().navigationBarType == NavigationBarType.social;
+          final isSocial =
+              SettingsProvider().navigationBarType == NavigationBarType.social;
           AppRoutes.router.go(isSocial ? '/socialNav' : '/personalNav');
         }
         return;

@@ -1538,7 +1538,9 @@ class _Tab3Feedback extends StatelessWidget {
         '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
     final entries = <FeedbackEntryViewData>[];
-    for (final f in (t.feedback?.dailyProgressList?.dailyFeedbacks ?? const <DailyFeedback>[])) {
+    for (final f
+        in (t.feedback?.dailyProgressList?.dailyFeedbacks ??
+            const <DailyFeedback>[])) {
       final c = f.content;
       final m = f.metrics;
       DateTime? resolvedDate;

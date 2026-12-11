@@ -114,28 +114,64 @@ enum NotificationType {
 
   // Subscription & Monetization (Meaningful Full Names)
   // A. Sachet Micro-Pass Offers
-  subscriptionFirstTimeCrunchPassOffer('subscription_first_time_crunch_pass_offer', 'system'),
-  subscriptionFirstTimeSprintPassOffer('subscription_first_time_sprint_pass_offer', 'system'),
+  subscriptionFirstTimeCrunchPassOffer(
+    'subscription_first_time_crunch_pass_offer',
+    'system',
+  ),
+  subscriptionFirstTimeSprintPassOffer(
+    'subscription_first_time_sprint_pass_offer',
+    'system',
+  ),
   subscriptionWeekendPassOffer('subscription_weekend_pass_offer', 'system'),
   subscriptionProUpgradeOffer('subscription_pro_upgrade_offer', 'system'),
 
   // B. Feature & Limit Thresholds
-  subscriptionDayTaskLimitApproach('subscription_day_task_limit_approach', 'system'),
-  subscriptionDayTaskLimitReached('subscription_day_task_limit_reached', 'system'),
-  subscriptionWeeklyTaskLimitReached('subscription_weekly_task_limit_reached', 'system'),
-  subscriptionLongGoalLimitReached('subscription_long_goal_limit_reached', 'system'),
+  subscriptionDayTaskLimitApproach(
+    'subscription_day_task_limit_approach',
+    'system',
+  ),
+  subscriptionDayTaskLimitReached(
+    'subscription_day_task_limit_reached',
+    'system',
+  ),
+  subscriptionWeeklyTaskLimitReached(
+    'subscription_weekly_task_limit_reached',
+    'system',
+  ),
+  subscriptionLongGoalLimitReached(
+    'subscription_long_goal_limit_reached',
+    'system',
+  ),
   subscriptionBucketLimitReached('subscription_bucket_limit_reached', 'system'),
   subscriptionDiaryLimitApproach('subscription_diary_limit_approach', 'system'),
   subscriptionDiaryLimitReached('subscription_diary_limit_reached', 'system'),
-  subscriptionCommunityLimitReached('subscription_community_limit_reached', 'system'),
+  subscriptionCommunityLimitReached(
+    'subscription_community_limit_reached',
+    'system',
+  ),
   subscriptionGroupLimitReached('subscription_group_limit_reached', 'system'),
-  subscriptionCompetitionLimitReached('subscription_competition_limit_reached', 'system'),
-  subscriptionMentorshipLimitReached('subscription_mentorship_limit_reached', 'system'),
-  subscriptionSocialPostLimitReached('subscription_social_post_limit_reached', 'system'),
+  subscriptionCompetitionLimitReached(
+    'subscription_competition_limit_reached',
+    'system',
+  ),
+  subscriptionMentorshipLimitReached(
+    'subscription_mentorship_limit_reached',
+    'system',
+  ),
+  subscriptionSocialPostLimitReached(
+    'subscription_social_post_limit_reached',
+    'system',
+  ),
 
   // C. Gamified Unlocks & Nudges
-  subscriptionStreakRewardUnlocked('subscription_streak_reward_unlocked', 'analytics'),
-  subscriptionReferralRewardUnlocked('subscription_referral_reward_unlocked', 'analytics'),
+  subscriptionStreakRewardUnlocked(
+    'subscription_streak_reward_unlocked',
+    'analytics',
+  ),
+  subscriptionReferralRewardUnlocked(
+    'subscription_referral_reward_unlocked',
+    'analytics',
+  ),
   subscriptionStreakNudge('subscription_streak_nudge', 'analytics'),
 
   // D. Subscription Lifecycle
@@ -393,16 +429,18 @@ class NotificationData {
       body: data['body'] ?? '',
       data: Map<String, dynamic>.from(data),
       userId: (data['userId'] ?? data['user_id'])?.toString(),
-      targetId: (data['targetId'] ??
-          data['target_id'] ??
-          data['taskId'] ??
-          data['task_id'] ??
-          data['goalId'] ??
-          data['goal_id'] ??
-          data['bucketId'] ??
-          data['bucket_id'] ??
-          data['diaryId'] ??
-          data['diary_id'])?.toString(),
+      targetId:
+          (data['targetId'] ??
+                  data['target_id'] ??
+                  data['taskId'] ??
+                  data['task_id'] ??
+                  data['goalId'] ??
+                  data['goal_id'] ??
+                  data['bucketId'] ??
+                  data['bucket_id'] ??
+                  data['diaryId'] ??
+                  data['diary_id'])
+              ?.toString(),
       channelId: (data['channelId'] ?? data['channel_id'])?.toString(),
     );
   }

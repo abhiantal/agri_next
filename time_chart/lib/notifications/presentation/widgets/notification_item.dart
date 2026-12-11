@@ -112,7 +112,9 @@ class NotificationItem extends StatelessWidget {
                                     vertical: 2.5,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: categoryColor.withValues(alpha: 0.12),
+                                    color: categoryColor.withValues(
+                                      alpha: 0.12,
+                                    ),
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
@@ -167,9 +169,8 @@ class NotificationItem extends StatelessWidget {
                                 child: Icon(
                                   Icons.close_rounded,
                                   size: 16,
-                                  color: colorScheme.onSurfaceVariant.withValues(
-                                    alpha: 0.5,
-                                  ),
+                                  color: colorScheme.onSurfaceVariant
+                                      .withValues(alpha: 0.5),
                                 ),
                               ),
                             ),
@@ -232,7 +233,10 @@ class NotificationItem extends StatelessWidget {
           ? rawType
                 .split('_')
                 .where((w) => w.isNotEmpty)
-                .map((w) => w[0].toUpperCase() + (w.length > 1 ? w.substring(1) : ''))
+                .map(
+                  (w) =>
+                      w[0].toUpperCase() + (w.length > 1 ? w.substring(1) : ''),
+                )
                 .join(' ')
           : 'Notification';
     }
@@ -251,7 +255,10 @@ class NotificationItem extends StatelessWidget {
     } else if (cleanItem.isNotEmpty) {
       headline = cleanItem;
     } else if (rawTitle.isNotEmpty &&
-        !NotificationContentBuilder.isHeaderOrPlaceholder(rawTitle, type: type)) {
+        !NotificationContentBuilder.isHeaderOrPlaceholder(
+          rawTitle,
+          type: type,
+        )) {
       headline = NotificationContentBuilder.stripLeadingEmoji(rawTitle);
     } else {
       headline = displayData?.typeLabel ?? categoryLabel;
@@ -274,11 +281,7 @@ class NotificationItem extends StatelessWidget {
       ).displayBody.trim();
     }
 
-    return (
-      categoryLabel: categoryLabel,
-      headline: headline,
-      body: cleanBody,
-    );
+    return (categoryLabel: categoryLabel, headline: headline, body: cleanBody);
   }
 
   bool _isValidHttpUrl(String? raw) {
@@ -311,7 +314,10 @@ class NotificationItem extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: categoryColor,
                   shape: BoxShape.circle,
-                  border: Border.all(color: theme.colorScheme.surface, width: 1.5),
+                  border: Border.all(
+                    color: theme.colorScheme.surface,
+                    width: 1.5,
+                  ),
                 ),
                 child: Icon(
                   _getCategoryIcon(notification.type),
@@ -331,10 +337,14 @@ class NotificationItem extends StatelessWidget {
       width: 46,
       height: 46,
       decoration: BoxDecoration(
-        color: categoryColor.withValues(alpha: notification.isRead ? 0.10 : 0.16),
+        color: categoryColor.withValues(
+          alpha: notification.isRead ? 0.10 : 0.16,
+        ),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: categoryColor.withValues(alpha: notification.isRead ? 0.14 : 0.28),
+          color: categoryColor.withValues(
+            alpha: notification.isRead ? 0.14 : 0.28,
+          ),
           width: 1,
         ),
       ),
@@ -353,7 +363,9 @@ class NotificationItem extends StatelessWidget {
     if (t.contains('chat') || t.contains('message') || t.contains('msg')) {
       return Icons.chat_bubble_outline_rounded;
     }
-    if (t.contains('long_goal') || t.contains('goal') || t.contains('milestone')) {
+    if (t.contains('long_goal') ||
+        t.contains('goal') ||
+        t.contains('milestone')) {
       return Icons.star_border_purple500_rounded;
     }
     if (t.contains('bucket')) {
@@ -409,11 +421,15 @@ class NotificationItem extends StatelessWidget {
 
     final t = typeStr.toLowerCase();
     if (t.contains('leaderboard')) return const Color(0xFFFFD700);
-    if (t.contains('competition') || t.contains('battle')) return const Color(0xFF6366F1);
+    if (t.contains('competition') || t.contains('battle')) {
+      return const Color(0xFF6366F1);
+    }
     if (t.contains('chat') || t.contains('message') || t.contains('msg')) {
       return const Color(0xFF00C6FF);
     }
-    if (t.contains('long_goal') || t.contains('goal') || t.contains('milestone')) {
+    if (t.contains('long_goal') ||
+        t.contains('goal') ||
+        t.contains('milestone')) {
       return const Color(0xFFFF9900);
     }
     if (t.contains('bucket')) {

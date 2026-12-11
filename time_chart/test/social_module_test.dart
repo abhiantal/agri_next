@@ -48,7 +48,10 @@ void main() {
       expect(json['id'], equals('post_test_101'));
       expect(json['user_id'], equals('user_social_01'));
       expect(json['post_type'], equals('article'));
-      expect(json['caption'], equals('Excited to announce the new feature launch! 🚀'));
+      expect(
+        json['caption'],
+        equals('Excited to announce the new feature launch! 🚀'),
+      );
       expect(json['visibility'], equals('public'));
 
       final restored = PostModel.fromJson(json);
@@ -99,7 +102,10 @@ void main() {
     test('ReactionType enum mapping and emoji verification', () {
       expect(ReactionType.fromString('like'), equals(ReactionType.like));
       expect(ReactionType.fromString('love'), equals(ReactionType.love));
-      expect(ReactionType.fromString('celebrate'), equals(ReactionType.celebrate));
+      expect(
+        ReactionType.fromString('celebrate'),
+        equals(ReactionType.celebrate),
+      );
       expect(ReactionType.fromString('invalid'), equals(ReactionType.like));
 
       expect(ReactionType.like.emoji, equals('👍'));
@@ -168,7 +174,9 @@ void main() {
   // 4. UI WIDGET TESTS (ReactionPicker)
   // ============================================================
   group('ReactionPicker Widget Tests', () {
-    testWidgets('renders reaction picker and handles selection', (tester) async {
+    testWidgets('renders reaction picker and handles selection', (
+      tester,
+    ) async {
       ReactionType? selected;
 
       await tester.pumpWidget(
@@ -199,4 +207,3 @@ void main() {
     });
   });
 }
-

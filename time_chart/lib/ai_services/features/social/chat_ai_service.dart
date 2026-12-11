@@ -121,6 +121,14 @@ Return ONLY a valid JSON object with the following schema:
   }
 
   Map<String, dynamic> _fallbackSummary(List<String> messages) {
+    if (messages.isEmpty) {
+      return {
+        'summary': 'No messages to summarize.',
+        'keyPoints': <String>[],
+        'actionItems': <String>[],
+        'sentiment': 'Neutral',
+      };
+    }
     final first = messages.first;
     final snippet = first.length > 80 ? '${first.substring(0, 80)}...' : first;
     return {

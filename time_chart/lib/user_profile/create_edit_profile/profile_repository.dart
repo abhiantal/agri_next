@@ -189,7 +189,9 @@ class ProfileRepository {
   }
 
   /// Get current user's profile with a remote check fallback (useful for re-installs & cache reconciliation)
-  Future<UserProfile?> getMyProfileWithRemoteCheck({bool forceRemote = false}) async {
+  Future<UserProfile?> getMyProfileWithRemoteCheck({
+    bool forceRemote = false,
+  }) async {
     if (!isLoggedIn) return null;
 
     // 1. Try local cache first unless forceRemote is requested
@@ -224,18 +226,21 @@ class ProfileRepository {
     if (userId.trim().isEmpty) return null;
     try {
       // Try local first — check both id and user_id columns
-      final localResult = await _powerSync.querySingle(
-        'SELECT * FROM $_table WHERE user_id = ? OR id = ? LIMIT 1',
-        parameters: [userId, userId],
-      ).timeout(const Duration(seconds: 2), onTimeout: () => null);
+      final localResult = await _powerSync
+          .querySingle(
+            'SELECT * FROM $_table WHERE user_id = ? OR id = ? LIMIT 1',
+            parameters: [userId, userId],
+          )
+          .timeout(const Duration(seconds: 2), onTimeout: () => null);
       if (localResult != null) {
         final profile = UserProfile.fromJson(localResult);
         return await _refreshAvatarUrl(profile);
       }
 
       // Fallback to remote
-      return await _getProfileFromRemote(userId)
-          .timeout(const Duration(seconds: 8), onTimeout: () => null);
+      return await _getProfileFromRemote(
+        userId,
+      ).timeout(const Duration(seconds: 8), onTimeout: () => null);
     } catch (e, s) {
       logE('Failed to get profile by ID', error: e, stackTrace: s);
       return null;
@@ -248,9 +253,7 @@ class ProfileRepository {
       .replaceAll('_', r'\_');
 
   String _sanitizePostgrestFilterTerm(String input) {
-    final cleaned = input
-        .replaceAll(RegExp(r'[,().*]'), ' ')
-        .trim();
+    final cleaned = input.replaceAll(RegExp(r'[,().*]'), ' ').trim();
     return _escapeLike(cleaned);
   }
 
@@ -260,10 +263,12 @@ class ProfileRepository {
     if (cleanUsername.isEmpty) return null;
     try {
       // Try local first
-      final result = await _powerSync.querySingle(
-        'SELECT * FROM $_table WHERE LOWER(username) = ? LIMIT 1',
-        parameters: [cleanUsername.toLowerCase()],
-      ).timeout(const Duration(seconds: 2), onTimeout: () => null);
+      final result = await _powerSync
+          .querySingle(
+            'SELECT * FROM $_table WHERE LOWER(username) = ? LIMIT 1',
+            parameters: [cleanUsername.toLowerCase()],
+          )
+          .timeout(const Duration(seconds: 2), onTimeout: () => null);
 
       if (result != null) {
         final profile = UserProfile.fromJson(result);
@@ -291,17 +296,22 @@ class ProfileRepository {
   }
 
   /// Check if username is available (case-insensitive, PowerSync local + Supabase RPC/table)
-  Future<bool> isUsernameAvailable(String username, {String? excludeUserId}) async {
+  Future<bool> isUsernameAvailable(
+    String username, {
+    String? excludeUserId,
+  }) async {
     final clean = username.trim().toLowerCase();
     if (clean.length < 3 || clean.length > 30) return false;
     if (!RegExp(r'^[a-zA-Z0-9_]+$').hasMatch(clean)) return false;
 
     try {
       // 1. Try local PowerSync first (<20ms instant response)
-      final local = await _powerSync.querySingle(
-        'SELECT user_id FROM $_table WHERE LOWER(username) = ? LIMIT 1',
-        parameters: [clean],
-      ).timeout(const Duration(seconds: 2), onTimeout: () => null);
+      final local = await _powerSync
+          .querySingle(
+            'SELECT user_id FROM $_table WHERE LOWER(username) = ? LIMIT 1',
+            parameters: [clean],
+          )
+          .timeout(const Duration(seconds: 2), onTimeout: () => null);
 
       if (local != null) {
         final existingUserId = local['user_id'] as String?;
@@ -313,10 +323,15 @@ class ProfileRepository {
 
       // 2. Remote check via Supabase RPC check_username_available
       try {
-        final rpcRes = await _supabase.client.rpc('check_username_available', params: {
-          'p_username': clean,
-          'p_exclude_user_id': ?excludeUserId,
-        }).timeout(const Duration(seconds: 3));
+        final rpcRes = await _supabase.client
+            .rpc(
+              'check_username_available',
+              params: {
+                'p_username': clean,
+                'p_exclude_user_id': ?excludeUserId,
+              },
+            )
+            .timeout(const Duration(seconds: 3));
 
         if (rpcRes is bool) return rpcRes;
       } catch (_) {
@@ -353,11 +368,16 @@ class ProfileRepository {
     try {
       // 1. Try Supabase RPC first
       try {
-        final rpcRes = await _supabase.client.rpc('suggest_usernames', params: {
-          'p_base': baseInput,
-          'p_display_name': ?displayName,
-          'p_limit': limit,
-        }).timeout(const Duration(seconds: 3));
+        final rpcRes = await _supabase.client
+            .rpc(
+              'suggest_usernames',
+              params: {
+                'p_base': baseInput,
+                'p_display_name': ?displayName,
+                'p_limit': limit,
+              },
+            )
+            .timeout(const Duration(seconds: 3));
 
         if (rpcRes is List && rpcRes.isNotEmpty) {
           return rpcRes.map((e) => e.toString()).toList();
@@ -365,9 +385,17 @@ class ProfileRepository {
       } catch (_) {}
 
       // 2. Smart local generation
-      final cleanBase = baseInput.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9_]'), '');
-      final cleanDisplay = (displayName ?? '').trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9_]'), '');
-      final base = cleanBase.isNotEmpty ? cleanBase : (cleanDisplay.isNotEmpty ? cleanDisplay : 'user');
+      final cleanBase = baseInput.trim().toLowerCase().replaceAll(
+        RegExp(r'[^a-z0-9_]'),
+        '',
+      );
+      final cleanDisplay = (displayName ?? '').trim().toLowerCase().replaceAll(
+        RegExp(r'[^a-z0-9_]'),
+        '',
+      );
+      final base = cleanBase.isNotEmpty
+          ? cleanBase
+          : (cleanDisplay.isNotEmpty ? cleanDisplay : 'user');
 
       final random = Random();
       final pool = <String>[];
@@ -379,7 +407,9 @@ class ProfileRepository {
       if (base.length <= 21) pool.add('${base}_official');
       if (cleanDisplay.isNotEmpty && cleanDisplay != base) {
         pool.add(cleanDisplay);
-        if (cleanDisplay.length <= 26) pool.add('${cleanDisplay}_${random.nextInt(90) + 10}');
+        if (cleanDisplay.length <= 26) {
+          pool.add('${cleanDisplay}_${random.nextInt(90) + 10}');
+        }
       }
       pool.add('$base${random.nextInt(900) + 100}');
 
@@ -404,7 +434,10 @@ class ProfileRepository {
     } catch (e, s) {
       logE('Error generating username suggestions', error: e, stackTrace: s);
       final random = Random();
-      final safe = baseInput.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9_]'), '');
+      final safe = baseInput.trim().toLowerCase().replaceAll(
+        RegExp(r'[^a-z0-9_]'),
+        '',
+      );
       final fallbackBase = safe.isNotEmpty ? safe : 'user';
       return [
         '${fallbackBase}_${random.nextInt(90) + 10}',
@@ -500,11 +533,7 @@ class ProfileRepository {
           ORDER BY username ASC
           LIMIT ?
           ''',
-          parameters: [
-            '%$escapedLocal%',
-            '%$escapedLocal%',
-            safeLimit,
-          ],
+          parameters: ['%$escapedLocal%', '%$escapedLocal%', safeLimit],
         );
 
         return await _parseProfileList(results);
@@ -882,7 +911,11 @@ class ProfileRepository {
       logW('Supabase returned null for profile query with user_id: $userId');
       return null;
     } catch (e, stack) {
-      logE('Failed to get profile from remote: $e', error: e, stackTrace: stack);
+      logE(
+        'Failed to get profile from remote: $e',
+        error: e,
+        stackTrace: stack,
+      );
       return null;
     }
   }

@@ -44,11 +44,11 @@ class MediaChapterItem {
   }
 
   Map<String, dynamic> toJson() => {
-        'timestamp': timestamp,
-        'seconds': seconds,
-        'title': title,
-        'description': description,
-      };
+    'timestamp': timestamp,
+    'seconds': seconds,
+    'title': title,
+    'description': description,
+  };
 }
 
 class NovaMediaIntelResult {
@@ -66,7 +66,10 @@ class NovaMediaIntelResult {
     this.isCached = false,
   });
 
-  factory NovaMediaIntelResult.fromJson(Map<String, dynamic> json, {bool isCached = false}) {
+  factory NovaMediaIntelResult.fromJson(
+    Map<String, dynamic> json, {
+    bool isCached = false,
+  }) {
     final rawChapters = json['chapters'] as List? ?? [];
     final chapters = rawChapters
         .map((c) => MediaChapterItem.fromJson(Map<String, dynamic>.from(c)))
@@ -79,7 +82,8 @@ class NovaMediaIntelResult {
     final mentalModels = rawModels.map((m) => m.toString()).toList();
 
     return NovaMediaIntelResult(
-      summary: json['summary']?.toString() ??
+      summary:
+          json['summary']?.toString() ??
           'Executive synthesis completed. Key breakthroughs outlined below.',
       chapters: chapters,
       actionItems: actionItems,
@@ -181,7 +185,9 @@ class NovaMediaAIService {
         hasInternet = true;
       }
       if (!hasInternet) {
-        logI('Device offline; returning high-leverage fallback intel (0 tokens)');
+        logI(
+          'Device offline; returning high-leverage fallback intel (0 tokens)',
+        );
         AppSnackbar.warning(
           'No Internet Connection',
           description: 'Generating on-device media intel.',
@@ -199,7 +205,8 @@ class NovaMediaAIService {
           ? '${cleanCaption.substring(0, 800)}...'
           : cleanCaption;
 
-      final prompt = '''
+      final prompt =
+          '''
 Analyze this media asset for an executive brief:
 Title: "$cleanTitle"
 Creator: "$authorName"
@@ -230,9 +237,14 @@ Output ONLY valid JSON with this exact schema:
           prompt: prompt,
           systemPrompt: systemPrompt,
         );
-        final canUse = await _tokenManager.canUseTokens(userId, estimatedTokens);
+        final canUse = await _tokenManager.canUseTokens(
+          userId,
+          estimatedTokens,
+        );
         if (!canUse) {
-          logW('User token limit reached for Nova Media Intel, returning fallback');
+          logW(
+            'User token limit reached for Nova Media Intel, returning fallback',
+          );
           return NovaMediaIntelResult.fallback(
             mediaTitle: mediaTitle,
             authorName: authorName,
@@ -258,7 +270,7 @@ Output ONLY valid JSON with this exact schema:
             .replaceAll('```', '')
             .trim();
         final data = jsonDecode(cleanJson) as Map<String, dynamic>;
-        
+
         // Cache for future instant zero-token access
         NovaCacheEngine().put(
           key: cacheKey,

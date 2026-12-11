@@ -51,7 +51,8 @@ class SubscriptionPurchaseResult {
   );
 
   factory SubscriptionPurchaseResult.cancelled([
-    String message = 'Payment was cancelled. No amount was debited from your account.',
+    String message =
+        'Payment was cancelled. No amount was debited from your account.',
   ]) => SubscriptionPurchaseResult(
     isSuccess: false,
     isCancelled: true,
@@ -226,17 +227,18 @@ class SubscriptionService {
     }
 
     final authUser = Supabase.instance.client.auth.currentUser;
-    final userEmail =
-        profile?.email ??
-        authUser?.email ??
-        '';
+    final userEmail = profile?.email ?? authUser?.email ?? '';
 
     final prefs = await SharedPreferences.getInstance();
     String userContact = prefs.getString('user_checkout_phone') ?? '';
-    if (userContact.isEmpty && authUser?.phone != null && authUser!.phone!.isNotEmpty) {
+    if (userContact.isEmpty &&
+        authUser?.phone != null &&
+        authUser!.phone!.isNotEmpty) {
       userContact = authUser.phone!;
     }
-    if (userContact.isEmpty && profile?.address != null && RegExp(r'^[0-9+]{10,15}$').hasMatch(profile!.address!.trim())) {
+    if (userContact.isEmpty &&
+        profile?.address != null &&
+        RegExp(r'^[0-9+]{10,15}$').hasMatch(profile!.address!.trim())) {
       userContact = profile.address!.trim();
     }
 
@@ -275,7 +277,9 @@ class SubscriptionService {
 
     if (!result.isSuccess) {
       final msg = result.errorMessage ?? 'Payment cancelled';
-      logW('Payment not completed: $msg (isCancelled=${result.isCancelled}, code=${result.errorCode})');
+      logW(
+        'Payment not completed: $msg (isCancelled=${result.isCancelled}, code=${result.errorCode})',
+      );
 
       if (result.isCancelled) {
         AppSnackbar.info(
@@ -331,7 +335,9 @@ class SubscriptionService {
 
     // Step 5: Confirm Entitlements with Supabase Server
     if (targetTier != null) {
-      logI('Step 5: Verifying server entitlement for tier=${targetTier.dbValue}');
+      logI(
+        'Step 5: Verifying server entitlement for tier=${targetTier.dbValue}',
+      );
       final isProvisioned = await _provisionSubscription(
         profileProvider: profileProvider,
         userId: userId,
@@ -339,7 +345,9 @@ class SubscriptionService {
       );
 
       if (!isProvisioned) {
-        logE('Server profile was not updated to ${targetTier.dbValue} in database!');
+        logE(
+          'Server profile was not updated to ${targetTier.dbValue} in database!',
+        );
         AppSnackbar.warning(
           'Activation Pending',
           description:
@@ -381,7 +389,9 @@ class SubscriptionService {
     final accessToken = session?.accessToken ?? '';
 
     if (accessToken.isEmpty) {
-      logE('Cannot create payment order without an authenticated user session.');
+      logE(
+        'Cannot create payment order without an authenticated user session.',
+      );
       return null;
     }
 
@@ -412,9 +422,7 @@ class SubscriptionService {
           final data = jsonDecode(response.body);
           final orderId = data['order_id'] ?? data['id'];
           if (orderId != null) {
-            logI(
-              'Order created via Supabase Edge Function: $orderId',
-            );
+            logI('Order created via Supabase Edge Function: $orderId');
             return orderId as String;
           }
         } else {
@@ -514,13 +522,22 @@ class SubscriptionService {
           await Future.delayed(const Duration(milliseconds: 600));
         }
         await profileProvider.loadMyProfile(forceRefresh: true, silent: false);
-        final currentTier = profileProvider.subscriptionTier.toLowerCase().trim();
+        final currentTier = profileProvider.subscriptionTier
+            .toLowerCase()
+            .trim();
         final expectedTier = targetTier.dbValue.toLowerCase().trim();
-        logI('Entitlement check (attempt ${attempt + 1}): currentTier=$currentTier, expectedTier=$expectedTier');
+        logI(
+          'Entitlement check (attempt ${attempt + 1}): currentTier=$currentTier, expectedTier=$expectedTier',
+        );
 
-        final isMatch = currentTier == expectedTier ||
-            (expectedTier == 'pro' && (currentTier == 'pro' || currentTier == 'ultimate' || currentTier == 'creator_vip')) ||
-            (expectedTier == 'ultimate' && (currentTier == 'ultimate' || currentTier == 'creator_vip'));
+        final isMatch =
+            currentTier == expectedTier ||
+            (expectedTier == 'pro' &&
+                (currentTier == 'pro' ||
+                    currentTier == 'ultimate' ||
+                    currentTier == 'creator_vip')) ||
+            (expectedTier == 'ultimate' &&
+                (currentTier == 'ultimate' || currentTier == 'creator_vip'));
 
         if (isMatch) {
           // Mark starter passes as used per-user once confirmed
@@ -531,7 +548,9 @@ class SubscriptionService {
           return true;
         }
       } catch (e) {
-        logW('Error refreshing profile after payment (attempt ${attempt + 1}): $e');
+        logW(
+          'Error refreshing profile after payment (attempt ${attempt + 1}): $e',
+        );
       }
     }
     return false;

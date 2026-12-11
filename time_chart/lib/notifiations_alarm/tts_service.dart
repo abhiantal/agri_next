@@ -98,8 +98,12 @@ class TtsService {
           }
         }
         result.sort((a, b) {
-          final aEn = (a['locale'] ?? '').toLowerCase().startsWith('en') ? 0 : 1;
-          final bEn = (b['locale'] ?? '').toLowerCase().startsWith('en') ? 0 : 1;
+          final aEn = (a['locale'] ?? '').toLowerCase().startsWith('en')
+              ? 0
+              : 1;
+          final bEn = (b['locale'] ?? '').toLowerCase().startsWith('en')
+              ? 0
+              : 1;
           if (aEn != bEn) return aEn.compareTo(bEn);
           return (a['name'] ?? '').compareTo(b['name'] ?? '');
         });
@@ -479,10 +483,7 @@ class TtsService {
               '${targetDir.path}${Platform.pathSeparator}$fileName';
           final dynamic result = await _flutterTts
               .synthesizeToFile(text, fullPath, true)
-              .timeout(
-                const Duration(seconds: 10),
-                onTimeout: () => 0,
-              );
+              .timeout(const Duration(seconds: 10), onTimeout: () => 0);
           if (result == 1) {
             final file = File(fullPath);
             for (int attempt = 0; attempt < 10; attempt++) {
@@ -498,4 +499,3 @@ class TtsService {
     return null;
   }
 }
-

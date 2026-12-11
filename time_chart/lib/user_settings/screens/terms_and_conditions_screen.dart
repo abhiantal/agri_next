@@ -112,7 +112,8 @@ class _TermsAndConditionsScreenState extends State<TermsAndConditionsScreen> {
                     theme: theme,
                     isDark: isDark,
                     label: 'PART I • TERMS OF SERVICE (18 CLAUSES)',
-                    subtitle: 'Usage rules, billing, AI disclaimers & legal terms',
+                    subtitle:
+                        'Usage rules, billing, AI disclaimers & legal terms',
                     accent: _termsAccent,
                     icon: Icons.gavel_rounded,
                   ),
@@ -133,7 +134,8 @@ class _TermsAndConditionsScreenState extends State<TermsAndConditionsScreen> {
                     theme: theme,
                     isDark: isDark,
                     label: 'PART II • PRIVACY POLICY & DATA SAFETY (8 CLAUSES)',
-                    subtitle: 'Collection scope, Android permissions & deletion rights',
+                    subtitle:
+                        'Collection scope, Android permissions & deletion rights',
                     accent: _privacyAccent,
                     icon: Icons.verified_user_rounded,
                   ),
@@ -332,7 +334,9 @@ class _TermsAndConditionsScreenState extends State<TermsAndConditionsScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface.withValues(alpha: isDark ? 0.55 : 0.85),
+        color: theme.colorScheme.surface.withValues(
+          alpha: isDark ? 0.55 : 0.85,
+        ),
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: color.withValues(alpha: 0.28)),
       ),
@@ -469,7 +473,10 @@ class _TermsAndConditionsScreenState extends State<TermsAndConditionsScreen> {
               onTap: () => _toggleAll(visibleIds, anyExpanded),
               borderRadius: BorderRadius.circular(8),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
                 decoration: BoxDecoration(
                   color: theme.colorScheme.primary.withValues(alpha: 0.09),
                   borderRadius: BorderRadius.circular(8),
@@ -1151,9 +1158,7 @@ class _TermsAndConditionsScreenState extends State<TermsAndConditionsScreen> {
                           fontSize: 11,
                         ),
                         children: [
-                          const TextSpan(
-                            text: 'Statutory Grievance Officer: ',
-                          ),
+                          const TextSpan(text: 'Statutory Grievance Officer: '),
                           TextSpan(
                             text: _developerName,
                             style: GoogleFonts.playfairDisplay(
@@ -1210,7 +1215,9 @@ class _TermsAndConditionsScreenState extends State<TermsAndConditionsScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: theme.colorScheme.surface.withValues(alpha: isDark ? 0.45 : 0.85),
+          color: theme.colorScheme.surface.withValues(
+            alpha: isDark ? 0.45 : 0.85,
+          ),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: accentColor.withValues(alpha: 0.24)),
         ),
@@ -1443,7 +1450,11 @@ class _TermSectionCard extends StatelessWidget {
                           ),
                           child: Column(
                             children: [
-                              for (int i = 0; i < section.subClauses.length; i++)
+                              for (
+                                int i = 0;
+                                i < section.subClauses.length;
+                                i++
+                              )
                                 _SubClauseRow(
                                   sub: section.subClauses[i],
                                   accent: accent,
@@ -1462,7 +1473,9 @@ class _TermSectionCard extends StatelessWidget {
                             vertical: 9,
                           ),
                           decoration: BoxDecoration(
-                            color: accent.withValues(alpha: isDark ? 0.14 : 0.08),
+                            color: accent.withValues(
+                              alpha: isDark ? 0.14 : 0.08,
+                            ),
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
                               color: accent.withValues(alpha: 0.28),

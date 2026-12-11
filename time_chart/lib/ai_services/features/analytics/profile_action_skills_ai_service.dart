@@ -41,12 +41,12 @@ class VerifiedActionSkill {
   });
 
   Map<String, dynamic> toJson() => {
-        'title': title,
-        'badge': badge,
-        'isAi': isAi,
-        'colorHex': accentColor.toARGB32(),
-        'category': category,
-      };
+    'title': title,
+    'badge': badge,
+    'isAi': isAi,
+    'colorHex': accentColor.toARGB32(),
+    'category': category,
+  };
 
   factory VerifiedActionSkill.fromJson(Map<String, dynamic> json) =>
       VerifiedActionSkill(
@@ -96,8 +96,11 @@ class ProfileActionSkillsAIService {
         final decoded = jsonDecode(raw);
         if (decoded is List) {
           return decoded
-              .map((e) => VerifiedActionSkill.fromJson(
-                  Map<String, dynamic>.from(e as Map)))
+              .map(
+                (e) => VerifiedActionSkill.fromJson(
+                  Map<String, dynamic>.from(e as Map),
+                ),
+              )
               .where((item) => item.title.isNotEmpty)
               .toList();
         }
@@ -109,7 +112,9 @@ class ProfileActionSkillsAIService {
   }
 
   Future<void> saveSkillsToCache(
-      String userId, List<VerifiedActionSkill> skills) async {
+    String userId,
+    List<VerifiedActionSkill> skills,
+  ) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final key = 'verified_ai_skills_$userId';
@@ -135,17 +140,18 @@ class ProfileActionSkillsAIService {
 
     // 1. Long Goals (Milestone Achievements)
     for (final goal in completedGoals) {
-      final raw = (goal.subTypes != null &&
+      final raw =
+          (goal.subTypes != null &&
               goal.subTypes!.trim().isNotEmpty &&
               goal.subTypes!.toLowerCase() != 'general')
           ? goal.subTypes!.trim()
           : (goal.categoryType != null &&
-                  goal.categoryType!.trim().isNotEmpty &&
-                  goal.categoryType!.toLowerCase() != 'general')
-              ? goal.categoryType!.trim()
-              : (goal.title != null && goal.title!.trim().isNotEmpty)
-                  ? goal.title!.trim()
-                  : '';
+                goal.categoryType!.trim().isNotEmpty &&
+                goal.categoryType!.toLowerCase() != 'general')
+          ? goal.categoryType!.trim()
+          : (goal.title != null && goal.title!.trim().isNotEmpty)
+          ? goal.title!.trim()
+          : '';
       final skill = formatSkillName(raw);
       if (skill.isNotEmpty) {
         final entry = aggregated.putIfAbsent(
@@ -164,13 +170,14 @@ class ProfileActionSkillsAIService {
 
     // 2. Day Tasks (Action Volume)
     for (final task in completedTasks) {
-      final raw = (task.subTypes.trim().isNotEmpty &&
+      final raw =
+          (task.subTypes.trim().isNotEmpty &&
               task.subTypes.toLowerCase() != 'general')
           ? task.subTypes.trim()
           : (task.categoryType.trim().isNotEmpty &&
-                  task.categoryType.toLowerCase() != 'general')
-              ? task.categoryType.trim()
-              : '';
+                task.categoryType.toLowerCase() != 'general')
+          ? task.categoryType.trim()
+          : '';
       final skill = formatSkillName(raw);
       if (skill.isNotEmpty) {
         final entry = aggregated.putIfAbsent(
@@ -188,15 +195,16 @@ class ProfileActionSkillsAIService {
 
     // 3. Weekly Sprints
     for (final sprint in completedWeekTasks) {
-      final raw = (sprint.subTypes != null &&
+      final raw =
+          (sprint.subTypes != null &&
               sprint.subTypes!.trim().isNotEmpty &&
               sprint.subTypes!.toLowerCase() != 'general')
           ? sprint.subTypes!.trim()
           : (sprint.categoryType != null &&
-                  sprint.categoryType!.trim().isNotEmpty &&
-                  sprint.categoryType!.toLowerCase() != 'general')
-              ? sprint.categoryType!.trim()
-              : '';
+                sprint.categoryType!.trim().isNotEmpty &&
+                sprint.categoryType!.toLowerCase() != 'general')
+          ? sprint.categoryType!.trim()
+          : '';
       final skill = formatSkillName(raw);
       if (skill.isNotEmpty) {
         final entry = aggregated.putIfAbsent(
@@ -241,8 +249,7 @@ class ProfileActionSkillsAIService {
     return sortedEntries.take(6).map((agg) {
       String badge;
       if (agg.isGoal) {
-        badge =
-            agg.points > 0 ? '+${agg.points} XP • Goal' : 'Milestone 100%';
+        badge = agg.points > 0 ? '+${agg.points} XP • Goal' : 'Milestone 100%';
       } else {
         badge =
             '${agg.count} ${agg.count == 1 ? 'Action' : 'Actions'} • Verified';
@@ -300,10 +307,15 @@ class ProfileActionSkillsAIService {
       try {
         final decoded = jsonDecode(cached.response);
         if (decoded is List) {
-          logI('⚡ ProfileActionSkillsAIService: Returning cached AI skills (0 tokens)');
+          logI(
+            '⚡ ProfileActionSkillsAIService: Returning cached AI skills (0 tokens)',
+          );
           final skills = decoded
-              .map((e) => VerifiedActionSkill.fromJson(
-                  Map<String, dynamic>.from(e as Map)))
+              .map(
+                (e) => VerifiedActionSkill.fromJson(
+                  Map<String, dynamic>.from(e as Map),
+                ),
+              )
               .toList();
           return skills;
         }
@@ -322,8 +334,7 @@ class ProfileActionSkillsAIService {
       }
 
       final connectivity = await Connectivity().checkConnectivity();
-      final hasInternet =
-          connectivity.any((r) => r != ConnectivityResult.none);
+      final hasInternet = connectivity.any((r) => r != ConnectivityResult.none);
       if (!hasInternet) {
         AppSnackbar.warning(
           'No Internet Connection',
@@ -341,7 +352,9 @@ class ProfileActionSkillsAIService {
     if (userId.isNotEmpty) {
       final canUse = await _tokenManager.canUseTokens(userId, 280);
       if (!canUse) {
-        logI('⚠️ Token limit reached. Falling back to rule-based skill extraction.');
+        logI(
+          '⚠️ Token limit reached. Falling back to rule-based skill extraction.',
+        );
         return extractSkillsFromCompletedActions(
           completedGoals: goals,
           completedTasks: dayTasks,
@@ -351,7 +364,8 @@ class ProfileActionSkillsAIService {
     }
 
     // 5. Construct Compact Prompt
-    final prompt = '''
+    final prompt =
+        '''
 Analyze these verified completed actions and goals achieved by the user:
 Goals: ${goalTitles.isEmpty ? 'None' : goalTitles.join(' | ')}
 Day Tasks: ${taskNames.isEmpty ? 'None' : taskNames.join(' | ')}
@@ -412,7 +426,9 @@ DO NOT invent fictional skills. Extract solely what the user proved with their c
             await saveSkillsToCache(userId, parsedSkills);
             NovaCacheEngine().put(
               key: cacheKey,
-              response: jsonEncode(parsedSkills.map((s) => s.toJson()).toList()),
+              response: jsonEncode(
+                parsedSkills.map((s) => s.toJson()).toList(),
+              ),
               tokens: response.totalTokens,
             );
             return parsedSkills;
@@ -461,9 +477,12 @@ DO NOT invent fictional skills. Extract solely what the user proved with their c
   static String formatSkillName(String input) {
     final clean = input.replaceAll(RegExp(r'[_-]'), ' ').trim();
     if (clean.isEmpty) return '';
-    return clean.split(' ').map((word) {
-      if (word.isEmpty) return '';
-      return word[0].toUpperCase() + word.substring(1).toLowerCase();
-    }).join(' ');
+    return clean
+        .split(' ')
+        .map((word) {
+          if (word.isEmpty) return '';
+          return word[0].toUpperCase() + word.substring(1).toLowerCase();
+        })
+        .join(' ');
   }
 }

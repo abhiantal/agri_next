@@ -35,10 +35,7 @@ class ModuleMonetizationInfo {
   final List<ModulePlanLimit> planLimits;
   final String? quickUnlock;
 
-  const ModuleMonetizationInfo({
-    required this.planLimits,
-    this.quickUnlock,
-  });
+  const ModuleMonetizationInfo({required this.planLimits, this.quickUnlock});
 }
 
 /// Describes a button or icon action within a feature.
@@ -207,7 +204,9 @@ class _FeatureInfoCardState extends State<FeatureInfoCard>
 
     // Adaptive styling based on usage context
     final bool isDialog = widget.showCloseButton;
-    final double baseOpacity = isDark ? (isDialog ? 0.92 : 0.98) : (isDialog ? 0.94 : 0.99);
+    final double baseOpacity = isDark
+        ? (isDialog ? 0.92 : 0.98)
+        : (isDialog ? 0.94 : 0.99);
     final double blurAmount = isDialog ? 16.0 : 6.0;
     final double headerTopPadding = isDialog ? 36.0 : 20.0;
 
@@ -410,7 +409,9 @@ class _FeatureInfoCardState extends State<FeatureInfoCard>
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
           decoration: BoxDecoration(
-            color: (isDark ? Colors.black : Colors.white).withValues(alpha: 0.35),
+            color: (isDark ? Colors.black : Colors.white).withValues(
+              alpha: 0.35,
+            ),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
               color: f.color.withValues(alpha: 0.35),
@@ -420,11 +421,7 @@ class _FeatureInfoCardState extends State<FeatureInfoCard>
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Icons.flip_camera_android_rounded,
-                size: 13,
-                color: f.color,
-              ),
+              Icon(Icons.flip_camera_android_rounded, size: 13, color: f.color),
               const SizedBox(width: 4),
               Text(
                 isBack ? 'OVERVIEW' : 'PLANS & ACTIONS',
@@ -468,11 +465,7 @@ class _FeatureInfoCardState extends State<FeatureInfoCard>
                         color: f.color.withValues(alpha: 0.15),
                         shape: BoxShape.circle,
                       ),
-                      child: Icon(
-                        Icons.bolt_rounded,
-                        size: 14,
-                        color: f.color,
-                      ),
+                      child: Icon(Icons.bolt_rounded, size: 14, color: f.color),
                     ),
                     const SizedBox(width: 6),
                     Text(
@@ -605,7 +598,10 @@ class _FeatureInfoCardState extends State<FeatureInfoCard>
                   }
                 },
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: colorScheme.primary.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(12),
@@ -646,7 +642,10 @@ class _FeatureInfoCardState extends State<FeatureInfoCard>
                 children: [
                   Container(
                     constraints: const BoxConstraints(minWidth: 84),
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       color: badgeCol.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(8),
@@ -671,7 +670,9 @@ class _FeatureInfoCardState extends State<FeatureInfoCard>
                     child: Text(
                       plan.limit,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: isDark ? Colors.white.withValues(alpha: 0.88) : Colors.black87,
+                        color: isDark
+                            ? Colors.white.withValues(alpha: 0.88)
+                            : Colors.black87,
                         fontWeight: FontWeight.w600,
                         fontSize: 11.5,
                         height: 1.25,
@@ -708,7 +709,9 @@ class _FeatureInfoCardState extends State<FeatureInfoCard>
                     child: Text(
                       m.quickUnlock!,
                       style: theme.textTheme.labelSmall?.copyWith(
-                        color: isDark ? Colors.amber.shade200 : Colors.amber.shade900,
+                        color: isDark
+                            ? Colors.amber.shade200
+                            : Colors.amber.shade900,
                         fontWeight: FontWeight.w800,
                         fontSize: 11,
                       ),
@@ -737,7 +740,9 @@ class _FeatureInfoCardState extends State<FeatureInfoCard>
           const SizedBox(width: 6),
           Flexible(
             child: Text(
-              isBack ? 'TAP TO RETURN TO OVERVIEW' : 'TAP TO VIEW ACTIONS & LIMITS',
+              isBack
+                  ? 'TAP TO RETURN TO OVERVIEW'
+                  : 'TAP TO VIEW ACTIONS & LIMITS',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -934,10 +939,7 @@ class _FeatureActionCard extends StatelessWidget {
             height: 38,
             decoration: BoxDecoration(
               gradient: LinearGradient(
-                colors: [
-                  color,
-                  color.withValues(alpha: 0.75),
-                ],
+                colors: [color, color.withValues(alpha: 0.75)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -950,11 +952,7 @@ class _FeatureActionCard extends StatelessWidget {
                 ),
               ],
             ),
-            child: Icon(
-              icon,
-              color: Colors.white,
-              size: 20,
-            ),
+            child: Icon(icon, color: Colors.white, size: 20),
           ),
           const SizedBox(width: 12),
           // Action Label & Description
@@ -1134,7 +1132,9 @@ class _EliteSteps extends StatelessWidget {
                   child: Text(
                     e.value,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.85),
+                      color: theme.colorScheme.onSurface.withValues(
+                        alpha: 0.85,
+                      ),
                       height: 1.35,
                       fontWeight: FontWeight.w500,
                       fontSize: 12,
@@ -1678,7 +1678,8 @@ class EliteFeatures {
           badgeColor: Color(0xFF9C27B0),
         ),
       ],
-      quickUnlock: '👥 Squad Pack (₹299/mo) shares Ultimate perks across 4 accounts',
+      quickUnlock:
+          '👥 Squad Pack (₹299/mo) shares Ultimate perks across 4 accounts',
     ),
   );
 
@@ -1792,13 +1793,15 @@ class EliteFeatures {
         ModulePlanLimit(
           tier: 'Free',
           price: '₹0',
-          limit: 'Up to 15 entries/mo • 2 photos • 2 links • AI Insights + 5 AI Qs',
+          limit:
+              'Up to 15 entries/mo • 2 photos • 2 links • AI Insights + 5 AI Qs',
           badgeColor: Colors.blueGrey,
         ),
         ModulePlanLimit(
           tier: 'Pro',
           price: '₹49/mo',
-          limit: 'Unlimited entries • 4 media (Video/Audio) • 5 links • AI Insights + 7 Qs',
+          limit:
+              'Unlimited entries • 4 media (Video/Audio) • 5 links • AI Insights + 7 Qs',
           badgeColor: Color(0xFFCD7F32),
         ),
         ModulePlanLimit(
@@ -1944,7 +1947,8 @@ class EliteFeatures {
           badgeColor: Color(0xFF9C27B0),
         ),
       ],
-      quickUnlock: '🚀 Boost Packages: Basic (₹29/3d), Weekly (₹59/7d), Super (₹99/15d)',
+      quickUnlock:
+          '🚀 Boost Packages: Basic (₹29/3d), Weekly (₹59/7d), Super (₹99/15d)',
     ),
   );
 }

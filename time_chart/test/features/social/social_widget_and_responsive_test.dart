@@ -32,7 +32,9 @@ import 'package:time_chart/features/social/views/repositories/post_view_reposito
 
 // Fake repositories to prevent network or background services
 class FakeCommentRepo extends Fake implements CommentRepository {}
+
 class FakePostRepo extends Fake implements PostRepository {}
+
 class FakeFollowRepo extends Fake implements FollowRepository {
   @override
   Future<FollowStatusCheck> checkFollowStatus(String userId) async {
@@ -44,13 +46,16 @@ class FakeFollowRepo extends Fake implements FollowRepository {
     );
   }
 }
+
 class FakeReactionRepo extends Fake implements ReactionRepository {}
+
 class FakeSaveRepo extends Fake implements SaveRepository {
   @override
   void clearCache() {}
   @override
   bool isPostSavedSync(String postId) => false;
 }
+
 class FakePostViewRepo extends Fake implements PostViewRepository {}
 
 Widget buildTestApp({
@@ -75,9 +80,7 @@ Widget buildTestApp({
       ChangeNotifierProvider<FollowProvider>(
         create: (_) => FollowProvider(repository: FakeFollowRepo()),
       ),
-      ChangeNotifierProvider<PostUIProvider>(
-        create: (_) => PostUIProvider(),
-      ),
+      ChangeNotifierProvider<PostUIProvider>(create: (_) => PostUIProvider()),
       ChangeNotifierProvider<PostViewProvider>(
         create: (_) => PostViewProvider(repository: FakePostViewRepo()),
       ),
@@ -85,14 +88,8 @@ Widget buildTestApp({
     child: MaterialApp(
       theme: theme ?? AppTheme.getDarkTheme(),
       home: MediaQuery(
-        data: MediaQueryData(
-          textScaler: TextScaler.linear(textScaleFactor),
-        ),
-        child: Scaffold(
-          body: SingleChildScrollView(
-            child: child,
-          ),
-        ),
+        data: MediaQueryData(textScaler: TextScaler.linear(textScaleFactor)),
+        child: Scaffold(body: SingleChildScrollView(child: child)),
       ),
     ),
   );
@@ -108,7 +105,8 @@ void main() {
     displayName: 'Sophia Chen',
     profileUrl: 'https://cdn.example.com/sophia.jpg',
     postType: PostType.article,
-    caption: 'Exploring high-throughput agentic workflows in Flutter & Dart. The latency profile is amazing!',
+    caption:
+        'Exploring high-throughput agentic workflows in Flutter & Dart. The latency profile is amazing!',
     media: const PostMediaList(items: []),
     publishedAt: now,
     likesCount: 120,
@@ -119,92 +117,118 @@ void main() {
   );
 
   group('1. Social Post Cards & Interactions Tests', () {
-    testWidgets('TextPostCard renders post caption, author name and stats without errors', (tester) async {
-      await tester.pumpWidget(
-        buildTestApp(
-          child: TextPostCard(
-            post: FeedPost(post: samplePost),
-            currentUserId: 'viewer-1',
+    testWidgets(
+      'TextPostCard renders post caption, author name and stats without errors',
+      (tester) async {
+        await tester.pumpWidget(
+          buildTestApp(
+            child: TextPostCard(
+              post: FeedPost(post: samplePost),
+              currentUserId: 'viewer-1',
+            ),
           ),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.text('Sophia Chen'), findsOneWidget);
-      expect(
-        find.byWidgetPredicate(
-          (w) => w is RichText && w.text.toPlainText().contains('Exploring high-throughput'),
-        ),
-        findsOneWidget,
-      );
-
-      await tester.pumpWidget(const SizedBox());
-    });
-
-    testWidgets('PollPostCard renders poll question, options and vote structure', (tester) async {
-      final pollPost = samplePost.copyWith(
-        id: 'post-poll-1',
-        postType: PostType.poll,
-        pollData: PollData(
-          question: 'Which state management system do you prefer for large projects?',
-          options: [
-            PollOption(id: 'opt-1', text: 'Riverpod 2.0', votes: 45),
-            PollOption(id: 'opt-2', text: 'Provider / ChangeNotifier', votes: 20),
-            PollOption(id: 'opt-3', text: 'BLoC / Cubit', votes: 35),
-          ],
-        ),
-      );
-
-      await tester.pumpWidget(
-        buildTestApp(
-          child: PollPostCard(
-            post: FeedPost(post: pollPost),
-            currentUserId: 'viewer-1',
+        expect(find.text('Sophia Chen'), findsOneWidget);
+        expect(
+          find.byWidgetPredicate(
+            (w) =>
+                w is RichText &&
+                w.text.toPlainText().contains('Exploring high-throughput'),
           ),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+          findsOneWidget,
+        );
 
-      expect(find.text('Which state management system do you prefer for large projects?'), findsOneWidget);
-      expect(find.text('Riverpod 2.0'), findsOneWidget);
-      expect(find.text('BLoC / Cubit'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
 
-      await tester.pumpWidget(const SizedBox());
-    });
-
-    testWidgets('CommentTile renders author, text, timestamp and like interactions', (tester) async {
-      final comment = CommentModel(
-        id: 'c-test-1',
-        userId: 'u-commenter',
-        username: 'marcus_dev',
-        displayName: 'Marcus Aurelius',
-        postId: samplePost.id,
-        content: 'Impressive responsiveness and clean architecture!',
-        createdAt: now.subtract(const Duration(minutes: 15)),
-        updatedAt: now.subtract(const Duration(minutes: 15)),
-        repliesCount: 2,
-      );
-
-      await tester.pumpWidget(
-        buildTestApp(
-          child: CommentTile(
-            comment: comment,
-            currentUserId: 'viewer-1',
-            isPostAuthor: false,
+    testWidgets(
+      'PollPostCard renders poll question, options and vote structure',
+      (tester) async {
+        final pollPost = samplePost.copyWith(
+          id: 'post-poll-1',
+          postType: PostType.poll,
+          pollData: PollData(
+            question:
+                'Which state management system do you prefer for large projects?',
+            options: [
+              PollOption(id: 'opt-1', text: 'Riverpod 2.0', votes: 45),
+              PollOption(
+                id: 'opt-2',
+                text: 'Provider / ChangeNotifier',
+                votes: 20,
+              ),
+              PollOption(id: 'opt-3', text: 'BLoC / Cubit', votes: 35),
+            ],
           ),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+        );
 
-      expect(find.text('@marcus_dev'), findsOneWidget);
-      expect(find.text('Impressive responsiveness and clean architecture!'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-    });
+        await tester.pumpWidget(
+          buildTestApp(
+            child: PollPostCard(
+              post: FeedPost(post: pollPost),
+              currentUserId: 'viewer-1',
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
 
-    testWidgets('FollowButton renders with target user and responds cleanly', (tester) async {
+        expect(
+          find.text(
+            'Which state management system do you prefer for large projects?',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Riverpod 2.0'), findsOneWidget);
+        expect(find.text('BLoC / Cubit'), findsOneWidget);
+
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    testWidgets(
+      'CommentTile renders author, text, timestamp and like interactions',
+      (tester) async {
+        final comment = CommentModel(
+          id: 'c-test-1',
+          userId: 'u-commenter',
+          username: 'marcus_dev',
+          displayName: 'Marcus Aurelius',
+          postId: samplePost.id,
+          content: 'Impressive responsiveness and clean architecture!',
+          createdAt: now.subtract(const Duration(minutes: 15)),
+          updatedAt: now.subtract(const Duration(minutes: 15)),
+          repliesCount: 2,
+        );
+
+        await tester.pumpWidget(
+          buildTestApp(
+            child: CommentTile(
+              comment: comment,
+              currentUserId: 'viewer-1',
+              isPostAuthor: false,
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(find.text('@marcus_dev'), findsOneWidget);
+        expect(
+          find.text('Impressive responsiveness and clean architecture!'),
+          findsOneWidget,
+        );
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    testWidgets('FollowButton renders with target user and responds cleanly', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         buildTestApp(
           child: const FollowButton(
@@ -220,7 +244,9 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('ReactionButton renders initial reaction state and icon', (tester) async {
+    testWidgets('ReactionButton renders initial reaction state and icon', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         buildTestApp(
           child: const ReactionButton(
@@ -250,25 +276,28 @@ void main() {
     ];
 
     for (final size in viewports) {
-      testWidgets('Renders TextPostCard on viewport ${size.width}x${size.height} without overflow', (tester) async {
-        tester.view.physicalSize = size * tester.view.devicePixelRatio;
-        addTearDown(() => tester.view.resetPhysicalSize());
+      testWidgets(
+        'Renders TextPostCard on viewport ${size.width}x${size.height} without overflow',
+        (tester) async {
+          tester.view.physicalSize = size * tester.view.devicePixelRatio;
+          addTearDown(() => tester.view.resetPhysicalSize());
 
-        await tester.pumpWidget(
-          buildTestApp(
-            child: TextPostCard(
-              post: FeedPost(post: samplePost),
-              currentUserId: 'viewer-1',
+          await tester.pumpWidget(
+            buildTestApp(
+              child: TextPostCard(
+                post: FeedPost(post: samplePost),
+                currentUserId: 'viewer-1',
+              ),
             ),
-          ),
-        );
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 100));
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 100));
 
-        expect(find.text('Sophia Chen'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-        await tester.pumpWidget(const SizedBox());
-      });
+          expect(find.text('Sophia Chen'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox());
+        },
+      );
     }
   });
 
@@ -276,28 +305,33 @@ void main() {
     final scales = [1.0, 1.3, 1.6];
 
     for (final scale in scales) {
-      testWidgets('Renders TextPostCard at text scale ${scale}x without overflow', (tester) async {
-        await tester.pumpWidget(
-          buildTestApp(
-            textScaleFactor: scale,
-            child: TextPostCard(
-              post: FeedPost(post: samplePost),
-              currentUserId: 'viewer-1',
+      testWidgets(
+        'Renders TextPostCard at text scale ${scale}x without overflow',
+        (tester) async {
+          await tester.pumpWidget(
+            buildTestApp(
+              textScaleFactor: scale,
+              child: TextPostCard(
+                post: FeedPost(post: samplePost),
+                currentUserId: 'viewer-1',
+              ),
             ),
-          ),
-        );
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 100));
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 100));
 
-        expect(find.text('Sophia Chen'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-        await tester.pumpWidget(const SizedBox());
-      });
+          expect(find.text('Sophia Chen'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox());
+        },
+      );
     }
   });
 
   group('4. Theme Contrast & Dark/Light Mode Compliance', () {
-    testWidgets('Renders TextPostCard under Light Theme cleanly', (tester) async {
+    testWidgets('Renders TextPostCard under Light Theme cleanly', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         buildTestApp(
           theme: ThemeData.light(),
@@ -315,7 +349,9 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('Renders TextPostCard under Dark Theme cleanly', (tester) async {
+    testWidgets('Renders TextPostCard under Dark Theme cleanly', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         buildTestApp(
           theme: AppTheme.getDarkTheme(),

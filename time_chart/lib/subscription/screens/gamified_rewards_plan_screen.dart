@@ -123,10 +123,7 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
     final profile =
         context.read<ProfileProvider>().currentProfile ??
         context.read<ProfileProvider>().myProfile;
-    final userId =
-        _safeCurrentUserId() ??
-        profile?.userId ??
-        '';
+    final userId = _safeCurrentUserId() ?? profile?.userId ?? '';
     if (userId.isEmpty) return null;
     return 'has_used_starter_passes_$userId';
   }
@@ -274,57 +271,59 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
                   message,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: isDark ? const Color(0xFF94A3B8) : cs.onSurfaceVariant,
+                    color: isDark
+                        ? const Color(0xFF94A3B8)
+                        : cs.onSurfaceVariant,
                     fontSize: 13.5,
                     height: 1.45,
                   ),
                 ),
               ],
             ),
-          actions: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(0, 0, 0, 8),
-              child: SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    gradient: const LinearGradient(
-                      colors: [_emerald, Color(0xFF059669)],
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: _emerald.withValues(alpha: 0.4),
-                        blurRadius: 16,
-                        offset: const Offset(0, 4),
+            actions: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(0, 0, 0, 8),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      gradient: const LinearGradient(
+                        colors: [_emerald, Color(0xFF059669)],
                       ),
-                    ],
-                  ),
-                  child: ElevatedButton(
-                    onPressed: () => Navigator.of(ctx).pop(),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.transparent,
-                      shadowColor: Colors.transparent,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: _emerald.withValues(alpha: 0.4),
+                          blurRadius: 16,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
                     ),
-                    child: const Text(
-                      'Continue with Pro',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 15,
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.transparent,
+                        shadowColor: Colors.transparent,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                      child: const Text(
+                        'Continue with Pro',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
-        ),
-      );
+            ],
+          ),
+        );
       },
     );
   }
@@ -378,17 +377,19 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
         resolvedUsername;
 
     final String rawCandidateCode = _referralStats.referralCode ?? '';
-    final String referralCode = ReferralCodeGenerator.isValidCode(
-      rawCandidateCode,
-      username: resolvedUsername,
-      displayName: resolvedDisplayName,
-    )
+    final String referralCode =
+        ReferralCodeGenerator.isValidCode(
+          rawCandidateCode,
+          username: resolvedUsername,
+          displayName: resolvedDisplayName,
+        )
         ? rawCandidateCode.toUpperCase()
         : ((profile?.userId != null && profile!.userId.isNotEmpty)
-            ? ReferralCodeGenerator.generateFromUserId(profile.userId)
-            : ReferralCodeGenerator.generateRandomCode());
+              ? ReferralCodeGenerator.generateFromUserId(profile.userId)
+              : ReferralCodeGenerator.generateRandomCode());
 
-    final referralLink = _referralStats.referralLink ??
+    final referralLink =
+        _referralStats.referralLink ??
         GamifiedRewardService.generateInviteLink(referralCode);
 
     return Scaffold(
@@ -722,8 +723,9 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
           ],
         ),
         labelColor: Colors.white,
-        unselectedLabelColor:
-            isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
+        unselectedLabelColor: isDark
+            ? const Color(0xFF94A3B8)
+            : const Color(0xFF475569),
         labelStyle: const TextStyle(
           fontWeight: FontWeight.w900,
           fontSize: 12.5,
@@ -849,8 +851,12 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
                         child: _buildBadge(
                           '⚡ 15 DAYS PRO • ₹0',
                           textColor: isDark ? _emeraldLight : _emerald,
-                          bgColor: _emerald.withValues(alpha: isDark ? 0.18 : 0.1),
-                          borderColor: isDark ? _emerald : _emerald.withValues(alpha: 0.4),
+                          bgColor: _emerald.withValues(
+                            alpha: isDark ? 0.18 : 0.1,
+                          ),
+                          borderColor: isDark
+                              ? _emerald
+                              : _emerald.withValues(alpha: 0.4),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -906,7 +912,9 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
                             Text(
                               'Complete habits & milestones\nwith AI proof over 7 days.',
                               style: TextStyle(
-                                color: isDark ? const Color(0xFF94A3B8) : cs.onSurfaceVariant,
+                                color: isDark
+                                    ? const Color(0xFF94A3B8)
+                                    : cs.onSurfaceVariant,
                                 fontSize: 12.5,
                                 height: 1.4,
                               ),
@@ -1022,8 +1030,12 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
                         child: _buildBadge(
                           '🎁 30 DAYS PRO • ₹0',
                           textColor: isDark ? _indigoLight : _indigo,
-                          bgColor: _indigo.withValues(alpha: isDark ? 0.18 : 0.1),
-                          borderColor: isDark ? _indigo : _indigo.withValues(alpha: 0.4),
+                          bgColor: _indigo.withValues(
+                            alpha: isDark ? 0.18 : 0.1,
+                          ),
+                          borderColor: isDark
+                              ? _indigo
+                              : _indigo.withValues(alpha: 0.4),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -1031,7 +1043,9 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
                         child: Text(
                           '$invitedCount Friends Joined',
                           style: TextStyle(
-                            color: isDark ? const Color(0xFF94A3B8) : cs.onSurfaceVariant,
+                            color: isDark
+                                ? const Color(0xFF94A3B8)
+                                : cs.onSurfaceVariant,
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
                           ),
@@ -1089,7 +1103,9 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
                             Text(
                               'Every 3 friends that join\nunlocks 30 days of Pro free.',
                               style: TextStyle(
-                                color: isDark ? const Color(0xFF94A3B8) : cs.onSurfaceVariant,
+                                color: isDark
+                                    ? const Color(0xFF94A3B8)
+                                    : cs.onSurfaceVariant,
                                 fontSize: 12.5,
                                 height: 1.4,
                               ),
@@ -1118,17 +1134,19 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
                             ),
                             decoration: BoxDecoration(
                               color: isStepDone
-                                  ? _emerald.withValues(alpha: isDark ? 0.2 : 0.15)
+                                  ? _emerald.withValues(
+                                      alpha: isDark ? 0.2 : 0.15,
+                                    )
                                   : (isDark
-                                      ? const Color(0xFF161C2C)
-                                      : const Color(0xFFF1F5F9)),
+                                        ? const Color(0xFF161C2C)
+                                        : const Color(0xFFF1F5F9)),
                               borderRadius: BorderRadius.circular(14),
                               border: Border.all(
                                 color: isStepDone
                                     ? _emeraldLight
                                     : (isDark
-                                        ? Colors.white.withValues(alpha: 0.15)
-                                        : cs.outlineVariant),
+                                          ? Colors.white.withValues(alpha: 0.15)
+                                          : cs.outlineVariant),
                                 width: isStepDone ? 1.5 : 1,
                               ),
                               boxShadow: isStepDone
@@ -1162,7 +1180,9 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
                                         fontSize: 10.5,
                                         fontWeight: FontWeight.w800,
                                         color: isStepDone
-                                            ? (isDark ? _emeraldLight : _emerald)
+                                            ? (isDark
+                                                  ? _emeraldLight
+                                                  : _emerald)
                                             : const Color(0xFF64748B),
                                       ),
                                     ),
@@ -1232,7 +1252,9 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
                           color: _indigo.withValues(alpha: isDark ? 0.15 : 0.1),
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
-                            color: _indigo.withValues(alpha: isDark ? 0.4 : 0.25),
+                            color: _indigo.withValues(
+                              alpha: isDark ? 0.4 : 0.25,
+                            ),
                           ),
                         ),
                         child: Icon(
@@ -1252,7 +1274,9 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
                                 fontSize: 10,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: 0.8,
-                                color: isDark ? const Color(0xFF94A3B8) : cs.onSurfaceVariant,
+                                color: isDark
+                                    ? const Color(0xFF94A3B8)
+                                    : cs.onSurfaceVariant,
                               ),
                             ),
                             const SizedBox(height: 2),
@@ -1279,7 +1303,9 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
                         Expanded(
                           child: Container(
                             height: 1,
-                            color: isDark ? Colors.white.withValues(alpha: 0.07) : cs.outlineVariant.withValues(alpha: 0.5),
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.07)
+                                : cs.outlineVariant.withValues(alpha: 0.5),
                           ),
                         ),
                         Padding(
@@ -1290,14 +1316,18 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
                               fontSize: 10,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 1,
-                              color: isDark ? Colors.white.withValues(alpha: 0.35) : cs.onSurfaceVariant.withValues(alpha: 0.7),
+                              color: isDark
+                                  ? Colors.white.withValues(alpha: 0.35)
+                                  : cs.onSurfaceVariant.withValues(alpha: 0.7),
                             ),
                           ),
                         ),
                         Expanded(
                           child: Container(
                             height: 1,
-                            color: isDark ? Colors.white.withValues(alpha: 0.07) : cs.outlineVariant.withValues(alpha: 0.5),
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.07)
+                                : cs.outlineVariant.withValues(alpha: 0.5),
                           ),
                         ),
                       ],
@@ -1310,16 +1340,22 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
                       Container(
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF2563EB).withValues(alpha: isDark ? 0.2 : 0.1),
+                          color: const Color(
+                            0xFF2563EB,
+                          ).withValues(alpha: isDark ? 0.2 : 0.1),
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
-                            color: const Color(0xFF2563EB).withValues(alpha: isDark ? 0.45 : 0.25),
+                            color: const Color(
+                              0xFF2563EB,
+                            ).withValues(alpha: isDark ? 0.45 : 0.25),
                           ),
                         ),
                         child: Icon(
                           Icons.link_rounded,
                           size: 16,
-                          color: isDark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB),
+                          color: isDark
+                              ? const Color(0xFF60A5FA)
+                              : const Color(0xFF2563EB),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -1333,21 +1369,30 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
                                 fontSize: 10,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: 0.8,
-                                color: isDark ? const Color(0xFF94A3B8) : cs.onSurfaceVariant,
+                                color: isDark
+                                    ? const Color(0xFF94A3B8)
+                                    : cs.onSurfaceVariant,
                               ),
                             ),
                             const SizedBox(height: 2),
                             InkWell(
-                              onTap: () => _copyToClipboard(referralLink, 'Invite link'),
+                              onTap: () =>
+                                  _copyToClipboard(referralLink, 'Invite link'),
                               borderRadius: BorderRadius.circular(4),
                               child: Text(
                                 referralLink,
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
-                                  color: isDark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB),
+                                  color: isDark
+                                      ? const Color(0xFF60A5FA)
+                                      : const Color(0xFF2563EB),
                                   decoration: TextDecoration.underline,
-                                  decorationColor: (isDark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB)).withValues(alpha: 0.5),
+                                  decorationColor:
+                                      (isDark
+                                              ? const Color(0xFF60A5FA)
+                                              : const Color(0xFF2563EB))
+                                          .withValues(alpha: 0.5),
                                 ),
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
@@ -1377,7 +1422,9 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
                           style: OutlinedButton.styleFrom(
                             foregroundColor: isDark ? _indigoLight : _indigo,
                             side: BorderSide(
-                              color: _indigo.withValues(alpha: isDark ? 0.5 : 0.4),
+                              color: _indigo.withValues(
+                                alpha: isDark ? 0.5 : 0.4,
+                              ),
                             ),
                             padding: const EdgeInsets.symmetric(vertical: 12),
                             shape: RoundedRectangleBorder(
@@ -1557,7 +1604,9 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
         : (isEligible ? 'READY' : 'IN PROGRESS');
     final color = alreadyClaimed
         ? (isDark ? _emeraldLight : _emerald)
-        : (isEligible ? (isDark ? _amberLight : _amber) : const Color(0xFF64748B));
+        : (isEligible
+              ? (isDark ? _amberLight : _amber)
+              : const Color(0xFF64748B));
     final bg = alreadyClaimed
         ? _emerald.withValues(alpha: isDark ? 0.18 : 0.1)
         : (isEligible
@@ -1611,11 +1660,15 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
                   end: Alignment.bottomRight,
                 )
               : null,
-          color: canClaim ? null : (isDark ? const Color(0xFF161C2C) : cs.surfaceContainerHighest),
+          color: canClaim
+              ? null
+              : (isDark ? const Color(0xFF161C2C) : cs.surfaceContainerHighest),
           border: Border.all(
             color: canClaim
                 ? Colors.white.withValues(alpha: 0.3)
-                : (isDark ? Colors.white12 : cs.outlineVariant.withValues(alpha: 0.5)),
+                : (isDark
+                      ? Colors.white12
+                      : cs.outlineVariant.withValues(alpha: 0.5)),
             width: 1.2,
           ),
           boxShadow: canClaim
@@ -1634,7 +1687,9 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
             backgroundColor: Colors.transparent,
             shadowColor: Colors.transparent,
             foregroundColor: Colors.white,
-            disabledForegroundColor: isDark ? Colors.white38 : cs.onSurfaceVariant.withValues(alpha: 0.5),
+            disabledForegroundColor: isDark
+                ? Colors.white38
+                : cs.onSurfaceVariant.withValues(alpha: 0.5),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(18),
             ),
@@ -1721,8 +1776,8 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
           color: isDone
               ? accentColor.withValues(alpha: 0.55)
               : (isDark
-                  ? Colors.white.withValues(alpha: 0.1)
-                  : cs.outlineVariant.withValues(alpha: 0.5)),
+                    ? Colors.white.withValues(alpha: 0.1)
+                    : cs.outlineVariant.withValues(alpha: 0.5)),
           width: isDone ? 1.5 : 1.0,
         ),
         boxShadow: [
@@ -1788,7 +1843,9 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
                           ),
                           decoration: BoxDecoration(
                             color: isDone
-                                ? accentColor.withValues(alpha: isDark ? 0.18 : 0.12)
+                                ? accentColor.withValues(
+                                    alpha: isDark ? 0.18 : 0.12,
+                                  )
                                 : (isDark
                                       ? Colors.white.withValues(alpha: 0.07)
                                       : cs.surfaceContainerHighest),
@@ -1800,8 +1857,12 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
                               '$current / $target $unit',
                               style: TextStyle(
                                 color: isDone
-                                    ? (isDark ? accentColor : const Color(0xFF059669))
-                                    : (isDark ? const Color(0xFF94A3B8) : cs.onSurfaceVariant),
+                                    ? (isDark
+                                          ? accentColor
+                                          : const Color(0xFF059669))
+                                    : (isDark
+                                          ? const Color(0xFF94A3B8)
+                                          : cs.onSurfaceVariant),
                                 fontWeight: FontWeight.w900,
                                 fontSize: 12,
                               ),
@@ -1814,7 +1875,9 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
                     Text(
                       subtitle,
                       style: TextStyle(
-                        color: isDark ? const Color(0xFF64748B) : cs.onSurfaceVariant,
+                        color: isDark
+                            ? const Color(0xFF64748B)
+                            : cs.onSurfaceVariant,
                         fontSize: 12,
                       ),
                     ),
@@ -1893,7 +1956,9 @@ class _GamifiedRewardsPlanScreenState extends State<GamifiedRewardsPlanScreen>
               )
             : null,
         border: Border.all(
-          color: isDark ? _amber.withValues(alpha: 0.35) : _amber.withValues(alpha: 0.5),
+          color: isDark
+              ? _amber.withValues(alpha: 0.35)
+              : _amber.withValues(alpha: 0.5),
           width: 1.2,
         ),
         boxShadow: [

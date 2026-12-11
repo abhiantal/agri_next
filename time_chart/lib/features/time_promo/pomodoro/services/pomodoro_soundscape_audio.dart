@@ -126,7 +126,10 @@ class PomodoroSoundscapeAudio {
       final pad1 = math.sin(twoPi * 65.0 * t); // Low C2-ish drone
       final pad2 = 0.55 * math.sin(twoPi * 97.5 * t); // Fifth resonance
       final pad3 = 0.35 * math.sin(twoPi * 130.0 * t); // Octave
-      final shimmer = 0.12 * math.sin(twoPi * 260.0 * t) * (0.5 + 0.5 * math.sin(twoPi * 0.5 * t));
+      final shimmer =
+          0.12 *
+          math.sin(twoPi * 260.0 * t) *
+          (0.5 + 0.5 * math.sin(twoPi * 0.5 * t));
       out[i] = 0.30 * swell * (pad1 + pad2 + pad3 + shimmer) / 1.8;
     }
   }

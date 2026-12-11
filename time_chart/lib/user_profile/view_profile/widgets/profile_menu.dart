@@ -58,7 +58,9 @@ class ProfileMenu extends StatelessWidget {
           children: [
             Icon(Icons.search_off_rounded),
             SizedBox(width: 12),
-            Flexible(child: Text('Search User', overflow: TextOverflow.ellipsis)),
+            Flexible(
+              child: Text('Search User', overflow: TextOverflow.ellipsis),
+            ),
           ],
         ),
       ),
@@ -73,7 +75,12 @@ class ProfileMenu extends StatelessWidget {
             children: [
               Icon(Icons.badge_outlined),
               SizedBox(width: 12),
-              Flexible(child: Text('View Profile Card', overflow: TextOverflow.ellipsis)),
+              Flexible(
+                child: Text(
+                  'View Profile Card',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
           ),
         ),
@@ -89,7 +96,9 @@ class ProfileMenu extends StatelessWidget {
             children: [
               Icon(Icons.settings_outlined),
               SizedBox(width: 12),
-              Flexible(child: Text('Settings', overflow: TextOverflow.ellipsis)),
+              Flexible(
+                child: Text('Settings', overflow: TextOverflow.ellipsis),
+              ),
             ],
           ),
         ),
@@ -102,7 +111,9 @@ class ProfileMenu extends StatelessWidget {
             children: [
               Icon(Icons.bookmark_border),
               SizedBox(width: 12),
-              Flexible(child: Text('Saved Items', overflow: TextOverflow.ellipsis)),
+              Flexible(
+                child: Text('Saved Items', overflow: TextOverflow.ellipsis),
+              ),
             ],
           ),
         ),
@@ -115,7 +126,12 @@ class ProfileMenu extends StatelessWidget {
             children: [
               Icon(Icons.analytics_outlined),
               SizedBox(width: 12),
-              Flexible(child: Text('Profile Analytics', overflow: TextOverflow.ellipsis)),
+              Flexible(
+                child: Text(
+                  'Profile Analytics',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
           ),
         ),
@@ -129,7 +145,12 @@ class ProfileMenu extends StatelessWidget {
             children: [
               Icon(Icons.auto_awesome),
               SizedBox(width: 12),
-              Flexible(child: Text('Share My Performance', overflow: TextOverflow.ellipsis)),
+              Flexible(
+                child: Text(
+                  'Share My Performance',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
           ),
         ),
@@ -143,7 +164,9 @@ class ProfileMenu extends StatelessWidget {
             children: [
               Icon(Icons.people_outline),
               SizedBox(width: 12),
-              Flexible(child: Text('Mentoring Hub', overflow: TextOverflow.ellipsis)),
+              Flexible(
+                child: Text('Mentoring Hub', overflow: TextOverflow.ellipsis),
+              ),
             ],
           ),
         ),
@@ -177,7 +200,9 @@ class ProfileMenu extends StatelessWidget {
           children: [
             Icon(Icons.send_rounded),
             SizedBox(width: 12),
-            Flexible(child: Text('Send in Chat', overflow: TextOverflow.ellipsis)),
+            Flexible(
+              child: Text('Send in Chat', overflow: TextOverflow.ellipsis),
+            ),
           ],
         ),
       ),
@@ -190,7 +215,9 @@ class ProfileMenu extends StatelessWidget {
           children: [
             Icon(Icons.share_outlined),
             SizedBox(width: 12),
-            Flexible(child: Text('Share externally', overflow: TextOverflow.ellipsis)),
+            Flexible(
+              child: Text('Share externally', overflow: TextOverflow.ellipsis),
+            ),
           ],
         ),
       ),
@@ -293,9 +320,7 @@ class ProfileMenu extends StatelessWidget {
         backgroundColor: Colors.transparent,
         insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
         child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: context.screenHeight * 0.88,
-          ),
+          constraints: BoxConstraints(maxHeight: context.screenHeight * 0.88),
           child: UserProfileCard(
             profile: profile,
             validAvatarUrl: validAvatarUrl,

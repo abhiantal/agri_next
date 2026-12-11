@@ -511,6 +511,7 @@ class _SecretVaultScreenState extends State<SecretVaultScreen>
         ),
       );
 
+      if (!mounted) return;
       if (picked.isNotEmpty) {
         setState(() {
           for (final xf in picked) {
@@ -680,6 +681,7 @@ class _SecretVaultScreenState extends State<SecretVaultScreen>
       ),
     );
 
+    if (!mounted) return;
     if (confirmed == true) {
       HapticFeedback.heavyImpact();
       setState(() {

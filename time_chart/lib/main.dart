@@ -97,7 +97,17 @@ void main() {
     logE("Fatal initialization error: $e", error: e, stackTrace: stackTrace);
     runApp(
       MaterialApp(
-        home: Scaffold(body: Center(child: Padding(padding: const EdgeInsets.all(16.0), child: Text('An unexpected error occurred during startup. Please restart the app.', textAlign: TextAlign.center)))),
+        home: Scaffold(
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Text(
+                'An unexpected error occurred during startup. Please restart the app.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

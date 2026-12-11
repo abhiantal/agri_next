@@ -109,8 +109,12 @@ class DeepLinkService {
     // ─────────────────────────────────────────────────────────────────────────
     void safeNavigate(String route) {
       try {
-        final currentLoc =
-            AppRoutes.router.routerDelegate.currentConfiguration.uri.toString();
+        final currentLoc = AppRoutes
+            .router
+            .routerDelegate
+            .currentConfiguration
+            .uri
+            .toString();
         logI('Deep link target: $route, current location: $currentLoc');
         if (currentLoc == '/splash' || currentLoc == '/') {
           pendingRoute = route;
@@ -135,7 +139,8 @@ class DeepLinkService {
     // - timechart://reset-password#access_token=...&type=recovery
     // - com.timechart.app://reset-password
     // - https://timechart.com/reset-password
-    final isResetAction = uri.host.toLowerCase().contains('reset-password') ||
+    final isResetAction =
+        uri.host.toLowerCase().contains('reset-password') ||
         uri.path.toLowerCase().contains('reset-password') ||
         type == 'recovery';
 
@@ -173,7 +178,8 @@ class DeepLinkService {
     // 3. Task deep links:
     // https://timechart.com/task/<id>
     // timechart://task/<id>
-    final taskId = extractActionIdentifier(uri, 'task') ??
+    final taskId =
+        extractActionIdentifier(uri, 'task') ??
         extractActionIdentifier(uri, 'day_task') ??
         extractActionIdentifier(uri, 'weekly_task');
     if (taskId != null && taskId.isNotEmpty) {
@@ -184,7 +190,8 @@ class DeepLinkService {
     // 4. Goal deep links:
     // https://timechart.com/goal/<id>
     // timechart://goal/<id>
-    final goalId = extractActionIdentifier(uri, 'goal') ??
+    final goalId =
+        extractActionIdentifier(uri, 'goal') ??
         extractActionIdentifier(uri, 'long_goal');
     if (goalId != null && goalId.isNotEmpty) {
       safeNavigate('/goal/$goalId');
@@ -194,7 +201,8 @@ class DeepLinkService {
     // 5. Bucket deep links:
     // https://timechart.com/bucket/<id>
     // timechart://bucket/<id>
-    final bucketId = extractActionIdentifier(uri, 'bucket') ??
+    final bucketId =
+        extractActionIdentifier(uri, 'bucket') ??
         extractActionIdentifier(uri, 'bucket_model');
     if (bucketId != null && bucketId.isNotEmpty) {
       safeNavigate('/bucket/$bucketId');
@@ -204,7 +212,8 @@ class DeepLinkService {
     // 6. Diary deep links:
     // https://timechart.com/diary/<id>
     // timechart://diary/<id>
-    final diaryId = extractActionIdentifier(uri, 'diary') ??
+    final diaryId =
+        extractActionIdentifier(uri, 'diary') ??
         extractActionIdentifier(uri, 'diary_entry');
     if (diaryId != null && diaryId.isNotEmpty) {
       safeNavigate('/diary/$diaryId');
@@ -214,7 +223,8 @@ class DeepLinkService {
     // 7. Shared items generic deep links:
     // https://timechart.com/shared/<postType>/<itemId>
     // timechart://shared/<postType>/<itemId>
-    if (uri.host.toLowerCase() == 'shared' || uri.pathSegments.contains('shared')) {
+    if (uri.host.toLowerCase() == 'shared' ||
+        uri.pathSegments.contains('shared')) {
       final segments = uri.pathSegments.map((s) => s.toLowerCase()).toList();
       final idx = segments.indexOf('shared');
       if (idx != -1 && idx + 2 < uri.pathSegments.length) {
@@ -222,7 +232,8 @@ class DeepLinkService {
         final itemId = uri.pathSegments[idx + 2];
         safeNavigate('/shared/$pType/$itemId');
         return;
-      } else if (uri.host.toLowerCase() == 'shared' && uri.pathSegments.length >= 2) {
+      } else if (uri.host.toLowerCase() == 'shared' &&
+          uri.pathSegments.length >= 2) {
         final pType = uri.pathSegments[0];
         final itemId = uri.pathSegments[1];
         safeNavigate('/shared/$pType/$itemId');
@@ -253,7 +264,8 @@ class DeepLinkService {
     // https://timechart.com/join/<chatId>
     // timechart://join?c=<chatId>
     // timechart://join/<chatId>
-    final joinId = extractActionIdentifier(uri, 'join') ??
+    final joinId =
+        extractActionIdentifier(uri, 'join') ??
         extractActionIdentifier(uri, 'chat');
     if (joinId != null && joinId.isNotEmpty) {
       safeNavigate('/join/$joinId');
@@ -263,7 +275,8 @@ class DeepLinkService {
     // 11. Squad invite deep links:
     // https://timechart.com/squad?code=...
     // timechart://squad?code=...
-    if (uri.host.toLowerCase() == 'squad' || uri.pathSegments.contains('squad')) {
+    if (uri.host.toLowerCase() == 'squad' ||
+        uri.pathSegments.contains('squad')) {
       safeNavigate('/squad');
       return;
     }
@@ -312,7 +325,8 @@ class DeepLinkService {
       if (uri.pathSegments.isNotEmpty && uri.pathSegments.first.isNotEmpty) {
         return cleanIdentifier(uri.pathSegments.first);
       }
-      final rawParam = uri.queryParameters['c'] ??
+      final rawParam =
+          uri.queryParameters['c'] ??
           uri.queryParameters['code'] ??
           uri.queryParameters['id'] ??
           uri.queryParameters['taskId'] ??
@@ -328,10 +342,12 @@ class DeepLinkService {
     final lowerSegments = uri.pathSegments.map((s) => s.toLowerCase()).toList();
     if (lowerSegments.contains(act)) {
       final idx = lowerSegments.indexOf(act);
-      if (idx + 1 < uri.pathSegments.length && uri.pathSegments[idx + 1].isNotEmpty) {
+      if (idx + 1 < uri.pathSegments.length &&
+          uri.pathSegments[idx + 1].isNotEmpty) {
         return cleanIdentifier(uri.pathSegments[idx + 1]);
       }
-      final rawParam = uri.queryParameters['c'] ??
+      final rawParam =
+          uri.queryParameters['c'] ??
           uri.queryParameters['code'] ??
           uri.queryParameters['id'] ??
           uri.queryParameters['taskId'] ??
@@ -360,7 +376,8 @@ class DeepLinkService {
       params.addAll(uri.queryParameters);
 
       final type = params['type'];
-      final isResetAction = uri.host.toLowerCase().contains('reset-password') ||
+      final isResetAction =
+          uri.host.toLowerCase().contains('reset-password') ||
           uri.path.toLowerCase().contains('reset-password') ||
           type == 'recovery';
       if (isResetAction) return '/reset-password-new';
@@ -371,14 +388,16 @@ class DeepLinkService {
       }
 
       // 1. Post
-      final postId = extractActionIdentifier(uri, 'post') ??
+      final postId =
+          extractActionIdentifier(uri, 'post') ??
           extractActionIdentifier(uri, 'postdetail');
       if (postId != null && postId.isNotEmpty) {
         return '/post/$postId';
       }
 
       // 2. Task (Day Task / Weekly Task)
-      final taskId = extractActionIdentifier(uri, 'task') ??
+      final taskId =
+          extractActionIdentifier(uri, 'task') ??
           extractActionIdentifier(uri, 'day_task') ??
           extractActionIdentifier(uri, 'weekly_task');
       if (taskId != null && taskId.isNotEmpty) {
@@ -386,35 +405,40 @@ class DeepLinkService {
       }
 
       // 3. Goal
-      final goalId = extractActionIdentifier(uri, 'goal') ??
+      final goalId =
+          extractActionIdentifier(uri, 'goal') ??
           extractActionIdentifier(uri, 'long_goal');
       if (goalId != null && goalId.isNotEmpty) {
         return '/goal/$goalId';
       }
 
       // 4. Bucket
-      final bucketId = extractActionIdentifier(uri, 'bucket') ??
+      final bucketId =
+          extractActionIdentifier(uri, 'bucket') ??
           extractActionIdentifier(uri, 'bucket_model');
       if (bucketId != null && bucketId.isNotEmpty) {
         return '/bucket/$bucketId';
       }
 
       // 5. Diary
-      final diaryId = extractActionIdentifier(uri, 'diary') ??
+      final diaryId =
+          extractActionIdentifier(uri, 'diary') ??
           extractActionIdentifier(uri, 'diary_entry');
       if (diaryId != null && diaryId.isNotEmpty) {
         return '/diary/$diaryId';
       }
 
       // 6. Shared
-      if (uri.host.toLowerCase() == 'shared' || uri.pathSegments.contains('shared')) {
+      if (uri.host.toLowerCase() == 'shared' ||
+          uri.pathSegments.contains('shared')) {
         final segments = uri.pathSegments.map((s) => s.toLowerCase()).toList();
         final idx = segments.indexOf('shared');
         if (idx != -1 && idx + 2 < uri.pathSegments.length) {
           final pType = cleanIdentifier(uri.pathSegments[idx + 1]);
           final itemId = cleanIdentifier(uri.pathSegments[idx + 2]);
           if (pType != null && itemId != null) return '/shared/$pType/$itemId';
-        } else if (uri.host.toLowerCase() == 'shared' && uri.pathSegments.length >= 2) {
+        } else if (uri.host.toLowerCase() == 'shared' &&
+            uri.pathSegments.length >= 2) {
           final pType = cleanIdentifier(uri.pathSegments[0]);
           final itemId = cleanIdentifier(uri.pathSegments[1]);
           if (pType != null && itemId != null) return '/shared/$pType/$itemId';
@@ -428,14 +452,16 @@ class DeepLinkService {
       }
 
       // 8. Join / Community
-      final joinId = extractActionIdentifier(uri, 'join') ??
+      final joinId =
+          extractActionIdentifier(uri, 'join') ??
           extractActionIdentifier(uri, 'chat');
       if (joinId != null && joinId.isNotEmpty) {
         return '/join/$joinId';
       }
 
       // 9. Squad
-      if (uri.host.toLowerCase() == 'squad' || uri.pathSegments.contains('squad')) {
+      if (uri.host.toLowerCase() == 'squad' ||
+          uri.pathSegments.contains('squad')) {
         return '/squad';
       }
 

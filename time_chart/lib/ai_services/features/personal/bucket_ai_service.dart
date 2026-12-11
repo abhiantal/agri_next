@@ -195,7 +195,8 @@ $context
           try {
             final cleaned = _cleanJsonResponse(res.response);
             final parsed = jsonDecode(cleaned);
-            if (parsed is Map<String, dynamic> && parsed.containsKey('verified')) {
+            if (parsed is Map<String, dynamic> &&
+                parsed.containsKey('verified')) {
               return _buildFeedbackVerificationResult(
                 parsed,
                 wordCount,
@@ -205,7 +206,9 @@ $context
               );
             }
           } catch (jsonErr) {
-            logW('⚠️ Could not parse AI verification JSON ($jsonErr), falling back to local evaluation. Raw response: ${res.response}');
+            logW(
+              '⚠️ Could not parse AI verification JSON ($jsonErr), falling back to local evaluation. Raw response: ${res.response}',
+            );
           }
         }
       }
@@ -300,7 +303,11 @@ Guidelines:
 
 Return strictly valid JSON:
 {
-  "completion_quality": "${avgQuality >= 75 ? 'exceptional' : avgQuality >= 50 ? 'good' : 'fair'}",
+  "completion_quality": "${avgQuality >= 75
+              ? 'exceptional'
+              : avgQuality >= 50
+              ? 'good'
+              : 'fair'}",
   "strengths": [
     "Milestone Execution: Successfully achieved task deliverables with verified completion evidence.",
     "Reflective Commitment: Documented practical feedback reinforcing personal accountability."
@@ -346,14 +353,17 @@ Return strictly valid JSON:
                 strengths: List<String>.from(parsed['strengths'] ?? []),
                 timeToCompletion:
                     parsed['time_to_completion']?.toString() ?? 'Completed',
-                engagementScore: (parsed['engagement_score'] ?? avgQuality).toInt(),
+                engagementScore: (parsed['engagement_score'] ?? avgQuality)
+                    .toInt(),
                 recommendations: parsed['recommendations'] != null
                     ? List<String>.from(parsed['recommendations'])
                     : null,
               );
             }
           } catch (jsonErr) {
-            logW('⚠️ Failed to parse ItemInsights JSON: $jsonErr. Response was: ${res.response}');
+            logW(
+              '⚠️ Failed to parse ItemInsights JSON: $jsonErr. Response was: ${res.response}',
+            );
           }
         }
       }
@@ -440,7 +450,11 @@ Return strictly valid JSON:
     "Reflective Depth: Elaborate on emotional challenges and lessons learned to maximize personal transformation."
   ],
   "patterns": {
-    "completion_pace": "${progress >= 100 ? 'Completed' : progress >= 50 ? 'Steady Cadence' : 'Developing'}",
+    "completion_pace": "${progress >= 100
+              ? 'Completed'
+              : progress >= 50
+              ? 'Steady Cadence'
+              : 'Developing'}",
     "documentation_quality": "${totalMediaFiles >= 2 ? 'Exceptional' : 'Standard'}",
     "emotional_journey": "${rating >= 4.0 ? 'Deeply reflective & inspiring' : 'Goal-focused execution'}",
     "engagement_trend": "${progress >= 70 ? 'High Momentum' : 'Consistent'}",
@@ -507,7 +521,9 @@ CRITICAL: Return strictly valid JSON starting with { and ending with }.
               );
             }
           } catch (jsonErr) {
-            logW('⚠️ Failed to parse BucketInsights JSON: $jsonErr. Response was: ${res.response}');
+            logW(
+              '⚠️ Failed to parse BucketInsights JSON: $jsonErr. Response was: ${res.response}',
+            );
           }
         }
       }
@@ -649,9 +665,9 @@ $context
           aiUsageSource: 'bucket_motivation',
         );
         if (res.isSuccess && res.response.trim().isNotEmpty) {
-          final cleanMot = AiMarkdownCleaner.clean(res.response)
-              .replaceAll(RegExp(r'^["\s]+|["\s]+$'), '')
-              .trim();
+          final cleanMot = AiMarkdownCleaner.clean(
+            res.response,
+          ).replaceAll(RegExp(r'^["\s]+|["\s]+$'), '').trim();
           if (cleanMot.isNotEmpty) return cleanMot;
         }
       }
@@ -739,7 +755,9 @@ Return strictly valid JSON:
               aiPlan: List<String>.from(parsed['ai_plan'] ?? []),
             );
           } catch (jsonErr) {
-            logW('⚠️ Failed to parse BucketSummary JSON: $jsonErr. Response was: ${res.response}');
+            logW(
+              '⚠️ Failed to parse BucketSummary JSON: $jsonErr. Response was: ${res.response}',
+            );
           }
         }
       }
@@ -760,9 +778,18 @@ Return strictly valid JSON:
 
     // 1. Strip think / reasoning blocks before parsing braces
     cleaned = cleaned
-        .replaceAll(RegExp(r'<think>[\s\S]*?<\/think>', caseSensitive: false), '')
-        .replaceAll(RegExp(r'<thought>[\s\S]*?<\/thought>', caseSensitive: false), '')
-        .replaceAll(RegExp(r'<reasoning>[\s\S]*?<\/reasoning>', caseSensitive: false), '')
+        .replaceAll(
+          RegExp(r'<think>[\s\S]*?<\/think>', caseSensitive: false),
+          '',
+        )
+        .replaceAll(
+          RegExp(r'<thought>[\s\S]*?<\/thought>', caseSensitive: false),
+          '',
+        )
+        .replaceAll(
+          RegExp(r'<reasoning>[\s\S]*?<\/reasoning>', caseSensitive: false),
+          '',
+        )
         .trim();
     if (cleaned.toLowerCase().startsWith('<think>') ||
         cleaned.toLowerCase().startsWith('<thought>') ||
@@ -772,8 +799,13 @@ Return strictly valid JSON:
     }
 
     // Strip markdown code fence blocks if present
-    cleaned = cleaned.replaceAll(RegExp(r'^```(?:json)?\s*', multiLine: true), '');
-    cleaned = cleaned.replaceAll(RegExp(r'\s*```$', multiLine: true), '').trim();
+    cleaned = cleaned.replaceAll(
+      RegExp(r'^```(?:json)?\s*', multiLine: true),
+      '',
+    );
+    cleaned = cleaned
+        .replaceAll(RegExp(r'\s*```$', multiLine: true), '')
+        .trim();
 
     // Look for outermost JSON object
     final firstBrace = cleaned.indexOf('{');
@@ -939,8 +971,11 @@ Return strictly valid JSON:
     }
 
     // Total Quality Score (0 - 100)
-    final int score = (textScore + mediaScore + learningsScore + challengesScore)
-        .clamp(0, 100);
+    final int score =
+        (textScore + mediaScore + learningsScore + challengesScore).clamp(
+          0,
+          100,
+        );
 
     // Goal alignment evaluation based on task/bucket context
     int alignmentScore = 20;
@@ -953,7 +988,22 @@ Return strictly valid JSON:
 
     // Check keyword overlap (excluding generic stopwords)
     final ignoreWords = {
-      'it', 'the', 'is', 'a', 'to', 'and', 'completed', 'done', 'also', 'in', 'of', 'for', 'my', 'this', 'that', 'with'
+      'it',
+      'the',
+      'is',
+      'a',
+      'to',
+      'and',
+      'completed',
+      'done',
+      'also',
+      'in',
+      'of',
+      'for',
+      'my',
+      'this',
+      'that',
+      'with',
     };
     final taskKeywords = lowerTask
         .split(RegExp(r'\s+'))
@@ -1003,7 +1053,8 @@ Return strictly valid JSON:
 
     // Strict AI verification decision
     // Must reach fair quality (>= 35) AND have meaningful effort
-    final bool verified = score >= 35 &&
+    final bool verified =
+        score >= 35 &&
         (wordCount >= 8 ||
             mediaCount >= 1 ||
             keyLearnings.isNotEmpty ||
@@ -1011,11 +1062,14 @@ Return strictly valid JSON:
 
     String reason;
     if (verified) {
-      reason = 'Verified: $quality quality submission with clear documentation.';
+      reason =
+          'Verified: $quality quality submission with clear documentation.';
     } else if (wordCount < 5 && mediaCount == 0 && keyLearnings.isEmpty) {
-      reason = 'Submission too brief (< 5 words). Add more details or media evidence for verification.';
+      reason =
+          'Submission too brief (< 5 words). Add more details or media evidence for verification.';
     } else {
-      reason = 'Quality score ($score/100) below verification threshold (35). Add reflections or media to verify.';
+      reason =
+          'Quality score ($score/100) below verification threshold (35). Add reflections or media to verify.';
     }
 
     final insights = FeedbackInsights(
@@ -1068,11 +1122,10 @@ Return strictly valid JSON:
         ? verifiedFeedbacks / totalFeedbacks
         : (item.done ? 0.5 : 0.0);
 
-    final int engagementScore = ((verifiedRatio * 40) +
-            (avgQuality * 0.4) +
-            (item.done ? 20 : 0))
-        .round()
-        .clamp(0, 100);
+    final int engagementScore =
+        ((verifiedRatio * 40) + (avgQuality * 0.4) + (item.done ? 20 : 0))
+            .round()
+            .clamp(0, 100);
 
     String quality;
     if (engagementScore >= 85) {
@@ -1136,8 +1189,9 @@ Return strictly valid JSON:
     final progress = bucket.metadata.progress.toInt();
 
     final allFeedbacks = bucket.checklist.expand((i) => i.feedbacks).toList();
-    final verifiedFeedbacks =
-        allFeedbacks.where((f) => f.isAiVerified == true).length;
+    final verifiedFeedbacks = allFeedbacks
+        .where((f) => f.isAiVerified == true)
+        .length;
 
     int avgQuality = 0;
     if (allFeedbacks.isNotEmpty) {
@@ -1193,11 +1247,12 @@ Return strictly valid JSON:
     }
 
     // Dynamic percentile based on progress, quality, and evidence
-    final int percentile = ((progress * 0.45) +
-            (avgQuality * 0.35) +
-            ((totalMediaFiles > 0 ? 100 : 0) * 0.20))
-        .round()
-        .clamp(15, 99);
+    final int percentile =
+        ((progress * 0.45) +
+                (avgQuality * 0.35) +
+                ((totalMediaFiles > 0 ? 100 : 0) * 0.20))
+            .round()
+            .clamp(15, 99);
 
     String peerMessage = 'Average performance';
     if (percentile >= 85) {
@@ -1215,8 +1270,8 @@ Return strictly valid JSON:
         completionPace: progress >= 100
             ? 'Completed'
             : progress > 50
-                ? 'Moderate'
-                : 'Slow',
+            ? 'Moderate'
+            : 'Slow',
         documentationQuality: docQuality,
         emotionalJourney: avgQuality >= 60
             ? 'Deeply reflective & inspiring'
@@ -1224,8 +1279,11 @@ Return strictly valid JSON:
         engagementTrend: engagementTrend,
         bestFeedback: allFeedbacks.isNotEmpty
             ? allFeedbacks
-                .map((f) => f.content.feedbackText)
-                .firstWhere((t) => t.isNotEmpty, orElse: () => 'Recent submission')
+                  .map((f) => f.content.feedbackText)
+                  .firstWhere(
+                    (t) => t.isNotEmpty,
+                    orElse: () => 'Recent submission',
+                  )
             : 'No feedback yet',
         averageFeedbackQuality: avgQuality,
         totalMediaFiles: totalMediaFiles,
@@ -1312,11 +1370,15 @@ Return strictly valid JSON:
     } else if (progress < 100) {
       suggestions.add('Refine outcomes and prepare closing reflections.');
     } else {
-      suggestions.add('Goal complete! Celebrate your win and share milestone takeaways.');
+      suggestions.add(
+        'Goal complete! Celebrate your win and share milestone takeaways.',
+      );
     }
 
     if (rating < 3.0) {
-      suggestions.add('Improve quality: add substantive reflections and media to each task.');
+      suggestions.add(
+        'Improve quality: add substantive reflections and media to each task.',
+      );
     } else {
       suggestions.add('Document learnings and share a snapshot of progress.');
     }
@@ -1363,7 +1425,7 @@ Return strictly valid JSON:
     final suggestion = progress >= 100
         ? 'Goal successfully finished! Reflect on your achievements and share your story.'
         : (offlineResult['suggestion']?.toString() ??
-            'Next: focus on remaining tasks and capture feedback.');
+              'Next: focus on remaining tasks and capture feedback.');
     final plan = List<String>.from(
       (offlineResult['aiPlan'] as List?) ??
           getWeeklySuggestions(bucket: bucket),

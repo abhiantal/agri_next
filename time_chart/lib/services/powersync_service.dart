@@ -119,7 +119,8 @@ class PowerSyncService {
 
   bool get isInitialized => _isInitialized;
   bool get isSyncConnected => _isSyncConnected;
-  String? get currentUserId => SupabaseService().tryClient?.auth.currentUser?.id;
+  String? get currentUserId =>
+      SupabaseService().tryClient?.auth.currentUser?.id;
   bool get isOnline => _isOnline;
   bool get isReady => _isInitialized;
 
@@ -1230,7 +1231,9 @@ class PowerSyncService {
   /// No-op: deleting rows from synced chat tables on startup before chats finish
   /// syncing queues destructive `DELETE` operations back to Supabase.
   Future<void> _cleanupOrphanChatData() async {
-    logD('ℹ️ Skipping startup orphan chat delete to protect synced chat_members');
+    logD(
+      'ℹ️ Skipping startup orphan chat delete to protect synced chat_members',
+    );
   }
 
   // ============================================================
@@ -1612,22 +1615,21 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
     final supaClient = SupabaseService().tryClient;
     if (service.isOnline && supaClient != null) {
       logI('Credentials invalidated - refreshing...');
-      SupabaseService.refreshSessionLocked(
-        supaClient,
-        forceRefresh: true,
-      ).then((res) {
-        if (res.error == null) {
-          logI('Credentials refreshed successfully.');
-        } else {
-          final errStr = res.error.toString();
-          logW('Background credential refresh failed: $errStr');
-          if (errStr.contains('503') || errStr.contains('project_paused')) {
-            service._setSyncState(ServerSyncState.serverPaused);
-          } else if (!service.isOnline) {
-            service._setSyncState(ServerSyncState.offline);
+      SupabaseService.refreshSessionLocked(supaClient, forceRefresh: true).then(
+        (res) {
+          if (res.error == null) {
+            logI('Credentials refreshed successfully.');
+          } else {
+            final errStr = res.error.toString();
+            logW('Background credential refresh failed: $errStr');
+            if (errStr.contains('503') || errStr.contains('project_paused')) {
+              service._setSyncState(ServerSyncState.serverPaused);
+            } else if (!service.isOnline) {
+              service._setSyncState(ServerSyncState.offline);
+            }
           }
-        }
-      });
+        },
+      );
     }
   }
 
@@ -1728,7 +1730,9 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
     if (tableName == 'chat_messages' &&
         (op == UpdateType.put || op == UpdateType.patch)) {
       final senderId = opData['sender_id']?.toString();
-      if (senderId != null && senderId.isNotEmpty && senderId != currentUserId) {
+      if (senderId != null &&
+          senderId.isNotEmpty &&
+          senderId != currentUserId) {
         return true;
       }
     }
@@ -1759,7 +1763,9 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
 
       final supaClient = SupabaseService().tryClient;
       if (supaClient == null) {
-        logW('⏳ Supabase client not initialized yet, deferring ${op.table}/${op.id}');
+        logW(
+          '⏳ Supabase client not initialized yet, deferring ${op.table}/${op.id}',
+        );
         return false;
       }
 
@@ -2145,7 +2151,9 @@ class _SupabaseConnector extends PowerSyncBackendConnector {
             (tableName == 'chats' &&
                 code == 'p0001' &&
                 message.contains('created_by must match authenticated user'))) {
-          logI('⚠️ Upsert conflict/guard for $tableName/$opId → UPDATE fallback');
+          logI(
+            '⚠️ Upsert conflict/guard for $tableName/$opId → UPDATE fallback',
+          );
           try {
             await _updateForTable(table, tableName, data, opId);
             return;

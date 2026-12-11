@@ -255,8 +255,7 @@ class _DiaryEntryDetailScreenState extends State<DiaryEntryDetailScreen>
         loadedFiles.add(
           EnhancedMediaFile(
             id: '${_entry!.id}_media_${attachment.url}_$i',
-            url: (mediaType == MediaFileType.document &&
-                    resolvedUrl == null)
+            url: (mediaType == MediaFileType.document && resolvedUrl == null)
                 ? attachment.url
                 : (resolvedUrl ?? attachment.url),
             type: mediaType,
@@ -1491,7 +1490,8 @@ class _DiaryEntryDetailScreenState extends State<DiaryEntryDetailScreen>
                                   text.isEmpty) {
                                 return;
                               }
-                              final diaryProvider = context.read<DiaryProvider>();
+                              final diaryProvider = context
+                                  .read<DiaryProvider>();
                               final generated = await DiaryAIService()
                                   .generateAdvancedInsights(
                                     userId: uid,
@@ -1502,8 +1502,9 @@ class _DiaryEntryDetailScreenState extends State<DiaryEntryDetailScreen>
                                     qnaAnswers: entry.shotQna
                                         ?.map((q) => q.toJson())
                                         .toList(),
-                                    recentEntries:
-                                        diaryProvider.entries.take(5).toList(),
+                                    recentEntries: diaryProvider.entries
+                                        .take(5)
+                                        .toList(),
                                     showLoadingIndicator: false,
                                   );
                               if (generated != null && mounted) {

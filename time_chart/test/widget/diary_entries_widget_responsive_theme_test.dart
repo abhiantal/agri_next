@@ -639,7 +639,9 @@ void main() {
             providers: [
               ChangeNotifierProvider<DiaryProvider>.value(value: provider),
               ChangeNotifierProvider<ProfileProvider>.value(value: mockProfile),
-              ChangeNotifierProvider<ChatMessageProvider>.value(value: mockChat),
+              ChangeNotifierProvider<ChatMessageProvider>.value(
+                value: mockChat,
+              ),
               ChangeNotifierProvider<SettingsProvider>.value(
                 value: mockSettings,
               ),

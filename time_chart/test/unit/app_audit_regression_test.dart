@@ -121,8 +121,14 @@ void main() {
         final kolkata = tz.getLocation('Asia/Kolkata');
         tz.setLocalLocation(kolkata);
 
-        expect(LocationTimezoneService.resolveTzLocation('UTC'), equals(tz.UTC));
-        expect(LocationTimezoneService.resolveTzLocation('GMT'), equals(tz.UTC));
+        expect(
+          LocationTimezoneService.resolveTzLocation('UTC'),
+          equals(tz.UTC),
+        );
+        expect(
+          LocationTimezoneService.resolveTzLocation('GMT'),
+          equals(tz.UTC),
+        );
         expect(
           LocationTimezoneService.resolveTzLocation('Etc/UTC'),
           equals(tz.UTC),
@@ -131,9 +137,15 @@ void main() {
           LocationTimezoneService.resolveTzLocation('Asia/Calcutta').name,
           equals('Asia/Kolkata'),
         );
-        expect(LocationTimezoneService.resolveTzLocation('auto'), equals(kolkata));
+        expect(
+          LocationTimezoneService.resolveTzLocation('auto'),
+          equals(kolkata),
+        );
         expect(LocationTimezoneService.resolveTzLocation(''), equals(kolkata));
-        expect(LocationTimezoneService.resolveTzLocation(null), equals(kolkata));
+        expect(
+          LocationTimezoneService.resolveTzLocation(null),
+          equals(kolkata),
+        );
         expect(
           LocationTimezoneService.resolveTzLocation('Mars/Olympus'),
           equals(kolkata),
@@ -188,10 +200,25 @@ void main() {
         );
 
         expect(msgs.length, equals(4));
-        expect(msgs[0], equals({'role': 'system', 'content': 'You are NOVA AI.'}));
-        expect(msgs[1], equals({'role': 'user', 'content': 'Explain recursion simply.'}));
-        expect(msgs[2], equals({'role': 'assistant', 'content': 'A function calling itself.'}));
-        expect(msgs[3], equals({'role': 'user', 'content': 'Give me a Dart example.'}));
+        expect(
+          msgs[0],
+          equals({'role': 'system', 'content': 'You are NOVA AI.'}),
+        );
+        expect(
+          msgs[1],
+          equals({'role': 'user', 'content': 'Explain recursion simply.'}),
+        );
+        expect(
+          msgs[2],
+          equals({
+            'role': 'assistant',
+            'content': 'A function calling itself.',
+          }),
+        );
+        expect(
+          msgs[3],
+          equals({'role': 'user', 'content': 'Give me a Dart example.'}),
+        );
       },
     );
 
@@ -238,7 +265,10 @@ void main() {
           mediaType: 'image',
         );
         expect(result, contains('Image Not Accessible'));
-        expect(result, isNot(contains('Hardware / Physical Artifact Evidence')));
+        expect(
+          result,
+          isNot(contains('Hardware / Physical Artifact Evidence')),
+        );
       },
     );
   });

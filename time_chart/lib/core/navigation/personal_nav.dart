@@ -27,9 +27,9 @@ class _PersonalNavState extends State<PersonalNav> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        context
-            .read<SettingsProvider>()
-            .setNavigationBarType(NavigationBarType.personal);
+        context.read<SettingsProvider>().setNavigationBarType(
+          NavigationBarType.personal,
+        );
       }
     });
   }

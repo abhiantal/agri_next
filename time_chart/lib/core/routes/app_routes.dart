@@ -542,8 +542,13 @@ class AppRoutes {
             path: 'MenteeAccessSettingsScreen',
             name: 'menteeAccessSettingsScreen',
             builder: (context, state) {
-              final connection = state.extra as MentorshipConnection;
-              return AccessSettingsScreen(connection: connection);
+              final connection = state.extra is MentorshipConnection
+                  ? state.extra as MentorshipConnection
+                  : null;
+              if (connection != null) {
+                return AccessSettingsScreen(connection: connection);
+              }
+              return const MyMentorsScreen();
             },
           ),
           GoRoute(
@@ -1279,12 +1284,14 @@ class AppRoutes {
           GoRoute(
             path: 'PomodoroScreen',
             name: 'pomodoroScreen',
-            builder: (context, state) => const PomodoroScreen(isEmbedded: false),
+            builder: (context, state) =>
+                const PomodoroScreen(isEmbedded: false),
           ),
           GoRoute(
             path: 'TimekeeperHomeScreen',
             name: 'timekeeperHomeScreen',
-            builder: (context, state) => const TimekeeperHomeScreen(isEmbedded: false),
+            builder: (context, state) =>
+                const TimekeeperHomeScreen(isEmbedded: false),
           ),
         ],
       ),

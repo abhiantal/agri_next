@@ -397,9 +397,9 @@ void main() {
           createdAt: DateTime(2026, 11, 25),
           updatedAt: DateTime(2026, 11, 25),
         );
-        when(() => mockNoteRepo.getNotes(any())).thenAnswer(
-          (_) async => [testNote],
-        );
+        when(
+          () => mockNoteRepo.getNotes(any()),
+        ).thenAnswer((_) async => [testNote]);
         when(
           () => mockNoteRepo.watchNotes(any()),
         ).thenAnswer((_) => Stream.value([testNote]));
@@ -446,10 +446,7 @@ void main() {
 
           final topicTile = find.byType(ListTile).first;
           final nearestMaterial = tester.widget<Material>(
-            find.ancestor(
-              of: topicTile,
-              matching: find.byType(Material),
-            ).first,
+            find.ancestor(of: topicTile, matching: find.byType(Material)).first,
           );
           expect(nearestMaterial.shape, isA<RoundedRectangleBorder>());
 
@@ -459,8 +456,9 @@ void main() {
           expect(tester.takeException(), isNull);
 
           // Close modal before next theme iteration
-          Navigator.of(tester.element(find.byType(StudyAiContextBottomSheet)))
-              .pop();
+          Navigator.of(
+            tester.element(find.byType(StudyAiContextBottomSheet)),
+          ).pop();
           await tester.pumpAndSettle();
         }
       },

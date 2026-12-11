@@ -473,7 +473,8 @@ class LongGoalsRepository {
       if (fbDate != null) {
         final targetWeek = goal.weekForDate(fbDate);
         if (targetWeek != null) {
-          targetWeekId = targetWeek.weekId ?? 'week_${targetWeek.weekNumber ?? 1}';
+          targetWeekId =
+              targetWeek.weekId ?? 'week_${targetWeek.weekNumber ?? 1}';
           targetWeekNumber = targetWeek.weekNumber ?? 1;
         } else {
           final startDt = LongGoalModel.parseDateOnly(goal.timeline?.startDate);
@@ -1198,7 +1199,8 @@ class LongGoalsRepository {
         final wLog = currentLogs[w];
         bool weekChanged = false;
         final updatedDays = (wLog.dailyFeedbacks ?? []).map((d) {
-          final isUnsubmittedPlaceholder = !LongGoalModel.hasRealFeedbackContent(d);
+          final isUnsubmittedPlaceholder =
+              !LongGoalModel.hasRealFeedbackContent(d);
           final statusLower = d.metrics?.status?.toLowerCase();
           if (isUnsubmittedPlaceholder &&
               (statusLower == 'overdue' || statusLower == 'missed')) {
@@ -1214,10 +1216,9 @@ class LongGoalsRepository {
               isGoalEnded: isPastGoalEnd || targetStatus == 'missed',
             );
             final overdueDays = (targetPenalty ~/ 10).clamp(1, 10);
-            final targetReason =
-                (targetStatus == 'missed'
-                    ? 'Missed — goal period ended without feedback (-100 pts)'
-                    : 'Overdue ($overdueDays day${overdueDays > 1 ? 's' : ''}) — -$targetPenalty pts (-10 pts/day, max -100)');
+            final targetReason = (targetStatus == 'missed'
+                ? 'Missed — goal period ended without feedback (-100 pts)'
+                : 'Overdue ($overdueDays day${overdueDays > 1 ? 's' : ''}) — -$targetPenalty pts (-10 pts/day, max -100)');
             if (statusLower != targetStatus ||
                 currentPenalty != targetPenalty ||
                 d.metrics?.penaltyReason != targetReason) {
@@ -1338,7 +1339,10 @@ class LongGoalsRepository {
                   : 'week_${((scheduledDate.difference(startDay).inDays) ~/ 7).clamp(0, 9999) + 1}');
           int targetWeekNumber =
               matchedWeek?.weekNumber ??
-              (((scheduledDate.difference(startDay).inDays) ~/ 7).clamp(0, 9999) +
+              (((scheduledDate.difference(startDay).inDays) ~/ 7).clamp(
+                    0,
+                    9999,
+                  ) +
                   1);
 
           // Insert into week
@@ -2071,7 +2075,10 @@ class LongGoalsRepository {
 
       // ── Level 1: Overall stats (aggregated from weeks + any unmapped logs) ──
       final weeks = updatedWeeks ?? [];
-      final mappedWeekIds = weeks.map((w) => w.weekId).whereType<String>().toSet();
+      final mappedWeekIds = weeks
+          .map((w) => w.weekId)
+          .whereType<String>()
+          .toSet();
 
       int totalCompletedDays = weeks
           .map((w) => w.metrics?.completedDays ?? 0)
@@ -2096,7 +2103,8 @@ class LongGoalsRepository {
           if (fb.metrics?.isComplete == true) totalCompletedDays++;
           if (fb.metrics?.status == 'missed') totalMissedDays++;
           totalPointsEarned += ((fb.metrics?.pointsEarned ?? 0) as num).toInt();
-          totalPenaltyPoints += ((fb.metrics?.penaltyPoints ?? 0) as num).toInt();
+          totalPenaltyPoints += ((fb.metrics?.penaltyPoints ?? 0) as num)
+              .toInt();
         }
       }
 
@@ -2107,7 +2115,9 @@ class LongGoalsRepository {
         if (sDate != null && eDate != null && !sDate.isAfter(eDate)) {
           var cursor = sDate;
           while (!cursor.isAfter(eDate)) {
-            final dName = LongGoalModel.weekdayName(cursor.weekday).toLowerCase();
+            final dName = LongGoalModel.weekdayName(
+              cursor.weekday,
+            ).toLowerCase();
             if (workingDays.isEmpty ||
                 workingDays.any((d) => d.toLowerCase() == dName)) {
               totalScheduledDays++;

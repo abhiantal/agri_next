@@ -494,7 +494,9 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
           ? _allDayTasks
           : await _fetchUserTasks(userId);
 
-      logI('🤖 Starting AI question generation (auto=$isAutoInitialLoad, replaceAll=$replaceAll, seed=$seed)...');
+      logI(
+        '🤖 Starting AI question generation (auto=$isAutoInitialLoad, replaceAll=$replaceAll, seed=$seed)...',
+      );
       final questionsMap = await aiService.generateDailyQuestions(
         userId: userId,
         linkedGoals: linkedGoals,
@@ -2282,7 +2284,9 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
                     key: const Key('diary_empty_refresh_questions_btn'),
-                    onPressed: _isGeneratingQuestions ? null : _generateQuestions,
+                    onPressed: _isGeneratingQuestions
+                        ? null
+                        : _generateQuestions,
                     icon: const Icon(Icons.refresh_rounded, size: 18),
                     label: const Text('Load Questions'),
                   ),
@@ -2304,8 +2308,9 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
                         vertical: 5,
                       ),
                       decoration: BoxDecoration(
-                        color: (_questionsFromAi ? Colors.teal : Colors.blueGrey)
-                            .withValues(alpha: 0.12),
+                        color:
+                            (_questionsFromAi ? Colors.teal : Colors.blueGrey)
+                                .withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Row(
@@ -2322,9 +2327,7 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
                           ),
                           const SizedBox(width: 5),
                           Text(
-                            _questionsFromAi
-                                ? 'AI Personalized'
-                                : 'Smart Mix',
+                            _questionsFromAi ? 'AI Personalized' : 'Smart Mix',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
@@ -2375,7 +2378,11 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen>
                 ),
                 const SizedBox(height: 14),
                 ..._questions.asMap().entries.map((entry) {
-                  return _buildQuestionItem(entry.key, entry.value, colorScheme);
+                  return _buildQuestionItem(
+                    entry.key,
+                    entry.value,
+                    colorScheme,
+                  );
                 }),
               ],
             ),

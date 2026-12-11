@@ -381,10 +381,13 @@ void main() {
         final cOverdue = pillColor('Overdue');
         final cPending = pillColor('Pending');
         final cUpcoming = pillColor('Upcoming');
-        expect(
-          {cCompleted, cMissed, cOverdue, cPending, cUpcoming},
-          hasLength(5),
-        );
+        expect({
+          cCompleted,
+          cMissed,
+          cOverdue,
+          cPending,
+          cUpcoming,
+        }, hasLength(5));
 
         // Filter to Missed only
         final missedFilter = find.text('Missed (1)');
@@ -445,65 +448,66 @@ void main() {
       },
     );
 
-    testWidgets('Handles privacy lock, empty state, and fallback dailyBreakdown', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _wrap(
-          child: const WeeklyInfoSection(
-            weeks: [],
-            accent: Color(0xFF00BCD4),
-            isVisible: false,
-            isOwner: false,
+    testWidgets(
+      'Handles privacy lock, empty state, and fallback dailyBreakdown',
+      (tester) async {
+        await tester.pumpWidget(
+          _wrap(
+            child: const WeeklyInfoSection(
+              weeks: [],
+              accent: Color(0xFF00BCD4),
+              isVisible: false,
+              isOwner: false,
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Weekly info is Private'), findsOneWidget);
-      expect(find.byIcon(Icons.lock_outline_rounded), findsOneWidget);
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Weekly info is Private'), findsOneWidget);
+        expect(find.byIcon(Icons.lock_outline_rounded), findsOneWidget);
 
-      await tester.pumpWidget(
-        _wrap(
-          child: const WeeklyInfoSection(
-            weeks: [],
-            accent: Color(0xFF00BCD4),
-            isVisible: true,
-            isOwner: true,
+        await tester.pumpWidget(
+          _wrap(
+            child: const WeeklyInfoSection(
+              weeks: [],
+              accent: Color(0xFF00BCD4),
+              isVisible: true,
+              isOwner: true,
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('No Weekly Data'), findsOneWidget);
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('No Weekly Data'), findsOneWidget);
 
-      // Fallback without explicit dayPlans uses dailyBreakdown + pendingDates
-      await tester.pumpWidget(
-        _wrap(
-          child: WeeklyInfoSection(
-            accent: const Color(0xFF00BCD4),
-            weeks: [
-              WeekViewData(
-                weekLabel: 'Week 1',
-                weekNumber: 1,
-                isCurrentWeek: true,
-                startDate: DateTime(2026, 6, 1),
-                endDate: DateTime(2026, 6, 7),
-                dailyBreakdown: const {
-                  'Monday': 'Read spec',
-                  'Wednesday': 'Build tests',
-                },
-                pendingDates: const ['2026-06-03'],
-                completedDays: 1,
-                missedDays: 0,
-                totalScheduledDays: 2,
-              ),
-            ],
+        // Fallback without explicit dayPlans uses dailyBreakdown + pendingDates
+        await tester.pumpWidget(
+          _wrap(
+            child: WeeklyInfoSection(
+              accent: const Color(0xFF00BCD4),
+              weeks: [
+                WeekViewData(
+                  weekLabel: 'Week 1',
+                  weekNumber: 1,
+                  isCurrentWeek: true,
+                  startDate: DateTime(2026, 6, 1),
+                  endDate: DateTime(2026, 6, 7),
+                  dailyBreakdown: const {
+                    'Monday': 'Read spec',
+                    'Wednesday': 'Build tests',
+                  },
+                  pendingDates: const ['2026-06-03'],
+                  completedDays: 1,
+                  missedDays: 0,
+                  totalScheduledDays: 2,
+                ),
+              ],
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Read spec'), findsOneWidget);
-      expect(find.text('Build tests'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Read spec'), findsOneWidget);
+        expect(find.text('Build tests'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }
