@@ -376,6 +376,9 @@ Auto-generated schema details for all tables, functions, triggers, and RLS polic
 **Tables:**
 - $(app_feedback) 
 
+**Functions:**
+- public.submit_web_feedback
+
 **RLS Policies:**
 - Users can insert their own feedback
 - Users can view their own feedback
@@ -1007,6 +1010,14 @@ Auto-generated schema details for all tables, functions, triggers, and RLS polic
 - Anyone can view reposts
 - Authenticated users can repost
 - Users can remove their own repost
+
+---
+
+### File: public_web_grants.sql
+
+**Purpose:**
+- Restores `EXECUTE` grants on audited `SECURITY DEFINER` public web RPCs (`public.check_username_available`, `public.suggest_usernames`, `public.submit_web_feedback`) at the end of `deploy_sql_supabase.ps1`.
+
 
 
 

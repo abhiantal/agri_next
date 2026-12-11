@@ -280,7 +280,8 @@ try {
         "module_data"                 = @(
             "$SqlSchemaRepo\Data\clear_user_data.sql",
             "$SqlSchemaRepo\Data\delete_own_account.sql",
-            "$SqlSchemaRepo\Data\auto_confirm_users.sql"
+            "$SqlSchemaRepo\Data\auto_confirm_users.sql",
+            "$SqlSchemaRepo\Data\public_web_grants.sql"
         )
     }
 

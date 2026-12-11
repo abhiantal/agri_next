@@ -1,6 +1,7 @@
 -- ============================================================
 -- 📁 FILE: APP FEEDBACK TABLE
--- Allows authenticated users to submit app feedback & ratings
+-- Allows authenticated users and public website visitors (via submit_web_feedback RPC)
+-- to submit app feedback & ratings
 -- ============================================================
 
 CREATE TABLE IF NOT EXISTS public.app_feedback (
@@ -11,6 +12,10 @@ CREATE TABLE IF NOT EXISTS public.app_feedback (
     description TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Ensure existing databases created prior to guest web feedback support allow nullable user_id
+ALTER TABLE public.app_feedback
+    ALTER COLUMN user_id DROP NOT NULL;
 
 -- ============================================================
 -- INDEXES
